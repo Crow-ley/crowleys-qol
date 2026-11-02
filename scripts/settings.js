@@ -24,4 +24,14 @@ export function registerSettings() {
     type: String,
     default: "Bardic Inspiration, Inspired"
   });
+
+  game.settings.register(MODULE_ID, "tacticalMindEnabled", {
+    name: `${I18N}.Settings.TacticalMindEnabled.Name`,
+    hint: `${I18N}.Settings.TacticalMindEnabled.Hint`,
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    requiresReload: false
+  });
 }

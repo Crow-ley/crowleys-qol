@@ -2,6 +2,7 @@ import { MODULE_ID } from "./constants.js";
 import { registerSettings } from "./settings.js";
 import { registerRollModifier, initRollModifiers } from "./roll-mods/engine.js";
 import { bardicInspiration } from "./roll-mods/modifiers/bardic-inspiration.js";
+import { tacticalMind } from "./roll-mods/modifiers/tactical-mind.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -23,5 +24,6 @@ Hooks.once("init", () => {
   // Abilities that change a d20 roll after it lands in chat.
   // To add a new one, write a file in roll-mods/modifiers/ and register it here.
   registerRollModifier(bardicInspiration);
+  registerRollModifier(tacticalMind);
   initRollModifiers();
 });

@@ -84,3 +84,37 @@
   border-radius: 50%;
   filter: grayscale(1);
 }
+
+/* ---------- Used marker that can be refunded ---------- */
+
+/* Same look as a used marker plus an undo arrow. It is a <button>, so undo
+   Foundry's default button styles. */
+.crowleys-qol-mod-used.crowleys-qol-mod-refund {
+  flex: none;
+  width: auto;
+  height: 24px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 4px 0 2px;
+  line-height: 1;
+  color: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: 1px dashed var(--color-border-light-primary, #b5b3a4);
+  border-radius: 12px;
+  pointer-events: auto !important;
+}
+
+.crowleys-qol-mod-refund i {
+  font-size: var(--font-size-10, 10px);
+}
+
+.crowleys-qol-mod-refund:hover,
+.crowleys-qol-mod-refund:focus-visible {
+  box-shadow: 0 0 6px 1px #e05bd0;
+}
+
+.crowleys-qol-mod-refund:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}

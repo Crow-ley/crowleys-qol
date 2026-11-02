@@ -24,6 +24,17 @@ The die size comes from the bard who gave the inspiration when possible. If the 
 - *Bardic Inspiration Button*: turn the feature on or off.
 - *Bardic Inspiration Effect Names*: which effect names count. Defaults to `Bardic Inspiration, Inspired`.
 
+### Tactical Mind button (2024 rules)
+
+When a fighter with Tactical Mind fails an ability check (skills and tools count) and has a Second Wind use left, the Tactical Mind image shows up on the roll total. Click it and the module rolls 1d10 and adds it to the check.
+
+- If the roll has a DC, the Second Wind use is only spent when the check now succeeds.
+- If the roll has no DC, the use is spent right away. The marker left on the roll becomes a refund button, so if the GM says the check still failed, one click gives the use back.
+
+**Settings**
+
+- *Tactical Mind Button*: turn the feature on or off.
+
 ## Installation
 
 In Foundry's Setup screen, go to Add-on Modules, click Install Module, and paste this manifest URL:

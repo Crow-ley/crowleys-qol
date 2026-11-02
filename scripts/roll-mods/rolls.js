@@ -42,6 +42,31 @@ export function getRolls(message) {
 }
 
 /**
+ * Is this message an ability check? Skill and tool checks count, initiative
+ * doesn't (changing it in chat wouldn't change the combat tracker).
+ * dnd5e 6 gives check messages the type "check". Older messages kept the
+ * roll type in flags.dnd5e.roll.type instead.
+ */
+export function isAbilityCheck(message) {
+  if (message.type === "check") return message.system?.type !== "initiative";
+  const type = message.system?.roll?.type ?? message.flags?.dnd5e?.roll?.type;
+  return ["ability", "skill", "tool"].includes(type);
+}
+
+/**
+ * The DC a d20 roll was made against, or null if it has none.
+ * dnd5e keeps it in roll.options.target and uses it to colour the total
+ * green or red.
+ * @returns {number|null}
+ */
+export function rollTarget(roll) {
+  const target = roll?.options?.target;
+  if (target === undefined || target === null || target === "") return null;
+  const number = Number(target);
+  return Number.isFinite(number) ? number : null;
+}
+
+/**
  * Which rules the world uses. dnd5e stores this as its own world setting:
  * "modern" for 2024 and "legacy" for 2014.
  * @returns {"modern"|"legacy"}
@@ -112,6 +137,17 @@ export async function saveRolls(message, rolls, usedEntry) {
   if (usesRsrFlagRolls(message)) update[`flags.${RSR_ID}.rolls`] = serialized;
   else update.rolls = serialized;
   await message.update(update);
+}
+
+/**
+ * Change one entry in the message's list of used modifiers, for example to
+ * mark a refund. `index` is the entry's position in getUsedEntries().
+ */
+export async function updateUsedEntry(message, index, changes) {
+  const used = getUsedEntries(message);
+  if (!used[index]) return;
+  used[index] = { ...used[index], ...changes };
+  await message.update({ [`flags.${MODULE_ID}.used`]: used });
 }
 
 /**

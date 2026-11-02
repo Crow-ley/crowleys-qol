@@ -5,7 +5,7 @@ import { RSR_ID, isD20, usesRsrFlagRolls, getRolls, getUsedEntries, rulesVersion
  * ROLL MODIFIER ENGINE
  *
  * Abilities that change a d20 roll after it lands in chat (Bardic
- * Inspiration, Tactical Mind, Portent, ...) all need the same things:
+ * Inspiration, Tactical Mind, Cutting Words, ...) all need the same things:
  * find the roll total on screen, show a button, handle the click, and
  * save the changed roll. This file does all of that once.
  *
@@ -27,6 +27,12 @@ import { RSR_ID, isD20, usesRsrFlagRolls, getRolls, getUsedEntries, rulesVersion
  *               Do the work. source is the document from findSource's uuid.
  *   usedTooltip(entry)
  *               Optional. Text shown when hovering the "already used" marker.
+ *   refund({ message, entryIndex, entry, actor })
+ *               Optional. Give back whatever use() spent. The marker for an
+ *               entry saved with refundable: true (and not refunded: true)
+ *               becomes a button that calls this.
+ *   refundTooltip(entry)
+ *               Optional. Text shown when hovering that refund button.
  */
 
 /** Every registered modifier, by id. */
@@ -34,6 +40,12 @@ const MODIFIERS = new Map();
 
 /** CSS class on each clickable button. */
 const BUTTON = "crowleys-qol-mod-button";
+
+/** CSS class on a "used" marker that can be clicked to refund. */
+const REFUND = "crowleys-qol-mod-refund";
+
+/** Anything of ours that reacts to a click. */
+const CLICKABLE = `.${BUTTON}, .${REFUND}`;
 
 /** CSS class on the box that holds our buttons and markers. */
 const BOX = "crowleys-qol-mods";
@@ -175,8 +187,9 @@ function decorateTotal(totalElement, message, rollIndex, { shift = false } = {})
   if (!message.isContentVisible) return;
 
   const used = getUsedEntries(message);
-  const markers = used.map(entry => makeUsedMarker(entry));
-  const buttons = findButtons(message, rollIndex, used);
+  const actor = actorUserCanActFor(message);
+  const markers = used.map((entry, index) => makeUsedMarker(entry, index, message, actor));
+  const buttons = actor ? findButtons(message, rollIndex, used, actor) : [];
   if (!markers.length && !buttons.length) return;
 
   const box = document.createElement("span");
@@ -189,18 +202,26 @@ function decorateTotal(totalElement, message, rollIndex, { shift = false } = {})
 }
 
 /**
- * Build a button for every modifier the current user could use on this roll.
- * @returns {HTMLButtonElement[]}
+ * The actor who made this roll, if the current user may change the roll for
+ * them. Otherwise null, and the user only sees markers.
+ * @returns {Actor|null}
  */
-function findButtons(message, rollIndex, used) {
+function actorUserCanActFor(message) {
   // Only the people who own the roller should see buttons for their own roll.
   const actor = ChatMessage.getSpeakerActor(message.speaker);
-  if (!actor?.isOwner) return [];
+  if (!actor?.isOwner) return null;
 
   // We have to edit the message to change its total. Players can only edit
   // messages they created, so skip messages this user isn't allowed to edit.
-  if (!message.canUserModify(game.user, "update")) return [];
+  if (!message.canUserModify(game.user, "update")) return null;
+  return actor;
+}
 
+/**
+ * Build a button for every modifier the current user could use on this roll.
+ * @returns {HTMLButtonElement[]}
+ */
+function findButtons(message, rollIndex, used, actor) {
   const rules = rulesVersion();
   const roll = getRolls(message)[rollIndex];
   const context = { message, roll, rollIndex };
@@ -250,12 +271,19 @@ function makeButton(modifier, message, rollIndex, source) {
 /**
  * After a modifier has been used, show a faded copy of its image with what
  * it did (like "+5"), so the table can see what happened.
+ *
+ * If the entry can still be refunded and this user may act for the roller,
+ * the marker is a button instead, carrying the same data- attributes as the
+ * use buttons so the page-level click listener can handle it.
  */
-function makeUsedMarker(entry) {
+function makeUsedMarker(entry, index, message, actor) {
   const modifier = MODIFIERS.get(entry.id);
-  const marker = document.createElement("span");
+  const canRefund = !!actor && !!modifier?.refund && entry.refundable && !entry.refunded;
+
+  const marker = document.createElement(canRefund ? "button" : "span");
   marker.classList.add("crowleys-qol-mod-used");
-  marker.dataset.tooltip = modifier?.usedTooltip?.(entry) ?? entry.name ?? "";
+  marker.dataset.tooltip = (canRefund ? modifier.refundTooltip?.(entry) : modifier?.usedTooltip?.(entry))
+    ?? entry.name ?? "";
 
   const img = document.createElement("img");
   img.src = entry.img;
@@ -265,6 +293,20 @@ function makeUsedMarker(entry) {
   text.textContent = entry.text ?? "";
 
   marker.append(img, text);
+
+  if (canRefund) {
+    marker.type = "button";
+    marker.classList.add(REFUND);
+    marker.setAttribute("aria-label", marker.dataset.tooltip);
+    marker.dataset.action = "refund";
+    marker.dataset.modifier = modifier.id;
+    marker.dataset.messageId = message.id;
+    marker.dataset.entryIndex = String(index);
+
+    const icon = document.createElement("i");
+    icon.classList.add("fa-solid", "fa-rotate-left");
+    marker.append(icon);
+  }
   return marker;
 }
 
@@ -286,10 +328,10 @@ function listenForButtonClicks() {
   // up being the row. So we also check the click's screen position against
   // every one of our buttons on the page.
   const isOurs = event => {
-    const direct = event.target instanceof Element && event.target.closest(`.${BUTTON}`);
+    const direct = event.target instanceof Element && event.target.closest(CLICKABLE);
     if (direct) return direct;
 
-    for (const button of document.querySelectorAll(`.${BUTTON}`)) {
+    for (const button of document.querySelectorAll(CLICKABLE)) {
       const box = button.getBoundingClientRect();
       if (!box.width || !box.height) continue; // hidden copy
       if (event.clientX >= box.left && event.clientX <= box.right
@@ -314,28 +356,47 @@ function listenForButtonClicks() {
   }, true);
 }
 
-/** Handle a click on any modifier button. */
+/** Handle a click on any modifier button or refund button. */
 async function onButtonClick(button) {
   if (button.disabled) return;
 
   const modifier = MODIFIERS.get(button.dataset.modifier);
   const message = game.messages.get(button.dataset.messageId);
-  const source = fromUuidSync(button.dataset.sourceUuid);
-  const rollIndex = Number(button.dataset.rollIndex);
   const actor = message ? ChatMessage.getSpeakerActor(message.speaker) : null;
-
-  // The ability may have been spent or removed since the button was drawn.
-  if (!modifier || !message || !source || !actor) {
+  if (!modifier || !message || !actor) {
     button.remove();
     return;
   }
 
+  let name;
+  let run;
+  if (button.dataset.action === "refund") {
+    const entryIndex = Number(button.dataset.entryIndex);
+    const entry = getUsedEntries(message)[entryIndex];
+    // Someone may have refunded it already on another client.
+    if (!entry || entry.refunded || !modifier.refund) {
+      button.remove();
+      return;
+    }
+    name = entry.name ?? modifier.id;
+    run = () => modifier.refund({ message, entryIndex, entry, actor });
+  } else {
+    const source = fromUuidSync(button.dataset.sourceUuid);
+    // The ability may have been spent or removed since the button was drawn.
+    if (!source) {
+      button.remove();
+      return;
+    }
+    const rollIndex = Number(button.dataset.rollIndex);
+    name = source.name ?? modifier.id;
+    run = () => modifier.use({ message, rollIndex, actor, source });
+  }
+
   button.disabled = true;
   try {
-    await modifier.use({ message, rollIndex, actor, source });
+    await run();
   } catch (err) {
     console.error(`${MODULE_ID} | ${modifier.id} failed`, err);
-    const name = source.name ?? modifier.id;
     ui.notifications.error(game.i18n.format(`${I18N}.RollMods.Error`, { name }));
     button.disabled = false;
   }

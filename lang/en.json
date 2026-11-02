@@ -8,6 +8,10 @@
       "BardicEffectNames": {
         "Name": "Bardic Inspiration Effect Names",
         "Hint": "Comma separated list of active effect names that count as Bardic Inspiration. Case does not matter."
+      },
+      "TacticalMindEnabled": {
+        "Name": "Tactical Mind Button",
+        "Hint": "2024 rules. Show a Tactical Mind button on failed ability checks for fighters who have a Second Wind use left. Turn this off if another module already handles Tactical Mind."
       }
     },
     "RollMods": {
@@ -19,6 +23,17 @@
       "Used": "{name} used: {formula} rolled {result}",
       "Flavor": "Bardic Inspiration",
       "PromptTitle": "Bardic Inspiration"
+    },
+    "TacticalMind": {
+      "UseDC": "Use {name}: add 1d10. Second Wind ({uses} left) is only spent if the check now succeeds.",
+      "UseNoDC": "Use {name}: add 1d10 and spend a Second Wind use ({uses} left). This roll has no DC, so you can refund the use afterwards if the check still fails.",
+      "Flavor": "Tactical Mind",
+      "Spent": "{name}: 1d10 rolled {result}. A Second Wind use was spent.",
+      "NotSpent": "{name}: 1d10 rolled {result}. The check still failed, so no Second Wind use was spent.",
+      "Refunded": "{name}: 1d10 rolled {result}. The check still failed, so the Second Wind use was given back.",
+      "Refund": "{name}: 1d10 rolled {result}. A Second Wind use was spent. Click to get it back if the check still failed.",
+      "StillFailed": "{name}: the check still failed, so Second Wind was not spent.",
+      "NoUses": "{name}: no Second Wind uses left."
     }
   }
 }

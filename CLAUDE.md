@@ -68,6 +68,7 @@ scripts/
     dice.js          die-finding helpers (flags, class scale values, text, prompt)
     modifiers/       one file per ability
       bardic-inspiration.js
+      tactical-mind.js
 styles/crowleys-qol.css
 lang/en.json
 ```
@@ -85,8 +86,10 @@ Abilities that change a d20 roll after it is in chat are plain objects registere
 | `findSource(actor, { message, roll, rollIndex })` | Return `{ uuid, name, img, label? }` of the effect/item that grants it, or null |
 | `use({ message, rollIndex, actor, source })` | Do the work. Use `rollBonus` and `addBonusToRoll` from `rolls.js` |
 | `usedTooltip(entry)` | Optional hover text for the used marker |
+| `refund({ message, entryIndex, entry, actor })` | Optional. Give back what `use` spent. The marker for an entry saved with `refundable: true` becomes a refund button until the entry has `refunded: true` |
+| `refundTooltip(entry)` | Optional hover text for the refund button |
 
-Used abilities are stored as a list at `flags.crowleys-qol.used` (`{ id, name, img, text, ... }`). `getUsedEntries()` also reads the 0.1.0 flag `flags.crowleys-qol.bardicInspiration`.
+Used abilities are stored as a list at `flags.crowleys-qol.used` (`{ id, name, img, text, ... }`). `getUsedEntries()` also reads the 0.1.0 flag `flags.crowleys-qol.bardicInspiration`. Change an entry later with `updateUsedEntry()`; never reorder the list, since refund buttons store the entry's index.
 
 Save the changed roll before spending the resource (deleting the effect, using an item use), so a failure never costs the player anything.
 
@@ -103,7 +106,7 @@ Save the changed roll before spending the resource (deleting the effect, using a
 
 Only abilities dnd5e doesn't already automate (Guidance, Bless, Lucky's advantage are handled by the system). The goal is reminding players and skipping dice math, not enforcing timing rules, so buttons on the chat card after the roll are fine.
 
-1. **0.3.0 Tactical Mind** (fighter, 2024): on a failed ability check (skills and tools count), spend a Second Wind use to add 1d10. The use is only spent if the check now succeeds. When the roll has a DC, compare it. When it doesn't, spend the use and offer a one-click refund button. Needs a look at how dnd5e 6 stores Second Wind uses and the DC on a check roll.
+1. **0.3.0 Tactical Mind** (fighter, 2024): built. Check messages are `message.type === "check"` (initiative excluded via `system.type`), the DC is `roll.options.target`, Tactical Mind is found by identifier `tactical-mind`, Second Wind through Tactical Mind's `itemUses` consumption target or identifier `second-wind`, and uses are spent through `system.uses.spent`. Chris's Premades had a Tactical Mind automation on v13; its v14 build (2.0.2) doesn't. If it returns, owners can turn ours off with its setting.
 2. **0.4.0 Cutting Words** (bard): button on enemy skill checks (and in 2024, attack and damage rolls if the owner wants them) for the bard's owner. Subtracts the bard's inspiration die and spends a Bardic Inspiration use. Players can't edit GM messages, so this needs a socket (`"socket": true` in module.json) where the GM's client applies the change. Only works on rolls the player can see.
 
 Portent is out of scope. The owner decided against it, so don't build or suggest it.
