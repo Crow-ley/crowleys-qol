@@ -2,7 +2,7 @@
   "id": "crowleys-qol",
   "title": "Crowley's QoL",
   "description": "Quality of life features for the D&D 5e system that feel like they should already be built into Foundry. Adds one-click Bardic Inspiration and Tactical Mind buttons on d20 rolls in chat.",
-  "version": "0.3.0",
+  "version": "0.2.1",
   "authors": [
     {
       "name": "Crowley",

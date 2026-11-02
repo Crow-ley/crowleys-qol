@@ -39,8 +39,10 @@ All prose (chat replies, doc text, README, comments) avoids the tells in Wikiped
 
 ## Versions and releases
 
-- Bump `version` in `module.json` for every change that goes to the owner (0.2.0, 0.3.0, ...). Patch numbers for fixes.
-- Releases are made by the owner on GitHub with a tag like `v0.3.0`. `.github/workflows/release.yml` copies the tag into `module.json`, zips `module.json scripts styles lang LICENSE README.md`, and attaches `module.json` and `module.zip`.
+- Bump `version` in `module.json` for every change that goes to the owner.
+- Patch numbers (0.2.1, 0.2.2, ...) for single features and fixes. Adding one ability like Tactical Mind is a patch.
+- Minor jumps (0.3.0 up to 0.9.0) are saved for big changes, such as a new system the abilities share (the roll modifier engine was one) or a large batch of features. Ask the owner when it isn't clear.
+- Releases are made by the owner on GitHub with a tag like `v0.2.1`. `.github/workflows/release.yml` copies the tag into `module.json`, zips `module.json scripts styles lang LICENSE README.md`, and attaches `module.json` and `module.zip`.
 - Only release versions players would notice. Internal refactors can be committed without a release.
 - The README is owner-maintained. Keep its feature list current when a feature ships, and don't overwrite the owner's edits.
 
@@ -106,8 +108,8 @@ Save the changed roll before spending the resource (deleting the effect, using a
 
 Only abilities dnd5e doesn't already automate (Guidance, Bless, Lucky's advantage are handled by the system). The goal is reminding players and skipping dice math, not enforcing timing rules, so buttons on the chat card after the roll are fine.
 
-1. **0.3.0 Tactical Mind** (fighter, 2024): built. Check messages are `message.type === "check"` (initiative excluded via `system.type`), the DC is `roll.options.target`, Tactical Mind is found by identifier `tactical-mind`, Second Wind through Tactical Mind's `itemUses` consumption target or identifier `second-wind`, and uses are spent through `system.uses.spent`. Chris's Premades had a Tactical Mind automation on v13; its v14 build (2.0.2) doesn't. If it returns, owners can turn ours off with its setting.
-2. **0.4.0 Cutting Words** (bard): button on enemy skill checks (and in 2024, attack and damage rolls if the owner wants them) for the bard's owner. Subtracts the bard's inspiration die and spends a Bardic Inspiration use. Players can't edit GM messages, so this needs a socket (`"socket": true` in module.json) where the GM's client applies the change. Only works on rolls the player can see.
+1. **0.2.1 Tactical Mind** (fighter, 2024): built. Check messages are `message.type === "check"` (initiative excluded via `system.type`), the DC is `roll.options.target`, Tactical Mind is found by identifier `tactical-mind`, Second Wind through Tactical Mind's `itemUses` consumption target or identifier `second-wind`, and uses are spent through `system.uses.spent`. Chris's Premades had a Tactical Mind automation on v13; its v14 build (2.0.2) doesn't. If it returns, owners can turn ours off with its setting.
+2. **Cutting Words** (bard): button on enemy skill checks (and in 2024, attack and damage rolls if the owner wants them) for the bard's owner. Subtracts the bard's inspiration die and spends a Bardic Inspiration use. Players can't edit GM messages, so this needs a socket (`"socket": true` in module.json) where the GM's client applies the change. Only works on rolls the player can see.
 
 Portent is out of scope. The owner decided against it, so don't build or suggest it.
 
