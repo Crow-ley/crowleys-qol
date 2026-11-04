@@ -9,9 +9,11 @@ Quality of life features for the D&D 5e system in Foundry VTT. These are the sma
 
 ## Current V0.1.0 Features
 
+Every button shows up as a round image in a row under the roll in chat, and only for players who own the character. Hover a button to see what it does. A small number on a button is how many uses you have left. After you use one, a faded copy stays on the card with what it added.
+
 ### Bardic Inspiration button
 
-When a player makes a d20 roll (attack, save, ability check, skill, tool) and their character has a Bardic Inspiration effect, the effect's image shows up on the left side of the roll total in chat. Click it and the module:
+When a player makes a d20 roll (attack, save, ability check, skill, tool) and their character has a Bardic Inspiration effect, the effect's image shows up under the roll in chat. Click it and the module:
 
 1. Rolls the Bardic Inspiration die
 2. Adds it to that roll's total
@@ -26,7 +28,7 @@ The die size comes from the bard who gave the inspiration when possible. If the 
 
 ### Tactical Mind button (2024 rules)
 
-When a fighter with Tactical Mind fails an ability check (skills and tools count) and has a Second Wind use left, the Tactical Mind image shows up on the roll total. Click it and the module rolls 1d10 and adds it to the check.
+When a fighter with Tactical Mind fails an ability check (skills and tools count) and has a Second Wind use left, the Tactical Mind image shows up under the roll. Click it and the module rolls 1d10 and adds it to the check.
 
 - If the roll has a DC, the Second Wind use is only spent when the check now succeeds.
 - If the roll has no DC, the use is spent right away. The marker left on the roll becomes a refund button, so if the GM says the check still failed, one click gives the use back.
@@ -34,6 +36,18 @@ When a fighter with Tactical Mind fails an ability check (skills and tools count
 **Settings**
 
 - *Tactical Mind Button*: turn the feature on or off.
+
+### Sneak Attack button
+
+When a rogue rolls damage with a Finesse or Ranged weapon, the Sneak Attack image shows up under the damage roll. Click it and the module rolls your Sneak Attack dice and adds them to that damage as the weapon's damage type. On a critical hit the dice are doubled.
+
+- In combat it only works once per turn. Out of combat there is no limit.
+- The button doesn't show when the attack had disadvantage or missed the target's AC.
+- The module can't see whether an ally is next to the target, so you decide whether the attack qualifies.
+
+**Settings**
+
+- *Sneak Attack Button*: turn the feature on or off.
 
 ## Installation
 

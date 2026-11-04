@@ -42,7 +42,8 @@ export const tacticalMind = {
       uuid: feature.uuid,
       name: feature.name,
       img: feature.img,
-      label: game.i18n.format(`${I18N}.TacticalMind.${key}`, { name: feature.name, uses })
+      label: game.i18n.format(`${I18N}.TacticalMind.${key}`, { name: feature.name, uses }),
+      uses
     };
   },
 

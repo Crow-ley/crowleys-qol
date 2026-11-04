@@ -2,37 +2,29 @@
    Every class starts with "crowleys-qol-" so it can't clash with
    Foundry, dnd5e, or another module. */
 
-/* ---------- Roll modifier buttons on d20 totals ---------- */
+/* ---------- Roll modifier row under a roll ---------- */
 
-/* Lets our box sit inside the roll total. */
-.crowleys-qol-has-mods {
-  position: relative;
-}
-
-/* The box that holds every button and "used" marker, on the left edge. */
+/* The row that holds every button and "used" marker. It sits under the
+   roll, outside dnd5e's own roll button, and wraps onto a second line when
+   there are more icons than fit. */
 .crowleys-qol-mods {
-  position: absolute;
-  left: 4px;
-  top: 50%;
-  transform: translateY(-50%);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  /* dnd5e 6's roll row can tell everything inside it to ignore the mouse,
-     and RSR covers the whole total with a hover overlay. z-index and
-     pointer-events keep our buttons on top and clickable. */
+  justify-content: center;
+  gap: 6px;
+  margin: 4px 0 2px;
+  /* RSR covers some totals with a hover overlay. Keep our row on top and
+     clickable. */
+  position: relative;
   z-index: 3;
   pointer-events: auto !important;
-}
-
-/* When the hit/miss icon is showing on the left edge, sit just to its right. */
-.crowleys-qol-mods.crowleys-qol-shift {
-  left: 36px;
 }
 
 /* ---------- Clickable button ---------- */
 
 .crowleys-qol-mod-button {
+  position: relative;
   flex: none;
   width: 28px;
   height: 28px;
@@ -40,7 +32,6 @@
   margin: 0;
   padding: 0;
   line-height: 0;
-  overflow: hidden;
   cursor: pointer;
   background: transparent;
   border: 1px solid var(--color-border-light-primary, #b5b3a4);
@@ -54,6 +45,7 @@
   height: 100%;
   object-fit: cover;
   border: none;
+  border-radius: 50%;
 }
 
 .crowleys-qol-mod-button:hover,
@@ -65,6 +57,25 @@
 .crowleys-qol-mod-button:disabled {
   opacity: 0.5;
   cursor: wait;
+}
+
+/* Uses left, in the button's top right corner. */
+.crowleys-qol-badge {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  font-size: 10px;
+  font-weight: bold;
+  line-height: 15px;
+  text-align: center;
+  color: #fff;
+  background: #4b4a44;
+  border: 1px solid #fff;
+  border-radius: 8px;
+  pointer-events: none;
 }
 
 /* ---------- Already used marker ---------- */

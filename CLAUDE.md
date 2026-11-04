@@ -65,28 +65,30 @@ scripts/
   constants.js       MODULE_ID, I18N prefix
   settings.js        game.settings.register calls
   roll-mods/
-    engine.js        finds d20 totals in chat, draws buttons and "used" markers, handles clicks
+    engine.js        finds d20 and damage rolls in chat, draws the row of buttons and "used" markers, handles clicks
     rolls.js         read/modify/save a message's rolls (plain dnd5e and RSR), rulesVersion()
     dice.js          die-finding helpers (flags, class scale values, text, prompt)
     modifiers/       one file per ability
       bardic-inspiration.js
       tactical-mind.js
+      sneak-attack.js
 styles/crowleys-qol.css
 lang/en.json
 ```
 
 ### Roll modifier engine
 
-Abilities that change a d20 roll after it is in chat are plain objects registered with `registerRollModifier()` in `main.js`:
+Abilities that change a roll after it is in chat are plain objects registered with `registerRollModifier()` in `main.js`. Buttons appear in registration order.
 
 | Field | Purpose |
 |---|---|
 | `id` | Unique name, also stored on the message when used |
+| `rollType` | `"d20"` (default) or `"damage"`: which roll on the message the button goes under |
 | `rules` | `["modern"]`, `["legacy"]` or both, matched against dnd5e's `rulesVersion` setting |
 | `oncePerRoll` | Hide its button after it's used on that roll |
 | `enabled()` | Optional, e.g. a setting toggle |
-| `findSource(actor, { message, roll, rollIndex })` | Return `{ uuid, name, img, label? }` of the effect/item that grants it, or null |
-| `use({ message, rollIndex, actor, source })` | Do the work. Use `rollBonus` and `addBonusToRoll` from `rolls.js` |
+| `findSource(actor, { message, roll, rollIndex })` | Return `{ uuid, name, img, label?, uses? }` of the effect/item that grants it, or null. `uses` (a number) is drawn as a badge on the button |
+| `use({ message, rollIndex, actor, source })` | Do the work. d20 bonuses use `rollBonus` and `addBonusToRoll`; extra damage builds a `CONFIG.Dice.DamageRoll` and uses `addRollToMessage` (all in `rolls.js`) |
 | `usedTooltip(entry)` | Optional hover text for the used marker |
 | `refund({ message, entryIndex, entry, actor })` | Optional. Give back what `use` spent. The marker for an entry saved with `refundable: true` becomes a refund button until the entry has `refunded: true` |
 | `refundTooltip(entry)` | Optional hover text for the refund button |
@@ -97,11 +99,12 @@ Save the changed roll before spending the resource (deleting the effect, using a
 
 ### Hard-won gotchas (don't undo these)
 
-- **dnd5e 6 redraws cards after `renderChatMessageHTML`**, erasing anything added there. The engine also listens to `dnd5e.renderChatMessage`. Drawing must be idempotent (it checks for an existing `.crowleys-qol-mods` box).
-- **dnd5e 6 attacks are separate hidden messages.** The item card shows `.card-summary[data-message-id]` rows. Decorate those using the message from `data-message-id`, and edit that message.
-- **RSR draws its own `.rsr-multiroll` totals after render hooks finish.** A `MutationObserver` on `document.body` catches them. The owning message id is on `[data-rsr-message-id]`. Use the `.dice-total` without `.ignored`. Older RSR layouts store rolls in `flags.rsreforged.rolls` instead of `message.rolls`; `rolls.js` handles both.
-- **Clicks:** dnd5e may copy card HTML (losing listeners) and the compact roll row swallows pointer events. Buttons carry everything in `data-` attributes, one capture-phase listener on `window` handles clicks, and it falls back to checking the click position against each button's `getBoundingClientRect()`. CSS forces `pointer-events: auto` and a z-index.
-- **Hit/miss icon** only shows for users allowed to see attack results (dnd5e "Attack Roll Visibility"). The box only shifts right (`.crowleys-qol-shift`) when the icon is present.
+- **dnd5e 6 redraws cards after `renderChatMessageHTML`**, erasing anything added there. The engine also listens to `dnd5e.renderChatMessage`. Drawing must be idempotent (it checks whether the anchor's next sibling is already a `.crowleys-qol-mods` row).
+- **dnd5e 6 attacks and damage are separate hidden messages.** The item card shows `.card-summary[data-message-id]` rows. Decorate those using the message from `data-message-id`, and edit that message.
+- **dnd5e 6 draws each roll as `<button class="dice-roll">` inside `section.icon-row`.** Our row goes after that section (0.3.0). Before that our buttons sat inside dnd5e's roll button, which is where the swallowed clicks of 0.1.x came from. Never put our buttons back inside `.dice-roll`.
+- **RSR draws its own sections after render hooks finish.** A `MutationObserver` on `document.body` catches `.rsr-multiroll` (d20, row goes after it) and `.rsr-damage` (damage, row goes after its `.dice-roll`). The owning message id is on `[data-rsr-message-id]`. Older RSR layouts store rolls in `flags.rsreforged.rolls` instead of `message.rolls`; `rolls.js` handles both.
+- **Clicks:** dnd5e may copy card HTML (losing listeners). Buttons carry everything in `data-` attributes, one capture-phase listener on `window` handles clicks, and it falls back to checking the click position against each button's `getBoundingClientRect()`. CSS forces `pointer-events: auto` and a z-index.
+- **Damage on dnd5e 6:** the card total is the sum of every `DamageRoll` in `message.rolls`, and damage is applied per roll by `options.type`. Extra damage is a new roll appended to the message, never merged into the weapon's roll. `isCritical: true` on a new `DamageRoll` makes dnd5e double its dice. Find the attack with `message.getOriginatingMessage().getAssociatedRolls("attack")`, the weapon with `message.getAssociatedItem()`.
 - **Combining rolls** follows the same pattern as RSR's Add Bonus: `RollClass.fromTerms([...cloned terms, OperatorTerm("+"), ...bonus terms])`, copy `options`, delete `rsreforgedCriticalBase`, set `_total` and `_evaluated`.
 
 ## Roadmap
@@ -109,13 +112,15 @@ Save the changed roll before spending the resource (deleting the effect, using a
 Only abilities dnd5e doesn't already automate (Guidance, Bless, Lucky's advantage are handled by the system). The goal is reminding players and skipping dice math, not enforcing timing rules, so buttons on the chat card after the roll are fine.
 
 1. **0.2.1 Tactical Mind** (fighter, 2024): built. Check messages are `message.type === "check"` (initiative excluded via `system.type`), the DC is `roll.options.target`, Tactical Mind is found by identifier `tactical-mind`, Second Wind through Tactical Mind's `itemUses` consumption target or identifier `second-wind`, and uses are spent through `system.uses.spent`. Chris's Premades had a Tactical Mind automation on v13; its v14 build (2.0.2) doesn't. If it returns, owners can turn ours off with its setting.
-2. **Cutting Words** (bard): button on enemy skill checks (and in 2024, attack and damage rolls if the owner wants them) for the bard's owner. Subtracts the bard's inspiration die and spends a Bardic Inspiration use. Players can't edit GM messages, so this needs a socket (`"socket": true` in module.json) where the GM's client applies the change. Only works on rolls the player can see.
+2. **0.3.0 Sneak Attack** (rogue, both rules) and the icon row layout: built. Button on Finesse or Ranged weapon damage, once per turn in combat (actor flag `flags.crowleys-qol.sneakAttackTurn` = `combatId.round.turn`), hidden when the attack had disadvantage or missed a known AC. Dice from the class scale value whose key contains "sneak". The ally-adjacent rule is left to the player. CPR 2.0.2 has 2024 Sneak Attack code, but it needs CAT and only supports dnd5e up to 5.9.9.
+3. **Cunning Strike** (rogue 2024, level 5): later. Trade Sneak Attack dice for effects, needs a pick dialog and saving throws.
+4. **Cutting Words** (bard): button on enemy skill checks (and in 2024, attack and damage rolls if the owner wants them) for the bard's owner. Subtracts the bard's inspiration die and spends a Bardic Inspiration use. Players can't edit GM messages, so this needs a socket (`"socket": true` in module.json) where the GM's client applies the change. Only works on rolls the player can see.
 
 Portent is out of scope. The owner decided against it, so don't build or suggest it.
 
 Later possibilities: spending inspiration on GM-requested rolls (same socket), ammunition recovery after combat, turn-start reminders, a 2014 rules variant per ability.
 
-Before building an ability, check it isn't already handled by dnd5e, RSR, Midi QoL or Chris's Premades (the owner's world uses all of these), and give each ability its own enable setting.
+Before building an ability, check it isn't already handled by dnd5e, RSR, Midi QoL or Chris's Premades, and give each ability its own enable setting. All four are installed, but in the `dfv` world (checked 2026-11-02) only RSR is switched on; CPR, Midi QoL and CAT are off.
 
 ## Testing
 
@@ -123,6 +128,6 @@ There is no Foundry in this environment. Before handing files over:
 
 - `node --check` every changed JS file and parse every JSON file.
 - Confirm every `${I18N}.…` key used in code exists in `lang/en.json`.
-- If the session can run a browser (Playwright/Chromium), smoke test the engine against a fake chat card with stubbed `game`, `Hooks`, `ChatMessage`, `Roll` and `CONFIG.Dice.D20Roll` globals.
+- If the session can run a browser (Playwright/Chromium), smoke test the engine against a fake chat card with stubbed `game`, `Hooks`, `ChatMessage`, `Roll`, `CONFIG.Dice.D20Roll` and `CONFIG.Dice.DamageRoll` globals.
 
 Then ask the owner to test in their world on a plain dnd5e card and an RSR card, as both GM and player, before they commit.

@@ -12,6 +12,10 @@
       "TacticalMindEnabled": {
         "Name": "Tactical Mind Button",
         "Hint": "2024 rules. Show a Tactical Mind button on failed ability checks for fighters who have a Second Wind use left. Turn this off if another module already handles Tactical Mind."
+      },
+      "SneakAttackEnabled": {
+        "Name": "Sneak Attack Button",
+        "Hint": "Show a Sneak Attack button on Finesse and Ranged weapon damage rolls for rogues, once per turn in combat. Turn this off if another module already handles Sneak Attack."
       }
     },
     "RollMods": {
@@ -34,6 +38,13 @@
       "Refund": "{name}: 1d10 rolled {result}. A Second Wind use was spent. Click to get it back if the check still failed.",
       "StillFailed": "{name}: the check still failed, so Second Wind was not spent.",
       "NoUses": "{name}: no Second Wind uses left."
+    },
+    "SneakAttack": {
+      "Use": "Use {name}: add {formula} {type} damage. Once per turn, and you need advantage or an ally next to the target.",
+      "UseCrit": "Use {name}: add {formula} {type} damage, doubled for the critical hit. Once per turn, and you need advantage or an ally next to the target.",
+      "Flavor": "Sneak Attack",
+      "Used": "{name}: {formula} rolled {result} {type} damage.",
+      "AlreadyUsed": "{name} was already used this turn."
     }
   }
 }

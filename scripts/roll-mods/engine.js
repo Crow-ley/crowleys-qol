@@ -1,13 +1,13 @@
 import { MODULE_ID, I18N } from "../constants.js";
-import { RSR_ID, isD20, usesRsrFlagRolls, getRolls, getUsedEntries, rulesVersion } from "./rolls.js";
+import { RSR_ID, isD20, isDamage, usesRsrFlagRolls, getRolls, getUsedEntries, rulesVersion } from "./rolls.js";
 
 /**
  * ROLL MODIFIER ENGINE
  *
- * Abilities that change a d20 roll after it lands in chat (Bardic
- * Inspiration, Tactical Mind, Cutting Words, ...) all need the same things:
- * find the roll total on screen, show a button, handle the click, and
- * save the changed roll. This file does all of that once.
+ * Abilities that change a roll after it lands in chat (Bardic Inspiration,
+ * Tactical Mind, Sneak Attack, ...) all need the same things: find the roll
+ * on screen, show a button, handle the click, and save the changed roll.
+ * This file does all of that once.
  *
  * Each ability is a small "modifier" object registered with
  * registerRollModifier(). It only has to answer two questions:
@@ -16,13 +16,16 @@ import { RSR_ID, isD20, usesRsrFlagRolls, getRolls, getUsedEntries, rulesVersion
  *
  * Modifier fields:
  *   id          Unique name, also used to remember it was used.
+ *   rollType    Which roll it works on: "d20" (the default) or "damage".
  *   rules       Which dnd5e rules it supports: ["modern"], ["legacy"], or both.
  *   oncePerRoll true if it can only be used once on the same roll.
  *   enabled()   Optional. Return false to hide it (for example a setting is off).
  *   findSource(actor, context)
- *               Return { uuid, name, img } of the effect, item, or actor that
- *               grants the ability, or null if this actor can't use it here.
- *               context is { message, roll, rollIndex }.
+ *               Return { uuid, name, img, label?, uses? } of the effect, item,
+ *               or actor that grants the ability, or null if this actor can't
+ *               use it here. uses is a number drawn as a badge on the button,
+ *               for abilities with limited uses. context is
+ *               { message, roll, rollIndex }.
  *   use({ message, rollIndex, actor, source })
  *               Do the work. source is the document from findSource's uuid.
  *   usedTooltip(entry)
@@ -38,6 +41,9 @@ import { RSR_ID, isD20, usesRsrFlagRolls, getRolls, getUsedEntries, rulesVersion
 /** Every registered modifier, by id. */
 const MODIFIERS = new Map();
 
+/** How to recognise each kind of roll a modifier can work on. */
+const ROLL_TYPES = { d20: isD20, damage: isDamage };
+
 /** CSS class on each clickable button. */
 const BUTTON = "crowleys-qol-mod-button";
 
@@ -47,7 +53,7 @@ const REFUND = "crowleys-qol-mod-refund";
 /** Anything of ours that reacts to a click. */
 const CLICKABLE = `.${BUTTON}, .${REFUND}`;
 
-/** CSS class on the box that holds our buttons and markers. */
+/** CSS class on the row that holds our buttons and markers. */
 const BOX = "crowleys-qol-mods";
 
 /**
@@ -72,8 +78,13 @@ export function initRollModifiers() {
   listenForButtonClicks();
 }
 
+/** The roll type a modifier works on. Older modifiers only had d20 rolls. */
+function rollTypeOf(modifier) {
+  return modifier?.rollType ?? "d20";
+}
+
 /* -------------------------------------------- */
-/*  Finding the roll total on screen            */
+/*  Finding the roll on screen                  */
 /* -------------------------------------------- */
 
 /**
@@ -87,53 +98,61 @@ function onRenderChatMessage(message, html) {
   const element = html instanceof HTMLElement ? html : html?.[0];
   if (!element) return;
 
-  // dnd5e 6 item cards: an attack is its own hidden "attack" message, and
-  // the item card shows a summary row of it. Each summary row carries that
-  // attack message's id, so decorate it using that message.
+  // dnd5e 6 item cards: an attack or damage roll is its own hidden message,
+  // and the item card shows a summary row of it. Each summary row carries
+  // that message's id, so decorate it using that message.
   for (const summary of element.querySelectorAll(".card-summary[data-message-id]")) {
     const source = game.messages.get(summary.dataset.messageId);
-    if (source) decorateRollIn(summary, source);
+    if (source) decorateRollsIn(summary, source);
   }
 
   // RSR cards are handled by watchForRsrCards instead.
   if (usesRsrFlagRolls(message)) return;
 
-  // A standalone roll card (saves, checks, or attacks shown on their own).
-  decorateRollIn(element, message);
+  // A standalone roll card (checks, saves, attacks or damage shown on their own).
+  decorateRollsIn(element, message);
 }
 
 /**
- * Find the d20 roll of `message` inside `container` and decorate its total.
+ * Find each kind of roll `message` has inside `container` and draw a row
+ * of buttons under it.
  */
-function decorateRollIn(container, message) {
-  const rollIndex = getRolls(message).findIndex(isD20);
-  if (rollIndex === -1) return;
-
-  // dnd5e draws each roll as its own ".dice-roll" block, in the same order
-  // as message.rolls. A summary row may only show one, so fall back to it.
+function decorateRollsIn(container, message) {
+  const rolls = getRolls(message);
+  // dnd5e draws each roll as its own ".dice-roll" button, in the same order
+  // as message.rolls. A damage card draws one for all its damage rolls, and
+  // a summary row may only show one, so fall back to the first.
   const rollElements = container.querySelectorAll(".dice-roll");
-  const rollElement = rollElements[rollIndex] ?? rollElements[0];
-  if (!rollElement) return;
-  const totalElement = rollElement.querySelector(".dice-total") ?? rollElement;
 
-  // dnd5e 6 shows the hit/miss mark on the left of the roll row for people
-  // allowed to see it. Make room for it only when it's there.
-  const hasHitIcon = !!rollElement.querySelector(".icons i, .icons dnd5e-icon");
-  decorateTotal(totalElement, message, rollIndex, { shift: hasHitIcon });
+  for (const [rollType, test] of Object.entries(ROLL_TYPES)) {
+    const rollIndex = rolls.findIndex(test);
+    if (rollIndex === -1) continue;
+    const rollElement = rollElements[rollIndex] ?? rollElements[0];
+    if (!rollElement) continue;
+
+    // dnd5e 6 wraps each roll in a "section.icon-row" with a dice icon on
+    // the left. Our row goes after that section, outside the roll's own
+    // button, so a click on ours is never a click on theirs.
+    const section = rollElement.closest(".icon-row");
+    const anchor = section && container.contains(section) ? section : rollElement;
+    decorateRoll(anchor, message, rollIndex, rollType);
+  }
 }
 
 /**
- * RSR cards. RSR builds its attack and check sections after Foundry's
- * render hooks have already finished, so a render hook never sees them.
- * Instead we watch the page for RSR's ".rsr-multiroll" totals being added.
+ * RSR cards. RSR builds its attack, check and damage sections after
+ * Foundry's render hooks have already finished, so a render hook never sees
+ * them. Instead we watch the page for RSR's totals being added.
  */
 function watchForRsrCards() {
   if (!game.modules.get(RSR_ID)?.active) return;
 
   const scan = node => {
     if (node.nodeType !== Node.ELEMENT_NODE) return;
-    if (node.matches(".rsr-multiroll")) decorateRsrTotal(node);
-    for (const found of node.querySelectorAll(".rsr-multiroll")) decorateRsrTotal(found);
+    for (const found of [node, ...node.querySelectorAll(".rsr-multiroll, .rsr-damage")]) {
+      if (found.matches(".rsr-multiroll")) decorateRsrRoll(found, found, "d20");
+      else if (found.matches(".rsr-damage")) decorateRsrRoll(found, found.closest(".dice-roll") ?? found, "damage");
+    }
   };
 
   const observer = new MutationObserver(records => {
@@ -146,29 +165,22 @@ function watchForRsrCards() {
 }
 
 /**
- * Decorate one RSR total.
- * @param {HTMLElement} multiroll  RSR's ".rsr-multiroll" element.
+ * Decorate one RSR roll.
+ * @param {HTMLElement} found    RSR's ".rsr-multiroll" (d20) or ".rsr-damage" element.
+ * @param {HTMLElement} anchor   The element our row goes after.
+ * @param {string} rollType      "d20" or "damage".
  */
-function decorateRsrTotal(multiroll) {
+function decorateRsrRoll(found, anchor, rollType) {
   // RSR sections carry the id of the message that owns the roll.
-  // On dnd5e 6 that is the separate attack/check message, not the item card.
-  const host = multiroll.closest("[data-rsr-message-id], [data-message-id]");
+  // On dnd5e 6 that is the separate attack/check/damage message, not the item card.
+  const host = found.closest("[data-rsr-message-id], [data-message-id]");
   const id = host?.dataset.rsrMessageId ?? host?.dataset.messageId;
   const message = game.messages.get(id);
   if (!message) return;
 
-  const rollIndex = getRolls(message).findIndex(isD20);
+  const rollIndex = getRolls(message).findIndex(ROLL_TYPES[rollType]);
   if (rollIndex === -1) return;
-
-  // With advantage RSR shows both d20s; the one that doesn't count is ".ignored".
-  const totalElement = multiroll.querySelector(".dice-total:not(.ignored)")
-    ?? multiroll.querySelector(".dice-total");
-  if (!totalElement) return;
-
-  // RSR puts the hit/miss icon on the left edge, but only for people allowed
-  // to see it (dnd5e's "Attack Roll Visibility" setting).
-  const hasHitIcon = !!totalElement.querySelector(".icons i");
-  decorateTotal(totalElement, message, rollIndex, { shift: hasHitIcon });
+  decorateRoll(anchor, message, rollIndex, rollType);
 }
 
 /* -------------------------------------------- */
@@ -176,29 +188,34 @@ function decorateRsrTotal(multiroll) {
 /* -------------------------------------------- */
 
 /**
- * Decide what to draw on a roll total: a faded marker for each modifier
- * already used, then a button for each modifier this user can still use.
+ * Draw a row under a roll: a faded marker for each modifier already used on
+ * it, then a button for each modifier this user can still use. The row
+ * wraps onto a second line when there are many.
+ *
+ * @param {HTMLElement} anchor  The element the row goes after.
+ * @param {string} rollType     "d20" or "damage". Only modifiers for that kind of roll are shown.
  */
-function decorateTotal(totalElement, message, rollIndex, { shift = false } = {}) {
-  // Never draw twice on the same total.
-  if (totalElement.querySelector(`.${BOX}`)) return;
+function decorateRoll(anchor, message, rollIndex, rollType) {
+  // Never draw twice after the same roll.
+  if (anchor.nextElementSibling?.classList.contains(BOX)) return;
 
   // Hidden rolls (blind GM rolls etc.) show "???" to players. Leave them alone.
   if (!message.isContentVisible) return;
 
+  // Keep each entry's position in the full list: refund buttons store it.
   const used = getUsedEntries(message);
   const actor = actorUserCanActFor(message);
-  const markers = used.map((entry, index) => makeUsedMarker(entry, index, message, actor));
-  const buttons = actor ? findButtons(message, rollIndex, used, actor) : [];
+  const markers = used
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => rollTypeOf(MODIFIERS.get(entry.id)) === rollType)
+    .map(({ entry, index }) => makeUsedMarker(entry, index, message, actor));
+  const buttons = actor ? findButtons(message, rollIndex, rollType, used, actor) : [];
   if (!markers.length && !buttons.length) return;
 
-  const box = document.createElement("span");
-  box.classList.add(BOX);
-  if (shift) box.classList.add("crowleys-qol-shift");
-  box.append(...markers, ...buttons);
-
-  totalElement.classList.add("crowleys-qol-has-mods");
-  totalElement.prepend(box);
+  const row = document.createElement("div");
+  row.classList.add(BOX);
+  row.append(...markers, ...buttons);
+  anchor.after(row);
 }
 
 /**
@@ -221,13 +238,14 @@ function actorUserCanActFor(message) {
  * Build a button for every modifier the current user could use on this roll.
  * @returns {HTMLButtonElement[]}
  */
-function findButtons(message, rollIndex, used, actor) {
+function findButtons(message, rollIndex, rollType, used, actor) {
   const rules = rulesVersion();
   const roll = getRolls(message)[rollIndex];
   const context = { message, roll, rollIndex };
   const buttons = [];
 
   for (const modifier of MODIFIERS.values()) {
+    if (rollTypeOf(modifier) !== rollType) continue;
     if (modifier.rules && !modifier.rules.includes(rules)) continue;
     if (modifier.enabled && !modifier.enabled()) continue;
     if (modifier.oncePerRoll && used.some(entry => entry.id === modifier.id)) continue;
@@ -243,7 +261,7 @@ function findButtons(message, rollIndex, used, actor) {
   return buttons;
 }
 
-/** One clickable image button. */
+/** One clickable image button, with a uses-left badge when the ability has one. */
 function makeButton(modifier, message, rollIndex, source) {
   const label = source.label ?? source.name;
 
@@ -265,6 +283,13 @@ function makeButton(modifier, message, rollIndex, source) {
   img.src = source.img;
   img.alt = "";
   button.append(img);
+
+  if (Number.isFinite(source.uses)) {
+    const badge = document.createElement("span");
+    badge.classList.add("crowleys-qol-badge");
+    badge.textContent = String(source.uses);
+    button.append(badge);
+  }
   return button;
 }
 
@@ -318,15 +343,15 @@ function makeUsedMarker(entry, index, message, actor) {
  * One listener for the whole page, added once at startup.
  *
  * It listens in the "capture" phase on window, which runs before any
- * listener on the chat card itself. That's how we beat dnd5e's own
- * "click the total to open the breakdown" handler to the click.
+ * listener on the chat card itself, so nothing on the card can react to a
+ * click meant for us.
  */
 function listenForButtonClicks() {
-  // The browser normally reports the clicked element as event.target. But on
-  // dnd5e 6's compact roll row, another element can sit on top of our button
-  // or swallow mouse events for everything inside it, so event.target ends
-  // up being the row. So we also check the click's screen position against
-  // every one of our buttons on the page.
+  // The browser normally reports the clicked element as event.target. Up to
+  // 0.2.x our buttons sat inside dnd5e's own roll button, where something
+  // else could end up as event.target. They now sit in their own row, but
+  // checking the click's screen position against every one of our buttons
+  // costs little and keeps clicks working if a card layout changes again.
   const isOurs = event => {
     const direct = event.target instanceof Element && event.target.closest(CLICKABLE);
     if (direct) return direct;

@@ -34,4 +34,14 @@ export function registerSettings() {
     default: true,
     requiresReload: false
   });
+
+  game.settings.register(MODULE_ID, "sneakAttackEnabled", {
+    name: `${I18N}.Settings.SneakAttackEnabled.Name`,
+    hint: `${I18N}.Settings.SneakAttackEnabled.Hint`,
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    requiresReload: false
+  });
 }

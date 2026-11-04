@@ -16,6 +16,12 @@ export function isD20(roll) {
   return !!D20Roll && roll instanceof D20Roll;
 }
 
+/** Is this one of dnd5e's damage (or healing) rolls? */
+export function isDamage(roll) {
+  const DamageRoll = CONFIG.Dice.DamageRoll ?? globalThis.dnd5e?.dice?.DamageRoll;
+  return !!DamageRoll && roll instanceof DamageRoll;
+}
+
 /**
  * On older RSR card layouts, RSR keeps the real rolls in
  * flags.rsreforged.rolls instead of message.rolls. On dnd5e 6 cards it
@@ -51,6 +57,17 @@ export function isAbilityCheck(message) {
   if (message.type === "check") return message.system?.type !== "initiative";
   const type = message.system?.roll?.type ?? message.flags?.dnd5e?.roll?.type;
   return ["ability", "skill", "tool"].includes(type);
+}
+
+/**
+ * Is this message a damage roll (not healing)?
+ * dnd5e 6 gives damage messages the type "damage". Older messages kept the
+ * roll type in flags.dnd5e.roll.type instead.
+ */
+export function isDamageMessage(message) {
+  if (message.type === "damage") return true;
+  const type = message.system?.roll?.type ?? message.flags?.dnd5e?.roll?.type;
+  return type === "damage";
 }
 
 /**
@@ -121,6 +138,21 @@ export async function addBonusToRoll(message, rollIndex, bonus, usedEntry) {
   combined._evaluated = true;
   rolls[rollIndex] = combined;
 
+  await saveRolls(message, rolls, usedEntry);
+}
+
+/**
+ * Add a whole new roll to a chat message and save it, with a record of what
+ * was used. Used for extra damage: dnd5e totals every damage roll in the
+ * message, and applies each one by its own damage type.
+ *
+ * @param {ChatMessage} message
+ * @param {Roll} roll         An evaluated roll to add.
+ * @param {object} usedEntry  What to remember, see engine.js "used markers".
+ */
+export async function addRollToMessage(message, roll, usedEntry) {
+  const rolls = getRolls(message);
+  rolls.push(roll);
   await saveRolls(message, rolls, usedEntry);
 }
 

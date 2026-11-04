@@ -3,6 +3,7 @@ import { registerSettings } from "./settings.js";
 import { registerRollModifier, initRollModifiers } from "./roll-mods/engine.js";
 import { bardicInspiration } from "./roll-mods/modifiers/bardic-inspiration.js";
 import { tacticalMind } from "./roll-mods/modifiers/tactical-mind.js";
+import { sneakAttack } from "./roll-mods/modifiers/sneak-attack.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -21,9 +22,11 @@ Hooks.once("init", () => {
   // different system, do nothing at all.
   if (game.system.id !== "dnd5e") return;
 
-  // Abilities that change a d20 roll after it lands in chat.
+  // Abilities that change a roll after it lands in chat.
   // To add a new one, write a file in roll-mods/modifiers/ and register it here.
+  // Buttons appear in this order.
   registerRollModifier(bardicInspiration);
   registerRollModifier(tacticalMind);
+  registerRollModifier(sneakAttack);
   initRollModifiers();
 });
