@@ -16,6 +16,14 @@
       "SneakAttackEnabled": {
         "Name": "Sneak Attack Button",
         "Hint": "Show a Sneak Attack button on Finesse and Ranged weapon damage rolls for rogues, once per turn in combat. Turn this off if another module already handles Sneak Attack."
+      },
+      "MultiRayEnabled": {
+        "Name": "Multiple Rays Button",
+        "Hint": "Show a button on Scorching Ray, Magic Missile and Eldritch Blast cards that rolls the next ray, dart or beam without casting again. Shift-click rolls all that are left."
+      },
+      "ChromaticOrbEnabled": {
+        "Name": "Chromatic Orb Leap Button",
+        "Hint": "2024 rules. Show a leap button on Chromatic Orb damage rolls where two or more d8s match, as long as the casting has leaps left."
       }
     },
     "RollMods": {
@@ -45,6 +53,16 @@
       "Flavor": "Sneak Attack",
       "Used": "{name}: {formula} rolled {result} {type} damage.",
       "AlreadyUsed": "{name} was already used this turn."
+    },
+    "MultiRay": {
+      "NextRay": "{name}: roll the next ray, attack and damage ({left} of {total} left). Target first. Shift-click rolls every ray left. Alt for advantage, Ctrl for disadvantage.",
+      "NextBeam": "{name}: roll the next beam, attack and damage ({left} of {total} left). Target first. Shift-click rolls every beam left. Alt for advantage, Ctrl for disadvantage.",
+      "NextDart": "{name}: roll the next dart's damage ({left} of {total} left). Shift-click rolls every dart left."
+    },
+    "ChromaticOrb": {
+      "Leap": "{name}: two d8s match, so the orb can leap. Target a different creature within 30 feet, then click to roll a new attack and damage ({left} leaps left).",
+      "Leaped": "leap",
+      "Used": "{name} leaped to a new target from this roll."
     }
   }
 }

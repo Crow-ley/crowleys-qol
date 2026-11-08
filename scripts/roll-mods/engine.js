@@ -17,6 +17,9 @@ import { RSR_ID, isD20, isDamage, usesRsrFlagRolls, getRolls, getUsedEntries, ru
  * Modifier fields:
  *   id          Unique name, also used to remember it was used.
  *   rollType    Which roll it works on: "d20" (the default) or "damage".
+ *               "usage" puts the button at the bottom of an activity's own
+ *               card (the card a spell or feature posts when it is used),
+ *               under every roll made from it. Its rollIndex is -1.
  *   rules       Which dnd5e rules it supports: ["modern"], ["legacy"], or both.
  *   oncePerRoll true if it can only be used once on the same roll.
  *   enabled()   Optional. Return false to hide it (for example a setting is off).
@@ -26,8 +29,9 @@ import { RSR_ID, isD20, isDamage, usesRsrFlagRolls, getRolls, getUsedEntries, ru
  *               use it here. uses is a number drawn as a badge on the button,
  *               for abilities with limited uses. context is
  *               { message, roll, rollIndex }.
- *   use({ message, rollIndex, actor, source })
+ *   use({ message, rollIndex, actor, source, event })
  *               Do the work. source is the document from findSource's uuid.
+ *               event is the click, so a modifier can react to Shift and co.
  *   usedTooltip(entry)
  *               Optional. Text shown when hovering the "already used" marker.
  *   refund({ message, entryIndex, entry, actor })
@@ -109,8 +113,32 @@ function onRenderChatMessage(message, html) {
   // RSR cards are handled by watchForRsrCards instead.
   if (usesRsrFlagRolls(message)) return;
 
+  // An activity's own card, for buttons that belong to the whole use.
+  if (message.type === "usage") decorateCard(element, message);
+
   // A standalone roll card (checks, saves, attacks or damage shown on their own).
   decorateRollsIn(element, message);
+}
+
+/**
+ * Draw a row of "usage" buttons at the very bottom of an activity's card,
+ * after its description, its summary rows and any sections RSR adds, so it
+ * sits under the newest roll.
+ */
+function decorateCard(element, message) {
+  const content = element.querySelector(".message-content") ?? element;
+  if (content.querySelector(`:scope > .${BOX}`)) return;
+  if (!message.isContentVisible) return;
+
+  const actor = actorUserCanActFor(message);
+  if (!actor) return;
+  const buttons = findButtons(message, -1, "usage", getUsedEntries(message), actor);
+  if (!buttons.length) return;
+
+  const row = document.createElement("div");
+  row.classList.add(BOX, "crowleys-qol-card-row");
+  row.append(...buttons);
+  content.append(row);
 }
 
 /**
@@ -240,7 +268,7 @@ function actorUserCanActFor(message) {
  */
 function findButtons(message, rollIndex, rollType, used, actor) {
   const rules = rulesVersion();
-  const roll = getRolls(message)[rollIndex];
+  const roll = rollIndex >= 0 ? getRolls(message)[rollIndex] : null;
   const context = { message, roll, rollIndex };
   const buttons = [];
 
@@ -377,12 +405,12 @@ function listenForButtonClicks() {
     if (!button) return;
     event.preventDefault();
     event.stopPropagation();
-    onButtonClick(button);
+    onButtonClick(button, event);
   }, true);
 }
 
 /** Handle a click on any modifier button or refund button. */
-async function onButtonClick(button) {
+async function onButtonClick(button, event) {
   if (button.disabled) return;
 
   const modifier = MODIFIERS.get(button.dataset.modifier);
@@ -414,7 +442,7 @@ async function onButtonClick(button) {
     }
     const rollIndex = Number(button.dataset.rollIndex);
     name = source.name ?? modifier.id;
-    run = () => modifier.use({ message, rollIndex, actor, source });
+    run = () => modifier.use({ message, rollIndex, actor, source, event });
   }
 
   button.disabled = true;

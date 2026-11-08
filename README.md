@@ -49,6 +49,26 @@ When a rogue rolls damage with a Finesse or Ranged weapon, the Sneak Attack imag
 
 - *Sneak Attack Button*: turn the feature on or off.
 
+### Multiple rays: Scorching Ray, Magic Missile, Eldritch Blast
+
+Foundry rolls one ray, dart or beam when you cast these spells. After that, a button with the spell's image shows at the bottom of the spell's chat card, with a small number for how many are left (Scorching Ray at 3rd level makes 4 rays, for example). Each click rolls the next one without casting again or using another spell slot:
+
+- Scorching Ray and Eldritch Blast roll an attack, then its damage (doubled on a critical hit, skipped on a known miss). Target the creature first, so you can split rays between enemies.
+- Magic Missile rolls the next dart's damage.
+- Shift-click rolls every one that is left at your current target. Alt gives advantage and Ctrl disadvantage on the attack.
+
+**Settings**
+
+- *Multiple Rays Button*: turn the feature on or off.
+
+### Chromatic Orb leap (2024 rules)
+
+When two or more of the orb's d8s show the same number, a leap button shows under that damage roll. Target a different creature within 30 feet and click it to roll a new attack and damage of the same type, without casting again. The number on the button is how many leaps the casting has left (one per slot level).
+
+**Settings**
+
+- *Chromatic Orb Leap Button*: turn the feature on or off.
+
 ## Installation
 
 In Foundry's Setup screen, go to Add-on Modules, click Install Module, and paste this manifest URL:

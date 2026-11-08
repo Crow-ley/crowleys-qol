@@ -68,10 +68,13 @@ scripts/
     engine.js        finds d20 and damage rolls in chat, draws the row of buttons and "used" markers, handles clicks
     rolls.js         read/modify/save a message's rolls (plain dnd5e and RSR), rulesVersion()
     dice.js          die-finding helpers (flags, class scale values, text, prompt)
+    card-rolls.js    rollFromCard(): another attack/damage from an activity's card, linked by system.origin, spends nothing
     modifiers/       one file per ability
       bardic-inspiration.js
       tactical-mind.js
       sneak-attack.js
+      chromatic-orb.js   leap button under orb damage with matching d8s
+      multi-ray.js       next ray/dart/beam button on Scorching Ray, Magic Missile, Eldritch Blast cards
 styles/crowleys-qol.css
 lang/en.json
 ```
@@ -83,12 +86,12 @@ Abilities that change a roll after it is in chat are plain objects registered wi
 | Field | Purpose |
 |---|---|
 | `id` | Unique name, also stored on the message when used |
-| `rollType` | `"d20"` (default) or `"damage"`: which roll on the message the button goes under |
+| `rollType` | `"d20"` (default) or `"damage"`: which roll on the message the button goes under. `"usage"`: the button goes at the bottom of an activity's own card (`message.type === "usage"`), `rollIndex` is -1 |
 | `rules` | `["modern"]`, `["legacy"]` or both, matched against dnd5e's `rulesVersion` setting |
 | `oncePerRoll` | Hide its button after it's used on that roll |
 | `enabled()` | Optional, e.g. a setting toggle |
 | `findSource(actor, { message, roll, rollIndex })` | Return `{ uuid, name, img, label?, uses? }` of the effect/item that grants it, or null. `uses` (a number) is drawn as a badge on the button |
-| `use({ message, rollIndex, actor, source })` | Do the work. d20 bonuses use `rollBonus` and `addBonusToRoll`; extra damage builds a `CONFIG.Dice.DamageRoll` and uses `addRollToMessage` (all in `rolls.js`) |
+| `use({ message, rollIndex, actor, source, event })` | Do the work. `event` is the click (Shift, Alt, Ctrl). d20 bonuses use `rollBonus` and `addBonusToRoll`; extra damage builds a `CONFIG.Dice.DamageRoll` and uses `addRollToMessage` (all in `rolls.js`) |
 | `usedTooltip(entry)` | Optional hover text for the used marker |
 | `refund({ message, entryIndex, entry, actor })` | Optional. Give back what `use` spent. The marker for an entry saved with `refundable: true` becomes a refund button until the entry has `refunded: true` |
 | `refundTooltip(entry)` | Optional hover text for the refund button |
@@ -105,6 +108,8 @@ Save the changed roll before spending the resource (deleting the effect, using a
 - **RSR draws its own sections after render hooks finish.** A `MutationObserver` on `document.body` catches `.rsr-multiroll` (d20, row goes after it) and `.rsr-damage` (damage, row goes after its `.dice-roll`). The owning message id is on `[data-rsr-message-id]`. Older RSR layouts store rolls in `flags.rsreforged.rolls` instead of `message.rolls`; `rolls.js` handles both.
 - **Clicks:** dnd5e may copy card HTML (losing listeners). Buttons carry everything in `data-` attributes, one capture-phase listener on `window` handles clicks, and it falls back to checking the click position against each button's `getBoundingClientRect()`. CSS forces `pointer-events: auto` and a z-index.
 - **Damage on dnd5e 6:** the card total is the sum of every `DamageRoll` in `message.rolls`, and damage is applied per roll by `options.type`. Extra damage is a new roll appended to the message, never merged into the weapon's roll. `isCritical: true` on a new `DamageRoll` makes dnd5e double its dice. Find the attack with `message.getOriginatingMessage().getAssociatedRolls("attack")`, the weapon with `message.getAssociatedItem()`.
+- **RSR hides the usage card's Attack and Damage buttons** once it shows that roll (`representedActions` in RSR's `native-render.js`). That's why multi-ray spells need our own button. Extra rolls from a card go through `rollFromCard()`, which calls the activity's `rollAttack`/`rollDamage` with `{ data: { system: { origin: usage.id } } }` and no dialog. Never pass the click event to dnd5e there: `BasicRoll.buildPost` takes `system.origin` from `event.target.closest("[data-message-id]")`, which can be a different message's summary row.
+- **Cast level** is `item.getRollData().item.level` on `message.getAssociatedItem({ scaled: true })`. `item.system.level` is the spell's base level. Count rolls already made from a card with `usage.getAssociatedRolls("attack" | "damage")`.
 - **Combining rolls** follows the same pattern as RSR's Add Bonus: `RollClass.fromTerms([...cloned terms, OperatorTerm("+"), ...bonus terms])`, copy `options`, delete `rsreforgedCriticalBase`, set `_total` and `_evaluated`.
 
 ## Roadmap
@@ -113,8 +118,9 @@ Only abilities dnd5e doesn't already automate (Guidance, Bless, Lucky's advantag
 
 1. **0.2.1 Tactical Mind** (fighter, 2024): built. Check messages are `message.type === "check"` (initiative excluded via `system.type`), the DC is `roll.options.target`, Tactical Mind is found by identifier `tactical-mind`, Second Wind through Tactical Mind's `itemUses` consumption target or identifier `second-wind`, and uses are spent through `system.uses.spent`. Chris's Premades had a Tactical Mind automation on v13; its v14 build (2.0.2) doesn't. If it returns, owners can turn ours off with its setting.
 2. **0.3.0 Sneak Attack** (rogue, both rules) and the icon row layout: built. Button on Finesse or Ranged weapon damage, once per turn in combat (actor flag `flags.crowleys-qol.sneakAttackTurn` = `combatId.round.turn`), hidden when the attack had disadvantage or missed a known AC. Dice from the class scale value whose key contains "sneak". The ally-adjacent rule is left to the player. CPR 2.0.2 has 2024 Sneak Attack code, but it needs CAT and only supports dnd5e up to 5.9.9.
-3. **Cunning Strike** (rogue 2024, level 5): later. Trade Sneak Attack dice for effects, needs a pick dialog and saving throws.
-4. **Cutting Words** (bard): button on enemy skill checks (and in 2024, attack and damage rolls if the owner wants them) for the bard's owner. Subtracts the bard's inspiration die and spends a Bardic Inspiration use. Players can't edit GM messages, so this needs a socket (`"socket": true` in module.json) where the GM's client applies the change. Only works on rolls the player can see.
+3. **0.3.1 Multiple rays and Chromatic Orb leap**: built. Next ray/dart/beam button on Scorching Ray (`level + 1`), Magic Missile (`level + 2`) and Eldritch Blast (`floor((cantripLevel + 1) / 6) + 1`) cards, Shift-click rolls all. Chromatic Orb (2024) leap button under damage with matching d8s, max leaps = cast level. Witch Bolt was left out on purpose: its Player's Handbook item already has a slot-free "Bonus Action Damage" activity on the sheet.
+4. **Cunning Strike** (rogue 2024, level 5): later. Trade Sneak Attack dice for effects, needs a pick dialog and saving throws.
+5. **Cutting Words** (bard): button on enemy skill checks (and in 2024, attack and damage rolls if the owner wants them) for the bard's owner. Subtracts the bard's inspiration die and spends a Bardic Inspiration use. Players can't edit GM messages, so this needs a socket (`"socket": true` in module.json) where the GM's client applies the change. Only works on rolls the player can see.
 
 Portent is out of scope. The owner decided against it, so don't build or suggest it.
 

@@ -44,4 +44,24 @@ export function registerSettings() {
     default: true,
     requiresReload: false
   });
+
+  game.settings.register(MODULE_ID, "multiRayEnabled", {
+    name: `${I18N}.Settings.MultiRayEnabled.Name`,
+    hint: `${I18N}.Settings.MultiRayEnabled.Hint`,
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    requiresReload: false
+  });
+
+  game.settings.register(MODULE_ID, "chromaticOrbEnabled", {
+    name: `${I18N}.Settings.ChromaticOrbEnabled.Name`,
+    hint: `${I18N}.Settings.ChromaticOrbEnabled.Hint`,
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    requiresReload: false
+  });
 }

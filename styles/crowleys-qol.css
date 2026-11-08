@@ -21,6 +21,11 @@
   pointer-events: auto !important;
 }
 
+/* The row at the bottom of a spell's own card (Scorching Ray and co). */
+.crowleys-qol-mods.crowleys-qol-card-row {
+  margin: 6px 0 2px;
+}
+
 /* ---------- Clickable button ---------- */
 
 .crowleys-qol-mod-button {

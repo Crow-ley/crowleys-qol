@@ -172,6 +172,15 @@ export async function saveRolls(message, rolls, usedEntry) {
 }
 
 /**
+ * Remember that a modifier was used on a message without changing its rolls,
+ * for abilities that make new rolls elsewhere (like a Chromatic Orb leap).
+ */
+export async function addUsedEntry(message, usedEntry) {
+  const used = [...getUsedEntries(message), usedEntry];
+  await message.update({ [`flags.${MODULE_ID}.used`]: used });
+}
+
+/**
  * Change one entry in the message's list of used modifiers, for example to
  * mark a refund. `index` is the entry's position in getUsedEntries().
  */

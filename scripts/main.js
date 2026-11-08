@@ -4,6 +4,8 @@ import { registerRollModifier, initRollModifiers } from "./roll-mods/engine.js";
 import { bardicInspiration } from "./roll-mods/modifiers/bardic-inspiration.js";
 import { tacticalMind } from "./roll-mods/modifiers/tactical-mind.js";
 import { sneakAttack } from "./roll-mods/modifiers/sneak-attack.js";
+import { multiRay } from "./roll-mods/modifiers/multi-ray.js";
+import { chromaticOrb } from "./roll-mods/modifiers/chromatic-orb.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -28,5 +30,7 @@ Hooks.once("init", () => {
   registerRollModifier(bardicInspiration);
   registerRollModifier(tacticalMind);
   registerRollModifier(sneakAttack);
+  registerRollModifier(chromaticOrb);
+  registerRollModifier(multiRay);
   initRollModifiers();
 });
