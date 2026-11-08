@@ -1,6 +1,7 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { getRolls, isD20, isDamageMessage, addRollToMessage, getUsedEntries } from "../rolls.js";
+import { isDamageMessage, addRollToMessage, getUsedEntries } from "../rolls.js";
 import { dieFromScale } from "../dice.js";
+import { rollExtraDamage, attackFor, usedThisTurn as usedThisTurnFor, markUsedThisTurn } from "../damage-bonus.js";
 
 /**
  * SNEAK ATTACK (rogue, 2014 and 2024 rules)
@@ -100,7 +101,7 @@ export function sneakAttackFor(actor, message) {
 
   if (!qualifyingWeapon(message.getAssociatedItem?.())) return null;
 
-  const attack = attackRollFor(message);
+  const attack = attackFor(message)?.roll;
   if (attack?.hasDisadvantage) return null;
   if (attack?.isFailure === true) return null; // missed the target's AC
   if (usedThisTurn(actor)) return null;
@@ -117,29 +118,9 @@ export function sneakAttackFor(actor, message) {
  * @returns {Promise<Roll>}
  */
 export async function rollSneakDice(actor, message, rollIndex, formula) {
-  const weaponRoll = getRolls(message)[rollIndex];
-  const type = weaponRoll.options.type;
-
-  // A dnd5e DamageRoll doubles its own dice when isCritical is set, using
-  // the same critical settings as the weapon's roll. Bonus crit dice from
-  // features like Brutal Critical only belong on the weapon's roll.
-  const critical = foundry.utils.deepClone(weaponRoll.options.critical ?? {});
-  delete critical.bonusDice;
-  delete critical.bonusDamage;
-
-  const DamageRoll = CONFIG.Dice.DamageRoll;
-  const roll = new DamageRoll(formula, actor.getRollData(), {
-    type,
-    types: type ? [type] : [],
-    properties: weaponRoll.options.properties,
-    isCritical: weaponRoll.isCritical,
-    critical
+  return rollExtraDamage(actor, message, rollIndex, formula, {
+    flavor: game.i18n.localize(`${I18N}.SneakAttack.Flavor`)
   });
-  await roll.evaluate();
-  const flavor = game.i18n.localize(`${I18N}.SneakAttack.Flavor`);
-  for (const term of roll.terms) term.options.flavor ??= flavor;
-  if (game.dice3d) await game.dice3d.showForRoll(roll, game.user, true);
-  return roll;
 }
 
 /** Sneak Attack needs a Finesse weapon or a Ranged weapon. */
@@ -149,47 +130,14 @@ function qualifyingWeapon(item) {
   return ["simpleR", "martialR"].includes(item.system.type?.value);
 }
 
-/**
- * The attack roll this damage belongs to, if dnd5e can tell us.
- * On dnd5e 6 the attack and damage are separate messages that share an
- * originating message (the item card). dnd5e's own "roll damage" button
- * uses the newest attack from that card the same way.
- * @returns {Roll|null}
- */
-function attackRollFor(message) {
-  const origin = message.getOriginatingMessage?.();
-  if (!origin || origin === message) return null;
-  const attack = origin.getAssociatedRolls?.("attack")?.at(-1);
-  return attack?.rolls?.find(isD20) ?? null;
-}
-
-/**
- * A key for the current turn of a combat this actor is fighting in, or null
- * when they aren't in one. Sneak Attack is once per turn, anyone's turn, so a
- * reaction attack on an enemy's turn counts separately from the rogue's own.
- *
- * Only a started combat with this actor as a combatant counts. Up to 0.3.1
- * any started combat did, so an encounter left running in the tracker (even
- * one not tied to any scene, which Foundry shows everywhere) locked Sneak
- * Attack for rogues who weren't in it.
- */
-function currentTurnKey(actor) {
-  const combat = game.combats?.find(c => c.started && c.combatants?.some(combatant =>
-    combatant.actor === actor || combatant.actor?.uuid === actor.uuid || combatant.actorId === actor.id));
-  if (!combat) return null;
-  return `${combat.id}.${combat.round}.${combat.turn}`;
-}
-
 /** Has this actor already used Sneak Attack this turn? Always false outside combat. */
 export function usedThisTurn(actor) {
-  const key = currentTurnKey(actor);
-  return !!key && actor.getFlag(MODULE_ID, "sneakAttackTurn") === key;
+  return usedThisTurnFor(actor, "sneakAttackTurn");
 }
 
 /** Remember that this actor used Sneak Attack this turn. */
 export async function markSneakAttackUsed(actor) {
-  const key = currentTurnKey(actor);
-  if (key) await actor.setFlag(MODULE_ID, "sneakAttackTurn", key);
+  await markUsedThisTurn(actor, "sneakAttackTurn");
 }
 
 /** "Piercing" for "piercing", or "" when there is no type. */

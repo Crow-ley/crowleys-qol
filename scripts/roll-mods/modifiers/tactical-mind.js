@@ -1,5 +1,6 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { getRolls, rollBonus, addBonusToRoll, updateUsedEntry, isAbilityCheck, rollTarget } from "../rolls.js";
+import { findLinkedItem, changeSpent } from "../items.js";
 
 /**
  * TACTICAL MIND (fighter, 2024 rules)
@@ -115,29 +116,9 @@ function findTacticalMind(actor) {
 }
 
 /**
- * The Second Wind item that Tactical Mind spends.
- * The Player's Handbook version of Tactical Mind has an activity whose
- * consumption target points at Second Wind, so try that first. It can be an
- * item id, a compendium UUID, or an identifier. Otherwise look for the
- * "second-wind" identifier.
+ * The Second Wind item that Tactical Mind spends. The Player's Handbook
+ * version of Tactical Mind points at it, see findLinkedItem() in items.js.
  */
 function findSecondWind(actor, feature) {
-  for (const activity of feature.system.activities ?? []) {
-    for (const target of activity.consumption?.targets ?? []) {
-      if (target.type !== "itemUses" || !target.target) continue;
-      const id = target.target;
-      const item = actor.items.get(id)
-        ?? (id.includes(".") ? actor.sourcedItems?.get(id)?.first() : null)
-        ?? actor.identifiedItems?.get(id)?.first();
-      if (item?.system.uses) return item;
-    }
-  }
-  return actor.identifiedItems?.get("second-wind")?.first() ?? null;
-}
-
-/** Add `amount` to an item's spent uses, kept between 0 and its max. */
-async function changeSpent(item, amount) {
-  const { spent = 0, max = 0 } = item.system.uses;
-  const value = Math.clamp(spent + amount, 0, Math.max(max, 0));
-  await item.update({ "system.uses.spent": value });
+  return findLinkedItem(actor, feature, "second-wind");
 }

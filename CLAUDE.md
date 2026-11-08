@@ -67,14 +67,24 @@ scripts/
   socket.js          askGM() / registerSocketHandler(): player requests that the active GM's client carries out
   roll-mods/
     engine.js        finds d20 and damage rolls in chat, draws the row of buttons and "used" markers, handles clicks
-    rolls.js         read/modify/save a message's rolls (plain dnd5e and RSR), rulesVersion()
+    rolls.js         read/modify/save a message's rolls (plain dnd5e and RSR), rulesVersion(), message type checks, rerollD20()
     dice.js          die-finding helpers (flags, class scale values, text, prompt)
+    items.js         findLinkedItem() (the item a feature spends uses of) and changeSpent()
     card-rolls.js    rollFromCard(): another attack/damage from an activity's card, linked by system.origin, spends nothing
+    damage-bonus.js  rollExtraDamage(), attackFor(), targets, concentration, once-per-turn helpers for damage buttons
     modifiers/       one file per ability
       bardic-inspiration.js
       tactical-mind.js
+      peerless-skill.js    Lore bard: Bardic Inspiration die on a failed check or attack, use spent only on success
+      precision-attack.js  Battle Master: Superiority Die on a missed attack, always spent
+      indomitable.js       fighter: reroll a failed save plus Fighter level (rerollD20)
+      heroic-inspiration.js any character: reroll a d20 while the sheet's inspiration is on (rerollD20)
       sneak-attack.js    also exports sneakAttackFor(), rollSneakDice() and the once-per-turn helpers
       cunning-strike.js  picker next to Sneak Attack, posts the PHB strike activity or asks the GM to roll saves
+      divine-smite.js    slot picker on melee hits, radiant damage added to the hit, spends the slot
+      mark-and-hex.js    Hunter's Mark and Hex dice while concentrating, target must carry the caster's effect
+      colossus-slayer.js 1d8 once per turn when the target is below its HP maximum
+      savage-attacker.js rerolls the weapon's damage roll and keeps the higher
       chromatic-orb.js   leap button under orb damage with matching d8s
       multi-ray.js       next ray/dart/beam button on Scorching Ray, Magic Missile, Eldritch Blast cards
 styles/crowleys-qol.css
@@ -114,6 +124,13 @@ Save the changed roll before spending the resource (deleting the effect, using a
 - **Cast level** is `item.getRollData().item.level` on `message.getAssociatedItem({ scaled: true })`. `item.system.level` is the spell's base level. Count rolls already made from a card with `usage.getAssociatedRolls("attack" | "damage")`.
 - **Socket:** `"socket": true` in module.json only takes effect after the world is relaunched, not on Ctrl+F5. Only `game.users.activeGM` acts on a request, and every handler must re-check what it was sent (actor ownership with `testUserPermission(user, "OWNER")`, that the activity belongs to that actor, the DC read from the activity). The `userId` in a request is sent by the player's client and can't be fully trusted.
 - **Cunning Strike data:** the PHB Cunning Strike and Devious Strikes items have one activity per effect (save activities with the condition's Active Effect, Withdraw is utility), found by activity name. Dice costs are only in the description, so they live in `STRIKES` in `cunning-strike.js`. Sneak Attack and Cunning Strike share one "Sneak Attack used" check per roll and per turn.
+- **Once per turn** for any damage button: `usedThisTurn(actor, flag)` / `markUsedThisTurn(actor, flag)` in `damage-bonus.js`, one actor flag each (`sneakAttackTurn`, `divineSmiteTurn`, `colossusSlayerTurn`, `savageAttackerTurn`). Only a started combat with the actor as a combatant counts.
+- **Whose mark is it:** effects dnd5e applies from a concentration spell carry `flags.dnd5e.dependentOn` (the caster's concentration effect uuid). `hasEffectFrom()` checks that, then `system.origin.activity`. Hunter's Mark's status is `marked`, Hex's is `cursed`. Concentration spells are `actor.concentration.items`.
+- **Targets of a damage roll:** `message.system.targets` (`{ actor, token }` uuids saved when it was rolled), else `game.user.targets`. Colossus Slayer reads the target's HP on the player's side; the owner accepted that the button showing hints at enemy HP.
+- **Rerolling a d20** (Indomitable, Heroic Inspiration) uses `rerollD20()` in `rolls.js`. It builds a fresh `new RollClass("1d20", {}, { ...options, configured: false })`, so dnd5e's own `configureModifiers()` applies the original's advantage mode, Halfling Lucky, Reliable Talent and thresholds again. It keeps `terms.slice(1)` (earlier bonuses), passes the original options to `fromTerms` (so `configured: true` stops a second configuration and the DC colouring survives), and sets `_total` and `_evaluated` by hand like the combining pattern below. It reads `terms[0].total` for the old d20, a dnd5e/Foundry detail. Rerolling an attack leaves its already-rolled damage alone.
+- **Dice scale values** have a number as well as a die: the Battle Master's `superiority` is 4d8 at level 3. `.formula` is `4d8`, `.die` is `d8`. A maneuver rolls one die, so `dieFromScale(actor, "superiority", { single: true })` reads `.die`. The bard's `inspiration` is one die either way.
+- **Messages a reroll or bonus skips:** initiative checks and death saves (`isSettledD20`). dnd5e already acted on those results (combat tracker, death save tally). Indomitable excludes death saves with `isSavingThrow`.
+- **Peerless Skill** is a College of Lore feature (level 14) and covers attacks as well as checks; it spends Bardic Inspiration (found through its activity's consumption target, `findLinkedItem`). Precision Attack spends Combat Superiority the same way. Both skip a natural 20 or natural 1 attack (`roll.isCritical` / `roll.isFumble`).
 - **Combining rolls** follows the same pattern as RSR's Add Bonus: `RollClass.fromTerms([...cloned terms, OperatorTerm("+"), ...bonus terms])`, copy `options`, delete `rsreforgedCriticalBase`, set `_total` and `_evaluated`.
 
 ## Roadmap
@@ -124,7 +141,9 @@ Only abilities dnd5e doesn't already automate (Guidance, Bless, Lucky's advantag
 2. **0.3.0 Sneak Attack** (rogue, both rules) and the icon row layout: built. Button on Finesse or Ranged weapon damage, once per turn in a started combat the rogue is a combatant in (actor flag `flags.crowleys-qol.sneakAttackTurn` = `combatId.round.turn`; until 0.3.2 any started combat counted, so a forgotten encounter locked it), hidden when the attack had disadvantage or missed a known AC. Dice from the class scale value whose key contains "sneak". The ally-adjacent rule is left to the player. CPR 2.0.2 has 2024 Sneak Attack code, but it needs CAT and only supports dnd5e up to 5.9.9.
 3. **0.3.1 Multiple rays and Chromatic Orb leap**: built. Next ray/dart/beam button on Scorching Ray (`level + 1`), Magic Missile (`level + 2`) and Eldritch Blast (`floor((cantripLevel + 1) / 6) + 1`) cards, Shift-click rolls all. Chromatic Orb (2024) leap button under damage with matching d8s, max leaps = cast level. Witch Bolt was left out on purpose: its Player's Handbook item already has a slot-free "Bonus Action Damage" activity on the sheet.
 4. **0.3.2 Cunning Strike** (rogue 2024): built. Second icon next to Sneak Attack opens a picker (1 effect, 2 with Improved Cunning Strike, Devious Strikes options at 14), rolls `(dice - cost)d6`, then posts each effect's PHB activity card. Optional setting (off): the GM's client rolls the targets' saves and applies the effect over the module socket. First use of the socket, which Cutting Words can reuse.
-5. **Cutting Words** (bard): button on enemy skill checks (and in 2024, attack and damage rolls if the owner wants them) for the bard's owner. Subtracts the bard's inspiration die and spends a Bardic Inspiration use. Players can't edit GM messages, so this needs the GM socket (`socket.js`, added in 0.3.2) where the GM's client applies the change. Only works on rolls the player can see.
+5. **0.4.0 Damage bonuses** (2024): built. Divine Smite (spell slot, pact slot or the Paladin's Smite free use, picker with a Fiend/Undead box, once per turn), Hunter's Mark and Hex (while concentrating, target must carry the caster's effect), Colossus Slayer (target below max HP, once per turn), Savage Attacker (reroll the weapon roll, keep the higher, once per turn). All add to the hit's own damage roll instead of dnd5e's separate cards.
+5b. **0.4.0 d20 rerolls and bonuses** (2024): built. Peerless Skill (Lore bard, checks and attacks), Precision Attack (Battle Master, miss against a known AC or no AC, hidden on natural 1 and 20), Indomitable (failed save, plus Fighter level), Heroic Inspiration (any d20 while the sheet's inspiration is on). dnd5e 6.0.6, RSR 6.0.5, Midi QoL 14.0.20 and CPR 2.0.2 handle none of them (checked 2026-11-07; CPR's "Indomitable Might" is the barbarian feature). Rerolls replace the d20 and keep the whole roll's advantage mode, a choice the owner made over letting the player pick one die.
+6. **Cutting Words** (bard): button on enemy skill checks (and in 2024, attack and damage rolls if the owner wants them) for the bard's owner. Subtracts the bard's inspiration die and spends a Bardic Inspiration use. Players can't edit GM messages, so this needs the GM socket (`socket.js`, added in 0.3.2) where the GM's client applies the change. Only works on rolls the player can see.
 
 Portent is out of scope. The owner decided against it, so don't build or suggest it.
 

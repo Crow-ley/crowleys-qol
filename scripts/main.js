@@ -8,6 +8,14 @@ import { cunningStrike } from "./roll-mods/modifiers/cunning-strike.js";
 import { initSocket } from "./socket.js";
 import { multiRay } from "./roll-mods/modifiers/multi-ray.js";
 import { chromaticOrb } from "./roll-mods/modifiers/chromatic-orb.js";
+import { divineSmite } from "./roll-mods/modifiers/divine-smite.js";
+import { huntersMark, hex } from "./roll-mods/modifiers/mark-and-hex.js";
+import { colossusSlayer } from "./roll-mods/modifiers/colossus-slayer.js";
+import { savageAttacker } from "./roll-mods/modifiers/savage-attacker.js";
+import { peerlessSkill } from "./roll-mods/modifiers/peerless-skill.js";
+import { precisionAttack } from "./roll-mods/modifiers/precision-attack.js";
+import { indomitable } from "./roll-mods/modifiers/indomitable.js";
+import { heroicInspiration } from "./roll-mods/modifiers/heroic-inspiration.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -31,8 +39,19 @@ Hooks.once("init", () => {
   // Buttons appear in this order.
   registerRollModifier(bardicInspiration);
   registerRollModifier(tacticalMind);
+  // d20 bonuses and rerolls. Rerolls come last so the bonuses can be added first.
+  registerRollModifier(peerlessSkill);
+  registerRollModifier(precisionAttack);
+  registerRollModifier(indomitable);
+  registerRollModifier(heroicInspiration);
+  // Savage Attacker rerolls the weapon's own dice, so it comes before the add-ons.
+  registerRollModifier(savageAttacker);
   registerRollModifier(sneakAttack);
   registerRollModifier(cunningStrike);
+  registerRollModifier(divineSmite);
+  registerRollModifier(huntersMark);
+  registerRollModifier(hex);
+  registerRollModifier(colossusSlayer);
   registerRollModifier(chromaticOrb);
   registerRollModifier(multiRay);
   initRollModifiers();

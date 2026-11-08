@@ -60,6 +60,39 @@ export function isAbilityCheck(message) {
 }
 
 /**
+ * Is this message an attack roll? dnd5e 6 gives attack messages the type
+ * "attack". Older messages kept the roll type in flags.dnd5e.roll.type.
+ */
+export function isAttackMessage(message) {
+  if (message.type === "attack") return true;
+  const type = message.system?.roll?.type ?? message.flags?.dnd5e?.roll?.type;
+  return type === "attack";
+}
+
+/**
+ * Is this message a saving throw? Death saves don't count: dnd5e reads their
+ * result when it posts the card (hit points, the death save tally), so
+ * changing the roll in chat afterwards wouldn't change the outcome.
+ * dnd5e 6 gives save messages the type "save". Older messages kept the roll
+ * type in flags.dnd5e.roll.type instead.
+ */
+export function isSavingThrow(message) {
+  if (message.type === "save") return message.system?.type !== "death";
+  const type = message.system?.roll?.type ?? message.flags?.dnd5e?.roll?.type;
+  return type === "save";
+}
+
+/**
+ * Is this message a d20 whose result dnd5e has already acted on? That is
+ * initiative (the combat tracker keeps its own copy) and death saves.
+ * Rerolling those in chat wouldn't change the outcome.
+ */
+export function isSettledD20(message) {
+  if (message.type === "check" && message.system?.type === "initiative") return true;
+  return message.type === "save" && message.system?.type === "death";
+}
+
+/**
  * Is this message a damage roll (not healing)?
  * dnd5e 6 gives damage messages the type "damage". Older messages kept the
  * roll type in flags.dnd5e.roll.type instead.
@@ -139,6 +172,65 @@ export async function addBonusToRoll(message, rollIndex, bonus, usedEntry) {
   rolls[rollIndex] = combined;
 
   await saveRolls(message, rolls, usedEntry);
+}
+
+/**
+ * Replace the d20 of one roll in a chat message with a new d20 and save it.
+ * Everything else in the roll stays: modifiers, bonuses added earlier, and
+ * the roll's options (the DC, so the card still turns green or red).
+ * Used by abilities that reroll instead of adding a bonus, like Indomitable
+ * and Heroic Inspiration.
+ *
+ * The new d20 is rolled the way dnd5e configured the original: a fresh
+ * D20Roll built from the original's options, so advantage, disadvantage,
+ * Elven Accuracy, Halfling Lucky and Reliable Talent all apply again.
+ * That keeps the advantage mode and nothing else from the first roll.
+ *
+ * Touches roll internals, like addBonusToRoll does: the finished roll's
+ * `_total` and `_evaluated` are set by hand because Roll has no public way to
+ * swap one term and keep the rest.
+ *
+ * @param {ChatMessage} message
+ * @param {number} rollIndex   Which roll in the message to change.
+ * @param {function(object): object} makeEntry
+ *        Builds the used entry (see engine.js "used markers") once the new
+ *        d20 is known. It gets { previous, result, total }: the old d20, the
+ *        new d20 and the new total.
+ * @param {object} [options]
+ * @param {Roll} [options.bonus]  An evaluated roll to add after rerolling,
+ *        like Indomitable's Fighter level.
+ * @returns {Promise<{previous: number, result: number, total: number}>}
+ */
+export async function rerollD20(message, rollIndex, makeEntry, { bonus = null } = {}) {
+  const rolls = getRolls(message);
+  const original = rolls[rollIndex];
+  const RollClass = original.constructor;
+  const oldDie = original.terms[0];
+  if (!isD20(original) || oldDie?.faces !== 20) throw new Error("Not a roll that starts with a d20");
+
+  const options = foundry.utils.deepClone(original.options);
+  delete options.rsreforgedCriticalBase; // RSR's saved pre-crit copy would bring back the old d20
+
+  // A fresh d20, configured by dnd5e from the original's options.
+  const fresh = new RollClass("1d20", {}, { ...options, configured: false });
+  await fresh.evaluate();
+  if (game.dice3d) await game.dice3d.showForRoll(fresh, game.user, true);
+  const newDie = fresh.terms[0];
+
+  const previous = oldDie.total;
+  const result = newDie.total;
+  const total = original.total - previous + result + (bonus?.total ?? 0);
+
+  const terms = [newDie, ...original.terms.slice(1)];
+  if (bonus) terms.push(new foundry.dice.terms.OperatorTerm({ operator: "+" }), ...bonus.terms);
+  const combined = RollClass.fromTerms(terms, options);
+  combined._total = total;
+  combined._evaluated = true;
+  rolls[rollIndex] = combined;
+
+  const info = { previous, result, total };
+  await saveRolls(message, rolls, makeEntry(info));
+  return info;
 }
 
 /**

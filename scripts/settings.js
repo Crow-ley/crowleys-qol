@@ -35,6 +35,19 @@ export function registerSettings() {
     requiresReload: false
   });
 
+  for (const key of ["indomitableEnabled", "peerlessSkillEnabled", "heroicInspirationEnabled", "precisionAttackEnabled"]) {
+    const name = key.replace(/Enabled$/, "");
+    game.settings.register(MODULE_ID, key, {
+      name: `${I18N}.Settings.${name[0].toUpperCase()}${name.slice(1)}Enabled.Name`,
+      hint: `${I18N}.Settings.${name[0].toUpperCase()}${name.slice(1)}Enabled.Hint`,
+      scope: "world",
+      config: true,
+      type: Boolean,
+      default: true,
+      requiresReload: false
+    });
+  }
+
   game.settings.register(MODULE_ID, "sneakAttackEnabled", {
     name: `${I18N}.Settings.SneakAttackEnabled.Name`,
     hint: `${I18N}.Settings.SneakAttackEnabled.Hint`,
@@ -84,4 +97,18 @@ export function registerSettings() {
     default: true,
     requiresReload: false
   });
+
+  // One on/off switch per 0.4.0 damage button. The setting key is the
+  // language key with a lowercase first letter (DivineSmiteEnabled -> divineSmiteEnabled).
+  for (const key of ["DivineSmiteEnabled", "HuntersMarkEnabled", "HexEnabled", "ColossusSlayerEnabled", "SavageAttackerEnabled"]) {
+    game.settings.register(MODULE_ID, key[0].toLowerCase() + key.slice(1), {
+      name: `${I18N}.Settings.${key}.Name`,
+      hint: `${I18N}.Settings.${key}.Hint`,
+      scope: "world",
+      config: true,
+      type: Boolean,
+      default: true,
+      requiresReload: false
+    });
+  }
 }

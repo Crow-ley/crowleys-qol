@@ -39,14 +39,25 @@ export function dieFromText(text) {
 /**
  * Read a class scale value whose name contains `keyword`, such as the bard's
  * "inspiration" die. dnd5e stores these at actor.system.scale.<class>.<name>.
+ *
+ * A dice scale value also knows how many dice there are. The Battle Master's
+ * "superiority" value is 4d8 at level 3, and a maneuver rolls one of those
+ * dice, so pass `single: true` to read just the die ("d8" becomes "1d8").
+ *
+ * @param {Actor} actor
+ * @param {string} keyword
+ * @param {object} [options]
+ * @param {boolean} [options.single=false]  Ignore the number of dice.
  */
-export function dieFromScale(actor, keyword) {
+export function dieFromScale(actor, keyword, { single = false } = {}) {
   const scale = actor?.system?.scale;
   if (!scale) return null;
   for (const values of Object.values(scale)) {
     for (const [key, value] of Object.entries(values ?? {})) {
       if (!key.toLowerCase().includes(keyword)) continue;
-      const formula = normalizeDie(value?.formula) ?? normalizeDie(value?.die);
+      const formula = single
+        ? normalizeDie(value?.die)
+        : normalizeDie(value?.formula) ?? normalizeDie(value?.die);
       if (formula) return formula;
     }
   }

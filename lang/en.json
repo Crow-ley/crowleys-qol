@@ -32,6 +32,42 @@
       "ChromaticOrbEnabled": {
         "Name": "Chromatic Orb Leap Button",
         "Hint": "2024 rules. Show a leap button on Chromatic Orb damage rolls where two or more d8s match, as long as the casting has leaps left."
+      },
+      "DivineSmiteEnabled": {
+        "Name": "Divine Smite Button",
+        "Hint": "2024 rules. Show a Divine Smite button on melee weapon and Unarmed Strike damage for paladins with the spell. It asks which slot to spend and adds the radiant damage to the hit. Once per turn in combat."
+      },
+      "HuntersMarkEnabled": {
+        "Name": "Hunter's Mark Button",
+        "Hint": "2024 rules. While a ranger concentrates on Hunter's Mark, show a button on attack damage that adds the mark's die. If the hit has a target, only when that target carries the mark."
+      },
+      "HexEnabled": {
+        "Name": "Hex Button",
+        "Hint": "2024 rules. While a caster concentrates on Hex, show a button on attack damage that adds 1d6 necrotic. If the hit has a target, only when that target is hexed by them."
+      },
+      "ColossusSlayerEnabled": {
+        "Name": "Colossus Slayer Button",
+        "Hint": "2024 rules. Show a Colossus Slayer button (1d8, once per turn) on weapon damage for Hunter rangers when the target is missing hit points. Turn this off for rangers using Horde Breaker."
+      },
+      "SavageAttackerEnabled": {
+        "Name": "Savage Attacker Button",
+        "Hint": "2024 rules. Show a Savage Attacker button on weapon damage, once per turn. It rolls the weapon's damage again and keeps the higher total."
+      },
+      "IndomitableEnabled": {
+        "Name": "Indomitable Button",
+        "Hint": "2024 rules. Show an Indomitable button on failed saving throws for fighters with a use left. It rerolls the save, adds the Fighter level and keeps the new result."
+      },
+      "PeerlessSkillEnabled": {
+        "Name": "Peerless Skill Button",
+        "Hint": "2024 rules. Show a Peerless Skill button on failed ability checks and attack rolls for College of Lore bards. It adds the Bardic Inspiration die, and the use is only spent if the roll now succeeds."
+      },
+      "HeroicInspirationEnabled": {
+        "Name": "Heroic Inspiration Button",
+        "Hint": "2024 rules. While a character has Heroic Inspiration on their sheet, show a button on their d20 rolls that rerolls the d20, keeps the new result and turns the inspiration off."
+      },
+      "PrecisionAttackEnabled": {
+        "Name": "Precision Attack Button",
+        "Hint": "2024 rules. Show a Precision Attack button on missed attack rolls for Battle Masters with a Superiority Die left. It adds the die to the attack and spends it."
       }
     },
     "RollMods": {
@@ -94,6 +130,68 @@
       "Leap": "{name}: two d8s match, so the orb can leap. Target a different creature within 30 feet, then click to roll a new attack and damage ({left} leaps left).",
       "Leaped": "leap",
       "Used": "{name} leaped to a new target from this roll."
+    },
+    "DivineSmite": {
+      "Use": "Use {name}: spend a spell slot to add radiant damage to this hit. Bonus Action, once per turn.",
+      "Pick": "Choose how to cast it. The damage for each slot is on the right.",
+      "Free": "Free (Paladin's Smite)",
+      "Slot": "Level {level} slot ({left} left)",
+      "Pact": "Pact slot, level {level} ({left} left)",
+      "Unholy": "The target is a Fiend or an Undead (+1d8)",
+      "Confirm": "Smite",
+      "Used": "{name} ({slot}): {formula} rolled {result} radiant damage.",
+      "AlreadyUsed": "{name} was already cast this turn."
+    },
+    "HuntersMark": {
+      "Use": "Use {name}: add {formula} force damage. Only against the creature you marked.",
+      "Used": "{name}: {formula} rolled {result} force damage."
+    },
+    "Hex": {
+      "Use": "Use {name}: add {formula} necrotic damage. Only against the creature you hexed.",
+      "Used": "{name}: {formula} rolled {result} necrotic damage."
+    },
+    "ColossusSlayer": {
+      "Name": "Colossus Slayer",
+      "Use": "Use Colossus Slayer: add 1d8 damage, once per turn. The target is missing hit points.",
+      "Used": "{name}: {formula} rolled {result} damage.",
+      "AlreadyUsed": "Colossus Slayer was already used this turn."
+    },
+    "SavageAttacker": {
+      "Use": "Use {name}: roll the weapon's damage again and keep the higher total. Once per turn.",
+      "Used": "{name}: the weapon's damage rolled {first} and {second}, so {kept} was kept.",
+      "AlreadyUsed": "{name} was already used this turn."
+    },
+    "HeroicInspiration": {
+      "Name": "Heroic Inspiration",
+      "Use": "Use {name}: reroll this d20 and keep the new result. Your inspiration is used up.",
+      "None": "You no longer have Heroic Inspiration.",
+      "Used": "{name}: the d20 was {previous}, rerolled to {result}."
+    },
+    "Indomitable": {
+      "Use": "Use {name}: reroll this save and add {level} (your Fighter level). You must keep the new roll. {uses} uses left.",
+      "NoUses": "{name}: no uses left.",
+      "Used": "{name}: the d20 was {previous}, rerolled to {result}, plus {level}."
+    },
+    "PeerlessSkill": {
+      "UseDC": "Use {name}: add your Bardic Inspiration die. A Bardic Inspiration use ({uses} left) is only spent if the roll now succeeds.",
+      "UseNoDC": "Use {name}: add your Bardic Inspiration die and spend a use ({uses} left). This roll has no DC or AC, so you can refund the use afterwards if it still failed.",
+      "Flavor": "Peerless Skill",
+      "PromptTitle": "Peerless Skill",
+      "Spent": "{name}: {formula} rolled {result}. A Bardic Inspiration use was spent.",
+      "NotSpent": "{name}: {formula} rolled {result}. The roll still failed, so no Bardic Inspiration use was spent.",
+      "Refunded": "{name}: {formula} rolled {result}. The roll still failed, so the Bardic Inspiration use was given back.",
+      "Refund": "{name}: {formula} rolled {result}. A Bardic Inspiration use was spent. Click to get it back if the roll still failed.",
+      "StillFailed": "{name}: the roll still failed, so Bardic Inspiration was not spent.",
+      "NoUses": "{name}: no Bardic Inspiration uses left."
+    },
+    "PrecisionAttack": {
+      "UseAC": "Use {name}: spend a Superiority Die and add it to this missed attack ({uses} left).",
+      "UseNoAC": "Use {name}: spend a Superiority Die and add it to this attack ({uses} left). There is no AC to compare with, so use it only if the attack missed.",
+      "Flavor": "Precision Attack",
+      "PromptTitle": "Precision Attack",
+      "Used": "{name}: {formula} rolled {result}. A Superiority Die was spent.",
+      "StillMissed": "{name}: the attack still misses. The Superiority Die is spent anyway.",
+      "NoUses": "{name}: no Superiority Dice left."
     }
   }
 }

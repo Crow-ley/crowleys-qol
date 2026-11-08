@@ -37,6 +37,35 @@ When a fighter with Tactical Mind fails an ability check (skills and tools count
 
 - *Tactical Mind Button*: turn the feature on or off.
 
+### Peerless Skill button (2024 rules)
+
+When a College of Lore bard with Peerless Skill fails an ability check or an attack roll and has a Bardic Inspiration use left, the Peerless Skill image shows up under the roll. Click it and the module rolls your Bardic Inspiration die and adds it.
+
+- If the roll has a DC (or the target's AC), the Bardic Inspiration use is only spent when the roll now succeeds.
+- If the roll has no DC, the use is spent right away, and the marker becomes a refund button like Tactical Mind's.
+- It doesn't show on a natural 20 or a natural 1 attack, since the die can't change those.
+
+### Precision Attack button (2024 rules)
+
+When a Battle Master misses with an attack roll and has a Superiority Die left, the Precision Attack image shows up under the roll. Click it and the module rolls one Superiority Die (the size comes from your fighter level), adds it to the attack, and spends the die. As in the rules, the die is spent even if the attack still misses.
+
+- The button shows when the attack missed the target's AC, or when there is no AC to compare with (nothing was targeted), since only you know then whether it missed.
+- It doesn't show on a natural 20 or a natural 1.
+
+### Indomitable button (2024 rules)
+
+When a fighter with Indomitable fails a saving throw and has a use left, the Indomitable image shows up under the roll. Click it and the module rerolls the save, adds your Fighter level, keeps the new result, and spends a use. With advantage or disadvantage the whole save is rolled again with the same mode. Death saves don't get the button.
+
+### Heroic Inspiration button (2024 rules)
+
+While a character has Heroic Inspiration (the star on the character sheet), a Heroic Inspiration image shows up under every d20 roll they make. Click it and the module rerolls the d20, keeps the new result, and turns the inspiration off. The reroll keeps the roll's modifiers and bonuses already added. Initiative and death saves don't get the button.
+
+If you reroll an attack after its damage was already rolled, the damage doesn't change. A reroll that turns into a critical hit needs the damage rolled again.
+
+**Settings**
+
+- *Peerless Skill Button*, *Precision Attack Button*, *Indomitable Button*, *Heroic Inspiration Button*: turn each one on or off.
+
 ### Sneak Attack button
 
 When a rogue rolls damage with a Finesse or Ranged weapon, the Sneak Attack image shows up under the damage roll. Click it and the module rolls your Sneak Attack dice and adds them to that damage as the weapon's damage type. On a critical hit the dice are doubled.
@@ -62,6 +91,26 @@ After the damage, each effect starts:
 
 - *Cunning Strike Button*: turn the feature on or off.
 - *Cunning Strike: Roll Saves Automatically*: off by default.
+
+### Divine Smite button (2024 rules)
+
+Paladins with the Divine Smite spell get a button on melee weapon and Unarmed Strike damage. Click it to choose how to pay: the free Paladin's Smite use, a spell slot, or a Pact Magic slot, each shown with its damage. A box for Fiend or Undead targets adds 1d8 and is ticked for you when the target is one. The radiant damage is added to the hit (doubled on a critical hit) and the slot is spent. It's a Bonus Action, so in combat it works once per turn.
+
+### Hunter's Mark and Hex buttons (2024 rules)
+
+While you concentrate on Hunter's Mark or Hex, a button on your attack damage adds the spell's die: 1d6 Force for Hunter's Mark (bigger with Foe Slayer), 1d6 Necrotic for Hex. If the hit has a target, the button only shows when that target carries your mark or curse.
+
+### Colossus Slayer button (2024 rules)
+
+Hunter rangers get a button on weapon damage that adds 1d8 once per turn, when the target is missing hit points. Rangers who picked Horde Breaker instead can turn it off in the settings.
+
+### Savage Attacker button (2024 rules)
+
+Characters with the Savage Attacker feat get a button on weapon damage, once per turn. It rolls the weapon's damage again and keeps the higher total.
+
+**Settings**
+
+- *Divine Smite Button*, *Hunter's Mark Button*, *Hex Button*, *Colossus Slayer Button*, *Savage Attacker Button*: turn each one on or off.
 
 ### Multiple rays: Scorching Ray, Magic Missile, Eldritch Blast
 
