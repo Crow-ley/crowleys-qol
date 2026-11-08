@@ -17,6 +17,14 @@
         "Name": "Sneak Attack Button",
         "Hint": "Show a Sneak Attack button on Finesse and Ranged weapon damage rolls for rogues, once per turn in combat. Turn this off if another module already handles Sneak Attack."
       },
+      "CunningStrikeEnabled": {
+        "Name": "Cunning Strike Button",
+        "Hint": "2024 rules. Show a Cunning Strike button next to Sneak Attack. It asks which effects to use, rolls the Sneak Attack with fewer dice, and starts each effect."
+      },
+      "CunningStrikeAutoSaves": {
+        "Name": "Cunning Strike: Roll Saves Automatically",
+        "Hint": "Off: each effect posts its own card with a save button and an effect tray for the GM. On: the GM's browser rolls each targeted creature's save and applies the condition on a failure. Needs a GM connected."
+      },
       "MultiRayEnabled": {
         "Name": "Multiple Rays Button",
         "Hint": "Show a button on Scorching Ray, Magic Missile and Eldritch Blast cards that rolls the next ray, dart or beam without casting again. Shift-click rolls all that are left."
@@ -53,6 +61,29 @@
       "Flavor": "Sneak Attack",
       "Used": "{name}: {formula} rolled {result} {type} damage.",
       "AlreadyUsed": "{name} was already used this turn."
+    },
+    "CunningStrike": {
+      "Use": "Use {name}: give up some of your {formula} Sneak Attack dice for up to {max} effect(s). Once per turn, like Sneak Attack.",
+      "Pick": "Choose up to {max} effect(s). Their dice come off your Sneak Attack before it is rolled.",
+      "Left": "Sneak Attack left: {formula}",
+      "Confirm": "Strike",
+      "Cancel": "Cancel",
+      "NeedsKit": "needs a Poisoner's Kit",
+      "Effects": {
+        "poison": "Con save or Poisoned for 1 minute",
+        "trip": "Large or smaller, Dex save or Prone",
+        "withdraw": "move up to half your Speed without Opportunity Attacks",
+        "daze": "Con save or only move, action or Bonus Action next turn",
+        "knockOut": "Con save or Unconscious for 1 minute",
+        "obscure": "Dex save or Blinded until the end of its next turn"
+      },
+      "Used": "{name}: {formula} rolled {result} {type} damage, with {strikes}.",
+      "UsedNoDamage": "{name}: every Sneak Attack die went to {strikes}.",
+      "NoTarget": "{name}: no target, so its card was posted for the GM instead.",
+      "TooBig": "{name}: {target} is larger than Large, so it can't be tripped."
+    },
+    "Socket": {
+      "NoGM": "Crowley's QoL needs a GM connected to do that."
     },
     "MultiRay": {
       "NextRay": "{name}: roll the next ray, attack and damage ({left} of {total} left). Target first. Shift-click rolls every ray left. Alt for advantage, Ctrl for disadvantage.",

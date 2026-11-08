@@ -26,6 +26,29 @@
   margin: 6px 0 2px;
 }
 
+/* ---------- Cunning Strike picker ---------- */
+
+.crowleys-qol-strikes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.crowleys-qol-strike {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.crowleys-qol-strike > span:first-of-type {
+  flex: 1;
+}
+
+.crowleys-qol-strike-cost,
+.crowleys-qol-strike-left {
+  color: var(--color-text-secondary, #666);
+}
+
 /* ---------- Clickable button ---------- */
 
 .crowleys-qol-mod-button {

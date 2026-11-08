@@ -41,13 +41,27 @@ When a fighter with Tactical Mind fails an ability check (skills and tools count
 
 When a rogue rolls damage with a Finesse or Ranged weapon, the Sneak Attack image shows up under the damage roll. Click it and the module rolls your Sneak Attack dice and adds them to that damage as the weapon's damage type. On a critical hit the dice are doubled.
 
-- In combat it only works once per turn. Out of combat there is no limit.
+- In combat it only works once per turn, counted only in a combat your character is part of. Out of combat there is no limit.
 - The button doesn't show when the attack had disadvantage or missed the target's AC.
 - The module can't see whether an ally is next to the target, so you decide whether the attack qualifies.
 
 **Settings**
 
 - *Sneak Attack Button*: turn the feature on or off.
+
+### Cunning Strike button (2024 rules)
+
+Rogues with Cunning Strike get a second button next to Sneak Attack. Click it to choose which effects to use (one, or two with Improved Cunning Strike; Daze, Knock Out and Obscure with Devious Strikes). The effects' dice come off your Sneak Attack before it is rolled, and the rest is added to the damage like the normal Sneak Attack button. Poison needs a Poisoner's Kit in your inventory. Clicking Sneak Attack instead still rolls the full dice in one click.
+
+After the damage, each effect starts:
+
+- By default, the effect's own card is posted with a saving throw button (DC 8 + Dex + proficiency) and the condition for the GM to apply.
+- With *Roll Saves Automatically* on, the GM's Foundry rolls each targeted creature's save and applies the condition on a failure. A GM has to be connected. Target the creature before you click.
+
+**Settings**
+
+- *Cunning Strike Button*: turn the feature on or off.
+- *Cunning Strike: Roll Saves Automatically*: off by default.
 
 ### Multiple rays: Scorching Ray, Magic Missile, Eldritch Blast
 

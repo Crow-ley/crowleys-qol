@@ -4,6 +4,8 @@ import { registerRollModifier, initRollModifiers } from "./roll-mods/engine.js";
 import { bardicInspiration } from "./roll-mods/modifiers/bardic-inspiration.js";
 import { tacticalMind } from "./roll-mods/modifiers/tactical-mind.js";
 import { sneakAttack } from "./roll-mods/modifiers/sneak-attack.js";
+import { cunningStrike } from "./roll-mods/modifiers/cunning-strike.js";
+import { initSocket } from "./socket.js";
 import { multiRay } from "./roll-mods/modifiers/multi-ray.js";
 import { chromaticOrb } from "./roll-mods/modifiers/chromatic-orb.js";
 
@@ -30,7 +32,11 @@ Hooks.once("init", () => {
   registerRollModifier(bardicInspiration);
   registerRollModifier(tacticalMind);
   registerRollModifier(sneakAttack);
+  registerRollModifier(cunningStrike);
   registerRollModifier(chromaticOrb);
   registerRollModifier(multiRay);
   initRollModifiers();
+
+  // Requests from players for things only a GM may do (see socket.js).
+  Hooks.once("ready", initSocket);
 });

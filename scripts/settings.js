@@ -45,6 +45,26 @@ export function registerSettings() {
     requiresReload: false
   });
 
+  game.settings.register(MODULE_ID, "cunningStrikeEnabled", {
+    name: `${I18N}.Settings.CunningStrikeEnabled.Name`,
+    hint: `${I18N}.Settings.CunningStrikeEnabled.Hint`,
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    requiresReload: false
+  });
+
+  game.settings.register(MODULE_ID, "cunningStrikeAutoSaves", {
+    name: `${I18N}.Settings.CunningStrikeAutoSaves.Name`,
+    hint: `${I18N}.Settings.CunningStrikeAutoSaves.Hint`,
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: false,
+    requiresReload: false
+  });
+
   game.settings.register(MODULE_ID, "multiRayEnabled", {
     name: `${I18N}.Settings.MultiRayEnabled.Name`,
     hint: `${I18N}.Settings.MultiRayEnabled.Hint`,

@@ -64,6 +64,7 @@ scripts/
   main.js            entry point: settings, then registers each roll modifier
   constants.js       MODULE_ID, I18N prefix
   settings.js        game.settings.register calls
+  socket.js          askGM() / registerSocketHandler(): player requests that the active GM's client carries out
   roll-mods/
     engine.js        finds d20 and damage rolls in chat, draws the row of buttons and "used" markers, handles clicks
     rolls.js         read/modify/save a message's rolls (plain dnd5e and RSR), rulesVersion()
@@ -72,7 +73,8 @@ scripts/
     modifiers/       one file per ability
       bardic-inspiration.js
       tactical-mind.js
-      sneak-attack.js
+      sneak-attack.js    also exports sneakAttackFor(), rollSneakDice() and the once-per-turn helpers
+      cunning-strike.js  picker next to Sneak Attack, posts the PHB strike activity or asks the GM to roll saves
       chromatic-orb.js   leap button under orb damage with matching d8s
       multi-ray.js       next ray/dart/beam button on Scorching Ray, Magic Missile, Eldritch Blast cards
 styles/crowleys-qol.css
@@ -110,6 +112,8 @@ Save the changed roll before spending the resource (deleting the effect, using a
 - **Damage on dnd5e 6:** the card total is the sum of every `DamageRoll` in `message.rolls`, and damage is applied per roll by `options.type`. Extra damage is a new roll appended to the message, never merged into the weapon's roll. `isCritical: true` on a new `DamageRoll` makes dnd5e double its dice. Find the attack with `message.getOriginatingMessage().getAssociatedRolls("attack")`, the weapon with `message.getAssociatedItem()`.
 - **RSR hides the usage card's Attack and Damage buttons** once it shows that roll (`representedActions` in RSR's `native-render.js`). That's why multi-ray spells need our own button. Extra rolls from a card go through `rollFromCard()`, which calls the activity's `rollAttack`/`rollDamage` with `{ data: { system: { origin: usage.id } } }` and no dialog. Never pass the click event to dnd5e there: `BasicRoll.buildPost` takes `system.origin` from `event.target.closest("[data-message-id]")`, which can be a different message's summary row.
 - **Cast level** is `item.getRollData().item.level` on `message.getAssociatedItem({ scaled: true })`. `item.system.level` is the spell's base level. Count rolls already made from a card with `usage.getAssociatedRolls("attack" | "damage")`.
+- **Socket:** `"socket": true` in module.json only takes effect after the world is relaunched, not on Ctrl+F5. Only `game.users.activeGM` acts on a request, and every handler must re-check what it was sent (actor ownership with `testUserPermission(user, "OWNER")`, that the activity belongs to that actor, the DC read from the activity). The `userId` in a request is sent by the player's client and can't be fully trusted.
+- **Cunning Strike data:** the PHB Cunning Strike and Devious Strikes items have one activity per effect (save activities with the condition's Active Effect, Withdraw is utility), found by activity name. Dice costs are only in the description, so they live in `STRIKES` in `cunning-strike.js`. Sneak Attack and Cunning Strike share one "Sneak Attack used" check per roll and per turn.
 - **Combining rolls** follows the same pattern as RSR's Add Bonus: `RollClass.fromTerms([...cloned terms, OperatorTerm("+"), ...bonus terms])`, copy `options`, delete `rsreforgedCriticalBase`, set `_total` and `_evaluated`.
 
 ## Roadmap
@@ -117,10 +121,10 @@ Save the changed roll before spending the resource (deleting the effect, using a
 Only abilities dnd5e doesn't already automate (Guidance, Bless, Lucky's advantage are handled by the system). The goal is reminding players and skipping dice math, not enforcing timing rules, so buttons on the chat card after the roll are fine.
 
 1. **0.2.1 Tactical Mind** (fighter, 2024): built. Check messages are `message.type === "check"` (initiative excluded via `system.type`), the DC is `roll.options.target`, Tactical Mind is found by identifier `tactical-mind`, Second Wind through Tactical Mind's `itemUses` consumption target or identifier `second-wind`, and uses are spent through `system.uses.spent`. Chris's Premades had a Tactical Mind automation on v13; its v14 build (2.0.2) doesn't. If it returns, owners can turn ours off with its setting.
-2. **0.3.0 Sneak Attack** (rogue, both rules) and the icon row layout: built. Button on Finesse or Ranged weapon damage, once per turn in combat (actor flag `flags.crowleys-qol.sneakAttackTurn` = `combatId.round.turn`), hidden when the attack had disadvantage or missed a known AC. Dice from the class scale value whose key contains "sneak". The ally-adjacent rule is left to the player. CPR 2.0.2 has 2024 Sneak Attack code, but it needs CAT and only supports dnd5e up to 5.9.9.
+2. **0.3.0 Sneak Attack** (rogue, both rules) and the icon row layout: built. Button on Finesse or Ranged weapon damage, once per turn in a started combat the rogue is a combatant in (actor flag `flags.crowleys-qol.sneakAttackTurn` = `combatId.round.turn`; until 0.3.2 any started combat counted, so a forgotten encounter locked it), hidden when the attack had disadvantage or missed a known AC. Dice from the class scale value whose key contains "sneak". The ally-adjacent rule is left to the player. CPR 2.0.2 has 2024 Sneak Attack code, but it needs CAT and only supports dnd5e up to 5.9.9.
 3. **0.3.1 Multiple rays and Chromatic Orb leap**: built. Next ray/dart/beam button on Scorching Ray (`level + 1`), Magic Missile (`level + 2`) and Eldritch Blast (`floor((cantripLevel + 1) / 6) + 1`) cards, Shift-click rolls all. Chromatic Orb (2024) leap button under damage with matching d8s, max leaps = cast level. Witch Bolt was left out on purpose: its Player's Handbook item already has a slot-free "Bonus Action Damage" activity on the sheet.
-4. **Cunning Strike** (rogue 2024, level 5): later. Trade Sneak Attack dice for effects, needs a pick dialog and saving throws.
-5. **Cutting Words** (bard): button on enemy skill checks (and in 2024, attack and damage rolls if the owner wants them) for the bard's owner. Subtracts the bard's inspiration die and spends a Bardic Inspiration use. Players can't edit GM messages, so this needs a socket (`"socket": true` in module.json) where the GM's client applies the change. Only works on rolls the player can see.
+4. **0.3.2 Cunning Strike** (rogue 2024): built. Second icon next to Sneak Attack opens a picker (1 effect, 2 with Improved Cunning Strike, Devious Strikes options at 14), rolls `(dice - cost)d6`, then posts each effect's PHB activity card. Optional setting (off): the GM's client rolls the targets' saves and applies the effect over the module socket. First use of the socket, which Cutting Words can reuse.
+5. **Cutting Words** (bard): button on enemy skill checks (and in 2024, attack and damage rolls if the owner wants them) for the bard's owner. Subtracts the bard's inspiration die and spends a Bardic Inspiration use. Players can't edit GM messages, so this needs the GM socket (`socket.js`, added in 0.3.2) where the GM's client applies the change. Only works on rolls the player can see.
 
 Portent is out of scope. The owner decided against it, so don't build or suggest it.
 

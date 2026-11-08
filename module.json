@@ -2,7 +2,7 @@
   "id": "crowleys-qol",
   "title": "Crowley's QoL",
   "description": "Quality of life features for the D&D 5e system that feel like they should already be built into Foundry. Adds one-click Bardic Inspiration, Tactical Mind and Sneak Attack buttons on rolls in chat, and rolls the extra rays of spells like Scorching Ray without casting again.",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "authors": [
     {
       "name": "Crowley",
@@ -25,6 +25,7 @@
       }
     ]
   },
+  "socket": true,
   "esmodules": [
     "scripts/main.js"
   ],
