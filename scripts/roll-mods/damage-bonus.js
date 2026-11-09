@@ -68,10 +68,24 @@ export function isAttackDamage(message) {
   return message.getAssociatedActivity?.()?.type === "attack" || !!attackFor(message);
 }
 
-/** Is this damage from a weapon (Unarmed Strike is a weapon in dnd5e)? */
+/** The weapon this message's roll was made with (Unarmed Strike is a weapon in dnd5e), or null. */
 export function weaponOf(message) {
   const item = message.getAssociatedItem?.();
   return item?.type === "weapon" ? item : null;
+}
+
+/** "Piercing" for "piercing", or "" when there is no type. */
+export function damageTypeLabel(type) {
+  const label = CONFIG.DND5E.damageTypes?.[type]?.label;
+  return label ? game.i18n.localize(label) : "";
+}
+
+/** Is this creature bigger than `size` (a dnd5e size key like "lg")? */
+export function sizeAbove(actor, size) {
+  const order = Object.keys(CONFIG.DND5E.actorSizes ?? {});
+  const mine = order.indexOf(actor?.system.traits?.size);
+  const limit = order.indexOf(size);
+  return mine !== -1 && limit !== -1 && mine > limit;
 }
 
 /**

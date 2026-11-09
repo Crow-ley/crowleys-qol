@@ -32,9 +32,12 @@ export const tacticalMind = {
     const dc = rollTarget(roll);
     if (dc !== null && roll.total >= dc) return null;
 
-    const feature = findTacticalMind(actor);
+    // dnd5e gives every item an identifier. The 2024 Player's Handbook feature
+    // uses "tactical-mind", and items without one get it from their name.
+    const feature = actor.identifiedItems?.get("tactical-mind")?.first();
     if (!feature) return null;
-    const secondWind = findSecondWind(actor, feature);
+    // The Player's Handbook Tactical Mind points at Second Wind, see findLinkedItem().
+    const secondWind = findLinkedItem(actor, feature, "second-wind");
     const uses = secondWind?.system.uses?.value ?? 0;
     if (uses < 1) return null;
 
@@ -51,7 +54,7 @@ export const tacticalMind = {
   /** Roll 1d10, add it to the check, and spend Second Wind if it should be spent. */
   async use({ message, rollIndex, actor, source: feature }) {
     // Check again: another client may have spent the last use since the button was drawn.
-    const secondWind = findSecondWind(actor, feature);
+    const secondWind = findLinkedItem(actor, feature, "second-wind");
     if ((secondWind?.system.uses?.value ?? 0) < 1) {
       ui.notifications.warn(game.i18n.format(`${I18N}.TacticalMind.NoUses`, { name: feature.name }));
       return;
@@ -106,19 +109,3 @@ export const tacticalMind = {
     return game.i18n.format(`${I18N}.TacticalMind.Refund`, { name: entry.name, result: entry.result });
   }
 };
-
-/**
- * dnd5e gives every item an identifier. The 2024 Player's Handbook feature
- * uses "tactical-mind", and items without one get it from their name.
- */
-function findTacticalMind(actor) {
-  return actor.identifiedItems?.get("tactical-mind")?.first() ?? null;
-}
-
-/**
- * The Second Wind item that Tactical Mind spends. The Player's Handbook
- * version of Tactical Mind points at it, see findLinkedItem() in items.js.
- */
-function findSecondWind(actor, feature) {
-  return findLinkedItem(actor, feature, "second-wind");
-}

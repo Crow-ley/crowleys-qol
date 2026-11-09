@@ -2,7 +2,8 @@ import { MODULE_ID, I18N } from "../../constants.js";
 import { addRollToMessage, addUsedEntry } from "../rolls.js";
 import { askGM, registerSocketHandler } from "../../socket.js";
 import { tokenDocument } from "../distance.js";
-import { sneakAttackFor, rollSneakDice, usedThisTurn, markSneakAttackUsed, damageTypeLabel } from "./sneak-attack.js";
+import { damageTypeLabel, sizeAbove } from "../damage-bonus.js";
+import { sneakAttackFor, rollSneakDice, usedThisTurn, markSneakAttackUsed } from "./sneak-attack.js";
 
 /**
  * CUNNING STRIKE (rogue, 2024 rules)
@@ -157,7 +158,7 @@ async function pickStrikes(feature, strikes, dice, max) {
     const reason = strike.usable ? "" : ` (${game.i18n.localize(`${I18N}.CunningStrike.NeedsKit`)})`;
     return `<label class="crowleys-qol-strike">
       <input type="checkbox" name="strike" value="${strike.key}" data-cost="${strike.cost}" ${strike.usable ? "" : "disabled data-locked"}>
-      <span>${strike.activityDoc.name}: ${label}${reason}</span>
+      <span>${foundry.utils.escapeHTML(strike.activityDoc.name)}: ${label}${reason}</span>
       <span class="crowleys-qol-strike-cost">${strike.cost}d6</span>
     </label>`;
   }).join("");
@@ -287,14 +288,6 @@ registerSocketHandler("cunningStrikeSave", async ({ actorUuid, activityUuid, str
     }
   }
 });
-
-/** Is this creature bigger than `size` (a dnd5e size key like "lg")? */
-function sizeAbove(actor, size) {
-  const order = Object.keys(CONFIG.DND5E.actorSizes ?? {});
-  const mine = order.indexOf(actor.system.traits?.size);
-  const limit = order.indexOf(size);
-  return mine !== -1 && limit !== -1 && mine > limit;
-}
 
 /**
  * Copy a strike's Active Effect onto the target, the way dnd5e's own effect

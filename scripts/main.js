@@ -71,11 +71,12 @@ Hooks.once("init", () => {
   initRollModifiers();
   // The GM's notes and Undo button for masteries used on the wrong result.
   initMasteryNotes();
-  // Advantage from conditions, Sap and Vex, and automatic save failures.
+  // Advantage from conditions, Sap and Vex, automatic save failures, AC5E flags.
   initAdvantage();
-
   // Requests from players for things only a GM may do (see socket.js).
-  Hooks.once("ready", initSocket);
+  // After initAdvantage, which registers the last handler.
+  initSocket();
+
   // One-time fixes to settings saved by older versions.
   Hooks.once("ready", () => {
     migrateSettings().catch(err => console.error(`${MODULE_ID} | settings update failed`, err));

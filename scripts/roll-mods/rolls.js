@@ -12,14 +12,12 @@ export const RSR_ID = "rsreforged";
 
 /** Is this one of dnd5e's d20 rolls (attack, save, check, skill, tool)? */
 export function isD20(roll) {
-  const D20Roll = CONFIG.Dice.D20Roll ?? globalThis.dnd5e?.dice?.D20Roll;
-  return !!D20Roll && roll instanceof D20Roll;
+  return roll instanceof CONFIG.Dice.D20Roll;
 }
 
 /** Is this one of dnd5e's damage (or healing) rolls? */
 export function isDamage(roll) {
-  const DamageRoll = CONFIG.Dice.DamageRoll ?? globalThis.dnd5e?.dice?.DamageRoll;
-  return !!DamageRoll && roll instanceof DamageRoll;
+  return roll instanceof CONFIG.Dice.DamageRoll;
 }
 
 /**

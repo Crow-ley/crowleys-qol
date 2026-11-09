@@ -1,7 +1,7 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { isDamageMessage, addRollToMessage, getUsedEntries } from "../rolls.js";
 import { dieFromScale } from "../dice.js";
-import { rollExtraDamage, attackFor, usedThisTurn as usedThisTurnFor, markUsedThisTurn } from "../damage-bonus.js";
+import { rollExtraDamage, attackFor, damageTypeLabel, usedThisTurn as usedThisTurnFor, markUsedThisTurn } from "../damage-bonus.js";
 
 /**
  * SNEAK ATTACK (rogue, 2014 and 2024 rules)
@@ -138,10 +138,4 @@ export function usedThisTurn(actor) {
 /** Remember that this actor used Sneak Attack this turn. */
 export async function markSneakAttackUsed(actor) {
   await markUsedThisTurn(actor, "sneakAttackTurn");
-}
-
-/** "Piercing" for "piercing", or "" when there is no type. */
-export function damageTypeLabel(type) {
-  const label = CONFIG.DND5E?.damageTypes?.[type]?.label;
-  return label ? game.i18n.localize(label) : "";
 }

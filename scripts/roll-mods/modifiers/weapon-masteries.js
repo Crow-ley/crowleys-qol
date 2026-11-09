@@ -1,7 +1,7 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { getRolls, isD20, isAttackMessage, rollTarget, addUsedEntry, getUsedEntries, updateUsedEntry } from "../rolls.js";
 import { rollFromCard } from "../card-rolls.js";
-import { usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
+import { usedThisTurn, markUsedThisTurn, weaponOf, damageTypeLabel, sizeAbove } from "../damage-bonus.js";
 import { gapBetween, speakerToken, tokenDocument, tokenCenter } from "../distance.js";
 import { askGM, registerSocketHandler } from "../../socket.js";
 
@@ -26,9 +26,13 @@ import { askGM, registerSocketHandler } from "../../socket.js";
  * reads it on the next attack roll and removes it.
  *
  * Anything that changes a creature the player doesn't own (saves, Prone,
- * Slow, Push) runs in the GM's browser over the module socket. The GM side
- * reads the attack message itself and never trusts the numbers it was sent.
+ * Slow, Push) runs in the GM's browser through a GM query (socket.js). The
+ * GM side reads the attack message itself and never trusts the numbers it
+ * was sent. Names that end up in chat HTML are escaped: a token or actor
+ * name is player data.
  */
+
+const safe = value => foundry.utils.escapeHTML(value ?? "");
 
 /** Core Foundry icons, one per mastery. */
 const ICONS = {
@@ -41,9 +45,6 @@ const ICONS = {
   sap: "icons/skills/melee/strike-hammer-destructive-orange.webp",
   vex: "icons/skills/targeting/crosshair-pointed-orange.webp"
 };
-
-/** Every mastery that has a button, for the "which masteries" setting. */
-export const MASTERY_KEYS = Object.keys(ICONS);
 
 /* -------------------------------------------- */
 /*  Shared helpers                              */
@@ -112,12 +113,6 @@ function showFor(roll, needs) {
   return result === "unknown" || result === needs || resultHidden();
 }
 
-/** The weapon this attack was made with. */
-function weaponOf(message) {
-  const item = message.getAssociatedItem?.();
-  return item?.type === "weapon" ? item : null;
-}
-
 /** The ability the attack used and its modifier. */
 function attackAbility(actor, message) {
   const key = message.system?.ability
@@ -131,12 +126,6 @@ function damageTypeOf(message, weapon) {
   const part = message.getAssociatedActivity?.()?.damage?.parts?.[0];
   const types = part?.types ?? weapon?.system.damage?.base?.types;
   return types ? [...types][0] ?? null : null;
-}
-
-/** "Slashing" for "slashing". */
-function damageTypeLabel(type) {
-  const label = CONFIG.DND5E.damageTypes?.[type]?.label;
-  return label ? game.i18n.localize(label) : "";
 }
 
 /**
@@ -163,14 +152,6 @@ function entryFor(modifier, key, text, extra = {}) {
 /** Topple's save DC: 8 + the attack's ability modifier + proficiency bonus. */
 function toppleDC(actor, message) {
   return 8 + attackAbility(actor, message).mod + (actor.system.attributes?.prof ?? 0);
-}
-
-/** Is this creature bigger than `size` (a dnd5e size key like "lg")? */
-function sizeAbove(actor, size) {
-  const order = Object.keys(CONFIG.DND5E.actorSizes ?? {});
-  const mine = order.indexOf(actor?.system.traits?.size);
-  const limit = order.indexOf(size);
-  return mine !== -1 && limit !== -1 && mine > limit;
 }
 
 /**
@@ -308,11 +289,10 @@ export const topple = {
       const sent = await askGM("masteryTopple", { messageId: message.id, target: target.uuid });
       if (sent) return;
     }
+    const text = game.i18n.format(`${I18N}.Masteries.Topple.Request`, { name: masteryName("topple"), target: target.name, dc });
     await ChatMessage.implementation.create({
       speaker: message.speaker,
-      content: `<p>${game.i18n.format(`${I18N}.Masteries.Topple.Request`, {
-        name: masteryName("topple"), target: target.name, dc
-      })}</p><p>[[/save ability=con dc=${dc}]]</p>`
+      content: `<p>${safe(text)}</p><p>[[/save ability=con dc=${dc}]]</p>`
     });
   },
 
@@ -502,7 +482,7 @@ export const push = {
     const { DialogV2 } = foundry.applications.api;
     const distance = await DialogV2.wait({
       window: { title: name, icon: "fa-solid fa-hand" },
-      content: `<p>${game.i18n.format(`${I18N}.Masteries.Push.Pick`, { target: target.name })}</p>`,
+      content: `<p>${safe(game.i18n.format(`${I18N}.Masteries.Push.Pick`, { target: target.name }))}</p>`,
       rejectClose: false,
       buttons: [
         { action: "near", label: feet(5), callback: () => 5 },
@@ -548,9 +528,7 @@ export const nick = {
     return sourceFor("nick", weapon, game.i18n.format(`${I18N}.Masteries.Nick.Info`, { name: masteryName("nick") }), {
       passive: true
     });
-  },
-
-  async use() {}
+  }
 };
 
 /* -------------------------------------------- */
@@ -759,7 +737,7 @@ async function announce(message, text) {
     speaker: source.speaker,
     whisper: source.whisper,
     blind: source.blind,
-    content: `<p>${text}</p>`,
+    content: `<p>${safe(text)}</p>`,
     flags: { [MODULE_ID]: { masteryNote: true } }
   });
 }
@@ -796,7 +774,7 @@ async function noteForGM(attack, key, undo, { applied = false, target = "" } = {
   const note = await ChatMessage.implementation.create({
     speaker: attack.speaker,
     whisper: game.users.filter(user => user.isGM).map(user => user.id),
-    content: `<p>${text}</p>${button}`,
+    content: `<p>${safe(text)}</p>${button}`,
     flags: { [MODULE_ID]: { masteryNote: true, text, undo } }
   });
   // The player's undo marker finds this note through the attack.
@@ -813,7 +791,7 @@ async function runNoteUndo(note) {
   if (!flags?.undo || flags.undone) return;
   await undoMastery(flags.undo);
   await note.update({
-    content: `<p>${flags.text}</p><p><em>${game.i18n.localize(`${I18N}.Masteries.GM.Undone`)}</em></p>`,
+    content: `<p>${safe(flags.text)}</p><p><em>${game.i18n.localize(`${I18N}.Masteries.GM.Undone`)}</em></p>`,
     [`flags.${MODULE_ID}.undone`]: true
   });
 

@@ -198,11 +198,17 @@ export function ac5eReasons(roll, actor, target = null) {
 /*  "once": using the effect up                 */
 /* -------------------------------------------- */
 
-/** Does this effect have an AC5E change with "once" that we read? */
-function hasOnce(effect) {
+/**
+ * Does this effect have an AC5E change with "once" that we read? With
+ * `grantsOnly`, only a grants. change counts: those are the only ones a
+ * player legitimately asks the GM to use up, since a non-grants effect
+ * sits on the roller, who owns it.
+ */
+function hasOnce(effect, { grantsOnly = false } = {}) {
   return changesOf(effect).some(change => {
     const key = parseKey(change?.key);
-    return !!key && !!parseValue(key.kind, change.value)?.once;
+    if (!key || (grantsOnly && !key.grants)) return false;
+    return !!parseValue(key.kind, change.value)?.once;
   });
 }
 
@@ -235,14 +241,15 @@ export async function consumeOnce(rolls) {
 }
 
 /**
- * GM side of consumeOnce. The player's client can't be fully trusted, so
- * only effects that really carry a "once" AC5E change are touched.
+ * GM side of consumeOnce. The request only names effects, so only ones that
+ * really carry a "once" grants. change are touched: effects made to be used
+ * up by an attack against their holder. Nothing else can be removed this way.
  */
 async function onGMUseUp(data) {
   for (const uuid of Array.isArray(data?.uuids) ? data.uuids.slice(0, 20) : []) {
     if (typeof uuid !== "string") continue;
     const effect = await fromUuid(uuid);
-    if (effect?.documentName !== "ActiveEffect" || !hasOnce(effect)) continue;
+    if (effect?.documentName !== "ActiveEffect" || !hasOnce(effect, { grantsOnly: true })) continue;
     await useUp(effect);
   }
 }

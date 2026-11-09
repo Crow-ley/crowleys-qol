@@ -126,10 +126,8 @@ function rollTypeOf(modifier) {
  * @param {ChatMessage} message  The chat message document.
  * @param {HTMLElement} html     The message's HTML element.
  */
-function onRenderChatMessage(message, html) {
-  // Some hooks hand over jQuery instead of a plain element. Unwrap it.
-  const element = html instanceof HTMLElement ? html : html?.[0];
-  if (!element) return;
+function onRenderChatMessage(message, element) {
+  if (!(element instanceof HTMLElement)) return;
 
   // dnd5e 6 item cards: an attack or damage roll is its own hidden message,
   // and the item card shows a summary row of it. Each summary row carries
@@ -448,13 +446,18 @@ function listenForButtonClicks() {
   // The browser normally reports the clicked element as event.target. Up to
   // 0.2.x our buttons sat inside dnd5e's own roll button, where something
   // else could end up as event.target. They now sit in their own row, but
-  // checking the click's screen position against every one of our buttons
-  // costs little and keeps clicks working if a card layout changes again.
+  // checking the click's screen position against our buttons in the same
+  // chat card keeps clicks working if a card layout changes again. Only that
+  // card is checked: up to 0.8.0 every click anywhere measured every button
+  // in the whole chat log.
   const isOurs = event => {
-    const direct = event.target instanceof Element && event.target.closest(CLICKABLE);
+    const target = event.target instanceof Element ? event.target : null;
+    const direct = target?.closest(CLICKABLE);
     if (direct) return direct;
 
-    for (const button of document.querySelectorAll(CLICKABLE)) {
+    const card = target?.closest(".chat-message");
+    if (!card) return null;
+    for (const button of card.querySelectorAll(CLICKABLE)) {
       const box = button.getBoundingClientRect();
       if (!box.width || !box.height) continue; // hidden copy
       if (event.clientX >= box.left && event.clientX <= box.right
