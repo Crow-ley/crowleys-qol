@@ -19,9 +19,11 @@ import { askGM, registerSocketHandler } from "../../socket.js";
  *   Slow    On a hit, the target's Speed drops by 10 feet until your next turn.
  *   Push    On a hit, push a Large or smaller target up to 10 feet away.
  *   Nick    A reminder icon only: it changes how the Light extra attack is taken.
+ *   Sap     On a hit, the target has disadvantage on its next attack (0.6.0).
+ *   Vex     On a hit, advantage on your next attack against the target (0.6.0).
  *
- * Sap and Vex change the next attack roll, so they come with the advantage
- * engine in a later version.
+ * Sap and Vex only place an effect. The advantage engine (advantage.js)
+ * reads it on the next attack roll and removes it.
  *
  * Anything that changes a creature the player doesn't own (saves, Prone,
  * Slow, Push) runs in the GM's browser over the module socket. The GM side
@@ -35,7 +37,9 @@ const ICONS = {
   cleave: "icons/skills/melee/blade-tips-triple-steel.webp",
   slow: "icons/skills/movement/feet-spurred-boots-brown.webp",
   push: "icons/skills/melee/shield-block-bash-blue.webp",
-  nick: "icons/skills/melee/blade-tips-double-blue.webp"
+  nick: "icons/skills/melee/blade-tips-double-blue.webp",
+  sap: "icons/skills/melee/strike-hammer-destructive-orange.webp",
+  vex: "icons/skills/targeting/crosshair-pointed-orange.webp"
 };
 
 /** Every mastery that has a button, for the "which masteries" setting. */
@@ -405,38 +409,61 @@ function isMeleeAttack(message, weapon) {
 /*  Slow                                        */
 /* -------------------------------------------- */
 
-export const slow = {
-  id: "masterySlow",
-  rules: ["modern"],
+/**
+ * Slow, Sap and Vex work the same way: on a hit, the GM's browser puts an
+ * effect on a creature (the target, or for Vex the attacker), the used
+ * marker becomes the player's undo button, and the GM gets an Undo note on
+ * every use. `marker` is the short text on the used marker.
+ */
+function effectMastery(key, marker) {
+  const Key = key.capitalize();
+  return {
+    id: `mastery${Key}`,
+    rules: ["modern"],
 
-  enabled() {
-    return masteryOn("slow");
-  },
+    enabled() {
+      return masteryOn(key);
+    },
 
-  findSource(actor, { message, roll }) {
-    if (masteryOf(actor, message) !== "slow") return null;
-    if (!showFor(roll, "hit")) return null;
-    if (activeUse(message, this.id)) return null;
-    const weapon = weaponOf(message);
-    if (!weapon) return null;
-    return sourceFor("slow", weapon, game.i18n.format(`${I18N}.Masteries.Slow.Use`, { name: masteryName("slow") }));
-  },
+    findSource(actor, { message, roll }) {
+      if (masteryOf(actor, message) !== key) return null;
+      if (!showFor(roll, "hit")) return null;
+      if (activeUse(message, this.id)) return null;
+      const weapon = weaponOf(message);
+      if (!weapon) return null;
+      return sourceFor(key, weapon, game.i18n.format(`${I18N}.Masteries.${Key}.Use`, { name: masteryName(key) }));
+    },
 
-  async use({ message }) {
-    const target = attackTargets(message)[0];
-    if (!target) return needTarget("slow");
-    const sent = await askGM("masterySlow", { messageId: message.id, target: target.uuid });
-    // refundable: the marker becomes the player's undo button.
-    if (sent) await addUsedEntry(message, entryFor(this, "slow", "-10", { target: target.name, refundable: true }));
-  },
+    async use({ message }) {
+      const target = attackTargets(message)[0];
+      if (!target) return needTarget(key);
+      const sent = await askGM(`mastery${Key}`, { messageId: message.id, target: target.uuid });
+      // refundable: the marker becomes the player's undo button.
+      if (sent) await addUsedEntry(message, entryFor(this, key, marker, { target: target.name, refundable: true }));
+    },
 
-  usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.Masteries.Slow.Used`, { name: entry.name, target: entry.target ?? "" });
-  },
+    usedTooltip(entry) {
+      return game.i18n.format(`${I18N}.Masteries.${Key}.Used`, { name: entry.name, target: entry.target ?? "" });
+    },
 
-  refund: askUndo("slow"),
-  refundTooltip: undoTooltip("slow")
-};
+    refund: askUndo(key),
+    refundTooltip: undoTooltip(key)
+  };
+}
+
+export const slow = effectMastery("slow", "-10");
+
+/* -------------------------------------------- */
+/*  Sap and Vex                                 */
+/* -------------------------------------------- */
+
+// Sap: the target has disadvantage on its next attack roll before the start
+// of your next turn. Vex: you have advantage on your next attack roll against
+// the target before the end of your next turn (the hit must deal damage).
+// The GM's browser only places the effect. The advantage engine
+// (advantage.js) finds it when the next attack is rolled, and removes it.
+export const sap = effectMastery("sap", "");
+export const vex = effectMastery("vex", "");
 
 /* -------------------------------------------- */
 /*  Push                                        */
@@ -592,20 +619,81 @@ registerSocketHandler("masterySlow", async (data, user) => {
   };
 
   // Slow doesn't stack: a second hit starts the same effect over.
-  const existing = target.actor.effects.find(effect => effect.getFlag(MODULE_ID, "mastery") === "slow");
-  // What Undo puts back: the earlier Slow's timing, or nothing (delete it).
-  const previous = existing ? (({ start, duration, description, flags }) => ({ start, duration, description, flags }))(existing.toObject()) : null;
-  let effect = existing;
-  if (existing) await existing.update(effectData);
-  else effect = await ActiveEffect.implementation.create(effectData, { parent: target.actor });
+  const { effect, previous } = await placeEffect(target.actor, effectData, effect => effect.getFlag(MODULE_ID, "mastery") === "slow");
 
   // No public chat line: the owner tried one and found the effect on the
   // target enough. The GM gets an Undo for every Slow, hit or miss (the
   // owner's choice), since the effect lingers on a creature the GM runs.
-  await noteForGM(request.message, "slow", effect ? { kind: "slow", token: target.uuid, effect: effect.id, previous } : null, {
+  await noteForGM(request.message, "slow", effect ? { kind: "effect", holder: target.uuid, effect: effect.id, previous } : null, {
     applied: !missed, target: target.name
   });
 });
+
+registerSocketHandler("masterySap", async (data, user) => {
+  const request = await checkRequest("sap", data, user);
+  if (!request) return;
+  const { actor, weapon, target, missed } = request;
+
+  // One Sap at a time is enough: disadvantage doesn't stack. A second hit
+  // starts it over, timed from the newest attacker's turn.
+  const { effect, previous } = await placeEffect(target.actor, {
+    name: game.i18n.localize(`${I18N}.Masteries.Sap.Effect`),
+    img: ICONS.sap,
+    description: game.i18n.format(`${I18N}.Masteries.Sap.Description`, { actor: actor.name }),
+    origin: weapon?.uuid ?? actor.uuid,
+    transfer: false,
+    disabled: false,
+    ...untilYourNextTurn(actor, "turnStart"),
+    flags: { [MODULE_ID]: { mastery: "sap", source: actor.uuid } }
+  }, effect => effect.getFlag(MODULE_ID, "mastery") === "sap");
+
+  await noteForGM(request.message, "sap", effect ? { kind: "effect", holder: target.uuid, effect: effect.id, previous } : null, {
+    applied: !missed, target: target.name
+  });
+});
+
+registerSocketHandler("masteryVex", async (data, user) => {
+  const request = await checkRequest("vex", data, user);
+  if (!request) return;
+  const { actor, weapon, target, missed } = request;
+
+  // Vex goes on the attacker and remembers who was hit: the advantage only
+  // counts against that creature. One Vex per target.
+  const { effect, previous } = await placeEffect(actor, {
+    name: game.i18n.localize(`${I18N}.Masteries.Vex.Effect`),
+    img: ICONS.vex,
+    description: game.i18n.format(`${I18N}.Masteries.Vex.Description`, { target: target.name }),
+    origin: weapon?.uuid ?? actor.uuid,
+    transfer: false,
+    disabled: false,
+    ...untilYourNextTurn(actor, "turnEnd"),
+    flags: { [MODULE_ID]: { mastery: "vex", source: actor.uuid, target: target.uuid, targetActor: target.actor.uuid } }
+  }, effect => effect.getFlag(MODULE_ID, "mastery") === "vex" && effect.getFlag(MODULE_ID, "target") === target.uuid);
+
+  await noteForGM(request.message, "vex", effect ? { kind: "effect", holder: actor.uuid, effect: effect.id, previous } : null, {
+    applied: !missed, target: target.name
+  });
+});
+
+/**
+ * GM side of Slow, Sap and Vex: put a mastery's effect on `holder`, or
+ * start the matching one over if it already has it.
+ * @returns {Promise<{ effect: ActiveEffect|null, previous: object|null }>}
+ *   previous: what Undo puts back (the earlier effect's timing), or null
+ *   when the effect is new and Undo deletes it.
+ */
+async function placeEffect(holder, effectData, matches) {
+  const existing = holder.effects.find(matches);
+  const previous = existing
+    ? (({ start, duration, description, flags }) => ({ start, duration, description, flags }))(existing.toObject())
+    : null;
+  if (existing) {
+    await existing.update(effectData);
+    return { effect: existing, previous };
+  }
+  const effect = await ActiveEffect.implementation.create(effectData, { parent: holder });
+  return { effect: effect ?? null, previous };
+}
 
 registerSocketHandler("masteryPush", async (data, user) => {
   const request = await checkRequest("push", data, user);
@@ -744,7 +832,7 @@ async function runNoteUndo(note) {
  * that attack is undone.
  */
 registerSocketHandler("masteryUndo", async ({ messageId, key }, user) => {
-  if (!["push", "slow"].includes(key)) return;
+  if (!["push", "slow", "sap", "vex"].includes(key)) return;
   const attack = game.messages.get(messageId);
   const actor = attack ? ChatMessage.getSpeakerActor(attack.speaker) : null;
   if (!actor?.testUserPermission?.(user, "OWNER")) return;
@@ -759,9 +847,13 @@ async function undoMastery(undo) {
       if (token) await token.update({ x: undo.from.x, y: undo.from.y, action: "displace" });
       break;
     }
-    case "slow": {
-      const token = await fromUuid(undo.token);
-      const effect = token?.actor?.effects.get(undo.effect);
+    // "slow" is how 0.5.0 notes stored a Slow. Since 0.6.0 Slow, Sap and Vex
+    // all use "effect", with `holder` the token or actor carrying it.
+    case "slow":
+    case "effect": {
+      const doc = await fromUuid(undo.holder ?? undo.token);
+      const actor = doc?.documentName === "Actor" ? doc : doc?.actor;
+      const effect = actor?.effects.get(undo.effect);
       if (!effect) break;
       if (undo.previous) await effect.update(undo.previous);
       else await effect.delete();
@@ -844,6 +936,13 @@ export function initMasteryNotes() {
  * once its duration has passed. A duration of one turn with the attacker as
  * that combatant ends it on the attacker's next turn, whoever's turn it is now.
  * Outside combat it lasts one turn of world time.
+ *
+ * "turnEnd" (Vex) uses two turns. Foundry counts every combatant's turn,
+ * and when the attacker is last in the order, the new round can count one
+ * turn as passed before the attacker's current turn has ended. With one
+ * turn the effect could then end at the end of this turn instead of the
+ * next. Two turns are always used up by the attacker's next turn whenever
+ * the combat has two or more combatants.
  */
 export function untilYourNextTurn(actor, expiry) {
   const combat = game.combats?.find(c => c.started && c.getCombatantsByActor?.(actor)?.length);
@@ -857,6 +956,6 @@ export function untilYourNextTurn(actor, expiry) {
       turn: combat.turn,
       time: game.time.worldTime
     } : { time: game.time.worldTime },
-    duration: { value: 1, units: "turns", expiry }
+    duration: { value: expiry === "turnEnd" ? 2 : 1, units: "turns", expiry }
   };
 }

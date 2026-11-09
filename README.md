@@ -141,11 +141,13 @@ When a character attacks with a weapon they have mastered, the mastery's icon sh
 - **Cleave**: on a melee hit, target a second creature within 5 feet of the first and within your reach, then click to attack it. Its damage has no ability modifier (unless the modifier is negative). Once per turn. Shift-click skips the distance check.
 - **Slow**: on a hit, the target's Speed drops by 10 feet until the start of your next turn. A second hit starts it over instead of stacking.
 - **Push**: on a hit, choose 5 or 10 feet and the target (Large or smaller) is pushed one or two spaces straight away from you, on scenes in feet or meters. It stops at walls.
+- **Sap**: on a hit, the target has Disadvantage on its next attack roll before the start of your next turn. The module adds it to that attack and then removes it.
+- **Vex**: on a hit that deals damage, you have Advantage on your next attack roll against that creature before the end of your next turn. The module adds it to that attack and then removes it.
 - **Nick**: a reminder icon. Hover it to read the rule.
 
-Slow and Push, and Topple's automatic save, need a GM connected. Push posts a short line in chat once it is applied.
+Slow, Push, Sap and Vex, and Topple's automatic save, need a GM connected. Push posts a short line in chat once it is applied.
 
-**Changing your mind on Push or Slow.** After you use Push or Slow, its faded marker on the attack becomes an undo button. Click it and the GM's Foundry moves the creature back or removes Slow, and the button comes back so you can choose again. The GM also gets a private message with an Undo button for every Push and Slow. Sap and Vex come in a later version.
+**Changing your mind on Push, Slow, Sap or Vex.** After you use one of them, its faded marker on the attack becomes an undo button. Click it and the GM's Foundry moves the creature back or removes the effect, and the button comes back so you can choose again. The GM also gets a private message with an Undo button every time one is used.
 
 **When players can't see hit or miss.** dnd5e's Attack Roll Visibility setting hides the result from players by default. Buttons that only showed on a hit or a miss would give the result away, so in that case players see every mastery button on every attack. Whatever they click is applied. If the attack's result says it shouldn't have been (Graze on a hit, the others on a miss), the GM gets a private note with an Undo button that takes it back: the pushed creature returns, Slow or Prone comes off, or the Graze damage card or Cleave attack is deleted. When players can see the result, buttons only show when they apply.
 
@@ -154,6 +156,28 @@ Slow and Push, and Topple's automatic save, need a GM connected. Push posts a sh
 - *Weapon Mastery Buttons*: tick which masteries get a button.
 - *Weapon Masteries: Roll Topple Saves Automatically*: on by default. Off posts a save button for the GM instead.
 - *Weapon Masteries for NPCs*: off by default. On gives NPC weapons with a mastery the buttons too.
+
+If your world saved the *Weapon Mastery Buttons* list before version 0.6.0, Sap and Vex start unticked. Tick them to use them.
+
+### Advantage from conditions
+
+dnd5e applies some conditions to rolls but leaves others out, mostly anything about the creature you attack. The module adds those before the roll:
+
+- Your attacks have Disadvantage while you are Blinded, Frightened, Poisoned, Prone or Restrained, or Grappled (2024 rules) and attacking anyone but the creature grappling you. They have Advantage while you are Invisible.
+- Attacks against a Blinded, Paralyzed, Petrified, Restrained, Stunned or Unconscious creature have Advantage. Attacks against an Invisible creature have Disadvantage. Target the creature before you attack. With two or more creatures targeted, the target's conditions are left out.
+- Frightened creatures have Disadvantage on ability checks.
+- 2014 rules: Exhaustion level 3 gives Disadvantage on attacks. With the encumbrance rules on, Heavily Encumbered gives Disadvantage on Strength, Dexterity and Constitution attacks.
+- A Paralyzed, Petrified, Stunned or Unconscious creature fails Strength and Dexterity saves. The save is still rolled, then its total is set one below the DC, and the card says "Fails automatically".
+
+Advantage and Disadvantage together cancel out, as the rules say. In the roll dialog each reason shows as a small chip above the buttons. Click one to ignore it for that roll, for example when the source of your fear is out of sight. The button you click still decides the roll. In chat, the same reasons show as chips under the roll. Ready Set Roll's quick rolls skip the dialog but still get the reasons.
+
+Prone targets, attacks from 5 feet, ranged attacks next to an enemy and Dodging come in a later version.
+
+**Settings**
+
+- *Condition Rules*: tick which rules apply. All are on by default.
+- *Automatic Strength and Dexterity Save Failures*: on by default.
+- *Show Advantage Reasons on Chat Cards*: on by default.
 
 ## Installation
 

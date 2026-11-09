@@ -71,15 +71,40 @@
       },
       "Masteries": {
         "Name": "Weapon Mastery Buttons",
-        "Hint": "2024 rules. Which weapon masteries get a button on attack rolls. A character only sees it when they have mastered that weapon. Sap and Vex come in a later version."
+        "Hint": "2024 rules. Which weapon masteries get a button on attack rolls. A character only sees it when they have mastered that weapon. Sap and Vex also need the advantage engine, which reads their effect on the next attack."
       },
       "MasteryAutoSaves": {
         "Name": "Weapon Masteries: Roll Topple Saves Automatically",
-        "Hint": "On: the GM's browser rolls the target's Constitution save and makes it Prone on a failure. Off: Topple posts a save button for the GM instead. Slow and Push always need a GM connected."
+        "Hint": "On: the GM's browser rolls the target's Constitution save and makes it Prone on a failure. Off: Topple posts a save button for the GM instead. Slow, Push, Sap and Vex always need a GM connected."
       },
       "NpcMasteries": {
         "Name": "Weapon Masteries for NPCs",
         "Hint": "NPC sheets rarely list masteries. When this is on, an NPC weapon with a mastery set gets the mastery buttons too, for the GM."
+      },
+      "ConditionRules": {
+        "Name": "Condition Rules",
+        "Hint": "Advantage and disadvantage from conditions that dnd5e doesn't apply itself. Untick any rule you'd rather handle at the table. Target rules only count when exactly one creature is targeted. In the roll dialog each reason shows as a chip you can click to ignore for that roll.",
+        "Blinded": "Blinded: Disadvantage on your attacks, Advantage on attacks against you",
+        "Frightened": "Frightened: Disadvantage on your attacks and ability checks",
+        "Grappled": "Grappled (2024): Disadvantage on attacks against anyone but the grappler",
+        "Invisible": "Invisible: Advantage on your attacks, Disadvantage on attacks against you",
+        "Poisoned": "Poisoned: Disadvantage on your attacks (dnd5e already does checks)",
+        "Prone": "Prone: Disadvantage on your attacks",
+        "Restrained": "Restrained: Disadvantage on your attacks, Advantage on attacks against you",
+        "Paralyzed": "Paralyzed: Advantage on attacks against you",
+        "Petrified": "Petrified: Advantage on attacks against you",
+        "Stunned": "Stunned: Advantage on attacks against you",
+        "Unconscious": "Unconscious: Advantage on attacks against you",
+        "Exhaustion": "Exhaustion 3 (2014): Disadvantage on your attacks",
+        "Encumbered": "Heavily Encumbered: Disadvantage on Strength, Dexterity and Constitution attacks"
+      },
+      "AutoFailSaves": {
+        "Name": "Automatic Strength and Dexterity Save Failures",
+        "Hint": "A Paralyzed, Petrified, Stunned or Unconscious creature fails Strength and Dexterity saves. The save is still rolled, then its total is set one below the DC so dnd5e counts it as failed, and the card says why."
+      },
+      "AdvantageCardChips": {
+        "Name": "Show Advantage Reasons on Chat Cards",
+        "Hint": "Small chips under a d20 roll in chat saying why it had Advantage or Disadvantage (like \"Goblin: Restrained\"), or that a save failed automatically. Everyone who can see the roll sees them."
       }
     },
     "RollMods": {
@@ -250,7 +275,33 @@
         "Applied": "{name}: {actor} used it on {target}.",
         "Undo": "Undo",
         "Undone": "Undone."
+      },
+      "Sap": {
+        "Use": "{name}: the target has Disadvantage on its next attack roll before the start of your next turn.",
+        "Used": "{name}: {target} has Disadvantage on its next attack roll before the start of your next turn.",
+        "Effect": "Sap (Weapon Mastery)",
+        "Description": "Disadvantage on the next attack roll, from {actor}'s Sap mastery, until the start of {actor}'s next turn. Crowley's QoL removes it once that attack is rolled."
+      },
+      "Vex": {
+        "Use": "{name}: if this hit deals damage, you have Advantage on your next attack roll against the target before the end of your next turn.",
+        "Used": "{name}: Advantage on your next attack roll against {target} before the end of your next turn.",
+        "Effect": "Vex (Weapon Mastery)",
+        "Description": "Advantage on the next attack roll against {target}, until the end of your next turn. Crowley's QoL removes it once that attack is rolled."
       }
+    },
+    "Advantage": {
+      "Advantage": "Advantage: {why}",
+      "Disadvantage": "Disadvantage: {why}",
+      "Target": "{target}: {condition}",
+      "Why": {
+        "Self": "you are {condition}.",
+        "Target": "{target} is {condition}.",
+        "Sap": "you were hit by Sap.",
+        "Vex": "Vex against {target}."
+      },
+      "AutoFail": "Fails automatically ({condition})",
+      "AutoFailRolled": "{text}. The roll totalled {rolled} before that.",
+      "DialogHint": "Crowley's QoL: click a reason to ignore it for this roll. The button you click below still decides."
     }
   }
 }

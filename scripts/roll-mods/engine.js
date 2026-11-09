@@ -71,6 +71,33 @@ export function registerRollModifier(modifier) {
 }
 
 /**
+ * Functions that add something at the start of every roll row, for every
+ * viewer, before the markers and buttons. The advantage engine's card chips
+ * use this. Each is called with (message, roll, rollIndex, rollType) and
+ * returns a list of elements.
+ */
+const ROW_EXTRAS = [];
+
+/** Add something drawn at the start of every roll row. Called from main.js during "init". */
+export function registerRowExtra(fn) {
+  ROW_EXTRAS.push(fn);
+}
+
+/** Everything the registered extras add to this roll's row. */
+function rowExtras(message, rollIndex, rollType) {
+  const roll = rollIndex >= 0 ? getRolls(message)[rollIndex] : null;
+  const elements = [];
+  for (const fn of ROW_EXTRAS) {
+    try {
+      elements.push(...(fn(message, roll, rollIndex, rollType) ?? []));
+    } catch (err) {
+      console.error(`${MODULE_ID} | row extra failed`, err);
+    }
+  }
+  return elements;
+}
+
+/**
  * Start listening for chat messages being drawn.
  * Called from main.js during "init", after every modifier is registered.
  */
@@ -258,14 +285,15 @@ function decorateRoll(anchor, message, rollIndex, rollType, { replace = false } 
     .filter(({ entry }) => rollTypeOf(MODIFIERS.get(entry.id)) === rollType)
     .map(({ entry, index }) => makeUsedMarker(entry, index, message, actor));
   const buttons = actor ? findButtons(message, rollIndex, rollType, used, actor) : [];
-  if (!markers.length && !buttons.length) return;
+  const extras = rowExtras(message, rollIndex, rollType);
+  if (!markers.length && !buttons.length && !extras.length) return;
 
   const row = document.createElement("div");
   row.classList.add(BOX);
   // Which roll the row belongs to, for the duplicate check above.
   row.dataset.rollMessageId = message.id;
   row.dataset.rollType = rollType;
-  row.append(...markers, ...buttons);
+  row.append(...extras, ...markers, ...buttons);
   anchor.after(row);
 }
 
@@ -294,6 +322,9 @@ function findButtons(message, rollIndex, rollType, used, actor) {
   const roll = rollIndex >= 0 ? getRolls(message)[rollIndex] : null;
   const context = { message, roll, rollIndex };
   const buttons = [];
+  // A save that failed automatically (Paralyzed and co, see advantage.js)
+  // can't be saved by a bonus or a reroll, so it gets no buttons.
+  if (roll?.options?.[MODULE_ID]?.autoFail?.forced) return buttons;
 
   for (const modifier of MODIFIERS.values()) {
     if (rollTypeOf(modifier) !== rollType) continue;

@@ -1,4 +1,5 @@
 import { MODULE_ID, I18N } from "./constants.js";
+import { CONDITION_RULES } from "./roll-mods/advantage.js";
 
 /**
  * Register every setting the module uses.
@@ -114,8 +115,10 @@ export function registerSettings() {
 
   // Weapon masteries: one multi-select instead of six checkboxes. Foundry
   // draws a SetField setting with choices as a list of checkboxes. Labels are
-  // dnd5e's own mastery names. Sap and Vex join this list in 0.6.0.
-  const masteries = ["graze", "topple", "cleave", "slow", "push", "nick"];
+  // dnd5e's own mastery names. Sap and Vex joined in 0.6.0. A world that
+  // saved this setting before then keeps its saved list, so Sap and Vex
+  // start unticked there.
+  const masteries = ["graze", "topple", "cleave", "slow", "push", "sap", "vex", "nick"];
   game.settings.register(MODULE_ID, "masteries", {
     name: `${I18N}.Settings.Masteries.Name`,
     hint: `${I18N}.Settings.Masteries.Hint`,
@@ -145,6 +148,40 @@ export function registerSettings() {
     config: true,
     type: Boolean,
     default: false,
+    requiresReload: false
+  });
+
+  // 0.6.0 advantage engine: one checkbox per condition rule, like the
+  // masteries list. Each label says what the rule does.
+  game.settings.register(MODULE_ID, "conditionRules", {
+    name: `${I18N}.Settings.ConditionRules.Name`,
+    hint: `${I18N}.Settings.ConditionRules.Hint`,
+    scope: "world",
+    config: true,
+    type: new foundry.data.fields.SetField(new foundry.data.fields.StringField({
+      choices: () => Object.fromEntries(CONDITION_RULES.map(key => [key, { label: `${I18N}.Settings.ConditionRules.${key.capitalize()}` }]))
+    })),
+    default: CONDITION_RULES,
+    requiresReload: false
+  });
+
+  game.settings.register(MODULE_ID, "autoFailSaves", {
+    name: `${I18N}.Settings.AutoFailSaves.Name`,
+    hint: `${I18N}.Settings.AutoFailSaves.Hint`,
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    requiresReload: false
+  });
+
+  game.settings.register(MODULE_ID, "advantageCardChips", {
+    name: `${I18N}.Settings.AdvantageCardChips.Name`,
+    hint: `${I18N}.Settings.AdvantageCardChips.Hint`,
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
     requiresReload: false
   });
 }

@@ -172,3 +172,82 @@
   opacity: 0.5;
   cursor: wait;
 }
+
+
+/* ---------- Advantage reasons (0.6.0) ---------- */
+
+/* A chip says why a d20 roll had Advantage (green, arrow up), Disadvantage
+   (red, arrow down), or that a save failed automatically (grey, cross). */
+.crowleys-qol-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  width: auto;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 6px;
+  font-size: var(--font-size-11, 11px);
+  line-height: 1;
+  white-space: nowrap;
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+}
+
+.crowleys-qol-chip i {
+  font-size: var(--font-size-10, 10px);
+}
+
+.crowleys-qol-chip-adv {
+  background: #2f7d32;
+}
+
+.crowleys-qol-chip-dis {
+  background: #a83232;
+}
+
+.crowleys-qol-chip-fail {
+  background: #4b4a44;
+}
+
+/* The chips on a chat card, at the start of the roll's row. */
+.crowleys-qol-card-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+/* The chips in the roll dialog, above Advantage / Normal / Disadvantage.
+   They are buttons there: a click turns the reason off for this roll. */
+.crowleys-qol-dialog-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 6px;
+}
+
+.crowleys-qol-dialog-chips .hint {
+  flex: 1 0 100%;
+  margin: 2px 0 0;
+  font-size: var(--font-size-11, 11px);
+  color: var(--color-text-secondary, #666);
+}
+
+button.crowleys-qol-chip {
+  cursor: pointer;
+}
+
+button.crowleys-qol-chip:hover,
+button.crowleys-qol-chip:focus-visible {
+  box-shadow: 0 0 6px 1px #e05bd0;
+}
+
+/* A reason clicked off in the dialog: faded and struck through. */
+.crowleys-qol-chip.crowleys-qol-chip-off {
+  opacity: 0.45;
+  text-decoration: line-through;
+}

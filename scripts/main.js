@@ -1,6 +1,7 @@
 import { MODULE_ID } from "./constants.js";
 import { registerSettings } from "./settings.js";
-import { registerRollModifier, initRollModifiers } from "./roll-mods/engine.js";
+import { registerRollModifier, registerRowExtra, initRollModifiers } from "./roll-mods/engine.js";
+import { initAdvantage, cardChips } from "./roll-mods/advantage.js";
 import { bardicInspiration } from "./roll-mods/modifiers/bardic-inspiration.js";
 import { tacticalMind } from "./roll-mods/modifiers/tactical-mind.js";
 import { sneakAttack } from "./roll-mods/modifiers/sneak-attack.js";
@@ -16,7 +17,7 @@ import { peerlessSkill } from "./roll-mods/modifiers/peerless-skill.js";
 import { precisionAttack } from "./roll-mods/modifiers/precision-attack.js";
 import { indomitable } from "./roll-mods/modifiers/indomitable.js";
 import { heroicInspiration } from "./roll-mods/modifiers/heroic-inspiration.js";
-import { graze, topple, cleave, slow, push, nick, initMasteryNotes } from "./roll-mods/modifiers/weapon-masteries.js";
+import { graze, topple, cleave, slow, push, sap, vex, nick, initMasteryNotes } from "./roll-mods/modifiers/weapon-masteries.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -53,6 +54,8 @@ Hooks.once("init", () => {
   registerRollModifier(cleave);
   registerRollModifier(slow);
   registerRollModifier(push);
+  registerRollModifier(sap);
+  registerRollModifier(vex);
   // Savage Attacker rerolls the weapon's own dice, so it comes before the add-ons.
   registerRollModifier(savageAttacker);
   registerRollModifier(sneakAttack);
@@ -63,9 +66,13 @@ Hooks.once("init", () => {
   registerRollModifier(colossusSlayer);
   registerRollModifier(chromaticOrb);
   registerRollModifier(multiRay);
+  // Advantage and disadvantage chips at the start of each d20 row.
+  registerRowExtra(cardChips);
   initRollModifiers();
   // The GM's notes and Undo button for masteries used on the wrong result.
   initMasteryNotes();
+  // Advantage from conditions, Sap and Vex, and automatic save failures.
+  initAdvantage();
 
   // Requests from players for things only a GM may do (see socket.js).
   Hooks.once("ready", initSocket);
