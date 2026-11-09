@@ -196,6 +196,17 @@ export function registerSettings() {
     requiresReload: false
   });
 
+  // 0.8.0: read the plain AC5E flags DDB Importer puts on effects.
+  game.settings.register(MODULE_ID, "ac5eFlags", {
+    name: `${I18N}.Settings.Ac5eFlags.Name`,
+    hint: `${I18N}.Settings.Ac5eFlags.Hint`,
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    requiresReload: false
+  });
+
   // Hidden: has migrateSettings() already added each batch of new choices
   // in this world? One flag per batch (see ADDED_CHOICES).
   for (const { flag } of ADDED_CHOICES) {

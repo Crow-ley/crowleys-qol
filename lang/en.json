@@ -114,7 +114,11 @@
       },
       "AdvantageCardChips": {
         "Name": "Show Advantage Reasons on Chat Cards",
-        "Hint": "Small chips under a d20 roll in chat saying why it had Advantage or Disadvantage (like \"Goblin: Restrained\"), or that a save failed automatically. Everyone who can see the roll sees them."
+        "Hint": "Small chips under a roll in chat saying why it had Advantage or Disadvantage (like \"Goblin: Restrained\"), that a save failed automatically, or which AC5E effect added a bonus. Everyone who can see the roll sees them."
+      },
+      "Ac5eFlags": {
+        "Name": "Read AC5E Effect Flags",
+        "Hint": "DDB Importer gives some imported effects flags for the Automated Conditions 5e module (AC5E). With this on, Crowley's QoL reads the simple ones: Advantage, Disadvantage, a plain bonus like -1d4, and a critical threshold like 19, on attacks, saves, checks and damage. Flags with conditions or code are skipped. Effects marked \"once\" are used up by the roll. Nothing is read while AC5E itself is active, since it applies them already."
       }
     },
     "RollMods": {
@@ -311,7 +315,9 @@
         "ProneNear": "{target} is Prone and within 5 feet.",
         "ProneFar": "{target} is Prone and more than 5 feet away.",
         "LongRange": "{target} is {distance} away, past the normal range of {normal}.",
-        "NearbyFoe": "{foe} is within 5 feet of you, and ranged attacks next to an enemy have Disadvantage."
+        "NearbyFoe": "{foe} is within 5 feet of you, and ranged attacks next to an enemy have Disadvantage.",
+        "Ac5eSelf": "from {effect}.",
+        "Ac5eTarget": "from {effect} on {target}."
       },
       "ProneNear": "{target}: Prone, close",
       "ProneFar": "{target}: Prone, far",
@@ -325,7 +331,12 @@
       "CritWhy": "{target} is {condition} and within 5 feet, so a hit is a Critical Hit.",
       "AutoFail": "Fails automatically ({condition})",
       "AutoFailRolled": "{text}. The roll totalled {rolled} before that.",
-      "DialogHint": "Crowley's QoL: click a reason to ignore it for this roll. The button you click below still decides."
+      "DialogHint": "Crowley's QoL: click a reason to ignore it for this roll. The button you click below still decides.",
+      "Ac5eBonus": "{effect} {formula}",
+      "Ac5eCrit": "{effect}: crit {threshold}+",
+      "Ac5eBonusWhy": "{formula} to the roll, {why}",
+      "Ac5eCritWhy": "A hit is a Critical Hit on a d20 roll of {threshold} or higher, {why}",
+      "Ac5eOnce": "The effect is used up by this roll."
     }
   }
 }

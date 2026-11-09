@@ -1,6 +1,7 @@
 import { MODULE_ID, I18N } from "../constants.js";
 import { rollTarget, rulesVersion } from "./rolls.js";
 import { gapBetween } from "./distance.js";
+import { ac5eReasons, consumeOnce, initAc5eFlags } from "./ac5e-flags.js";
 
 /**
  * ADVANTAGE ENGINE (0.6.0)
@@ -38,6 +39,11 @@ import { gapBetween } from "./distance.js";
  * of range, an enemy next to a ranged attacker, and the automatic Critical
  * Hit on a Paralyzed or Unconscious creature within 5 feet. Dodging and
  * Hiding read dnd5e's own statuses of those names.
+ *
+ * AC5E flags (0.8.0, ac5e-flags.js) add reasons from effects made for
+ * Automated Conditions 5e: advantage, disadvantage, a bonus formula added to
+ * the roll as an extra part, and a lower critical threshold. Damage rolls
+ * get the bonus too, through dnd5e.preRollDamageV2.
  */
 
 const ADVANTAGE = 1;
@@ -468,8 +474,39 @@ function applyReasons(options) {
   const data = options?.[MODULE_ID];
   if (!data) return;
   const active = (data.reasons ?? []).filter(reason => !reason.off);
+  // AC5E critical thresholds (0.8.0): the lowest one wins, and with all of
+  // them off the roll's own threshold comes back.
+  if (data.base && "criticalSuccess" in data.base) {
+    const base = data.base.criticalSuccess;
+    const thresholds = active.filter(reason => reason.threshold).map(reason => reason.threshold);
+    if (thresholds.length) options.criticalSuccess = Math.min(Number.isFinite(base) ? base : 20, ...thresholds);
+    else if (Number.isFinite(base)) options.criticalSuccess = base;
+    else delete options.criticalSuccess;
+  }
+  // Damage rolls have no advantage.
+  if (data.damage) return;
   options.advantage = !!data.base?.advantage || active.some(reason => reason.mode > 0);
   options.disadvantage = !!data.base?.disadvantage || active.some(reason => reason.mode < 0);
+}
+
+/**
+ * Put the AC5E bonus formulas (0.8.0) into a roll's parts: one part for
+ * each bonus reason that isn't off. data.parts remembers what we added, so
+ * this can run again after a chip is clicked and only changes our own parts.
+ * @param {object} roll  A roll config ({ parts, data, options }).
+ */
+function applyParts(roll) {
+  const data = roll?.options?.[MODULE_ID];
+  if (!data) return;
+  const parts = [...(roll.parts ?? [])];
+  for (const part of data.parts ?? []) {
+    const index = parts.lastIndexOf(part);
+    if (index >= 0) parts.splice(index, 1);
+  }
+  const added = (data.reasons ?? []).filter(reason => reason.part && !reason.off).map(reason => reason.part);
+  if (!added.length && !data.parts?.length) return;
+  roll.parts = [...parts, ...added];
+  data.parts = added;
 }
 
 /**
@@ -493,30 +530,55 @@ function onPreRoll(config) {
     mode = config.attackMode ?? config.rolls?.[0]?.options?.attackMode ?? null;
     reasons = reasonsForAttack(config.subject, config.ability ?? config.subject?.ability, mode);
     warnOutOfRange(reasons, config.subject);
+    reasons.push(...ac5eReasons("attack", actor, singleTarget()));
   } else if (names.has("savingthrow")) {
     actor = config.subject;
     if (actor?.documentName !== "Actor") return;
     autoFail = autoFailFor(actor, config.ability);
+    reasons = ac5eReasons("save", actor);
   } else if (names.has("abilitycheck")) {
     actor = config.subject;
     if (actor?.documentName !== "Actor") return;
-    reasons = checkReasons(actor);
+    reasons = [...checkReasons(actor), ...ac5eReasons("check", actor)];
   } else return;
 
   // Attacks always keep the attack mode the reasons were worked out for, so
   // a change of mode in the dialog (a dagger thrown instead of stabbed) can
   // work them out again (see onPostBuildAttack).
   if (!reasons.length && !autoFail && mode === undefined) return;
+  const thresholds = reasons.some(reason => reason.threshold);
   for (const roll of config.rolls ?? []) {
     roll.options ??= {};
+    const base = { advantage: !!roll.options.advantage, disadvantage: !!roll.options.disadvantage };
+    // The roll's own critical threshold, kept only when an AC5E flag may change it.
+    if (thresholds) base.criticalSuccess = roll.options.criticalSuccess ?? null;
     roll.options[MODULE_ID] = {
       reasons: foundry.utils.deepClone(reasons),
-      base: { advantage: !!roll.options.advantage, disadvantage: !!roll.options.disadvantage },
+      base,
       ...(autoFail ? { autoFail: { ...autoFail } } : {}),
       ...(mode !== undefined ? { mode } : {})
     };
     applyReasons(roll.options);
+    applyParts(roll);
   }
+}
+
+/**
+ * dnd5e.preRollDamageV2 (0.8.0): AC5E damage bonuses, from the attacker's
+ * own effects and (grants) from the one target's. The bonus goes into the
+ * first damage roll as an extra part, so a Critical Hit doubles its dice
+ * and a flavour like [radiant] gives it that damage type.
+ */
+function onPreDamage(config) {
+  const actor = config.subject?.actor;
+  if (actor?.documentName !== "Actor") return;
+  const roll = config.rolls?.[0];
+  if (!roll) return;
+  const reasons = ac5eReasons("damage", actor, singleTarget());
+  if (!reasons.length) return;
+  roll.options ??= {};
+  roll.options[MODULE_ID] = { reasons: foundry.utils.deepClone(reasons), base: {}, damage: true };
+  applyParts(roll);
 }
 
 /**
@@ -579,7 +641,8 @@ function warnOutOfRange(reasons, activity) {
 
 /** Same reason, for keeping a reason clicked off when the list is worked out again. */
 function sameReason(a, b) {
-  return a.key === b.key && a.who === b.who && a.status === b.status && a.target === b.target && a.mode === b.mode;
+  return a.key === b.key && a.who === b.who && a.status === b.status && a.target === b.target && a.mode === b.mode
+    && a.uuid === b.uuid && a.kind === b.kind;
 }
 
 /**
@@ -610,7 +673,12 @@ function onPostBuildAttack(process, config, index, { app } = {}) {
   const mode = config.options?.attackMode ?? null;
   if (!data || !("mode" in data) || data.mode === mode) return;
 
-  const reasons = reasonsForAttack(process.subject, config.options?.ability ?? process.ability, mode);
+  // AC5E reasons don't depend on the attack mode, and their bonus parts are
+  // already in the roll, so they are kept as they were.
+  const reasons = [
+    ...reasonsForAttack(process.subject, config.options?.ability ?? process.ability, mode),
+    ...(data.reasons ?? []).filter(reason => reason.who === "ac5e")
+  ];
   for (const reason of reasons) {
     if (data.reasons?.some(old => old.off && sameReason(old, reason))) reason.off = true;
   }
@@ -639,6 +707,9 @@ function onPostBuildAttack(process, config, index, { app } = {}) {
  * roll object itself, not the class, keeps every other roll untouched.
  */
 function onPostConfiguration(rolls) {
+  // AC5E effects with "once" are used up now (0.8.0). The dialog is closed
+  // and the roll is going ahead.
+  consumeOnce(rolls).catch(err => console.error(`${MODULE_ID} | using up an AC5E "once" effect failed`, err));
   for (const roll of rolls ?? []) {
     const data = roll.options?.[MODULE_ID];
     const fail = data?.autoFail && !data.autoFail.off;
@@ -720,8 +791,34 @@ async function onRollAttack(rolls, { subject } = {}) {
 /*  Drawing the chips                           */
 /* -------------------------------------------- */
 
+/** "+1d4" or "-1d4". */
+function signed(formula) {
+  return /^[-+]/.test(formula) ? formula : `+${formula}`;
+}
+
+/** Chip text for an AC5E reason: "Bane -1d4", "Goblin: Faerie Fire", "Hexblade's Curse: crit 19+". */
+function ac5eText(reason) {
+  let text = reason.source ?? "";
+  if (reason.kind === "bonus") text = game.i18n.format(`${I18N}.Advantage.Ac5eBonus`, { effect: text, formula: signed(reason.part ?? "") });
+  else if (reason.kind === "criticalThreshold") text = game.i18n.format(`${I18N}.Advantage.Ac5eCrit`, { effect: text, threshold: reason.threshold });
+  return reason.grants ? game.i18n.format(`${I18N}.Advantage.Target`, { target: reason.target ?? "", condition: text }) : text;
+}
+
+/** Hover text for an AC5E reason. */
+function ac5eTooltip(reason) {
+  const from = reason.grants
+    ? game.i18n.format(`${I18N}.Advantage.Why.Ac5eTarget`, { target: reason.target ?? "", effect: reason.source ?? "" })
+    : game.i18n.format(`${I18N}.Advantage.Why.Ac5eSelf`, { effect: reason.source ?? "" });
+  let text;
+  if (reason.kind === "bonus") text = game.i18n.format(`${I18N}.Advantage.Ac5eBonusWhy`, { formula: signed(reason.part ?? ""), why: from });
+  else if (reason.kind === "criticalThreshold") text = game.i18n.format(`${I18N}.Advantage.Ac5eCritWhy`, { threshold: reason.threshold, why: from });
+  else text = game.i18n.format(`${I18N}.Advantage.${reason.mode > 0 ? "Advantage" : "Disadvantage"}`, { why: from });
+  return reason.once ? `${text} ${game.i18n.localize(`${I18N}.Advantage.Ac5eOnce`)}` : text;
+}
+
 /** Short text on a chip: "Poisoned", "Goblin: Restrained", "Vex". */
 function chipText(reason, { card = false } = {}) {
+  if (reason.who === "ac5e") return ac5eText(reason);
   if (reason.who === "mastery") return game.i18n.localize(CONFIG.DND5E.weaponMasteries?.[reason.key]?.label ?? reason.key);
   if (reason.who === "range") return game.i18n.localize(`${I18N}.Advantage.${reason.out ? "OutOfRange" : "LongRange"}`);
   if (reason.who === "foe") return game.i18n.format(`${I18N}.Advantage.NearbyFoe`, { foe: reason.foe ?? "" });
@@ -737,6 +834,7 @@ function chipText(reason, { card = false } = {}) {
 
 /** Hover text on a chip: "Disadvantage: you are Poisoned." */
 function chipTooltip(reason) {
+  if (reason.who === "ac5e") return ac5eTooltip(reason);
   // Reasons that change no advantage say only why.
   if (reason.who === "crit") {
     return game.i18n.format(`${I18N}.Advantage.CritWhy`, { target: reason.target ?? "", condition: conditionName(reason.status) });
@@ -767,17 +865,18 @@ function failText(fail) {
   return game.i18n.format(`${I18N}.Advantage.AutoFail`, { condition: conditionName(fail.status) });
 }
 
-/** The chip kind for a reason: "adv", "dis", "crit" or "warn" (out of range). */
+/** The chip kind for a reason: "adv", "dis", "crit", "warn" (out of range) or "bonus" (AC5E). */
 function chipKind(reason) {
-  if (reason.who === "crit") return "crit";
+  if (reason.who === "crit" || reason.threshold) return "crit";
+  if (reason.part) return "bonus";
   if (reason.out) return "warn";
   return reason.mode > 0 ? "adv" : "dis";
 }
 
 /** Each chip kind's icon. */
-const CHIP_ICONS = { adv: "fa-arrow-up", dis: "fa-arrow-down", fail: "fa-xmark", crit: "fa-burst", warn: "fa-ruler" };
+const CHIP_ICONS = { adv: "fa-arrow-up", dis: "fa-arrow-down", fail: "fa-xmark", crit: "fa-burst", warn: "fa-ruler", bonus: "fa-plus-minus" };
 
-/** One chip. `kind` is "adv", "dis", "fail", "crit" or "warn". */
+/** One chip. `kind` is "adv", "dis", "fail", "crit", "warn" or "bonus". */
 function makeChip(kind, text, tooltip, { button = false, off = false } = {}) {
   const chip = document.createElement(button ? "button" : "span");
   if (button) chip.type = "button";
@@ -800,7 +899,8 @@ function makeChip(kind, text, tooltip, { button = false, off = false } = {}) {
  * @returns {HTMLElement[]}
  */
 export function cardChips(message, roll, rollIndex, rollType) {
-  if (rollType !== "d20") return [];
+  // Damage rows only ever have AC5E bonus chips (0.8.0).
+  if (rollType !== "d20" && rollType !== "damage") return [];
   if (!game.settings.get(MODULE_ID, "advantageCardChips")) return [];
   const data = roll?.options?.[MODULE_ID];
   if (!data) return [];
@@ -879,7 +979,8 @@ function toggleReason(app, index) {
     if (!item) continue;
     item.off = !item.off;
     applyReasons(roll.options);
-    setAdvantageMode(roll.options, app.config);
+    applyParts(roll);
+    if (!data.damage) setAdvantageMode(roll.options, app.config);
   }
   // rebuild() remakes the rolls and keeps what was typed in the dialog, but
   // only redraws the formulas. The buttons part is redrawn so the button
@@ -916,11 +1017,28 @@ export function initAdvantage() {
   Hooks.on("dnd5e.rollAttackV2", (rolls, data) => {
     onRollAttack(rolls, data).catch(err => console.error(`${MODULE_ID} | using up Sap, Vex or Hiding failed`, err));
   });
-  Hooks.on("renderD20RollConfigurationDialog", (app, html) => {
+  // The damage dialog gets the same chips for AC5E damage bonuses (0.8.0).
+  for (const hook of ["renderD20RollConfigurationDialog", "renderDamageRollConfigurationDialog"]) {
+    Hooks.on(hook, (app, html) => {
+      try {
+        onRenderDialog(app, html);
+      } catch (err) {
+        console.error(`${MODULE_ID} | roll dialog chips failed`, err);
+      }
+    });
+  }
+
+  // AC5E flags (0.8.0): damage bonuses, "once" effects on damage rolls, and
+  // the GM's side of using up a target's "once" effect.
+  Hooks.on("dnd5e.preRollDamageV2", config => {
     try {
-      onRenderDialog(app, html);
+      onPreDamage(config);
     } catch (err) {
-      console.error(`${MODULE_ID} | roll dialog chips failed`, err);
+      console.error(`${MODULE_ID} | AC5E damage bonus failed`, err);
     }
   });
+  Hooks.on("dnd5e.postDamageRollConfiguration", rolls => {
+    consumeOnce(rolls).catch(err => console.error(`${MODULE_ID} | using up an AC5E "once" effect failed`, err));
+  });
+  initAc5eFlags();
 }

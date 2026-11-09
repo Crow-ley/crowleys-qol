@@ -185,12 +185,23 @@ Advantage and Disadvantage together cancel out, as the rules say. In the roll di
 
 If your world saved the *Condition Rules* list before 0.7.0, the GM's Foundry ticks the new distance rules once when the world loads. Untick any you don't want; they stay off.
 
+### Effects from DDB Importer (AC5E flags)
+
+From version 0.8.0 the module reads the simple flags DDB Importer writes for the Automated Conditions 5e module, so those effects work without it:
+
+- Advantage or Disadvantage on attacks, saves and ability checks (skills and tools too).
+- A plain bonus such as -1d4 on those rolls, or 1d8 radiant on damage.
+- A critical threshold such as "crits on 19 or higher".
+
+An effect on the target that grants something to attacks against it counts when exactly one creature is targeted. Each one shows as a chip named after the effect, in the roll dialog (click to ignore it) and on the card. Effects marked "once" are used up by the roll; the GM's Foundry removes one on a creature you don't own. Flags with conditions, such as "only against spells", are skipped and left to you. Nothing is read while Automated Conditions 5e itself is active.
+
 **Settings**
 
 - *Condition Rules*: tick which rules apply. All are on by default.
 - *Automatic Strength and Dexterity Save Failures*: on by default.
 - *Show Advantage Reasons on Chat Cards*: on by default.
 - *Pick Thrown by Distance*: on by default.
+- *Read AC5E Effect Flags*: on by default.
 
 ## Installation
 

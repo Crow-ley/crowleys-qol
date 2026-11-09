@@ -221,6 +221,11 @@
   background: #6b6a62;
 }
 
+/* 0.8.0: a bonus formula from an AC5E effect, like Bane's -1d4. */
+.crowleys-qol-chip-bonus {
+  background: #2d5f8a;
+}
+
 /* The chips on a chat card, at the start of the roll's row. */
 .crowleys-qol-card-chips {
   display: inline-flex;
