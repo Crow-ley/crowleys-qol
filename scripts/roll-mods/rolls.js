@@ -245,6 +245,11 @@ export async function rerollD20(message, rollIndex, makeEntry, { bonus = null } 
 export async function addRollToMessage(message, roll, usedEntry) {
   const rolls = getRolls(message);
   rolls.push(roll);
+  // Dice So Nice 6 animates any roll added to a message's `rolls` by itself,
+  // on every client and with the message's own visibility. Throwing the dice
+  // here as well showed them twice. Older RSR layouts keep rolls in a flag,
+  // which DSN doesn't watch, so those still get our throw.
+  if (game.dice3d && usesRsrFlagRolls(message)) await game.dice3d.showForRoll(roll, game.user, true);
   await saveRolls(message, rolls, usedEntry);
 }
 

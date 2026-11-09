@@ -143,6 +143,7 @@ Save the changed roll before spending the resource (deleting the effect, using a
 - **Cleave's damage** uses `rollDamage({ ability: "none" })`: dnd5e sets `@mod` from that ability, and "none" has no modifier. A negative modifier keeps the real ability. The Cleave attack carries `flags.crowleys-qol.cleave` so it can't Cleave again.
 - **Messages a reroll or bonus skips:** initiative checks and death saves (`isSettledD20`). dnd5e already acted on those results (combat tracker, death save tally). Indomitable excludes death saves with `isSavingThrow`.
 - **Peerless Skill** is a College of Lore feature (level 14) and covers attacks as well as checks; it spends Bardic Inspiration (found through its activity's consumption target, `findLinkedItem`). Precision Attack spends Combat Superiority the same way. Both skip a natural 20 or natural 1 attack (`roll.isCritical` / `roll.isFumble`).
+- **Dice So Nice 6 animates rolls added to a message** (its `updateChatMessage` hook compares the `rolls` count before and after). So `addRollToMessage()` never calls `showForRoll` unless the rolls live in RSR's flag, and `rollExtraDamage()` doesn't either (0.6.1; before that, extra damage dice showed twice). Bonuses and rerolls that replace a roll keep their own `showForRoll`, since the count doesn't change.
 - **Combining rolls** follows the same pattern as RSR's Add Bonus: `RollClass.fromTerms([...cloned terms, OperatorTerm("+"), ...bonus terms])`, copy `options`, delete `rsreforgedCriticalBase`, set `_total` and `_evaluated`.
 
 ## Roadmap

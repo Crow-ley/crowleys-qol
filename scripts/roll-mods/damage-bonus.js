@@ -39,7 +39,7 @@ export async function rollExtraDamage(actor, message, rollIndex, formula, { type
   });
   await roll.evaluate();
   if (flavor) for (const term of roll.terms) term.options.flavor ??= flavor;
-  if (game.dice3d) await game.dice3d.showForRoll(roll, game.user, true);
+  // No Dice So Nice call here: addRollToMessage() decides whether DSN shows it.
   return roll;
 }
 
