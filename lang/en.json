@@ -178,7 +178,7 @@
       "NextDart": "{name}: roll the next dart's damage ({left} of {total} left). Shift-click rolls every dart left."
     },
     "ChromaticOrb": {
-      "Leap": "{name}: two d8s match, so the orb can leap. Target a different creature within 30 feet, then click to roll a new attack and damage ({left} leaps left).",
+      "Leap": "{name}: two d8s match, so the orb can leap. Target a different creature within 30 feet, then click to roll a new attack and damage (leaps left: {left}).",
       "Leaped": "leap",
       "Used": "{name} leaped to a new target from this roll."
     },
