@@ -1,6 +1,7 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { addRollToMessage, addUsedEntry } from "../rolls.js";
 import { askGM, registerSocketHandler } from "../../socket.js";
+import { tokenDocument } from "../distance.js";
 import { sneakAttackFor, rollSneakDice, usedThisTurn, markSneakAttackUsed, damageTypeLabel } from "./sneak-attack.js";
 
 /**
@@ -241,7 +242,8 @@ async function startStrike(strike, actor, message) {
 function targetUuids(message) {
   const current = [...(game.user.targets ?? [])].map(token => token.document?.uuid).filter(Boolean);
   if (current.length) return current;
-  return (message.system?.targets ?? []).map(target => target.uuid).filter(Boolean);
+  // dnd5e 6 saves targets as { token, actor, name, ac } descriptors; `token` is the token uuid.
+  return (message.system?.targets ?? []).map(target => tokenDocument(target.token)?.uuid).filter(Boolean);
 }
 
 /* -------------------------------------------- */
