@@ -68,6 +68,18 @@
       "PrecisionAttackEnabled": {
         "Name": "Precision Attack Button",
         "Hint": "2024 rules. Show a Precision Attack button on missed attack rolls for Battle Masters with a Superiority Die left. It adds the die to the attack and spends it."
+      },
+      "Masteries": {
+        "Name": "Weapon Mastery Buttons",
+        "Hint": "2024 rules. Which weapon masteries get a button on attack rolls. A character only sees it when they have mastered that weapon. Sap and Vex come in a later version."
+      },
+      "MasteryAutoSaves": {
+        "Name": "Weapon Masteries: Roll Topple Saves Automatically",
+        "Hint": "On: the GM's browser rolls the target's Constitution save and makes it Prone on a failure. Off: Topple posts a save button for the GM instead. Slow and Push always need a GM connected."
+      },
+      "NpcMasteries": {
+        "Name": "Weapon Masteries for NPCs",
+        "Hint": "NPC sheets rarely list masteries. When this is on, an NPC weapon with a mastery set gets the mastery buttons too, for the GM."
       }
     },
     "RollMods": {
@@ -192,6 +204,53 @@
       "Used": "{name}: {formula} rolled {result}. A Superiority Die was spent.",
       "StillMissed": "{name}: the attack still misses. The Superiority Die is spent anyway.",
       "NoUses": "{name}: no Superiority Dice left."
+    },
+    "Masteries": {
+      "NeedTarget": "{name}: target the creature you hit first.",
+      "Graze": {
+        "Use": "{name}: the attack missed, so deal {damage} {type} damage anyway.",
+        "Used": "{name}: {damage} {type} damage on a miss.",
+        "NoDamage": "{name}: the attack missed, but Graze deals damage equal to your {ability} modifier, which is {mod}, so it deals none."
+      },
+      "Topple": {
+        "Use": "{name}: the target makes a DC {dc} Constitution save or falls Prone.",
+        "Used": "{name}: {target} made a DC {dc} Constitution save, Prone on a failure.",
+        "Request": "{name}: {target} makes a DC {dc} Constitution save. On a failure it falls Prone."
+      },
+      "Cleave": {
+        "Use": "{name}: target a second creature within 5 feet of the first and within your reach, then click to attack it. No ability modifier on its damage. Once per turn. Shift-click skips the distance check.",
+        "Used": "{name}: also attacked {target}.",
+        "NeedTarget": "{name}: target a second creature first.",
+        "TooFar": "{name}: {target} has to be within 5 feet of {first} and within your reach. Shift-click to attack anyway.",
+        "AlreadyUsed": "{name} was already used this turn."
+      },
+      "Slow": {
+        "Use": "{name}: the target's Speed drops by 10 feet until the start of your next turn.",
+        "Used": "{name}: {target}'s Speed is 10 feet lower until the start of your next turn.",
+        "Effect": "Slow (Weapon Mastery)",
+        "Description": "Speed reduced by 10 feet by {actor}'s Slow mastery, until the start of {actor}'s next turn."
+      },
+      "Push": {
+        "Use": "{name}: push the target up to 10 feet straight away from you, if it is Large or smaller.",
+        "Pick": "How far should {target} be pushed?",
+        "Used": "{name}: pushed {target} {distance}.",
+        "Feet": "{distance} ft",
+        "TooBig": "{name}: {target} is larger than Large, so it can't be pushed.",
+        "Applied": "{name}: {actor} pushed {target} {distance}.",
+        "Blocked": "{name}: a wall stops {target} from being pushed.",
+        "ViewScene": "Crowley's QoL: open the scene {scene} to push {target}. Walls are checked on the scene you are viewing."
+      },
+      "Nick": {
+        "Info": "{name}: the extra attack from the Light property can be made as part of the Attack action instead of a Bonus Action, once per turn."
+      },
+      "UndoRequest": "Undo {name} on {target}: the GM's Foundry takes it back, and you can choose again.",
+      "GM": {
+        "Missed": "{name} was used, but {actor}'s attack missed ({total} against AC {ac}).",
+        "Hit": "{name} was used, but {actor}'s attack hit ({total} against AC {ac}), and Graze only works on a miss.",
+        "Applied": "{name}: {actor} used it on {target}.",
+        "Undo": "Undo",
+        "Undone": "Undone."
+      }
     }
   }
 }

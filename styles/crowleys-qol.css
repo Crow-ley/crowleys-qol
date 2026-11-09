@@ -124,6 +124,21 @@
   filter: grayscale(1);
 }
 
+/* ---------- Reminder icon (nothing to click) ---------- */
+
+/* Like a used marker, but in colour with a dotted ring, so it reads as
+   "something to know" and not "already done". */
+.crowleys-qol-mod-reminder {
+  cursor: help;
+}
+
+.crowleys-qol-mod-reminder img {
+  filter: none;
+  opacity: 0.8;
+  outline: 1px dotted var(--color-border-light-primary, #b5b3a4);
+  outline-offset: 1px;
+}
+
 /* ---------- Used marker that can be refunded ---------- */
 
 /* Same look as a used marker plus an undo arrow. It is a <button>, so undo

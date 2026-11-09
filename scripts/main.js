@@ -16,6 +16,7 @@ import { peerlessSkill } from "./roll-mods/modifiers/peerless-skill.js";
 import { precisionAttack } from "./roll-mods/modifiers/precision-attack.js";
 import { indomitable } from "./roll-mods/modifiers/indomitable.js";
 import { heroicInspiration } from "./roll-mods/modifiers/heroic-inspiration.js";
+import { graze, topple, cleave, slow, push, nick, initMasteryNotes } from "./roll-mods/modifiers/weapon-masteries.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -44,6 +45,14 @@ Hooks.once("init", () => {
   registerRollModifier(precisionAttack);
   registerRollModifier(indomitable);
   registerRollModifier(heroicInspiration);
+  // Weapon masteries, after the bonuses so a Graze can wait until the attack
+  // has had its chance to hit.
+  registerRollModifier(nick);
+  registerRollModifier(graze);
+  registerRollModifier(topple);
+  registerRollModifier(cleave);
+  registerRollModifier(slow);
+  registerRollModifier(push);
   // Savage Attacker rerolls the weapon's own dice, so it comes before the add-ons.
   registerRollModifier(savageAttacker);
   registerRollModifier(sneakAttack);
@@ -55,6 +64,8 @@ Hooks.once("init", () => {
   registerRollModifier(chromaticOrb);
   registerRollModifier(multiRay);
   initRollModifiers();
+  // The GM's notes and Undo button for masteries used on the wrong result.
+  initMasteryNotes();
 
   // Requests from players for things only a GM may do (see socket.js).
   Hooks.once("ready", initSocket);

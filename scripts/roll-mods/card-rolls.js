@@ -20,20 +20,24 @@
  *
  * @param {ChatMessage} usage    The activity's card (a "usage" message).
  * @param {object} [options]
- * @param {Event} [options.event]  The click, read only for Alt and Ctrl.
+ * @param {Event} [options.event]   The click, read only for Alt and Ctrl.
+ * @param {object} [options.damage] Extra damage configuration, like Cleave's
+ *        `{ ability: "none" }`, which leaves the ability modifier off the damage.
+ * @param {object} [options.flags]  Flags to put on the new attack and damage messages.
  * @returns {Promise<boolean>}   false if nothing was rolled (for example the activity is gone).
  */
-export async function rollFromCard(usage, { event } = {}) {
+export async function rollFromCard(usage, { event, damage = {}, flags } = {}) {
   // The scaled activity carries the spell slot level the spell was cast
   // with, so upcast damage (like Chromatic Orb's extra d8s) comes out right.
   const activity = usage.getAssociatedActivity?.({ scaled: true });
   if (!activity) return false;
 
   const message = { data: { system: { origin: usage.id } } };
+  if (flags) message.data.flags = flags;
   const dialog = { configure: false };
 
   if (activity.type !== "attack") {
-    const rolls = await activity.rollDamage({}, dialog, message);
+    const rolls = await activity.rollDamage({ ...damage }, dialog, message);
     return !!rolls?.length;
   }
 
@@ -49,6 +53,6 @@ export async function rollFromCard(usage, { event } = {}) {
 
   // No damage on a miss dnd5e already knows about (a single target with a known AC).
   if (attack.isFailure === true) return true;
-  await activity.rollDamage({ isCritical: attack.isCritical === true }, dialog, message);
+  await activity.rollDamage({ ...damage, isCritical: attack.isCritical === true }, dialog, message);
   return true;
 }

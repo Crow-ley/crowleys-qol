@@ -132,12 +132,35 @@ When two or more of the orb's d8s show the same number, a leap button shows unde
 
 - *Chromatic Orb Leap Button*: turn the feature on or off.
 
+### Weapon masteries (2024 rules)
+
+When a character attacks with a weapon they have mastered, the mastery's icon shows under the attack roll. dnd5e already records which mastery the attack used; these buttons do what it says. Target the creature before you attack, so the module knows who was hit.
+
+- **Graze**: on a miss, deal damage equal to the attack's ability modifier, of the weapon's damage type. The number on the button is the damage. With a modifier of +0 or less Graze deals nothing, so a faded icon says so instead.
+- **Topple**: on a hit, the target makes a Constitution save (DC 8 + ability modifier + proficiency) or falls Prone. The GM's Foundry rolls the save and applies Prone.
+- **Cleave**: on a melee hit, target a second creature within 5 feet of the first and within your reach, then click to attack it. Its damage has no ability modifier (unless the modifier is negative). Once per turn. Shift-click skips the distance check.
+- **Slow**: on a hit, the target's Speed drops by 10 feet until the start of your next turn. A second hit starts it over instead of stacking.
+- **Push**: on a hit, choose 5 or 10 feet and the target (Large or smaller) is pushed one or two spaces straight away from you, on scenes in feet or meters. It stops at walls.
+- **Nick**: a reminder icon. Hover it to read the rule.
+
+Slow and Push, and Topple's automatic save, need a GM connected. Push posts a short line in chat once it is applied.
+
+**Changing your mind on Push or Slow.** After you use Push or Slow, its faded marker on the attack becomes an undo button. Click it and the GM's Foundry moves the creature back or removes Slow, and the button comes back so you can choose again. The GM also gets a private message with an Undo button for every Push and Slow. Sap and Vex come in a later version.
+
+**When players can't see hit or miss.** dnd5e's Attack Roll Visibility setting hides the result from players by default. Buttons that only showed on a hit or a miss would give the result away, so in that case players see every mastery button on every attack. Whatever they click is applied. If the attack's result says it shouldn't have been (Graze on a hit, the others on a miss), the GM gets a private note with an Undo button that takes it back: the pushed creature returns, Slow or Prone comes off, or the Graze damage card or Cleave attack is deleted. When players can see the result, buttons only show when they apply.
+
+**Settings**
+
+- *Weapon Mastery Buttons*: tick which masteries get a button.
+- *Weapon Masteries: Roll Topple Saves Automatically*: on by default. Off posts a save button for the GM instead.
+- *Weapon Masteries for NPCs*: off by default. On gives NPC weapons with a mastery the buttons too.
+
 ## Installation
 
 In Foundry's Setup screen, go to Add-on Modules, click Install Module, and paste this manifest URL:
 
 ```
-https://github.com/Crow-ley/crowleys-qol/releases/latest/download/module.json
+https://burnbininn.live/modules/crowleys-qol/module.json
 ```
 
 ## License

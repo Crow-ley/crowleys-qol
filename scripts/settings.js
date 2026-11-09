@@ -111,4 +111,40 @@ export function registerSettings() {
       requiresReload: false
     });
   }
+
+  // Weapon masteries: one multi-select instead of six checkboxes. Foundry
+  // draws a SetField setting with choices as a list of checkboxes. Labels are
+  // dnd5e's own mastery names. Sap and Vex join this list in 0.6.0.
+  const masteries = ["graze", "topple", "cleave", "slow", "push", "nick"];
+  game.settings.register(MODULE_ID, "masteries", {
+    name: `${I18N}.Settings.Masteries.Name`,
+    hint: `${I18N}.Settings.Masteries.Hint`,
+    scope: "world",
+    config: true,
+    type: new foundry.data.fields.SetField(new foundry.data.fields.StringField({
+      choices: () => Object.fromEntries(masteries.map(key => [key, { label: `DND5E.WEAPON.Mastery.${key.capitalize()}` }]))
+    })),
+    default: masteries,
+    requiresReload: false
+  });
+
+  game.settings.register(MODULE_ID, "masteryAutoSaves", {
+    name: `${I18N}.Settings.MasteryAutoSaves.Name`,
+    hint: `${I18N}.Settings.MasteryAutoSaves.Hint`,
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    requiresReload: false
+  });
+
+  game.settings.register(MODULE_ID, "npcMasteries", {
+    name: `${I18N}.Settings.NpcMasteries.Name`,
+    hint: `${I18N}.Settings.NpcMasteries.Hint`,
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: false,
+    requiresReload: false
+  });
 }

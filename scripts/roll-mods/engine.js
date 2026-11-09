@@ -24,11 +24,13 @@ import { RSR_ID, isD20, isDamage, usesRsrFlagRolls, getRolls, getUsedEntries, ru
  *   oncePerRoll true if it can only be used once on the same roll.
  *   enabled()   Optional. Return false to hide it (for example a setting is off).
  *   findSource(actor, context)
- *               Return { uuid, name, img, label?, uses? } of the effect, item,
- *               or actor that grants the ability, or null if this actor can't
- *               use it here. uses is a number drawn as a badge on the button,
- *               for abilities with limited uses. context is
- *               { message, roll, rollIndex }.
+ *               Return { uuid, name, img, label?, uses?, passive? } of the
+ *               effect, item, or actor that grants the ability, or null if
+ *               this actor can't use it here. uses is a number drawn as a
+ *               badge on the button, for abilities with limited uses.
+ *               passive: true draws a faded icon with the label as its
+ *               tooltip and nothing to click, for reminders like Nick.
+ *               context is { message, roll, rollIndex }.
  *   use({ message, rollIndex, actor, source, event })
  *               Do the work. source is the document from findSource's uuid.
  *               event is the click, so a modifier can react to Shift and co.
@@ -208,7 +210,8 @@ function decorateRsrRoll(found, anchor, rollType) {
 
   const rollIndex = getRolls(message).findIndex(ROLL_TYPES[rollType]);
   if (rollIndex === -1) return;
-  decorateRoll(anchor, message, rollIndex, rollType);
+  // RSR's row wins over one drawn under dnd5e's layout. See decorateRoll.
+  decorateRoll(anchor, message, rollIndex, rollType, { replace: true });
 }
 
 /* -------------------------------------------- */
@@ -222,10 +225,27 @@ function decorateRsrRoll(found, anchor, rollType) {
  *
  * @param {HTMLElement} anchor  The element the row goes after.
  * @param {string} rollType     "d20" or "damage". Only modifiers for that kind of roll are shown.
+ * @param {object} [options]
+ * @param {boolean} [options.replace]  Remove any other row for this roll in
+ *   the same chat card instead of giving way to it. RSR's rows use this.
  */
-function decorateRoll(anchor, message, rollIndex, rollType) {
+function decorateRoll(anchor, message, rollIndex, rollType, { replace = false } = {}) {
   // Never draw twice after the same roll.
   if (anchor.nextElementSibling?.classList.contains(BOX)) return;
+
+  // Never draw two rows for the same roll in one card either. On a check or
+  // save, RSR swaps dnd5e's roll row for its own section AFTER our render
+  // hook has drawn a row under dnd5e's. RSR removes its old roll row but not
+  // ours, which is left at the bottom of the card, and the RSR watcher then
+  // draws a second row under RSR's total. So RSR's row removes the stray one,
+  // and a dnd5e row gives way if an RSR row is already there.
+  const card = anchor.closest(".chat-message") ?? anchor.parentElement;
+  const others = [...(card?.querySelectorAll(`.${BOX}[data-roll-type="${rollType}"]`) ?? [])]
+    .filter(row => row.dataset.rollMessageId === message.id);
+  if (others.length) {
+    if (!replace) return;
+    others.forEach(row => row.remove());
+  }
 
   // Hidden rolls (blind GM rolls etc.) show "???" to players. Leave them alone.
   if (!message.isContentVisible) return;
@@ -242,6 +262,9 @@ function decorateRoll(anchor, message, rollIndex, rollType) {
 
   const row = document.createElement("div");
   row.classList.add(BOX);
+  // Which roll the row belongs to, for the duplicate check above.
+  row.dataset.rollMessageId = message.id;
+  row.dataset.rollType = rollType;
   row.append(...markers, ...buttons);
   anchor.after(row);
 }
@@ -284,9 +307,25 @@ function findButtons(message, rollIndex, rollType, used, actor) {
     } catch (err) {
       console.error(`${MODULE_ID} | ${modifier.id}: findSource failed`, err);
     }
-    if (source) buttons.push(makeButton(modifier, message, rollIndex, source));
+    if (!source) continue;
+    buttons.push(source.passive ? makeReminder(source) : makeButton(modifier, message, rollIndex, source));
   }
   return buttons;
+}
+
+/** A faded icon that only explains something on hover. Nothing to click. */
+function makeReminder(source) {
+  const label = source.label ?? source.name;
+  const marker = document.createElement("span");
+  marker.classList.add("crowleys-qol-mod-used", "crowleys-qol-mod-reminder");
+  marker.dataset.tooltip = label;
+  marker.setAttribute("aria-label", label);
+
+  const img = document.createElement("img");
+  img.src = source.img;
+  img.alt = "";
+  marker.append(img);
+  return marker;
 }
 
 /** One clickable image button, with a uses-left badge when the ability has one. */
@@ -451,6 +490,10 @@ async function onButtonClick(button, event) {
   } catch (err) {
     console.error(`${MODULE_ID} | ${modifier.id} failed`, err);
     ui.notifications.error(game.i18n.format(`${I18N}.RollMods.Error`, { name }));
+  } finally {
+    // A use that changed the card redraws it, and this button is gone. One
+    // that stopped early (like "target a second creature first") leaves it
+    // on screen, so make it clickable again.
     button.disabled = false;
   }
 }
