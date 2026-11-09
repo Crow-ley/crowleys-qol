@@ -1,7 +1,7 @@
 {
   "id": "crowleys-qol",
   "title": "Crowley's QoL",
-  "description": "Quality of life features for the D&D 5e system that feel like they should already be built into Foundry. Adds one-click Bardic Inspiration, Tactical Mind, Indomitable, Sneak Attack, Divine Smite, weapon mastery and other buttons on rolls in chat, and rolls the extra rays of spells like Scorching Ray without casting again.",
+  "description": "Small fixes Foundry's D&D 5e system should already have. One-click buttons on chat rolls for class features like Bardic Inspiration, Sneak Attack and Divine Smite, weapon masteries, Advantage and Disadvantage from conditions and distance, and the extra rays of spells like Scorching Ray. It also reads the simple effects DDB Importer adds, and every feature can be switched off.",
   "version": "0.8.1",
   "authors": [
     {
