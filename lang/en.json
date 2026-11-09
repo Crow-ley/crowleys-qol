@@ -83,7 +83,7 @@
       },
       "ConditionRules": {
         "Name": "Condition Rules",
-        "Hint": "Advantage and disadvantage from conditions that dnd5e doesn't apply itself. Untick any rule you'd rather handle at the table. Target rules only count when exactly one creature is targeted. In the roll dialog each reason shows as a chip you can click to ignore for that roll.",
+        "Hint": "Advantage and disadvantage from conditions that dnd5e doesn't apply itself. Untick any rule you'd rather handle at the table. Target rules only count when exactly one creature is targeted, and distance rules need the attacker's token on the same scene. In the roll dialog each reason shows as a chip you can click to ignore for that roll.",
         "Blinded": "Blinded: Disadvantage on your attacks, Advantage on attacks against you",
         "Frightened": "Frightened: Disadvantage on your attacks and ability checks",
         "Grappled": "Grappled (2024): Disadvantage on attacks against anyone but the grappler",
@@ -96,11 +96,21 @@
         "Stunned": "Stunned: Advantage on attacks against you",
         "Unconscious": "Unconscious: Advantage on attacks against you",
         "Exhaustion": "Exhaustion 3 (2014): Disadvantage on your attacks",
-        "Encumbered": "Heavily Encumbered: Disadvantage on Strength, Dexterity and Constitution attacks"
+        "Encumbered": "Heavily Encumbered: Disadvantage on Strength, Dexterity and Constitution attacks",
+        "Dodging": "Dodging: Disadvantage on attacks against you",
+        "Hiding": "Hiding: Advantage on your attacks (Hiding then comes off), Disadvantage on attacks against you",
+        "ProneDistance": "Prone target: Advantage on attacks from within 5 feet, Disadvantage from farther away",
+        "AutoCrit": "Paralyzed or Unconscious target: a hit from within 5 feet is a Critical Hit",
+        "LongRange": "Range: Disadvantage at long range, a warning when the target is out of range or reach",
+        "NearbyFoe": "Enemy next to you: Disadvantage on ranged attacks while a hostile creature is within 5 feet"
       },
       "AutoFailSaves": {
         "Name": "Automatic Strength and Dexterity Save Failures",
         "Hint": "A Paralyzed, Petrified, Stunned or Unconscious creature fails Strength and Dexterity saves. The save is still rolled, then its total is set one below the DC so dnd5e counts it as failed, and the card says why."
+      },
+      "AutoThrown": {
+        "Name": "Pick Thrown by Distance",
+        "Hint": "For weapons that can be stabbed or thrown (dagger, handaxe, javelin, spear): when your one target is out of reach, the attack is made as a throw, and when it is within reach, as a melee attack. The roll dialog's Attack Mode list shows the pick, so you can still change it."
       },
       "AdvantageCardChips": {
         "Name": "Show Advantage Reasons on Chat Cards",
@@ -297,8 +307,22 @@
         "Self": "you are {condition}.",
         "Target": "{target} is {condition}.",
         "Sap": "you were hit by Sap.",
-        "Vex": "Vex against {target}."
+        "Vex": "Vex against {target}.",
+        "ProneNear": "{target} is Prone and within 5 feet.",
+        "ProneFar": "{target} is Prone and more than 5 feet away.",
+        "LongRange": "{target} is {distance} away, past the normal range of {normal}.",
+        "NearbyFoe": "{foe} is within 5 feet of you, and ranged attacks next to an enemy have Disadvantage."
       },
+      "ProneNear": "{target}: Prone, close",
+      "ProneFar": "{target}: Prone, far",
+      "LongRange": "Long range",
+      "NearbyFoe": "{foe} next to you",
+      "OutOfRange": "Out of range",
+      "OutOfRangeWhy": "{target} is {distance} away. The range is {limit}.",
+      "OutOfRangeWarn": "{target} is {distance} away, out of range of {item} ({limit}). The attack is still rolled.",
+      "CritIfHit": "Critical if it hits",
+      "CritHit": "Critical Hit",
+      "CritWhy": "{target} is {condition} and within 5 feet, so a hit is a Critical Hit.",
       "AutoFail": "Fails automatically ({condition})",
       "AutoFailRolled": "{text}. The roll totalled {rolled} before that.",
       "DialogHint": "Crowley's QoL: click a reason to ignore it for this roll. The button you click below still decides."

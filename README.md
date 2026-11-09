@@ -169,15 +169,28 @@ dnd5e applies some conditions to rolls but leaves others out, mostly anything ab
 - 2014 rules: Exhaustion level 3 gives Disadvantage on attacks. With the encumbrance rules on, Heavily Encumbered gives Disadvantage on Strength, Dexterity and Constitution attacks.
 - A Paralyzed, Petrified, Stunned or Unconscious creature fails Strength and Dexterity saves. The save is still rolled, then its total is set one below the DC, and the card says "Fails automatically".
 
+From version 0.7.0 the module also measures between your token and your target:
+
+- Attacks against a Prone creature have Advantage from within 5 feet and Disadvantage from farther away.
+- A hit on a Paralyzed or Unconscious creature from within 5 feet is a Critical Hit. A miss stays a miss. The card shows a "Critical Hit" chip, and the damage roll defaults to Critical.
+- Ranged attacks past a weapon's normal range have Disadvantage. A target beyond long range (or beyond reach for a melee attack) gets a warning and a grey "Out of range" chip, but the attack still rolls. Thrown weapons count as ranged when the attack mode is Thrown.
+- Weapons that can be stabbed or thrown (dagger, handaxe, javelin, spear) pick their attack mode from the distance: Thrown when your target is out of reach, melee when it is within reach. The roll dialog's Attack Mode list shows the pick, so you can still change it.
+- Ranged attacks have Disadvantage while an enemy you can see is within 5 feet of you and isn't Incapacitated. Crossbow Expert (with a crossbow in the 2024 rules, any ranged weapon in 2014) and 2024 Spell Sniper (with spells) ignore this. Enemies are tokens with the opposite disposition to yours.
+- Attacks against a Dodging creature have Disadvantage, unless it is Incapacitated or its Speed is 0.
+- While you have dnd5e's Hiding status your attacks have Advantage, and Hiding comes off once you attack. Attacks against a Hiding creature have Disadvantage.
+
+Distance rules need your token on the same scene as the target. With a linked character that has several tokens, select the one that is attacking.
+
 Advantage and Disadvantage together cancel out, as the rules say. In the roll dialog each reason shows as a small chip above the buttons. Click one to ignore it for that roll, for example when the source of your fear is out of sight. The button you click still decides the roll. In chat, the same reasons show as chips under the roll. Ready Set Roll's quick rolls skip the dialog but still get the reasons.
 
-Prone targets, attacks from 5 feet, ranged attacks next to an enemy and Dodging come in a later version.
+If your world saved the *Condition Rules* list before 0.7.0, the GM's Foundry ticks the new distance rules once when the world loads. Untick any you don't want; they stay off.
 
 **Settings**
 
 - *Condition Rules*: tick which rules apply. All are on by default.
 - *Automatic Strength and Dexterity Save Failures*: on by default.
 - *Show Advantage Reasons on Chat Cards*: on by default.
+- *Pick Thrown by Distance*: on by default.
 
 ## Installation
 

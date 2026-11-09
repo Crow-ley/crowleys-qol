@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "./constants.js";
-import { CONDITION_RULES } from "./roll-mods/advantage.js";
+import { CONDITION_RULES, DISTANCE_RULES } from "./roll-mods/advantage.js";
 
 /**
  * Register every setting the module uses.
@@ -175,6 +175,17 @@ export function registerSettings() {
     requiresReload: false
   });
 
+  // 0.7.0: switch a Thrown weapon between melee and thrown by distance.
+  game.settings.register(MODULE_ID, "autoThrown", {
+    name: `${I18N}.Settings.AutoThrown.Name`,
+    hint: `${I18N}.Settings.AutoThrown.Hint`,
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    requiresReload: false
+  });
+
   game.settings.register(MODULE_ID, "advantageCardChips", {
     name: `${I18N}.Settings.AdvantageCardChips.Name`,
     hint: `${I18N}.Settings.AdvantageCardChips.Hint`,
@@ -185,32 +196,45 @@ export function registerSettings() {
     requiresReload: false
   });
 
-  // Hidden: has migrateSettings() already ticked Sap and Vex in this world?
-  game.settings.register(MODULE_ID, "sapVexAdded", {
-    scope: "world",
-    config: false,
-    type: Boolean,
-    default: false
-  });
+  // Hidden: has migrateSettings() already added each batch of new choices
+  // in this world? One flag per batch (see ADDED_CHOICES).
+  for (const { flag } of ADDED_CHOICES) {
+    game.settings.register(MODULE_ID, flag, {
+      scope: "world",
+      config: false,
+      type: Boolean,
+      default: false
+    });
+  }
 }
 
 /**
+ * Choices added to a multi-select setting after it first shipped. A world
+ * that saved the setting earlier keeps its saved list, so these would start
+ * unticked there. migrateSettings() ticks each batch once.
+ *   0.6.0: Sap and Vex in Weapon Mastery Buttons.
+ *   0.7.0: the distance rules in Condition Rules.
+ */
+const ADDED_CHOICES = [
+  { flag: "sapVexAdded", setting: "masteries", keys: ["sap", "vex"] },
+  { flag: "distanceRulesAdded", setting: "conditionRules", keys: DISTANCE_RULES }
+];
+
+/**
  * One-time fixes to saved settings, run on "ready" by the active GM only,
- * since only a GM may change world settings.
- *
- * 0.6.0: a world that saved the Weapon Mastery Buttons list before Sap and
- * Vex existed keeps that list, so they would start unticked. Tick them once.
- * The sapVexAdded flag stops it happening again, so a GM who unticks them
- * later keeps that choice.
+ * since only a GM may change world settings. Each batch's flag stops it
+ * happening again, so a GM who unticks one of them later keeps that choice.
  */
 export async function migrateSettings() {
   if (!game.users.activeGM?.isSelf) return;
-  if (game.settings.get(MODULE_ID, "sapVexAdded")) return;
-  const saved = new Set(game.settings.get(MODULE_ID, "masteries") ?? []);
-  if (!saved.has("sap") || !saved.has("vex")) {
-    saved.add("sap");
-    saved.add("vex");
-    await game.settings.set(MODULE_ID, "masteries", saved);
+  for (const { flag, setting, keys } of ADDED_CHOICES) {
+    if (game.settings.get(MODULE_ID, flag)) continue;
+    const saved = new Set(game.settings.get(MODULE_ID, setting) ?? []);
+    const missing = keys.filter(key => !saved.has(key));
+    if (missing.length) {
+      for (const key of missing) saved.add(key);
+      await game.settings.set(MODULE_ID, setting, saved);
+    }
+    await game.settings.set(MODULE_ID, flag, true);
   }
-  await game.settings.set(MODULE_ID, "sapVexAdded", true);
 }

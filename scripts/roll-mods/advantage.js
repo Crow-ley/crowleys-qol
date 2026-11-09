@@ -1,5 +1,6 @@
 import { MODULE_ID, I18N } from "../constants.js";
 import { rollTarget, rulesVersion } from "./rolls.js";
+import { gapBetween } from "./distance.js";
 
 /**
  * ADVANTAGE ENGINE (0.6.0)
@@ -31,6 +32,12 @@ import { rollTarget, rulesVersion } from "./rolls.js";
  * fails Strength and Dexterity saves. dnd5e has no such idea, so the save
  * is rolled as normal and its total is then set to one below the DC, which
  * makes dnd5e (and its damage tray) treat it as failed.
+ *
+ * Distance rules (0.7.0) measure between the attacker's token and the one
+ * target with distance.js: a Prone target close or far, long range and out
+ * of range, an enemy next to a ranged attacker, and the automatic Critical
+ * Hit on a Paralyzed or Unconscious creature within 5 feet. Dodging and
+ * Hiding read dnd5e's own statuses of those names.
  */
 
 const ADVANTAGE = 1;
@@ -39,8 +46,16 @@ const DISADVANTAGE = -1;
 /** Every condition rule, in the order the setting lists them. */
 export const CONDITION_RULES = [
   "blinded", "frightened", "grappled", "invisible", "poisoned", "prone", "restrained",
-  "paralyzed", "petrified", "stunned", "unconscious", "exhaustion", "encumbered"
+  "paralyzed", "petrified", "stunned", "unconscious", "exhaustion", "encumbered",
+  // 0.7.0
+  "dodging", "hiding", "proneDistance", "autoCrit", "longRange", "nearbyFoe"
 ];
+
+/** Rules added in 0.7.0. settings.js ticks them once in worlds with an older saved list. */
+export const DISTANCE_RULES = ["dodging", "hiding", "proneDistance", "autoCrit", "longRange", "nearbyFoe"];
+
+/** An attack within 5 feet of a creature with one of these is a Critical Hit if it hits. */
+const AUTO_CRIT = ["paralyzed", "unconscious"];
 
 /** A creature with one of these fails Strength and Dexterity saves. */
 const AUTO_FAIL = ["paralyzed", "petrified", "stunned", "unconscious"];
@@ -80,10 +95,14 @@ function has(actor, status) {
   return actor.statuses?.has(id) ?? false;
 }
 
-/** "Restrained" for "restrained", from dnd5e's own list of conditions. */
+/**
+ * "Restrained" for "restrained", from dnd5e's own list of conditions.
+ * Dodging and Hiding are dnd5e statuses, not conditions, so they come from
+ * its list of status effects instead.
+ */
 function conditionName(status) {
   const [id, level] = status.split("-");
-  const config = CONFIG.DND5E.conditionTypes?.[id];
+  const config = CONFIG.DND5E.conditionTypes?.[id] ?? CONFIG.DND5E.statusEffects?.[id];
   const name = config ? game.i18n.localize(config.name ?? config.label ?? id) : id;
   return level ? `${name} ${level}` : name;
 }
@@ -128,6 +147,152 @@ function vexMatches(effect, token) {
 }
 
 /* -------------------------------------------- */
+/*  Distance helpers (0.7.0)                    */
+/* -------------------------------------------- */
+
+/**
+ * Is this creature Dodging? dnd5e's own rule: Dodging ends while you are
+ * Incapacitated or your Speed is 0 (Grappled, Paralyzed and so on).
+ */
+function isDodging(actor) {
+  if (!has(actor, "dodging") || has(actor, "incapacitated")) return false;
+  return ![...(CONFIG.DND5E.conditionEffects?.noMovement ?? [])].some(status => has(actor, status));
+}
+
+/**
+ * The attacker's token on the scene. A token's own actor (an unlinked NPC)
+ * knows its token. A linked actor can have several, so the one this user
+ * has selected wins, then the first on the scene being viewed.
+ * @returns {TokenDocument|null}
+ */
+function attackerToken(actor) {
+  if (!actor) return null;
+  if (actor.isToken) return actor.token ?? null;
+  const controlled = (globalThis.canvas?.tokens?.controlled ?? []).find(token => token.actor === actor);
+  if (controlled) return controlled.document;
+  return actor.getActiveTokens?.(false, true)?.[0] ?? null;
+}
+
+/**
+ * The gap between two tokens (see gapBetween) in `units`, a dnd5e length
+ * unit like "ft" or "m". The scene measures in its own units, which can
+ * differ from a weapon's. Null when they can't be measured.
+ */
+function gapIn(a, b, units) {
+  const gap = gapBetween(a, b);
+  if (!Number.isFinite(gap)) return null;
+  const from = a.parent?.grid?.units;
+  const convert = globalThis.dnd5e?.utils?.convertLength;
+  if (!convert || !from || !units || from === units) return gap;
+  try {
+    return convert(gap, from, units, { strict: false });
+  } catch {
+    return gap;
+  }
+}
+
+/**
+ * Within 5 feet. A little slack covers metric scenes, where one 1.5 m
+ * square is 4.92 feet.
+ */
+function within5(a, b) {
+  const feet = gapIn(a, b, "ft");
+  return feet !== null && feet <= 5.5;
+}
+
+/** "30 ft", using dnd5e's own formatting when it is there. */
+function formatDistance(value, units) {
+  const rounded = Math.round(value * 10) / 10;
+  try {
+    return globalThis.dnd5e?.utils?.formatLength?.(rounded, units) ?? `${rounded} ${units ?? ""}`.trim();
+  } catch {
+    return `${rounded} ${units ?? ""}`.trim();
+  }
+}
+
+/** Is this a ranged attack (a ranged weapon, a thrown one, or a ranged spell)? */
+function isRangedAttack(activity, mode) {
+  const type = activity?.getActionType?.(mode) ?? activity?.actionType ?? "";
+  return type.startsWith("r");
+}
+
+/**
+ * How far this attack can reach, in its own units.
+ *   normal  Normal range, or reach for a melee attack.
+ *   long    Long range (the same as normal when there is none).
+ * A weapon reads its own range unless the activity overrides it: a ranged
+ * or thrown attack uses range and long range, a melee one its reach (5 feet
+ * unless the weapon says more). Spells and other attacks use the activity's
+ * range, and a melee spell (Touch) counts as 5 feet. Returns null when
+ * there is nothing to measure against, like a range of Self.
+ * @returns {{ normal: number, long: number, units: string }|null}
+ */
+function attackRange(activity, mode) {
+  if (!activity) return null;
+  const ranged = isRangedAttack(activity, mode);
+  const item = activity.item;
+  const lengths = CONFIG.DND5E.movementUnits ?? {};
+  const convert = globalThis.dnd5e?.utils?.convertLength;
+  const fiveFeet = units => (convert ? convert(5, "ft", units, { strict: false }) : 5);
+
+  if (item?.type === "weapon" && !activity.range?.override) {
+    const { value, long, reach, units } = item.system.range ?? {};
+    if (!units || !(units in lengths)) return null;
+    if (!ranged) {
+      const limit = reach || fiveFeet(units);
+      return { normal: limit, long: limit, units };
+    }
+    if (!value) return null;
+    return { normal: value, long: Math.max(long || 0, value), units };
+  }
+
+  const range = activity.range ?? {};
+  if (range.units === "touch") return { normal: 5, long: 5, units: "ft" };
+  if (!range.units || !(range.units in lengths)) return null;
+  if (!ranged) {
+    const limit = range.reach || range.value || fiveFeet(range.units);
+    return { normal: limit, long: limit, units: range.units };
+  }
+  if (!range.value) return null;
+  // dnd5e copies long range into value for activities, so there is only one number here.
+  return { normal: range.value, long: range.value, units: range.units };
+}
+
+/**
+ * The first enemy within 5 feet of a ranged attacker, or null. An enemy is
+ * a token whose disposition is the opposite of the attacker's (friendly
+ * against hostile), that the attacker could see (not hidden from players,
+ * not Invisible or Hiding) and that isn't Incapacitated or dead.
+ * Crossbow Expert ignores this with a crossbow (2024) or any ranged weapon
+ * (2014), and 2024 Spell Sniper with a spell.
+ * @returns {TokenDocument|null}
+ */
+function nearbyFoe(actor, token, activity) {
+  if (!token?.parent) return null;
+  const { FRIENDLY, HOSTILE } = CONST.TOKEN_DISPOSITIONS;
+  const enemy = token.disposition === FRIENDLY ? HOSTILE : token.disposition === HOSTILE ? FRIENDLY : null;
+  if (enemy === null) return null;
+
+  const feat = identifier => actor.items?.some(item => item.system?.identifier === identifier);
+  const modern = rulesVersion() === "modern";
+  const spell = (activity?.actionType ?? "").endsWith("sak");
+  if (spell && modern && feat("spell-sniper")) return null;
+  if (!spell && feat("crossbow-expert")) {
+    if (!modern) return null;
+    const base = activity?.item?.system?.type?.baseItem ?? "";
+    if (base.includes("crossbow")) return null;
+  }
+
+  for (const other of token.parent.tokens) {
+    if (other === token || other.disposition !== enemy || other.hidden) continue;
+    const foe = other.actor;
+    if (!foe || has(foe, "incapacitated") || has(foe, "dead") || has(foe, "invisible") || has(foe, "hiding")) continue;
+    if (within5(token, other)) return other;
+  }
+  return null;
+}
+
+/* -------------------------------------------- */
 /*  Working out the reasons                     */
 /* -------------------------------------------- */
 
@@ -140,11 +305,22 @@ function vexMatches(effect, token) {
  *   status  The condition, for drawing its name.
  *   target  The target's name, for target reasons and Vex.
  *   effect  The uuid of a Sap or Vex effect, which the roll uses up.
+ * Since 0.7.0 also:
+ *   who "range" (long range, or `out: true` for out of range), "foe" (an
+ *   enemy next to a ranged attacker, `foe` is its name), "crit" (a hit is
+ *   a Critical Hit; mode 0, so it changes no advantage).
+ *   near     For a Prone target: within 5 feet or not.
+ *   consume  "hiding": the attacker's Hiding comes off after the attack.
+ *   distance, normal, limit  Formatted distances for the chip's text.
  * @param {Actor} actor               The attacker.
  * @param {TokenDocument|null} target  The one targeted creature, or null.
  * @param {string} ability            The attack's ability, for Heavily Encumbered.
+ * @param {object} [options]
+ * @param {Activity} [options.activity]  The attack activity, for range.
+ * @param {string} [options.mode]        The attack mode (thrown, ranged, ...).
+ * @param {TokenDocument} [options.token] The attacker's token, found if not given.
  */
-export function attackReasons(actor, target, ability) {
+export function attackReasons(actor, target, ability, { activity = null, mode = null, token = undefined } = {}) {
   const reasons = [];
   const self = (status, mode) => {
     if (ruleOn(ruleKey(status)) && has(actor, status)) reasons.push({ key: ruleKey(status), mode, who: "self", status });
@@ -192,6 +368,65 @@ export function attackReasons(actor, target, ability) {
     for (const effect of masteryEffects(actor, "vex")) {
       if (vexMatches(effect, target)) reasons.push({ key: "vex", mode: ADVANTAGE, who: "mastery", effect: effect.uuid, target: target.name });
     }
+  }
+
+  // Dodging and Hiding (0.7.0). Hiding counts like being unseen, and in the
+  // 2024 rules it ends when you attack, so the attack uses it up.
+  if (ruleOn("hiding") && has(actor, "hiding")) {
+    reasons.push({ key: "hiding", mode: ADVANTAGE, who: "self", status: "hiding", consume: "hiding" });
+  }
+  if (victim && ruleOn("hiding") && has(victim, "hiding")) {
+    reasons.push({ key: "hiding", mode: DISADVANTAGE, who: "target", status: "hiding", target: target.name });
+  }
+  if (victim && ruleOn("dodging") && isDodging(victim)) {
+    reasons.push({ key: "dodging", mode: DISADVANTAGE, who: "target", status: "dodging", target: target.name });
+  }
+
+  reasons.push(...distanceReasons(actor, target, activity, mode, token === undefined ? attackerToken(actor) : token));
+  return reasons;
+}
+
+/**
+ * The reasons that depend on how far apart the tokens are (0.7.0). Nothing
+ * is added when the attacker has no token on the target's scene.
+ */
+function distanceReasons(actor, target, activity, mode, token) {
+  const reasons = [];
+  if (!token) return reasons;
+  const victim = target?.actor;
+  const sameScene = !!victim && target.parent === token.parent;
+
+  if (sameScene) {
+    const close = within5(token, target);
+
+    // Prone target: Advantage from within 5 feet, Disadvantage from farther.
+    if (ruleOn("proneDistance") && has(victim, "prone")) {
+      reasons.push({ key: "proneDistance", mode: close ? ADVANTAGE : DISADVANTAGE, who: "target", status: "prone", target: target.name, near: close });
+    }
+
+    // Paralyzed or Unconscious within 5 feet: a hit is a Critical Hit.
+    const helpless = AUTO_CRIT.find(status => has(victim, status));
+    if (ruleOn("autoCrit") && close && helpless) {
+      reasons.push({ key: "autoCrit", mode: 0, who: "crit", status: helpless, target: target.name });
+    }
+
+    // Long range and out of range.
+    const range = ruleOn("longRange") ? attackRange(activity, mode) : null;
+    const gap = range ? gapIn(token, target, range.units) : null;
+    if (range && gap !== null) {
+      const distance = formatDistance(gap, range.units);
+      if (gap > range.long + 0.01) {
+        reasons.push({ key: "longRange", mode: 0, who: "range", out: true, target: target.name, distance, limit: formatDistance(range.long, range.units) });
+      } else if (gap > range.normal + 0.01 && isRangedAttack(activity, mode)) {
+        reasons.push({ key: "longRange", mode: DISADVANTAGE, who: "range", target: target.name, distance, normal: formatDistance(range.normal, range.units) });
+      }
+    }
+  }
+
+  // An enemy within 5 feet of a ranged attacker.
+  if (ruleOn("nearbyFoe") && activity && isRangedAttack(activity, mode)) {
+    const foe = nearbyFoe(actor, token, activity);
+    if (foe) reasons.push({ key: "nearbyFoe", mode: DISADVANTAGE, who: "foe", foe: foe.name });
   }
   return reasons;
 }
@@ -249,13 +484,15 @@ function onPreRoll(config) {
   let actor;
   let reasons = [];
   let autoFail = null;
+  let mode;
   if (names.has("attack")) {
     actor = config.subject?.actor;
     if (actor?.documentName !== "Actor") return;
-    const targets = [...(game.user.targets ?? [])].map(token => token.document).filter(Boolean);
-    const target = targets.length === 1 ? targets[0] : null;
-    const ability = config.ability ?? config.subject?.ability;
-    reasons = attackReasons(actor, target, ability);
+    const picked = pickAttackMode(config.subject, config.attackMode ?? null);
+    if (picked) config.attackMode = picked;
+    mode = config.attackMode ?? config.rolls?.[0]?.options?.attackMode ?? null;
+    reasons = reasonsForAttack(config.subject, config.ability ?? config.subject?.ability, mode);
+    warnOutOfRange(reasons, config.subject);
   } else if (names.has("savingthrow")) {
     actor = config.subject;
     if (actor?.documentName !== "Actor") return;
@@ -266,16 +503,132 @@ function onPreRoll(config) {
     reasons = checkReasons(actor);
   } else return;
 
-  if (!reasons.length && !autoFail) return;
+  // Attacks always keep the attack mode the reasons were worked out for, so
+  // a change of mode in the dialog (a dagger thrown instead of stabbed) can
+  // work them out again (see onPostBuildAttack).
+  if (!reasons.length && !autoFail && mode === undefined) return;
   for (const roll of config.rolls ?? []) {
     roll.options ??= {};
     roll.options[MODULE_ID] = {
       reasons: foundry.utils.deepClone(reasons),
       base: { advantage: !!roll.options.advantage, disadvantage: !!roll.options.disadvantage },
-      ...(autoFail ? { autoFail: { ...autoFail } } : {})
+      ...(autoFail ? { autoFail: { ...autoFail } } : {}),
+      ...(mode !== undefined ? { mode } : {})
     };
     applyReasons(roll.options);
   }
+}
+
+/**
+ * Thrown or melee, picked from the distance (0.7.0, the owner's idea). A
+ * weapon with the Thrown property (a dagger, a handaxe) can be stabbed or
+ * thrown, and dnd5e starts from the mode used last time. When the one
+ * target is out of reach, this picks Thrown (Off-Hand Throw after an
+ * off-hand attack). When it is within reach, it picks the melee mode again.
+ * The dialog's Attack Mode list shows the pick, so the player can still
+ * change it. Weapons that can only be thrown, like darts, are left alone.
+ * Setting config.attackMode here works for the dialog and for quick rolls:
+ * both read it when building the roll.
+ * @returns {string|null}  The mode to use, or null to leave it as it is.
+ */
+function pickAttackMode(activity, current) {
+  if (!game.settings.get(MODULE_ID, "autoThrown")) return null;
+  const item = activity?.item;
+  if (item?.type !== "weapon" || !item.system.properties?.has?.("thr")) return null;
+  const modes = (item.system.attackModes ?? []).map(option => option.value).filter(Boolean);
+  const melee = modes.filter(value => !value.startsWith("thrown") && value !== "ranged");
+  if (!modes.includes("thrown") || !melee.length) return null;
+
+  const target = singleTarget();
+  const token = attackerToken(activity.actor);
+  if (!target || !token || target.parent !== token.parent) return null;
+  const reach = attackRange(activity, melee[0]);
+  const gap = reach ? gapIn(token, target, reach.units) : null;
+  if (gap === null) return null;
+
+  const thrown = current?.startsWith("thrown") ?? false;
+  const offhand = current === "offhand" || current === "thrown-offhand";
+  if (gap > reach.normal + 0.01) {
+    if (thrown) return null;
+    return offhand && modes.includes("thrown-offhand") ? "thrown-offhand" : "thrown";
+  }
+  if (!thrown) return null;
+  if (offhand && modes.includes("offhand")) return "offhand";
+  return melee.find(value => value !== "offhand") ?? melee[0];
+}
+
+/** The one targeted creature, or null when none or several are targeted. */
+function singleTarget() {
+  const targets = [...(game.user.targets ?? [])].map(token => token.document).filter(Boolean);
+  return targets.length === 1 ? targets[0] : null;
+}
+
+/** All the reasons for an attack made with this activity in this mode. */
+function reasonsForAttack(activity, ability, mode) {
+  return attackReasons(activity.actor, singleTarget(), ability, { activity, mode });
+}
+
+/** Tell the player the target is out of range. The roll still goes ahead (the owner's choice). */
+function warnOutOfRange(reasons, activity) {
+  const out = reasons.find(reason => reason.out);
+  if (!out) return;
+  ui.notifications?.warn(game.i18n.format(`${I18N}.Advantage.OutOfRangeWarn`, {
+    target: out.target ?? "", distance: out.distance ?? "", limit: out.limit ?? "", item: activity?.item?.name ?? ""
+  }));
+}
+
+/** Same reason, for keeping a reason clicked off when the list is worked out again. */
+function sameReason(a, b) {
+  return a.key === b.key && a.who === b.who && a.status === b.status && a.target === b.target && a.mode === b.mode;
+}
+
+/**
+ * The dialog's advantageMode from the roll's options. dnd5e turned
+ * advantage/disadvantage into advantageMode before the dialog opened, and
+ * the highlighted button reads advantageMode.
+ */
+function setAdvantageMode(options, config) {
+  const { ADV_MODE } = CONFIG.Dice.D20Roll;
+  const advantage = options.advantage || config?.advantage;
+  const disadvantage = options.disadvantage || config?.disadvantage;
+  options.advantageMode = advantage && !disadvantage ? ADV_MODE.ADVANTAGE
+    : disadvantage && !advantage ? ADV_MODE.DISADVANTAGE : ADV_MODE.NORMAL;
+}
+
+/**
+ * dnd5e.postBuildAttackRollConfig: the attack dialog rebuilt its rolls,
+ * after a change in the form or before rolling. When the attack mode
+ * changed, the range rules may change (a thrown dagger has a range, a
+ * stabbing one has reach), so the reasons are worked out again for the
+ * new mode, keeping any the player clicked off. They go into the dialog's
+ * own settings (app.config) and into the roll being built now.
+ */
+function onPostBuildAttack(process, config, index, { app } = {}) {
+  if (!app) return;
+  const source = app.config?.rolls?.[index];
+  const data = source?.options?.[MODULE_ID];
+  const mode = config.options?.attackMode ?? null;
+  if (!data || !("mode" in data) || data.mode === mode) return;
+
+  const reasons = reasonsForAttack(process.subject, config.options?.ability ?? process.ability, mode);
+  for (const reason of reasons) {
+    if (data.reasons?.some(old => old.off && sameReason(old, reason))) reason.off = true;
+  }
+  if (!data.reasons?.some(reason => reason.out)) warnOutOfRange(reasons, process.subject);
+  Object.assign(data, { reasons, mode });
+  applyReasons(source.options);
+  setAdvantageMode(source.options, app.config);
+
+  config.options[MODULE_ID] = foundry.utils.deepClone(data);
+  applyReasons(config.options);
+  setAdvantageMode(config.options, app.config);
+
+  // The dialog only redraws its formulas after a change. Redraw the buttons
+  // too, after this rebuild finishes, so the chips and the highlighted
+  // button follow.
+  setTimeout(() => {
+    Promise.resolve(app.render({ parts: ["buttons"] })).catch(() => {});
+  }, 0);
 }
 
 /**
@@ -287,15 +640,39 @@ function onPreRoll(config) {
  */
 function onPostConfiguration(rolls) {
   for (const roll of rolls ?? []) {
-    const fail = roll.options?.[MODULE_ID]?.autoFail;
-    if (!fail || fail.off) continue;
+    const data = roll.options?.[MODULE_ID];
+    const fail = data?.autoFail && !data.autoFail.off;
+    const crit = data?.reasons?.some(reason => reason.who === "crit" && !reason.off);
+    if (!fail && !crit) continue;
     const evaluate = roll.evaluate;
     roll.evaluate = async function(...args) {
       const result = await evaluate.apply(this, args);
-      forceFail(this);
+      if (fail) forceFail(this);
+      if (crit) forceCrit(this);
       return result;
     };
   }
+}
+
+/**
+ * Turn a hit into a Critical Hit (0.7.0), for an attack within 5 feet of a
+ * Paralyzed or Unconscious creature. dnd5e calls an attack critical when
+ * the d20 reaches the roll's criticalSuccess threshold (20, or 19 with
+ * Improved Critical). Lowering the threshold to what the d20 rolled, on the
+ * roll and on its d20, makes dnd5e and Ready Set Roll both treat it as a
+ * critical: the card says so and damage defaults to Critical. Only a hit
+ * against a known AC counts. A miss or a natural 1 is left alone.
+ */
+export function forceCrit(roll) {
+  const reason = roll.options?.[MODULE_ID]?.reasons?.find(reason => reason.who === "crit" && !reason.off);
+  if (!reason || roll.isCritical || roll.isFumble) return;
+  const ac = rollTarget(roll);
+  const d20 = roll.d20 ?? roll.terms?.[0];
+  if (ac === null || roll.total < ac || !Number.isFinite(d20?.total)) return;
+  roll.options.criticalSuccess = d20.total;
+  d20.options ??= {};
+  d20.options.criticalSuccess = d20.total;
+  reason.forced = true;
 }
 
 /**
@@ -318,16 +695,24 @@ export function forceFail(roll) {
  * attack, so their effects are removed now. The roller owns the attacking
  * actor, so it may delete effects on it.
  */
-async function onRollAttack(rolls) {
+async function onRollAttack(rolls, { subject } = {}) {
   const used = new Set();
+  let unhide = false;
   for (const roll of rolls ?? []) {
     for (const reason of roll.options?.[MODULE_ID]?.reasons ?? []) {
-      if (reason.effect && !reason.off) used.add(reason.effect);
+      if (reason.off) continue;
+      if (reason.effect) used.add(reason.effect);
+      if (reason.consume === "hiding") unhide = true;
     }
   }
   for (const uuid of used) {
     const effect = await fromUuid(uuid);
     if (effect?.isOwner) await effect.delete();
+  }
+  // Attacking gives away a hidden attacker (0.7.0, the owner's choice).
+  const actor = subject?.actor;
+  if (unhide && actor?.isOwner && actor.statuses?.has("hiding")) {
+    await actor.toggleStatusEffect("hiding", { active: false });
   }
 }
 
@@ -336,8 +721,14 @@ async function onRollAttack(rolls) {
 /* -------------------------------------------- */
 
 /** Short text on a chip: "Poisoned", "Goblin: Restrained", "Vex". */
-function chipText(reason) {
+function chipText(reason, { card = false } = {}) {
   if (reason.who === "mastery") return game.i18n.localize(CONFIG.DND5E.weaponMasteries?.[reason.key]?.label ?? reason.key);
+  if (reason.who === "range") return game.i18n.localize(`${I18N}.Advantage.${reason.out ? "OutOfRange" : "LongRange"}`);
+  if (reason.who === "foe") return game.i18n.format(`${I18N}.Advantage.NearbyFoe`, { foe: reason.foe ?? "" });
+  if (reason.who === "crit") return game.i18n.localize(`${I18N}.Advantage.${card ? "CritHit" : "CritIfHit"}`);
+  if (reason.key === "proneDistance") {
+    return game.i18n.format(`${I18N}.Advantage.${reason.near ? "ProneNear" : "ProneFar"}`, { target: reason.target ?? "" });
+  }
   const name = conditionName(reason.status);
   return reason.who === "target"
     ? game.i18n.format(`${I18N}.Advantage.Target`, { target: reason.target ?? "", condition: name })
@@ -346,9 +737,22 @@ function chipText(reason) {
 
 /** Hover text on a chip: "Disadvantage: you are Poisoned." */
 function chipTooltip(reason) {
+  // Reasons that change no advantage say only why.
+  if (reason.who === "crit") {
+    return game.i18n.format(`${I18N}.Advantage.CritWhy`, { target: reason.target ?? "", condition: conditionName(reason.status) });
+  }
+  if (reason.out) {
+    return game.i18n.format(`${I18N}.Advantage.OutOfRangeWhy`, { target: reason.target ?? "", distance: reason.distance ?? "", limit: reason.limit ?? "" });
+  }
   const mode = reason.mode > 0 ? "Advantage" : "Disadvantage";
   let why;
-  if (reason.who === "mastery") {
+  if (reason.key === "proneDistance") {
+    why = game.i18n.format(`${I18N}.Advantage.Why.${reason.near ? "ProneNear" : "ProneFar"}`, { target: reason.target ?? "" });
+  } else if (reason.who === "range") {
+    why = game.i18n.format(`${I18N}.Advantage.Why.LongRange`, { target: reason.target ?? "", distance: reason.distance ?? "", normal: reason.normal ?? "" });
+  } else if (reason.who === "foe") {
+    why = game.i18n.format(`${I18N}.Advantage.Why.NearbyFoe`, { foe: reason.foe ?? "" });
+  } else if (reason.who === "mastery") {
     why = game.i18n.format(`${I18N}.Advantage.Why.${reason.key === "sap" ? "Sap" : "Vex"}`, { target: reason.target ?? "" });
   } else if (reason.who === "target") {
     why = game.i18n.format(`${I18N}.Advantage.Why.Target`, { target: reason.target ?? "", condition: conditionName(reason.status) });
@@ -363,7 +767,17 @@ function failText(fail) {
   return game.i18n.format(`${I18N}.Advantage.AutoFail`, { condition: conditionName(fail.status) });
 }
 
-/** One chip. `kind` is "adv", "dis" or "fail". */
+/** The chip kind for a reason: "adv", "dis", "crit" or "warn" (out of range). */
+function chipKind(reason) {
+  if (reason.who === "crit") return "crit";
+  if (reason.out) return "warn";
+  return reason.mode > 0 ? "adv" : "dis";
+}
+
+/** Each chip kind's icon. */
+const CHIP_ICONS = { adv: "fa-arrow-up", dis: "fa-arrow-down", fail: "fa-xmark", crit: "fa-burst", warn: "fa-ruler" };
+
+/** One chip. `kind` is "adv", "dis", "fail", "crit" or "warn". */
 function makeChip(kind, text, tooltip, { button = false, off = false } = {}) {
   const chip = document.createElement(button ? "button" : "span");
   if (button) chip.type = "button";
@@ -372,7 +786,7 @@ function makeChip(kind, text, tooltip, { button = false, off = false } = {}) {
   chip.dataset.tooltip = tooltip;
   chip.setAttribute("aria-label", tooltip);
   const icon = document.createElement("i");
-  icon.classList.add("fa-solid", kind === "adv" ? "fa-arrow-up" : kind === "dis" ? "fa-arrow-down" : "fa-xmark");
+  icon.classList.add("fa-solid", CHIP_ICONS[kind] ?? "fa-circle-info");
   const label = document.createElement("span");
   label.textContent = text;
   chip.append(icon, label);
@@ -390,8 +804,9 @@ export function cardChips(message, roll, rollIndex, rollType) {
   if (!game.settings.get(MODULE_ID, "advantageCardChips")) return [];
   const data = roll?.options?.[MODULE_ID];
   if (!data) return [];
-  const chips = (data.reasons ?? []).filter(reason => !reason.off)
-    .map(reason => makeChip(reason.mode > 0 ? "adv" : "dis", chipText(reason), chipTooltip(reason)));
+  // A crit reason only shows on the card when it made the hit critical.
+  const chips = (data.reasons ?? []).filter(reason => !reason.off && (reason.who !== "crit" || reason.forced))
+    .map(reason => makeChip(chipKind(reason), chipText(reason, { card: true }), chipTooltip(reason)));
   if (data.autoFail?.forced) {
     const text = failText(data.autoFail);
     const tooltip = Number.isFinite(data.autoFail.rolled)
@@ -421,7 +836,7 @@ function onRenderDialog(app, html) {
   if (!data) return;
 
   const chips = (data.reasons ?? []).map((reason, index) => {
-    const chip = makeChip(reason.mode > 0 ? "adv" : "dis", chipText(reason), chipTooltip(reason), { button: true, off: reason.off });
+    const chip = makeChip(chipKind(reason), chipText(reason), chipTooltip(reason), { button: true, off: reason.off });
     chip.addEventListener("click", event => {
       event.preventDefault();
       toggleReason(app, index);
@@ -457,7 +872,6 @@ function onRenderDialog(app, html) {
  * through to the roll and the card.
  */
 function toggleReason(app, index) {
-  const { ADV_MODE } = CONFIG.Dice.D20Roll;
   for (const roll of app.config?.rolls ?? []) {
     const data = roll.options?.[MODULE_ID];
     if (!data) continue;
@@ -465,12 +879,7 @@ function toggleReason(app, index) {
     if (!item) continue;
     item.off = !item.off;
     applyReasons(roll.options);
-    // dnd5e already turned advantage/disadvantage into advantageMode before
-    // the dialog opened, and the highlighted button reads advantageMode.
-    const advantage = roll.options.advantage || app.config.advantage;
-    const disadvantage = roll.options.disadvantage || app.config.disadvantage;
-    roll.options.advantageMode = advantage && !disadvantage ? ADV_MODE.ADVANTAGE
-      : disadvantage && !advantage ? ADV_MODE.DISADVANTAGE : ADV_MODE.NORMAL;
+    setAdvantageMode(roll.options, app.config);
   }
   // rebuild() remakes the rolls and keeps what was typed in the dialog, but
   // only redraws the formulas. The buttons part is redrawn so the button
@@ -497,8 +906,15 @@ export function initAdvantage() {
       console.error(`${MODULE_ID} | automatic save failure failed`, err);
     }
   });
-  Hooks.on("dnd5e.rollAttackV2", rolls => {
-    onRollAttack(rolls).catch(err => console.error(`${MODULE_ID} | using up Sap or Vex failed`, err));
+  Hooks.on("dnd5e.postBuildAttackRollConfig", (process, config, index, options) => {
+    try {
+      onPostBuildAttack(process, config, index, options);
+    } catch (err) {
+      console.error(`${MODULE_ID} | attack mode change failed`, err);
+    }
+  });
+  Hooks.on("dnd5e.rollAttackV2", (rolls, data) => {
+    onRollAttack(rolls, data).catch(err => console.error(`${MODULE_ID} | using up Sap, Vex or Hiding failed`, err));
   });
   Hooks.on("renderD20RollConfigurationDialog", (app, html) => {
     try {

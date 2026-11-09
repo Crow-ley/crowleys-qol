@@ -212,6 +212,15 @@
   background: #4b4a44;
 }
 
+/* 0.7.0: a hit that becomes a Critical Hit, and a target out of range. */
+.crowleys-qol-chip-crit {
+  background: #b5651d;
+}
+
+.crowleys-qol-chip-warn {
+  background: #6b6a62;
+}
+
 /* The chips on a chat card, at the start of the roll's row. */
 .crowleys-qol-card-chips {
   display: inline-flex;
