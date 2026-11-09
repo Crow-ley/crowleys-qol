@@ -116,8 +116,8 @@ export function registerSettings() {
   // Weapon masteries: one multi-select instead of six checkboxes. Foundry
   // draws a SetField setting with choices as a list of checkboxes. Labels are
   // dnd5e's own mastery names. Sap and Vex joined in 0.6.0. A world that
-  // saved this setting before then keeps its saved list, so Sap and Vex
-  // start unticked there.
+  // saved this setting before then keeps its saved list, so migrateSettings()
+  // ticks them once.
   const masteries = ["graze", "topple", "cleave", "slow", "push", "sap", "vex", "nick"];
   game.settings.register(MODULE_ID, "masteries", {
     name: `${I18N}.Settings.Masteries.Name`,
@@ -184,4 +184,33 @@ export function registerSettings() {
     default: true,
     requiresReload: false
   });
+
+  // Hidden: has migrateSettings() already ticked Sap and Vex in this world?
+  game.settings.register(MODULE_ID, "sapVexAdded", {
+    scope: "world",
+    config: false,
+    type: Boolean,
+    default: false
+  });
+}
+
+/**
+ * One-time fixes to saved settings, run on "ready" by the active GM only,
+ * since only a GM may change world settings.
+ *
+ * 0.6.0: a world that saved the Weapon Mastery Buttons list before Sap and
+ * Vex existed keeps that list, so they would start unticked. Tick them once.
+ * The sapVexAdded flag stops it happening again, so a GM who unticks them
+ * later keeps that choice.
+ */
+export async function migrateSettings() {
+  if (!game.users.activeGM?.isSelf) return;
+  if (game.settings.get(MODULE_ID, "sapVexAdded")) return;
+  const saved = new Set(game.settings.get(MODULE_ID, "masteries") ?? []);
+  if (!saved.has("sap") || !saved.has("vex")) {
+    saved.add("sap");
+    saved.add("vex");
+    await game.settings.set(MODULE_ID, "masteries", saved);
+  }
+  await game.settings.set(MODULE_ID, "sapVexAdded", true);
 }

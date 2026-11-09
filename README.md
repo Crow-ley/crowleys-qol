@@ -157,7 +157,7 @@ Slow, Push, Sap and Vex, and Topple's automatic save, need a GM connected. Push 
 - *Weapon Masteries: Roll Topple Saves Automatically*: on by default. Off posts a save button for the GM instead.
 - *Weapon Masteries for NPCs*: off by default. On gives NPC weapons with a mastery the buttons too.
 
-If your world saved the *Weapon Mastery Buttons* list before version 0.6.0, Sap and Vex start unticked. Tick them to use them.
+If your world saved the *Weapon Mastery Buttons* list before version 0.6.0, the GM's Foundry ticks Sap and Vex once when the world loads. Untick them afterwards if you don't want them; they stay off.
 
 ### Advantage from conditions
 

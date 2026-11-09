@@ -1,5 +1,5 @@
 import { MODULE_ID } from "./constants.js";
-import { registerSettings } from "./settings.js";
+import { registerSettings, migrateSettings } from "./settings.js";
 import { registerRollModifier, registerRowExtra, initRollModifiers } from "./roll-mods/engine.js";
 import { initAdvantage, cardChips } from "./roll-mods/advantage.js";
 import { bardicInspiration } from "./roll-mods/modifiers/bardic-inspiration.js";
@@ -76,4 +76,8 @@ Hooks.once("init", () => {
 
   // Requests from players for things only a GM may do (see socket.js).
   Hooks.once("ready", initSocket);
+  // One-time fixes to settings saved by older versions.
+  Hooks.once("ready", () => {
+    migrateSettings().catch(err => console.error(`${MODULE_ID} | settings update failed`, err));
+  });
 });
