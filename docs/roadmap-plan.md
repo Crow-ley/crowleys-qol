@@ -1,0 +1,317 @@
+# Roadmap plan after 0.9.3
+
+Written 2026-11-10 and agreed with the owner the same day. Nothing here is built. This is the order for the next releases.
+
+The candidate list came from the automation list of Chris's Premades (CPR) for v13. It was used for ideas only. No CPR code was read or copied.
+
+Every candidate was checked against three things:
+
+- dnd5e 6.0.6 source (`dnd5e.mjs`), by searching for the mechanic and reading the code around each hit.
+- Ready Set Roll Reforged 6.0.5 source.
+- The Player's Handbook 2024 item in the compendium (activities, effects, and the "Foundry Note" many items carry that says what is left to the player). Monster features came from the Monster Manual packs.
+
+The full evidence, with item ids and line numbers, is in two notes files outside the repo, in the shared notes folder of the planning chat: `phb-items.md` and `source-check.md`.
+
+## How to read this
+
+- **Dropped** means dnd5e, RSR or the PHB item already produces the result, so the module's rule says leave it alone.
+- **Kept** means a mechanical piece is missing. Each kept entry says what is missing and what the module would add.
+- Releases run one at a time, one chat each. Every release edits `scripts/main.js`, `scripts/settings.js`, `lang/en.json`, `module.json`, `CLAUDE.md` and `docs/how-and-why.md`, so two release chats open together would overwrite each other.
+- Each ability gets its own enable setting. Advantage rules are new ticks in `conditionRules`, ticked once in older worlds by `migrateSettings()`.
+- 2024 rules first. A release notes where the 2014 rule is the same and comes for free.
+
+## Timing rule the owner set
+
+Advantage and disadvantage are declared before the roll. That covers Reckless Attack, Steady Aim, Protection, Warding Flare and Shadowy Dodge. The module never pops a dialog on someone because a creature was attacked.
+
+One world setting, "Allow advantage and disadvantage after the roll" (off by default), adds a button under an already rolled attack for those same features, for tables that allow them late. When it adds disadvantage to a roll that had advantage, the first d20 rolled stands.
+
+Features whose rules say "when you are hit" (Shield, the monster's Parry, Combat Inspiration's Defense) stay after the roll, since that is when they happen.
+
+## Dropped
+
+| Candidate | Handled by | Evidence |
+|---|---|---|
+| Legendary Resistance | dnd5e | A failed NPC save shows a Resist button that spends `resources.legres` and marks the save a success (`NPCData#resistSave`) |
+| Foe Slayer | this module | `mark-and-hex.js` already reads the Ranger's `mark` scale value, which becomes a d10 at level 20 |
+| Hellish Rebuke | PHB item | Save activity with scaling damage, slot spent |
+| Agonizing Blast | PHB item | Enchantment adds `@abilities.cha.mod` to the cantrip's damage |
+| Blessing of the Trickster | PHB item | Effect sets Stealth to advantage through dnd5e's roll mode |
+| Danger Sense | PHB item | Effect sets Dexterity saves to advantage. Only the Incapacitated exception is manual |
+| Heavy Armor Master | PHB item | Effect reduces the three damage types by proficiency bonus. Only the armor check is manual |
+| Relentless Rage (the save and heal) | PHB item | Save activity with the rising DC, heal activity. Its trigger gets a prompt in 0.10.1 |
+| Spiritual Weapon | PHB item | Summon activity, the summoned actor has its own attack |
+| Wrathful Smite | PHB item | Save and damage activities, Frightened effect |
+| Unarmed Fighting | PHB item | Separate attack activities for both dice. The grapple damage is a sheet activity |
+| Sanctuary | PHB item | Tracker effect and a save activity for the attacker. What is left is the player's choice to retarget |
+| Warding Bond | PHB item | Effect carries the AC, save and resistance bonuses. Sharing the damage would be a new system for one spell |
+| Martial Advantage | not in 2024 | No 2024 monster has it. It only exists as a 2014 feature |
+| Sunlight Sensitivity | owner's choice | Foundry has no "in sunlight" fact to read. The GM clicks Disadvantage in the dialog |
+| Uncanny Dodge | dnd5e, owner's choice | The PHB note points at dnd5e's own half-damage control on the damage card |
+| Interception, Deflect Attacks, Parry (maneuver) | PHB item, owner's choice | Each is a heal activity used after the damage is applied |
+
+Not found anywhere: **Silvery Barbs**. It is a Strixhaven spell and is in no installed pack. It stays parked until a character has it.
+
+## Releases, in order
+
+### 0.9.4 Shield
+
+**Model: Opus 5.5, high.** First reaction that acts on an attack against the reactor, with two new shared helpers.
+
+An earlier card paired Shield with Protection as "0.9.2". It was never started, and that number went to the Aura of Courage effect. Protection is now in 0.9.7.
+
+**Shield** (spell, both rules). The PHB item has the +5 AC effect, but nothing re-checks the attack that triggered it. We add a button on an attack roll for the owner of a creature it targets that has Shield and a slot. The click casts the spell on the player's side through its own activity, then the GM side raises that target's saved AC on the attack card so the card redraws hit or miss.
+
+When dnd5e hides hit or miss from players, the button shows on every attack against the caster and the slot is spent either way (owner's choice, as with Cutting Words).
+
+Fits: the reaction engine (`reactions.js`). New shared code: a way to find reactors among an attack's targets (today `reactorsNear()` only measures from the roller), and an AC re-check against a posted attack. 0.9.7 and 0.9.15 reuse both.
+
+Files: `reactions.js`, new `modifiers/shield.js`.
+
+### 0.9.5 Sharpshooter and Pack Tactics
+
+**Model: Sonnet 5.5, high.** Two well-defined rules added to code that already measures everything they need.
+
+- **Sharpshooter** (feat, both rules). The module's own distance rules give a Sharpshooter disadvantage at long range and next to a foe, which the feat removes. This is a wrong chip we draw today. We skip the long range reason for ranged weapon attacks, and in 2024 the nearby foe reason too, the same way Crossbow Expert and Spell Sniper are skipped. Cover is left alone: dnd5e treats it as a status on the target.
+- **Pack Tactics** (monster, both rules). Description only everywhere. We add an advantage reason when the attacker has the feature (identifier `pack-tactics`) and a creature of the attacker's disposition that isn't Incapacitated is within 5 ft of the target.
+
+Fits: the advantage engine (`advantage.js`, next to `nearbyFoe()`). Two new `conditionRules` ticks.
+
+Files: `advantage.js`.
+
+### 0.9.6 Marks that spells leave on a creature
+
+**Model: Opus 5.5, medium.** One table-driven addition to the advantage engine, following the Sap and Vex pattern.
+
+The PHB spells below already place an effect, but each effect is an empty tracker. We read the effect at roll time and turn it into a reason chip. Effects are matched by the item they came from (its identifier), never by name, because three different features call their effect "Protected".
+
+| Spell | PHB effect | Reason we add |
+|---|---|---|
+| Faerie Fire | "Outlined" | Advantage on attacks against the creature. Its Invisible reasons stop counting |
+| Guiding Bolt | "Guiding Bolt" (status `marked`) | Advantage on the next attack against it, then the effect is removed (the Vex way) |
+| Shining Smite | "Shining" | Advantage on attacks against it |
+| Blur | "Blurred" (arrives disabled) | Disadvantage on attacks against the bearer while the effect is on |
+| Protection from Evil and Good | "Protected" | Disadvantage when the attacker is an aberration, celestial, elemental, fey, fiend or undead |
+| Heat Metal | "Heated Metal" | Disadvantage on the bearer's own attacks and ability checks |
+
+Fits: the advantage engine. New file `roll-mods/marks.js` with the table and a `markReasons()` that `attackReasons()` and `checkReasons()` call, so later releases add rows instead of editing `advantage.js`. Removing a used-up effect the roller doesn't own goes through a GM query, as `ac5eOnce` does.
+
+Files: new `marks.js`, small hooks in `advantage.js`.
+
+Limits to accept: seeing the target, blindsight and truesight are left to the player, as with the other target rules.
+
+### 0.9.7 Protection, Warding Flare and Shadowy Dodge
+
+**Model: Opus 5.5, high.** Three reactions with three ways in, and the shared "after the roll" setting.
+
+All three impose disadvantage on someone else's attack. The owner's rule is that this is declared before the roll, with no pop-up when a creature is attacked. So each one works through its own PHB activity:
+
+| Feature | The player does | The module does |
+|---|---|---|
+| Protection (fighting style, 2024) | Uses "Protect" with the ally targeted | Places the PHB's "Protected" effect on the ally (through the GM when the player doesn't own it). Attacks against the ally get a disadvantage chip while the protector holds a shield and stays within 5 ft, until the protector's next turn |
+| Warding Flare (Light cleric) | Uses "Flare" with the attacker targeted. The PHB activity spends the use | Places a mark on the attacker. Its next attack roll gets disadvantage and uses the mark up |
+| Shadowy Dodge (Gloom Stalker 15) | Uses the feature | Places a mark on the ranger. The next attack against them gets disadvantage and uses the mark up. The teleport stays manual |
+
+The GM sees the chip in the roll dialog and on the card, and can click it off.
+
+Two extras the owner asked for:
+
+- **A quiet hint for the GM.** When the GM's attack dialog is open anyway and a creature could react (has the feature, is in range, has a use left), it shows a grey chip that is off, such as "Protection available (Vander)". Clicking it on applies the disadvantage and spends what the feature costs. It never opens a dialog by itself.
+- **The button after the roll**, behind the shared setting described under "Timing rule". It is a reaction button under the rolled attack; the GM side rolls a second d20 and keeps the lower.
+
+Fits: `marks.js` for the marks, the reaction engine and the 0.9.4 target helpers for the late button. New shared code: a hook table that reacts to an activity being used (`dnd5e.postUseActivity`, by item identifier), and a helper in `rolls.js` that rolls advantage or disadvantage into a posted d20.
+
+Files: `marks.js`, `rolls.js`, `reactions.js`, `advantage.js` (the hint chip), new `modifiers/declared-reactions.js`.
+
+### 0.9.8 Reckless Attack, Steady Aim and Studied Attacks
+
+**Model: Opus 5.5, high.** Reckless Attack changes when the attack dialog opens, including on RSR quick rolls, and Brutal Strike depends on it.
+
+- **Reckless Attack** (barbarian, both rules). The PHB item has a "Reckless" tracker that isn't attached to any activity. The owner chose "ask on the first attack": on the barbarian's first Strength attack of their turn, when Reckless isn't on yet, the module opens the attack dialog with a Reckless chip, even when RSR would have skipped the dialog. Clicking the chip gives advantage and places the PHB effect until the start of the barbarian's next turn. While the effect is on, the barbarian's Strength attacks get an advantage reason, attacks against the barbarian get one too, and later attacks that turn roll without the dialog. Turning the effect on by hand counts the same. Outside combat it asks on each Strength attack while Reckless is off. A client setting turns the asking off.
+- **Steady Aim** (rogue, 2024). The PHB activity only posts a card. When that activity is used we place an effect on the rogue: advantage on the next attack this turn, used up by it, with Speed 0 until the turn ends.
+- **Studied Attacks** (fighter 13, 2024). Not automated. After a miss against a known AC we place a mark, and the fighter's next attack against that creature gets an advantage reason that uses the mark up.
+
+How the RSR part works, read from RSR 6.0.5 and not yet tried: RSR passes `{ configure: false }` to `rollAttack`, dnd5e runs `dnd5e.preRollD20TestV2` before it looks at that switch, and that hook fires after RSR's own `preRollAttackV2` hook. Our hook sets `dialog.configure = true` for that one attack and RSR waits for the roll. The release chat tests this first, on both RSR workflows, and checks RSR's card looks the same after a dialog as after a quick roll.
+
+With the shared "after the roll" setting on, Reckless Attack also gets a button under a rolled Strength attack that rolls a second d20 and keeps the higher.
+
+Fits: the advantage engine, `marks.js`, the activity-use hook table and the roll helper from 0.9.7.
+
+Files: `advantage.js`, `marks.js`, new `modifiers/reckless-attack.js`.
+
+### 0.9.9 Brutal Strike and Improved Brutal Strike
+
+**Model: Opus 5.5, high.** A picker with damage, forced movement and marks, tied to the Reckless state from 0.9.8.
+
+The PHB item has the damage activity and the Hamstring Blow effect. Forceful Blow is manual, and the Improved options are trackers that the note says automate nothing.
+
+We add an icon under the damage of a Strength attack made while Reckless whose advantage the barbarian gave up (the Reckless chip clicked off, and no disadvantage). While Reckless is on and Brutal Strike is unused this turn, the attack dialog opens so the chip can be clicked off. The icon opens a picker of one effect, two at level 17:
+
+- Forceful Blow: push 15 ft, through the Push mastery's GM-side move and its undo.
+- Hamstring Blow: the PHB "Hamstrung" effect.
+- Staggering Blow: mark for disadvantage on the target's next save.
+- Sundering Blow: mark for +5 on the next attack against it by another creature.
+
+The extra `@scale.barbarian.brutal-strike` dice go into the hit's own damage roll.
+
+Fits: the Cunning Strike picker, the damage-bonus pattern, Push in `weapon-masteries.js`, `marks.js`.
+
+Files: new `modifiers/brutal-strike.js`, `weapon-masteries.js` (push distance), `marks.js`.
+
+### 0.9.10 Stunning Strike
+
+**Model: Opus 5.5, medium.** One ability on the Cunning Strike save pattern.
+
+The PHB activity spends Focus, rolls the save and applies Stunned on a failure. Both of its effects are set to apply on a failed save only, so a creature that succeeds never gets the halved Speed, and the advantage on the next attack against it isn't automated.
+
+We add a button under a hit with a Monk weapon or Unarmed Strike, once per turn. It spends the Focus Point and either posts the PHB save card or has the GM roll the save (a setting, as for masteries and Cunning Strike). Failure applies Stunned. Success applies the halved Speed and a mark for advantage on the next attack against the target.
+
+Fits: the Cunning Strike picker with GM saves, the once-per-turn helpers, `marks.js`.
+
+Files: new `modifiers/stunning-strike.js`, `marks.js`.
+
+### 0.9.11 Eldritch Smite and Repelling Blast
+
+**Model: Opus 5.5, medium.** Two warlock buttons built from Divine Smite and Push.
+
+- **Eldritch Smite** (2024). The PHB activity spends a pact slot and rolls the damage as its own card. Prone and once per turn are manual. We add a button under a pact weapon hit that spends the pact slot, adds `(1 + slot level)d8` force to the hit's roll and offers Prone on a Huge or smaller target.
+- **Repelling Blast** (2024). The PHB item only renames the cantrip. We add a button under a hit with the enchanted cantrip that pushes a Large or smaller target 10 ft, with the Push undo.
+
+Fits: `divine-smite.js` as the model for the slot and dice, Push and `placeEffect()` in `weapon-masteries.js`.
+
+Files: new `modifiers/eldritch-smite.js` and `modifiers/repelling-blast.js`, `weapon-masteries.js`.
+
+### 0.9.12 Strike dice and Potent Spellcasting
+
+**Model: Sonnet 5.5, high.** Four buttons that repeat the Colossus Slayer pattern, plus one automatic bonus.
+
+The PHB gives each strike a separate damage activity. The owner chose to build them anyway, as for Hunter's Mark: the dice land in the hit's own roll (so a Critical Hit doubles them and one click applies the lot) and once per turn is tracked.
+
+- **Divine Strike** (cleric): `@scale.cleric.divine-strike`, necrotic or radiant, once per turn on a weapon hit.
+- **Primal Strike** (druid): `@scale.druid.elemental-fury`, one of four types, once per turn.
+- **Dreadful Strikes** (Fey Wanderer): `@scale.fey.dreadful-strike` psychic, once per turn for each target.
+- **Dread Ambusher** (Gloom Stalker): `@scale.gloom.dreadful-strike` psychic, once per turn, spends the PHB activity's use.
+- **Potent Spellcasting** (cleric and druid). The cleric's note tells the player to type the Wisdom modifier in by hand and the druid's says it is not automated. We add the modifier to that class's cantrip damage before the roll, as a part with a chip in the damage dialog.
+
+Fits: the damage-bonus pattern (`rollExtraDamage()`, `usedThisTurn()`), and the damage part code the AC5E flags already use.
+
+Files: new `modifiers/strike-dice.js` and `modifiers/potent-spellcasting.js`, `damage-bonus.js`.
+
+### 0.9.13 Great Weapon Fighting, Thrown Weapon Fighting and Elemental Adept
+
+**Model: Opus 5.5, medium.** Small rules, but they change dice before the roll and one reaches into how damage is applied.
+
+- **Great Weapon Fighting** (2024). "Not automated" in the PHB, and dnd5e has no minimum for damage dice. We add Foundry's `min3` modifier to every damage die of a melee attack made two-handed, including the dice our own buttons add.
+- **Thrown Weapon Fighting** (2024). The PHB note says to type +2 in. We add the +2 part when the attack mode is thrown.
+- **Elemental Adept** (2024). "Not automated". We add `min2` to the dice of the chosen type on the character's spells and make damage of that type ignore resistance when applied (`dnd5e.preCalculateDamage`). The PHB item stores no type, so the module asks once and saves the answer on that copy of the feat (owner's choice).
+- **Healer** (2024), rerolling 1s on healing dice, belongs here if its PHB item turns out to be unhandled. It wasn't in the research list, so the release chat checks first.
+
+Fits: needs a small new helper for dice modifiers before a damage roll (`dnd5e.preRollDamageV2`), shared by all of them and by `rollExtraDamage()`.
+
+Files: new `roll-mods/damage-dice.js`, `damage-bonus.js`.
+
+### 0.9.14 Piercer, Crusher and Slasher
+
+**Model: Opus 5.5, medium.** Three feats on existing patterns, each with a once-per-turn part and a Critical Hit part.
+
+- **Piercer.** "Not automated". Button under piercing damage, once per turn: reroll the lowest die and keep the new result (the Savage Attacker pattern). On a Critical Hit one more damage die is added.
+- **Crusher.** The PHB has a tracker only. Button under a bludgeoning hit, once per turn: move the target 5 ft (the Push move and undo). On a Critical Hit a mark gives advantage on attacks against the target until the start of the attacker's next turn.
+- **Slasher.** The PHB has the effect that lowers Speed by 10, attached to nothing. Button under a slashing hit, once per turn, that places it. On a Critical Hit a mark gives the target disadvantage on its attacks.
+
+Fits: `savage-attacker.js`, Push and `placeEffect()`, `marks.js`.
+
+Files: new `modifiers/damage-type-feats.js`, `weapon-masteries.js`, `marks.js`.
+
+### 0.9.15 Parry and Combat Inspiration
+
+**Model: Opus 5.5, medium.** Two "when you are hit" reactions on the Shield helpers from 0.9.4.
+
+- **Parry** (monster). The PHB activity rolls the bonus but nothing adds it to AC. Reaction for the GM on a melee hit against the monster: raise its AC against that attack.
+- **Combat Inspiration** (Valor bard). Description only. Defense is a reaction for the creature holding the die: roll it and add it to AC against the hit. Offense is a damage button for the holder that adds the die to the hit. Both spend the Bardic Inspiration effect, as `bardic-inspiration.js` does.
+
+Fits: the reaction engine with the 0.9.4 helpers; the Offense half fits the damage-bonus pattern.
+
+Files: new `modifiers/parry.js` and `modifiers/combat-inspiration.js`.
+
+### 0.10.0 Turn prompts
+
+**Model: Opus 5.5, high.** A new shared system, hence the minor version.
+
+dnd5e places area spells as regions, and a region can apply an effect on entering. No region behavior rolls a save or deals damage, and nothing happens at the start or end of a turn in an area. The PHB spells have the right save and damage activities; someone has to remember to use them.
+
+The new system runs on the active GM's client when a combatant's turn starts or ends. It checks a table of known features and whispers a prompt to the GM and to the player who owns the caster (owner's choice). The prompt has a button either of them can press. It runs the right activity against that creature without spending anything. Nothing rolls unasked. A player's press goes through a GM query, since the creature saving is usually the GM's.
+
+First table:
+
+| Feature | When | Prompt |
+|---|---|---|
+| Spirit Guardians | a creature ends its turn within the caster's emanation | the spell's save and damage |
+| Moonbeam, Cloudkill, Wall of Fire | a creature ends its turn inside the spell's region | the spell's save and damage |
+| Hunger of Hadar | turn start inside the region, and turn end | the "Start of Turn Damage" and "End of Turn Save" activities |
+| Searing Smite | the "Seared" creature's turn start | the "Start of Turn Save" activity |
+| Regeneration (monster) | turn start with at least 1 HP | the monster's heal activity |
+| Heroic Warrior (Champion 10) | the fighter's turn start without Heroic Inspiration | turns inspiration on, no prompt needed |
+
+Entering an area mid-move is left for a later patch. It needs movement tracking and a once-per-turn guard for each creature.
+
+Fits: nothing existing. It borrows the GM note with a button from `weapon-masteries.js` (`noteForGM()`), `rollFromCard()` for running an activity without its cost, and the aura distance code for Spirit Guardians, which places no region.
+
+Files: new `roll-mods/turn-prompts.js`, `card-rolls.js`, `socket.js` users.
+
+### 0.10.1 Dropping to 0 hit points
+
+**Model: Opus 5.5, medium.** A second trigger for the prompt system from 0.10.0.
+
+- **Undead Fortitude.** Description only. When damage that isn't radiant and isn't a Critical Hit drops the creature to 0, the GM gets a prompt to roll its Constitution save against DC 5 plus the damage. On a success it is set to 1 HP.
+- **Death Burst.** The PHB save activity is complete, only the trigger is manual. Prompt for the GM when the creature drops to 0.
+- **Relentless Rage.** Same: the PHB activities are complete. Prompt for the barbarian's player when a raging barbarian drops to 0.
+
+Fits: the 0.10.0 prompt system, triggered from `dnd5e.applyDamage`.
+
+Files: `turn-prompts.js` (or a sibling `damage-prompts.js`).
+
+### 0.11.0 Battle Master maneuvers
+
+**Model: Opus 5.5, high.** A large batch on the Cunning Strike picker, so a minor version.
+
+Combat Superiority already tracks the dice. Each maneuver is its own PHB item, and most roll the die as a separate card. Seven of the eighteen checked are complete as items; the rest leave a piece manual (Trip Attack's Prone isn't linked to its save, Evasive Footwork's effect has no AC change, the die for Ambush and Tactical Assessment is never added to the roll).
+
+The owner chose to cover every on-hit maneuver. We add a Maneuver icon under a weapon hit that lists the on-hit maneuvers the fighter knows (Disarming, Distracting, Goading, Maneuvering, Menacing, Pushing, Sweeping, Trip, and the like). Picking one spends a die, adds it to the hit's own damage roll, then posts the maneuver's save card or has the GM roll the save. Marks cover Distracting Strike and Goading Attack. Ambush and Tactical Assessment become d20 buttons like Precision Attack. Relentless (level 15) offers a d8 once per turn in place of a die.
+
+The research covered eighteen maneuvers. Pushing Attack and Commanding Presence were not among them, so the release chat reads those two items first.
+
+Fits: the Cunning Strike picker with GM saves, `precision-attack.js`, `marks.js`, Push.
+
+Files: new `modifiers/maneuvers.js`, `marks.js`.
+
+## Parked: fits, not scheduled
+
+| Candidate | What is missing | Fits |
+|---|---|---|
+| Countercharm (bard 7) | Reroll with advantage on a failed save against Charmed or Frightened | Reaction engine and `rerollD20()`. The save's cause is hard to read from the card |
+| Silvery Barbs | Not in any pack | Reaction engine, a keep-the-lower `rerollD20()` |
+| Armor of Agathys, Fire Shield | The retaliation damage is a sheet activity nobody remembers | A reminder button for the target's owner on a melee hit. Armor of Agathys has no effect to detect |
+| Mirror Image | The d6 for each duplicate is rolled by hand | Same target-side button as Shield |
+| Stroke of Luck (rogue 20) | Turning the failed roll into a 20 | Roll modifier engine. Level 20 only |
+| Other smite spells in the smite picker | Searing and Wrathful Smite roll as separate cards | `divine-smite.js` |
+| Eldritch Hex | Description only | Advantage engine, low value |
+| Area spells on entering mid-move | Save when a creature walks into the area | The 0.10.0 prompt system plus movement tracking |
+| 2014 variants | Per ability, as CLAUDE.md already says | |
+
+## Decisions the owner made (2026-11-10)
+
+| Question | Decision |
+|---|---|
+| Strike dice the PHB rolls as a separate card (Divine Strike, Primal Strike, Dreadful Strikes, Dread Ambusher, Eldritch Smite) | Build them, into the hit's own roll |
+| Interception, Deflect Attacks, Parry maneuver, Uncanny Dodge | Leave dropped |
+| Reckless Attack | Before the roll, never by default after. Ask on the first Strength attack of the turn by opening the attack dialog with a chip, RSR quick rolls included |
+| Shield when hit or miss is hidden from players | Show the button on every attack against the caster, spend the slot either way |
+| Protection, Warding Flare, Shadowy Dodge | Declared before the roll by using the feature. Plus a quiet grey chip for the GM, plus a button after the roll |
+| Buttons after the roll for advantage and disadvantage | One setting for all of them, including Reckless Attack, off by default. The first d20 stands when advantage and disadvantage cancel |
+| Turn prompts | Whisper the GM and the caster's player, with a button. Nothing rolls unasked |
+| Version numbers | Patches count past 0.9.9. Turn prompts are 0.10.0 and maneuvers 0.11.0 |
+| Elemental Adept's damage type | Ask once and save it on the feat |
+| Sunlight Sensitivity | Dropped |
+| The earlier "Shield and Protection (0.9.2)" card | Never started. Replaced by 0.9.4 and 0.9.7 |
+| Maneuvers | Every on-hit maneuver in one release |
+| Order | No preference by class, so the order above stands |
