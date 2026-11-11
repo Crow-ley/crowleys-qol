@@ -16,7 +16,11 @@ import { MODULE_ID, I18N } from "./constants.js";
  * The GM's answer also comes back, so askGM() knows whether it was done.
  */
 
-/** Action name to handler(data, user). Handlers still check everything they are sent. */
+/**
+ * Action name to handler(data, user). Handlers still check everything they
+ * are sent. A handler that returns false refused the request (0.9.0), and
+ * askGM() then returns false too. Returning nothing counts as done.
+ */
 const HANDLERS = new Map();
 
 /** Add a GM-side action. Called while the module's files load, before "init". */
@@ -29,8 +33,7 @@ export function initSocket() {
   for (const [action, handler] of HANDLERS) {
     CONFIG.queries[`${MODULE_ID}.${action}`] = async (data, { user } = {}) => {
       if (!game.users.activeGM?.isSelf || !user) return false;
-      await handler(data ?? {}, user);
-      return true;
+      return (await handler(data ?? {}, user)) !== false;
     };
   }
 }
@@ -49,8 +52,9 @@ export async function askGM(action, data) {
   }
   try {
     if (gm.isSelf) {
-      await HANDLERS.get(action)?.(data, game.user);
-      return true;
+      const handler = HANDLERS.get(action);
+      if (!handler) return false;
+      return (await handler(data, game.user)) !== false;
     }
     return await gm.query(`${MODULE_ID}.${action}`, data) === true;
   } catch (err) {

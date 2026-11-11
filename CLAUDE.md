@@ -67,18 +67,20 @@ scripts/
   socket.js          askGM() / registerSocketHandler(): player requests that the active GM's client carries out, as Foundry User queries (0.8.1)
   roll-mods/
     engine.js        finds d20 and damage rolls in chat, draws the row of buttons and "used" markers, handles clicks
-    rolls.js         read/modify/save a message's rolls (plain dnd5e and RSR), rulesVersion(), message type checks, rerollD20()
+    reactions.js     reactions on someone else's roll (0.9.0): registry, reactorsNear(), isHostile(), GM queries reaction and reactionUndo
+    rolls.js         read/modify/save a message's rolls (plain dnd5e and RSR), rulesVersion(), message type checks, rerollD20(), subtractFromRoll(), restoreRoll()
     dice.js          die-finding helpers (flags, class scale values, text, prompt)
     items.js         findLinkedItem() (the item a feature spends uses of) and changeSpent()
     card-rolls.js    rollFromCard(): another attack/damage from an activity's card, linked by system.origin, spends nothing (optional damage config and flags)
-    distance.js      gapBetween() tokens in scene units (nearest occupied squares), speakerToken(), tokenDocument(), tokenCenter()
+    distance.js      gapBetween() tokens in scene units (nearest occupied squares), gapIn() and withinFeet() (moved from advantage.js in 0.9.0), speakerToken(), tokenDocument(), tokenCenter()
     damage-bonus.js  rollExtraDamage(), attackFor(), targets, concentration, once-per-turn helpers for damage buttons
-    advantage.js     advantage engine (0.6.0): condition reasons on dnd5e.preRollD20TestV2, dialog and card chips, auto-fail saves, uses up Sap and Vex; distance rules (0.7.0): prone by distance, auto-crit, range, nearby foe, Dodging, Hiding; AC5E bonus parts, crit thresholds and damage bonuses (0.8.0); Aura of Protection on saves (0.8.3)
+    advantage.js     advantage engine (0.6.0): condition reasons on dnd5e.preRollD20TestV2, dialog and card chips, auto-fail saves, uses up Sap and Vex; distance rules (0.7.0): prone by distance, auto-crit, range, nearby foe, Dodging, Hiding; AC5E bonus parts, crit thresholds and damage bonuses (0.8.0); Aura of Protection on saves (0.8.3); Aura of Courage drops Frightened disadvantage (0.8.5)
     ac5e-flags.js    reads plain AC5E flags from effects (parseKey, parseValue, ac5eReasons), uses up "once" effects, GM handler ac5eOnce (0.8.0)
     modifiers/       one file per ability
       bardic-inspiration.js
       tactical-mind.js
       peerless-skill.js    Lore bard: Bardic Inspiration die on a failed check or attack, use spent only on success
+      cutting-words.js     Lore bard reaction (0.9.0): Bardic Inspiration die off a hostile creature's attack, check or damage within 60 ft, GM side
       precision-attack.js  Battle Master: Superiority Die on a missed attack, always spent
       indomitable.js       fighter: reroll a failed save plus Fighter level (rerollD20)
       heroic-inspiration.js any character: reroll a d20 while the sheet's inspiration is on (rerollD20)
@@ -118,6 +120,22 @@ Used abilities are stored as a list at `flags.crowleys-qol.used` (`{ id, name, i
 
 Save the changed roll before spending the resource (deleting the effect, using an item use), so a failure never costs the player anything.
 
+### Reactions (0.9.0)
+
+A reaction is a player's own creature acting on someone else's roll, usually the GM's (How and Why 7o). Registered with `registerReaction()` in `main.js`; `engine.js` draws its buttons in the same row after the roller's own, for any viewer who can see the roll.
+
+| Field | Where | Purpose |
+|---|---|---|
+| `id`, `rules`, `enabled()` | both | As for modifiers |
+| `rollTypes` | both | List: `["d20"]`, `["damage"]` or both |
+| `appliesTo(message, roll, rollType)` | both | Kind of roll it reacts to. Must not depend on the viewer, since the GM side runs it again |
+| `findSources({ message, roll, rollIndex, rollType, user, used })` | player | `[{ actor, source }]` for this user's creatures, usually from `reactorsNear(rollerToken, user, feet, has)` |
+| `prepare({ message, rollIndex, actor, source, event })` | player | Optional. Data for the GM (a picked die), or null to cancel |
+| `apply({ message, rollIndex, roll, rollType, actor, source, data, user })` | GM | Re-check, change and save the roll, then spend. Return false to refuse |
+| `undo({ message, entryIndex, entry, actor, user })` | GM | Optional. The marker of a `refundable` entry becomes an undo button for the owner of `entry.actorUuid` |
+
+A click sends `askGM("reaction", { id, messageId, rollIndex, actorUuid, sourceUuid, data })`; the handler checks the reaction is on, the sender could see the message (`visibleTo()`: blind refused for players, whispers need the sender), the roll type, `appliesTo()`, ownership and that the source belongs to the actor, then calls `apply()`. Reaction entries carry `rollType` (which row the marker goes in) and `actorUuid`. A GM is only offered actors no player owns.
+
 ### Hard-won gotchas (don't undo these)
 
 - **dnd5e 6 redraws cards after `renderChatMessageHTML`**, erasing anything added there. The engine also listens to `dnd5e.renderChatMessage`. Drawing must be idempotent (it checks whether the anchor's next sibling is already a `.crowleys-qol-mods` row).
@@ -128,7 +146,7 @@ Save the changed roll before spending the resource (deleting the effect, using a
 - **Damage on dnd5e 6:** the card total is the sum of every `DamageRoll` in `message.rolls`, and damage is applied per roll by `options.type`. Extra damage is a new roll appended to the message, never merged into the weapon's roll. `isCritical: true` on a new `DamageRoll` makes dnd5e double its dice. Find the attack with `message.getOriginatingMessage().getAssociatedRolls("attack")`, the weapon with `message.getAssociatedItem()`.
 - **RSR hides the usage card's Attack and Damage buttons** once it shows that roll (`representedActions` in RSR's `native-render.js`). That's why multi-ray spells need our own button. Extra rolls from a card go through `rollFromCard()`, which calls the activity's `rollAttack`/`rollDamage` with `{ data: { system: { origin: usage.id } } }` and no dialog. Never pass the click event to dnd5e there: `BasicRoll.buildPost` takes `system.origin` from `event.target.closest("[data-message-id]")`, which can be a different message's summary row.
 - **Cast level** is `item.getRollData().item.level` on `message.getAssociatedItem({ scaled: true })`. `item.system.level` is the spell's base level. Count rolls already made from a card with `usage.getAssociatedRolls("attack" | "damage")`.
-- **GM requests** (`socket.js`): since 0.8.1 `askGM()` is Foundry's `User#query` (`CONFIG.queries["crowleys-qol.<action>"]`, registered in `init`). The server stamps the real sender, so the `user` a handler gets is verified (up to 0.8.0 a module socket carried a `userId` the player's client chose; `"socket": true` is gone from module.json). `askGM()` awaits the GM's answer and returns false when the handler threw, so callers only mark a use after it worked. Only `game.users.activeGM` acts, and every handler still re-checks what it was sent (actor ownership with `testUserPermission(user, "OWNER")`, that the activity belongs to that actor, the DC read from the activity). Names that go into chat or dialog HTML are escaped with `foundry.utils.escapeHTML` (token and actor names are player data).
+- **GM requests** (`socket.js`): since 0.8.1 `askGM()` is Foundry's `User#query` (`CONFIG.queries["crowleys-qol.<action>"]`, registered in `init`). The server stamps the real sender, so the `user` a handler gets is verified (up to 0.8.0 a module socket carried a `userId` the player's client chose; `"socket": true` is gone from module.json). `askGM()` awaits the GM's answer and returns false when the handler threw or returned `false` (a refusal, since 0.9.0; returning nothing counts as done), so callers only mark a use after it worked. Only `game.users.activeGM` acts, and every handler still re-checks what it was sent (actor ownership with `testUserPermission(user, "OWNER")`, that the activity belongs to that actor, the DC read from the activity). Names that go into chat or dialog HTML are escaped with `foundry.utils.escapeHTML` (token and actor names are player data).
 - **Cunning Strike data:** the PHB Cunning Strike and Devious Strikes items have one activity per effect (save activities with the condition's Active Effect, Withdraw is utility), found by activity name. Dice costs are only in the description, so they live in `STRIKES` in `cunning-strike.js`. Sneak Attack and Cunning Strike share one "Sneak Attack used" check per roll and per turn.
 - **Once per turn** for any damage button: `usedThisTurn(actor, flag)` / `markUsedThisTurn(actor, flag)` in `damage-bonus.js`, one actor flag each (`sneakAttackTurn`, `divineSmiteTurn`, `colossusSlayerTurn`, `savageAttackerTurn`). Only a started combat with the actor as a combatant counts.
 - **Whose mark is it:** effects dnd5e applies from a concentration spell carry `flags.dnd5e.dependentOn` (the caster's concentration effect uuid). `hasEffectFrom()` checks that, then `system.origin.activity`. Hunter's Mark's status is `marked`, Hex's is `cursed`. Concentration spells are `actor.concentration.items`.
@@ -165,7 +183,8 @@ Only abilities dnd5e doesn't already automate (Guidance, Bless, Lucky's advantag
     - **0.7.0 Phase C, distance rules**: built (How and Why 7k). Prone target by distance, auto-crit within 5 ft of a Paralyzed or Unconscious target (forced, the owner's choice), long range, out of range (warn only), a foe next to a ranged attacker, Dodging target, Hiding attacker (removed after the attack) and target. Six new `conditionRules` ticks. dnd5e 6.0.6 and RSR handle none of them (checked 2026-11-08). Unseen attackers by vision are not covered; only the Hiding status.
     - **0.8.0 Phase D, AC5E flags from DDB Importer**: built (How and Why 7l). Plain values only, all four kinds, `once` supported (both the owner's choices, 2026-11-08). Setting `ac5eFlags`. In dfv only "Freyja's Allure" on Syrena Flova uses one today.
 5d. **0.8.3 Aura of Protection** (paladin, both rules): built (How and Why 7m). dnd5e's PHB item only has a transfer effect on the paladin's own saves, so `auraReasons()` in `advantage.js` adds the best same-disposition paladin's Charisma modifier (min +1) within 10 ft (30 ft at Paladin 18) to saves, death and concentration saves included, as a bonus part. `ownAuraInRoll()` takes off what the paladin's own "Protected" effect already added. Setting `auraOfProtection`. Spell auras (Spirit Guardians and the like) are dnd5e's emanation regions and its Apply Active Effect region behavior, and Wild Shape is its Transform activity, so neither is ours to build.
-6. **Cutting Words** (bard): button on enemy skill checks (and in 2024, attack and damage rolls if the owner wants them) for the bard's owner. Subtracts the bard's inspiration die and spends a Bardic Inspiration use. Players can't edit GM messages, so this needs the GM socket (`socket.js`, added in 0.3.2) where the GM's client applies the change. Only works on rolls the player can see.
+5e. **0.8.5 Aura of Courage** (paladin 10, 2024 only): built (How and Why 7n). dnd5e's PHB item has only a note and an unused "Courageous" effect. `aurasAround()` (shared with Aura of Protection) finds the paladins, `frightenedReasons()` swaps the Frightened disadvantage for a mode-0 `who: "courage"` chip on attacks and checks. The Frightened effect is left alone. Setting `auraOfCourage`.
+6. **0.9.0 Reactions and Cutting Words** (bard, both rules): built (How and Why 7o). New shared `reactions.js` for a player's creature acting on someone else's roll through the GM query. Cutting Words on attack rolls, ability checks and damage of a creature hostile to the bard (opposite token dispositions, the owner's choice) within 60 ft. 2024: hidden on a roll the player can see failed; when hit or miss or the DC is hidden, shown and spent either way (owner's choice, nothing leaks). 2014: any of those rolls, not on a creature immune to Charmed. The GM's browser rolls the die and subtracts it with `subtractFromRoll()`; damage comes off the biggest damage roll, floor 0 (owner's choice). Undo for the bard's owner while the roll's total and formula still match what Cutting Words left. dnd5e 6.0.x only rolls the die; Gambit's Premades and CPR need Midi QoL (checked 2026-11-10). dnd5e tracks no reaction use, so neither do we. Later reactions planned to fit: Silvery Barbs, Protection fighting style, Shield (player side, needs a "no GM" `apply`), Interception and Uncanny Dodge (per-target damage, maybe reminders).
 
 Portent is out of scope. The owner decided against it, so don't build or suggest it.
 

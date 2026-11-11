@@ -18,6 +18,8 @@ import { precisionAttack } from "./roll-mods/modifiers/precision-attack.js";
 import { indomitable } from "./roll-mods/modifiers/indomitable.js";
 import { heroicInspiration } from "./roll-mods/modifiers/heroic-inspiration.js";
 import { graze, topple, cleave, slow, push, sap, vex, nick, initMasteryNotes } from "./roll-mods/modifiers/weapon-masteries.js";
+import { registerReaction } from "./roll-mods/reactions.js";
+import { cuttingWords } from "./roll-mods/modifiers/cutting-words.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -66,6 +68,9 @@ Hooks.once("init", () => {
   registerRollModifier(colossusSlayer);
   registerRollModifier(chromaticOrb);
   registerRollModifier(multiRay);
+  // Reactions on someone else's roll (0.9.0). Drawn after the roller's own
+  // buttons; the GM's browser carries them out (reactions.js).
+  registerReaction(cuttingWords);
   // Advantage and disadvantage chips at the start of each d20 row.
   registerRowExtra(cardChips);
   initRollModifiers();

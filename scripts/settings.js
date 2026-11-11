@@ -22,6 +22,8 @@ export function registerSettings() {
     "tacticalMindEnabled", "indomitableEnabled", "peerlessSkillEnabled", "heroicInspirationEnabled",
     "precisionAttackEnabled", "sneakAttackEnabled", "cunningStrikeEnabled"
   ]) toggle(key);
+  // 0.9.0: the first reaction on someone else's roll.
+  toggle("cuttingWordsEnabled");
   toggle("cunningStrikeAutoSaves", false);
   for (const key of [
     "multiRayEnabled", "chromaticOrbEnabled", "divineSmiteEnabled", "huntersMarkEnabled", "hexEnabled",
@@ -67,6 +69,8 @@ export function registerSettings() {
   toggle("ac5eFlags");
   // 0.8.3: Aura of Protection on allies' saves.
   toggle("auraOfProtection");
+  // 0.8.5: Aura of Courage ignores Frightened for allies in the aura.
+  toggle("auraOfCourage");
 
   // Hidden: has migrateSettings() already added each batch of new choices
   // in this world? One flag per batch (see ADDED_CHOICES).

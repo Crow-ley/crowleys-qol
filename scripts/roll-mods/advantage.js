@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "../constants.js";
 import { rollTarget, rulesVersion } from "./rolls.js";
-import { gapBetween } from "./distance.js";
+import { gapIn, withinFeet } from "./distance.js";
 import { ac5eReasons, consumeOnce, initAc5eFlags } from "./ac5e-flags.js";
 
 /**
@@ -183,34 +183,7 @@ function attackerToken(actor) {
   return actor.getActiveTokens?.(false, true)?.[0] ?? null;
 }
 
-/**
- * The gap between two tokens (see gapBetween) in `units`, a dnd5e length
- * unit like "ft" or "m". The scene measures in its own units, which can
- * differ from a weapon's. Null when they can't be measured.
- */
-function gapIn(a, b, units) {
-  const gap = gapBetween(a, b);
-  if (!Number.isFinite(gap)) return null;
-  const from = a.parent?.grid?.units;
-  const convert = globalThis.dnd5e?.utils?.convertLength;
-  if (!convert || !from || !units || from === units) return gap;
-  try {
-    return convert(gap, from, units, { strict: false });
-  } catch {
-    return gap;
-  }
-}
-
-/**
- * Within this many feet. Half a foot of slack covers metric scenes, where
- * one 1.5 m square is 4.92 feet and two are 9.84.
- */
-function withinFeet(a, b, feet) {
-  const gap = gapIn(a, b, "ft");
-  return gap !== null && gap <= feet + 0.5;
-}
-
-/** Within 5 feet. */
+/** Within 5 feet. gapIn and withinFeet live in distance.js since 0.9.0. */
 function within5(a, b) {
   return withinFeet(a, b, 5);
 }
@@ -352,7 +325,8 @@ export function attackReasons(actor, target, ability, { activity = null, mode = 
   }
 
   // The attacker's own conditions.
-  for (const status of ["blinded", "frightened", "prone", "restrained"]) self(status, DISADVANTAGE);
+  for (const status of ["blinded", "prone", "restrained"]) self(status, DISADVANTAGE);
+  reasons.push(...frightenedReasons(actor));
   self("invisible", ADVANTAGE);
 
   // 2024 Grappled: disadvantage on attacks against anyone but the grappler.
@@ -451,10 +425,7 @@ function distanceReasons(actor, target, activity, mode, token) {
  * dnd5e already handles Poisoned and Exhaustion here. Frightened is missing.
  */
 export function checkReasons(actor) {
-  if (ruleOn("frightened") && has(actor, "frightened")) {
-    return [{ key: "frightened", mode: DISADVANTAGE, who: "self", status: "frightened" }];
-  }
-  return [];
+  return frightenedReasons(actor);
 }
 
 /* -------------------------------------------- */
@@ -463,6 +434,8 @@ export function checkReasons(actor) {
 
 /** The feature's identifier on dnd5e's Paladin items, 2024 and 2014. */
 const AURA = "aura-of-protection";
+/** Aura of Courage (0.8.5), paladin level 10. */
+const COURAGE = "aura-of-courage";
 
 /**
  * How far a paladin's aura reaches, in feet: 10, or 30 from Paladin level 18
@@ -498,6 +471,50 @@ function ownAuraInRoll(actor) {
 }
 
 /**
+ * Every paladin whose aura the roller stands in (0.8.5, shared by Aura of
+ * Protection and Aura of Courage). A token on the roller's scene with the
+ * same disposition counts when its actor has the feature `identifier`, isn't
+ * Incapacitated or dead, and the roller is within its reach. The paladin is
+ * always inside their own aura.
+ * @returns {{ paladin: Actor, token: TokenDocument, feature: Item }[]}
+ */
+function aurasAround(actor, identifier) {
+  const found = [];
+  const token = attackerToken(actor);
+  if (!token?.parent) return found;
+  for (const other of token.parent.tokens) {
+    if (other.disposition !== token.disposition) continue;
+    const paladin = other.actor;
+    const feature = paladin?.items?.find(item => item.system?.identifier === identifier);
+    if (!feature || has(paladin, "incapacitated") || has(paladin, "dead")) continue;
+    const self = other === token || paladin === actor;
+    if (!self && !withinFeet(token, other, auraReach(paladin))) continue;
+    found.push({ paladin, token: other, feature });
+  }
+  return found;
+}
+
+/**
+ * Frightened disadvantage on an attack or check (0.8.5). dnd5e's 2024
+ * Aura of Courage makes allies in the aura immune to Frightened, but its
+ * item only carries a note. With the setting on and a paladin's aura around
+ * the roller, the disadvantage is replaced by a chip saying why. The
+ * Frightened effect itself stays on the creature. Courage is a 2024 feature
+ * and reads the same in 2014, but only 2024 allies are covered by the
+ * immunity, so the rules setting decides.
+ */
+function frightenedReasons(actor) {
+  if (!ruleOn("frightened") || !has(actor, "frightened")) return [];
+  if (rulesVersion() === "modern" && game.settings.get(MODULE_ID, "auraOfCourage")) {
+    const [source] = aurasAround(actor, COURAGE);
+    if (source) {
+      return [{ key: "courage", mode: 0, who: "courage", status: "frightened", paladin: source.token.name, feature: source.feature.name }];
+    }
+  }
+  return [{ key: "frightened", mode: DISADVANTAGE, who: "self", status: "frightened" }];
+}
+
+/**
  * Aura of Protection on a save: the best aura the roller stands in. A
  * token on the roller's scene with the same disposition counts when its
  * actor has the feature, isn't Incapacitated or dead, and the roller is
@@ -507,17 +524,9 @@ function ownAuraInRoll(actor) {
  */
 export function auraReasons(actor) {
   if (!game.settings.get(MODULE_ID, "auraOfProtection")) return [];
-  const token = attackerToken(actor);
-  if (!token?.parent) return [];
 
   let best = null;
-  for (const other of token.parent.tokens) {
-    if (other.disposition !== token.disposition) continue;
-    const paladin = other.actor;
-    const feature = paladin?.items?.find(item => item.system?.identifier === AURA);
-    if (!feature || has(paladin, "incapacitated") || has(paladin, "dead")) continue;
-    const self = other === token || paladin === actor;
-    if (!self && !withinFeet(token, other, auraReach(paladin))) continue;
+  for (const { paladin, token: other, feature } of aurasAround(actor, AURA)) {
     const bonus = auraBonus(paladin);
     if (!best || bonus > best.bonus) best = { bonus, paladin: other.name, feature: feature.name };
   }
@@ -916,6 +925,7 @@ function auraTooltip(reason) {
 function chipText(reason, { card = false } = {}) {
   if (reason.who === "ac5e") return ac5eText(reason);
   if (reason.who === "aura") return auraText(reason);
+  if (reason.who === "courage") return game.i18n.format(`${I18N}.Advantage.Courage`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   if (reason.who === "mastery") return game.i18n.localize(CONFIG.DND5E.weaponMasteries?.[reason.key]?.label ?? reason.key);
   if (reason.who === "range") return game.i18n.localize(`${I18N}.Advantage.${reason.out ? "OutOfRange" : "LongRange"}`);
   if (reason.who === "foe") return game.i18n.format(`${I18N}.Advantage.NearbyFoe`, { foe: reason.foe ?? "" });
@@ -933,6 +943,7 @@ function chipText(reason, { card = false } = {}) {
 function chipTooltip(reason) {
   if (reason.who === "ac5e") return ac5eTooltip(reason);
   if (reason.who === "aura") return auraTooltip(reason);
+  if (reason.who === "courage") return game.i18n.format(`${I18N}.Advantage.CourageWhy`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   // Reasons that change no advantage say only why.
   if (reason.who === "crit") {
     return game.i18n.format(`${I18N}.Advantage.CritWhy`, { target: reason.target ?? "", condition: conditionName(reason.status) });
@@ -966,13 +977,14 @@ function failText(fail) {
 /** The chip kind for a reason: "adv", "dis", "crit", "warn" (out of range) or "bonus" (AC5E). */
 function chipKind(reason) {
   if (reason.who === "crit" || reason.threshold) return "crit";
+  if (reason.who === "courage") return "ward";
   if (reason.part) return "bonus";
   if (reason.out) return "warn";
   return reason.mode > 0 ? "adv" : "dis";
 }
 
 /** Each chip kind's icon. */
-const CHIP_ICONS = { adv: "fa-arrow-up", dis: "fa-arrow-down", fail: "fa-xmark", crit: "fa-burst", warn: "fa-ruler", bonus: "fa-plus-minus" };
+const CHIP_ICONS = { adv: "fa-arrow-up", dis: "fa-arrow-down", fail: "fa-xmark", crit: "fa-burst", warn: "fa-ruler", bonus: "fa-plus-minus", ward: "fa-shield-halved" };
 
 /** One chip. `kind` is "adv", "dis", "fail", "crit", "warn" or "bonus". */
 function makeChip(kind, text, tooltip, { button = false, off = false } = {}) {

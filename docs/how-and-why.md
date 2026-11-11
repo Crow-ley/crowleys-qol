@@ -6,10 +6,111 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 0.9.0 | Reactions on someone else's roll: new `reactions.js` (registry, shared checks, GM queries `reaction` and `reactionUndo`) and Cutting Words (`modifiers/cutting-words.js`), the first reaction. `engine.js` draws reaction buttons in the same row and sends their clicks and undos to `reactions.js`. `socket.js`: a handler that returns `false` now makes `askGM()` return false. `rolls.js`: `subtractFromRoll()` and `restoreRoll()`. `gapIn()` and `withinFeet()` moved from `advantage.js` to `distance.js`. Setting `cuttingWordsEnabled`, keys `CuttingWords.*`, `Reactions.*`, `Settings.CuttingWordsEnabled`. See section 7o. | Cutting Words is a bard's player acting on the GM's roll, which the engine couldn't do: it only drew buttons for the roller's owner, and players can't edit GM messages. Shield, Silvery Barbs and Protection need the same thing, so it is built once. dnd5e's item only rolls the die. Gambit's Premades and CPR need Midi QoL. |
+| 0.8.5 | Aura of Courage: a Frightened creature inside an ally paladin's aura (feature `aura-of-courage`) loses the Frightened disadvantage on attacks and checks, and gets a chip naming the paladin. New `aurasAround()` (Aura of Protection now uses it too), `frightenedReasons()`, setting `auraOfCourage`, keys `Advantage.Courage*`, a "ward" chip style. See section 7n. | dnd5e's item only carries a note and an effect that nothing applies. |
 | 0.8.4 | `fighterLevel()` in `indomitable.js` reads `actor.classes.fighter.system.levels` instead of `.levels`. | In dnd5e 6 a class item keeps its level in `system.levels`. Item5e has no `levels` getter (only Advancement classes do, `get levels()` in `dnd5e.mjs`), so the old read gave undefined and Indomitable added +0. `aura` code in `advantage.js` already used `system.levels`. No other class-item `.levels` reads exist in the scripts. |
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7o. Reactions and Cutting Words (0.9.0)
+
+### What was missing
+
+Every button before 0.9.0 belongs to the person who made the roll. `actorUserCanActFor()` in `engine.js` only returns an actor when the user owns the speaker and may edit the message (`message.canUserModify(game.user, "update")`). Cutting Words turns that around: the bard's player wants to change a roll the GM made. Players can't edit the GM's messages, and the module never fakes GM rights.
+
+What other packages do (checked 2026-11-10):
+
+- dnd5e 6.0.x: the PHB 2024 item (`dnd-players-handbook.classes`, identifier `cutting-words`) has one utility activity, "Cut with Words", with a 60 ft range, that rolls `@scale.bard.inspiration` and spends a Bardic Inspiration use. It never touches the other creature's roll. The SRD 2014 item has the same identifier and a consumption target of `feat:bardic-inspiration`.
+- RSR: nothing.
+- Gambit's Premades 3.0.5 and CPR 2.0.2: both automate it, but only inside a Midi QoL workflow. Midi is off in dfv, and this module works without it.
+- dnd5e doesn't track whether a creature has used its reaction this round, so we don't either.
+
+### How a reaction works
+
+`reactions.js` holds a registry like the roll modifier engine's. A reaction is a plain object registered in `main.js` with `registerReaction()`:
+
+| Field | Where it runs | What it does |
+|---|---|---|
+| `id`, `rollTypes`, `rules`, `enabled()` | both | Same idea as a modifier. `rollTypes` is a list because Cutting Words works on d20 and damage rolls |
+| `appliesTo(message, roll, rollType)` | both | Is this the kind of roll it reacts to? It must not depend on who is looking, since the GM's browser runs it again |
+| `findSources(...)` | player | Which of this user's creatures can react, each as `{ actor, source }` |
+| `prepare(...)` | player | Optional. Collects what only the player can answer (a die to roll when the sheet has none) or cancels |
+| `apply(...)` | GM | Checks again, changes the roll, saves it, then spends the resource. Returns `false` to refuse |
+| `undo(...)` | GM | Optional. Puts it back |
+
+Step by step:
+
+1. A card is drawn. `decorateRoll()` in `engine.js` builds the row as before, then adds `reactionButtons()`: one button for each `{ reaction, actor, source }` that `reactionSources()` returns. These don't need the roller's owner or edit rights. The engine still skips messages the user can't see (`message.isContentVisible`), which covers blind rolls and whispers.
+2. `reactorsNear()` lists the creatures a user may react with: tokens on the roller's scene whose actor this user owns, one entry per actor at its nearest token, within range. A GM is only offered actors no player owns. Without that, the GM would see a button for every player's bard on every roll the GM makes. A `has` filter (does the actor have the feature?) runs before any measuring, since the GM may run dozens of tokens.
+3. The click goes to `useReaction()`. It runs `prepare()`, then `askGM("reaction", { id, messageId, rollIndex, actorUuid, sourceUuid, data })`.
+4. On the active GM's browser the `reaction` query handler looks the reaction up by id and re-checks everything it was sent: the reaction is on, the message exists and the sender could see it (`visibleTo()`: blind rolls are hidden from every player, a whisper needs the sender in it), the roll at that index is a d20 or damage roll the reaction accepts, `appliesTo()` agrees, the sender owns the actor (`testUserPermission(user, "OWNER")`, or is a GM), and the feature belongs to that actor. A `BUSY` set stops a double click from running twice at once. Then it calls `apply()`.
+5. `socket.js` now passes a handler's answer on: `false` means refused, and `askGM()` returns false. Every older handler returns nothing, which still counts as done. The player sees "couldn't be used on that roll".
+
+### Cutting Words
+
+`modifiers/cutting-words.js`. The rules:
+
+- 2024: when a creature the bard can see within 60 ft makes a damage roll, or succeeds on an ability check or attack roll, the bard spends a Bardic Inspiration use, rolls the die and subtracts it.
+- 2014: any attack roll, ability check or damage roll, before the GM says whether it succeeded. A creature that can't hear the bard, or is immune to Charmed, is immune.
+
+What we do:
+
+- **Rolls:** attack messages, ability checks (`isAbilityCheck()`, so initiative is out) and damage rolls that aren't healing (`CONFIG.DND5E.healingTypes`). Never saves. Never a natural 20 or natural 1 attack, since nothing changes those results.
+- **2024 "succeeds":** `findSources()` hides the button when the roll had a DC or AC, the total is below it, and this user can see that. Attacks follow dnd5e's Attack Roll Visibility setting (players see hit or miss unless it is "none"), checks follow dnd5e's own `message.shouldDisplayChallenge`. When the user can't tell, the button shows and the use is spent even if the roll had already failed. The owner chose that, so the button never tells a player whether the enemy hit. This check is on the player's side only, because the GM can always see the result and would otherwise refuse.
+- **2014:** shown whether or not it succeeded. Hidden when the roller has Charmed in `system.traits.ci`. Hearing is left to the player.
+- **Whose rolls:** only a creature hostile to the bard: one token Friendly and the other Hostile (`isHostile()`). Neutral and Secret tokens are on nobody's side. The owner chose hostile only.
+- **The bard:** has the feature, isn't Incapacitated or dead, has a Bardic Inspiration use left (`findLinkedItem(actor, feature, "bardic-inspiration")`, which follows the activity's consumption target and falls back to the identifier), and has a token within 60 ft of the roller's token. Range is `gapIn()` in feet with half a foot of slack, the same as the advantage engine. Once per roll for each bard. A damage card counts as one roll.
+- **The die:** the bard's `inspiration` scale value (`dieFromScale(..., { single: true })`). If the sheet has none, the player picks one in `prepare()`. The GM side uses the scale value whenever it exists and otherwise accepts only 1d6, 1d8, 1d10 or 1d12.
+- **Who rolls:** the GM's browser rolls the die (`rollBonus()`). If the player's browser rolled and sent the number, the GM side would have to trust it. Dice So Nice shows the GM's throw to everyone.
+- **d20 rolls:** `subtractFromRoll()` in `rolls.js`, the reverse of `addBonusToRoll()`: the old terms, a `-` operator, the die's terms. The breakdown reads "1d20 + 5 - 1d8". `_total` and `_evaluated` are set by hand like the other roll helpers (internal fields; Roll has no public way to add a term to a finished roll). dnd5e colours the total against the DC or AC again when it redraws the card.
+- **Damage:** the die comes off the damage roll with the biggest total and never takes it below 0 (`floor: 0`). The marker shows what really came off. The owner chose this over spreading it across rolls, so the card stays easy to read.
+- **Order:** the roll is saved first, then the use is spent (`changeSpent(bardic, 1)`), so a failure never costs the player a use.
+- **Used entry:** `{ id: "cuttingWords", name, img, text: "-5", formula, result, rollType, actorUuid, actorName, itemUuid, refundable: true }`, plus `rollIndex`, `before`, `after`, `afterFormula` and `removed` from `subtractFromRoll()`. `rollType` tells the engine which row the marker goes in (`entryRollType()`; older entries still go by their modifier). `actorUuid` decides who gets the undo button.
+
+### Undo
+
+The owner asked for an undo for misclicks. The marker becomes an undo button for whoever owns the bard (`canUndo()`), which includes the GM. The click sends `reactionUndo` with the message and the entry's position. The GM side checks the sender owns the bard, then `undo()` restores the roll from `before` with `restoreRoll()`, marks the entry `refunded` and gives the use back.
+
+Undo only works while nothing else has changed that roll: its total and formula must still match `after` and `afterFormula`. If a Bardic Inspiration was added on top afterwards, restoring `before` would wipe that out too, so the GM side refuses and the player is told the roll has changed.
+
+### Limits
+
+- Damage the GM already applied stays applied. Changing the card later doesn't change hit points. Use Cutting Words on damage before the GM applies it.
+- Seeing the creature, still having a reaction, and (2014) the creature hearing the bard are left to the player.
+- The roller needs a token on a scene. A roll from a sidebar actor with no token gets no button, since there is nothing to measure.
+- The change happens on the GM's browser, so a GM must be connected. With none, the button only warns.
+
+### Later reactions this is built for
+
+Not built yet. They show the design fits:
+
+- **Silvery Barbs:** a d20 that succeeded. The GM side rerolls the d20 and keeps the lower (a `rerollD20()` variant) and spends the caster's slot. Same `reaction` query.
+- **Protection fighting style (2024):** an attack against an ally within 5 ft of the reactor. The GM side rolls a second d20 and keeps the lower. `appliesTo()` reads `message.system.targets`.
+- **Shield:** an attack whose target is the reactor's own token. It runs on the player's side (casting the spell on their own actor adds the +5 AC), so `apply()` would need a "no GM" option. The card's hit or miss redraws from the new AC.
+- **Interception and Uncanny Dodge:** they cut the damage one target takes. Changing the damage roll would cut it for every target, so these need dnd5e's per-target damage application instead, and may end up as reminders.
+
+## 7n. Aura of Courage (0.8.5)
+
+### What dnd5e already does
+
+The PHB 2024 item (identifier `aura-of-courage`, level 10) has one utility activity and a "Courageous" effect with no changes. Its Foundry note says the effect is for tracking only and does not remove Frightened. So allies get nothing.
+
+### What we add
+
+The 2024 text: you and your allies in your Aura of Protection are immune to Frightened, and a Frightened ally entering the aura is unaffected while there. We do not remove the condition. We only drop its disadvantage.
+
+1. `aurasAround(actor, identifier)` is the aura-finding loop lifted out of `auraReasons()`: same scene, same disposition, feature present, paladin not Incapacitated or dead, roller within `auraReach()` (10 ft, 30 ft from Paladin 18). The paladin is always inside their own aura. Aura of Protection and Aura of Courage both use it.
+2. `frightenedReasons(actor)` replaces the old Frightened line in `attackReasons()` and `checkReasons()`. When the roller is Frightened, the rules are modern, the setting is on and an aura is around, it returns `{ key: "courage", who: "courage", mode: 0, paladin, feature }` instead of the disadvantage reason. Mode 0 changes no advantage. Otherwise the old disadvantage reason is returned.
+3. The chip uses the new "ward" kind (green, shield icon) in the dialog and on the card.
+
+### Limits
+
+- Needs the Frightened rule in Condition Rules ticked, as before.
+- Clicking the chip off in the dialog does nothing, since it has no mode. To get the disadvantage back, turn the setting off.
+- The aura reach comes from Paladin class levels, not from the Aura of Protection item, so a paladin with Courage but no Protection item still counts.
+- Saves have no Frightened rule, so none is touched.
+- Computed when the roll is made. Setting `auraOfCourage` (on by default) turns it off.
 
 ## 7m. Aura of Protection (0.8.3)
 

@@ -123,6 +123,14 @@
       "AuraOfProtection": {
         "Name": "Aura of Protection",
         "Hint": "A paladin's Charisma modifier (at least +1) is added to the saving throws of creatures with the same token disposition within 10 feet of the paladin, or 30 feet from Paladin level 18. dnd5e only adds it to the paladin's own saves. The aura stops while the paladin is Incapacitated. When several auras reach a creature, only the highest counts. The roll dialog and the chat card show which paladin it came from."
+      },
+      "CuttingWordsEnabled": {
+        "Name": "Cutting Words Button",
+        "Hint": "College of Lore bards get a Cutting Words button on attack rolls, ability checks and damage rolls made by a hostile creature within 60 feet (opposite token disposition). It spends a Bardic Inspiration use and takes the die off that roll. With the 2024 rules there is no button on a roll you can see already failed. A GM must be connected, since the GM's Foundry changes the roll. Use it on damage before the GM applies the damage."
+      },
+      "AuraOfCourage": {
+        "Name": "Aura of Courage",
+        "Hint": "With the 2024 rules, a Frightened creature inside an ally paladin's Aura of Courage (a paladin with the feature, same token disposition, within their aura, not Incapacitated) rolls attacks and ability checks without the Frightened disadvantage. The Frightened condition itself stays on the creature. A chip names the paladin. Only applies when the Frightened rule in Condition Rules is ticked."
       }
     },
     "RollMods": {
@@ -175,6 +183,18 @@
     },
     "Socket": {
       "NoGM": "Crowley's QoL needs a GM connected to do that."
+    },
+    "Reactions": {
+      "Refused": "{name} couldn't be used on that roll. The creature may be out of range or not hostile, or the uses may have run out.",
+      "UndoRefused": "{name} couldn't be undone. The roll has changed since, or it was already undone."
+    },
+    "CuttingWords": {
+      "Use": "{name} ({actor}): spend a Bardic Inspiration use ({uses} left) and take your Bardic Inspiration die off this roll.",
+      "Flavor": "Cutting Words",
+      "PromptTitle": "Cutting Words",
+      "Used": "{name} ({actor}): rolled {formula} for {result}, took {removed} off the roll.",
+      "Undone": "{name} ({actor}): undone, the roll and the Bardic Inspiration use are back.",
+      "Undo": "{name} ({actor}): rolled {formula} for {result}, took {removed} off the roll. Click to undo it and get the Bardic Inspiration use back."
     },
     "MultiRay": {
       "NextRay": "{name}: roll the next ray, attack and damage ({left} of {total} left). Target first. Shift-click rolls every ray left. Alt for advantage, Ctrl for disadvantage.",
@@ -343,7 +363,9 @@
       "Ac5eOnce": "The effect is used up by this roll.",
       "Aura": "{feature} ({paladin}) {formula}",
       "AuraWhy": "{formula} to this save from {feature} ({paladin}). Only the highest aura counts.",
-      "AuraOwnWhy": "{feature} ({paladin}) gives {bonus}. Your own aura already adds {own} through dnd5e, so {formula} more is added."
+      "AuraOwnWhy": "{feature} ({paladin}) gives {bonus}. Your own aura already adds {own} through dnd5e, so {formula} more is added.",
+      "Courage": "{feature} ({paladin})",
+      "CourageWhy": "Frightened has no effect on this roll while you are inside the aura of {feature} ({paladin})."
     }
   }
 }

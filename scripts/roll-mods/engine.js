@@ -1,5 +1,6 @@
 import { MODULE_ID, I18N } from "../constants.js";
 import { RSR_ID, isD20, isDamage, usesRsrFlagRolls, getRolls, getUsedEntries, rulesVersion } from "./rolls.js";
+import { reactionSources, useReaction, undoReaction, canUndo, getReaction } from "./reactions.js";
 
 /**
  * ROLL MODIFIER ENGINE
@@ -42,6 +43,9 @@ import { RSR_ID, isD20, isDamage, usesRsrFlagRolls, getRolls, getUsedEntries, ru
  *               becomes a button that calls this.
  *   refundTooltip(entry)
  *               Optional. Text shown when hovering that refund button.
+ *
+ * Reactions (reactions.js, 0.9.0) are drawn in the same row: buttons for a
+ * player's own creature on someone else's roll, like Cutting Words.
  */
 
 /** Every registered modifier, by id. */
@@ -280,9 +284,12 @@ function decorateRoll(anchor, message, rollIndex, rollType, { replace = false } 
   const actor = actorUserCanActFor(message);
   const markers = used
     .map((entry, index) => ({ entry, index }))
-    .filter(({ entry }) => rollTypeOf(MODIFIERS.get(entry.id)) === rollType)
+    .filter(({ entry }) => entryRollType(entry) === rollType)
     .map(({ entry, index }) => makeUsedMarker(entry, index, message, actor));
+  // The roller's own buttons, then reactions from other creatures (0.9.0),
+  // which don't need the roller's owner or the right to edit the message.
   const buttons = actor ? findButtons(message, rollIndex, rollType, used, actor) : [];
+  buttons.push(...reactionButtons(message, rollIndex, rollType, used));
   const extras = rowExtras(message, rollIndex, rollType);
   if (!markers.length && !buttons.length && !extras.length) return;
 
@@ -342,6 +349,24 @@ function findButtons(message, rollIndex, rollType, used, actor) {
   return buttons;
 }
 
+/**
+ * Which row a used entry's marker goes in. Reactions save it on the entry,
+ * since one reaction can work on d20 and damage rolls. Older entries go by
+ * their modifier.
+ */
+function entryRollType(entry) {
+  return entry.rollType ?? rollTypeOf(MODIFIERS.get(entry.id));
+}
+
+/** A button for every reaction this user's creatures could use on this roll. */
+function reactionButtons(message, rollIndex, rollType, used) {
+  // A save that failed automatically gets nothing, like the roller's own buttons.
+  const roll = rollIndex >= 0 ? getRolls(message)[rollIndex] : null;
+  if (roll?.options?.[MODULE_ID]?.autoFail?.forced) return [];
+  return reactionSources(message, rollIndex, rollType, used).map(({ reaction, actor, source }) =>
+    makeButton(reaction, message, rollIndex, source, { reaction: reaction.id, actorUuid: actor.uuid }));
+}
+
 /** A faded icon that only explains something on hover. Nothing to click. */
 function makeReminder(source) {
   const label = source.label ?? source.name;
@@ -357,8 +382,11 @@ function makeReminder(source) {
   return marker;
 }
 
-/** One clickable image button, with a uses-left badge when the ability has one. */
-function makeButton(modifier, message, rollIndex, source) {
+/**
+ * One clickable image button, with a uses-left badge when the ability has one.
+ * `extra` adds more data- attributes, like a reaction's id and actor.
+ */
+function makeButton(modifier, message, rollIndex, source, extra = {}) {
   const label = source.label ?? source.name;
 
   const button = document.createElement("button");
@@ -374,6 +402,7 @@ function makeButton(modifier, message, rollIndex, source) {
   button.dataset.messageId = message.id;
   button.dataset.rollIndex = String(rollIndex);
   button.dataset.sourceUuid = source.uuid;
+  Object.assign(button.dataset, extra);
 
   const img = document.createElement("img");
   img.src = source.img;
@@ -398,8 +427,13 @@ function makeButton(modifier, message, rollIndex, source) {
  * use buttons so the page-level click listener can handle it.
  */
 function makeUsedMarker(entry, index, message, actor) {
-  const modifier = MODIFIERS.get(entry.id);
-  const canRefund = !!actor && !!modifier?.refund && entry.refundable && !entry.refunded;
+  const reaction = getReaction(entry.id);
+  const modifier = MODIFIERS.get(entry.id) ?? reaction;
+  // A reaction's undo belongs to the owner of the creature that reacted,
+  // not to whoever made the roll.
+  const canRefund = reaction
+    ? canUndo(entry)
+    : !!actor && !!modifier?.refund && entry.refundable && !entry.refunded;
 
   const marker = document.createElement(canRefund ? "button" : "span");
   marker.classList.add("crowleys-qol-mod-used");
@@ -482,9 +516,40 @@ function listenForButtonClicks() {
   }, true);
 }
 
+/**
+ * The used entry behind a refund button, when that entry is a reaction's.
+ * @returns {{ message: ChatMessage, entryIndex: number, entry: object }|null}
+ */
+function reactionEntryOf(button) {
+  if (!getReaction(button.dataset.modifier)) return null;
+  const message = game.messages.get(button.dataset.messageId);
+  const entryIndex = Number(button.dataset.entryIndex);
+  const entry = message ? getUsedEntries(message)[entryIndex] : null;
+  if (!entry || entry.refunded) return null;
+  return { message, entryIndex, entry };
+}
+
 /** Handle a click on any modifier button or refund button. */
 async function onButtonClick(button, event) {
   if (button.disabled) return;
+
+  // Reactions: the click asks the GM's browser to do the work (reactions.js).
+  const reaction = button.dataset.reaction ? getReaction(button.dataset.reaction) : null;
+  const refunding = button.dataset.action === "refund";
+  const reactionEntry = refunding ? reactionEntryOf(button) : null;
+  if (reaction || reactionEntry) {
+    button.disabled = true;
+    try {
+      if (reactionEntry) await undoReaction(reactionEntry.message, reactionEntry.entryIndex, reactionEntry.entry);
+      else await useReaction(button, event);
+    } catch (err) {
+      console.error(`${MODULE_ID} | ${button.dataset.reaction ?? button.dataset.modifier} failed`, err);
+      ui.notifications.error(game.i18n.format(`${I18N}.RollMods.Error`, { name: reactionEntry?.entry.name ?? reaction?.id ?? "" }));
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
 
   const modifier = MODIFIERS.get(button.dataset.modifier);
   const message = game.messages.get(button.dataset.messageId);

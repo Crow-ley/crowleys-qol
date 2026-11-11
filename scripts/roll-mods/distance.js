@@ -58,3 +58,31 @@ export function gapBetween(a, b) {
   }
   return best;
 }
+
+/**
+ * The gap between two tokens (see gapBetween) in `units`, a dnd5e length
+ * unit like "ft" or "m". The scene measures in its own units, which can
+ * differ from a weapon's. Null when they can't be measured.
+ * Moved here from advantage.js in 0.9.0 so reactions measure the same way.
+ */
+export function gapIn(a, b, units) {
+  const gap = gapBetween(a, b);
+  if (!Number.isFinite(gap)) return null;
+  const from = a.parent?.grid?.units;
+  const convert = globalThis.dnd5e?.utils?.convertLength;
+  if (!convert || !from || !units || from === units) return gap;
+  try {
+    return convert(gap, from, units, { strict: false });
+  } catch {
+    return gap;
+  }
+}
+
+/**
+ * Within this many feet. Half a foot of slack covers metric scenes, where
+ * one 1.5 m square is 4.92 feet and two are 9.84.
+ */
+export function withinFeet(a, b, feet) {
+  const gap = gapIn(a, b, "ft");
+  return gap !== null && gap <= feet + 0.5;
+}

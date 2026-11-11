@@ -173,6 +173,75 @@ export async function addBonusToRoll(message, rollIndex, bonus, usedEntry) {
 }
 
 /**
+ * Take a rolled die off one roll in a chat message and save it, the reverse
+ * of addBonusToRoll. Used by Cutting Words (0.9.0). The new roll reads
+ * "<old formula> - 1d8" in the breakdown.
+ *
+ * Touches roll internals like addBonusToRoll: `_total` and `_evaluated` are
+ * set by hand, since Roll has no public way to add a term to a finished roll.
+ *
+ * The saved entry also gets what an undo needs: `rollIndex`, `before` (the
+ * roll as it was, as data), `after` and `afterFormula` (its new total and
+ * formula, to tell whether anything changed it since) and `removed` (how
+ * much the total really dropped, less than the die when `floor` stopped it).
+ *
+ * @param {ChatMessage} message
+ * @param {number} rollIndex  Which roll in the message to change.
+ * @param {Roll} die          An evaluated roll to subtract.
+ * @param {object} usedEntry  What to remember, see engine.js "used markers".
+ * @param {object} [options]
+ * @param {number|null} [options.floor]  Lowest the total may go, like 0 for damage.
+ * @returns {Promise<object>}  The entry as saved.
+ */
+export async function subtractFromRoll(message, rollIndex, die, usedEntry, { floor = null } = {}) {
+  const rolls = getRolls(message);
+  const original = rolls[rollIndex];
+  const RollClass = original.constructor;
+
+  const combined = RollClass.fromTerms([
+    ...original.terms.map(term => foundry.utils.deepClone(term)),
+    new foundry.dice.terms.OperatorTerm({ operator: "-" }),
+    ...die.terms
+  ]);
+  combined.options = foundry.utils.deepClone(original.options);
+  delete combined.options.rsreforgedCriticalBase; // RSR's saved pre-crit copy would bring back the old total
+  let total = original.total - die.total;
+  if (floor !== null) total = Math.max(floor, total);
+  combined._total = total;
+  combined._evaluated = true;
+  rolls[rollIndex] = combined;
+
+  const entry = {
+    ...usedEntry, rollIndex, before: original.toJSON(), after: total, afterFormula: combined.formula,
+    removed: original.total - total
+  };
+  await saveRolls(message, rolls, entry);
+  return entry;
+}
+
+/**
+ * Put one roll back the way it was (from its saved data) and change a used
+ * entry, in one update. The undo of subtractFromRoll.
+ * @param {ChatMessage} message
+ * @param {number} rollIndex
+ * @param {object} rollData    The roll as data, from roll.toJSON().
+ * @param {number} entryIndex  The entry's position in getUsedEntries().
+ * @param {object} changes     Merged into that entry, like { refunded: true }.
+ */
+export async function restoreRoll(message, rollIndex, rollData, entryIndex, changes) {
+  const rolls = getRolls(message);
+  rolls[rollIndex] = Roll.fromData(rollData);
+  const used = getUsedEntries(message);
+  used[entryIndex] = { ...used[entryIndex], ...changes };
+
+  const update = { [`flags.${MODULE_ID}.used`]: used };
+  const serialized = rolls.map(roll => roll.toJSON());
+  if (usesRsrFlagRolls(message)) update[`flags.${RSR_ID}.rolls`] = serialized;
+  else update.rolls = serialized;
+  await message.update(update);
+}
+
+/**
  * Replace the d20 of one roll in a chat message with a new d20 and save it.
  * Everything else in the roll stays: modifiers, bonuses added earlier, and
  * the roll's options (the DC, so the card still turns green or red).

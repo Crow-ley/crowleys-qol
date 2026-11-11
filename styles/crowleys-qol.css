@@ -226,6 +226,11 @@
   background: #2d5f8a;
 }
 
+/* 0.8.5: Frightened ignored inside a paladin's Aura of Courage. */
+.crowleys-qol-chip-ward {
+  background: #3f7a4f;
+}
+
 /* The chips on a chat card, at the start of the roll's row. */
 .crowleys-qol-card-chips {
   display: inline-flex;

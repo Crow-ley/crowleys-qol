@@ -45,6 +45,18 @@ When a College of Lore bard with Peerless Skill fails an ability check or an att
 - If the roll has no DC, the use is spent right away, and the marker becomes a refund button like Tactical Mind's.
 - It doesn't show on a natural 20 or a natural 1 attack, since the die can't change those.
 
+### Cutting Words button
+
+When a creature hostile to a College of Lore bard (opposite token disposition) makes an attack roll, an ability check or a damage roll within 60 feet of the bard's token, the bard's player gets a Cutting Words image under that roll, even on the GM's card. Click it and the module rolls your Bardic Inspiration die, takes it off the creature's roll, and spends a Bardic Inspiration use. Added in version 0.9.0.
+
+- With the 2024 rules there is no button on an attack or check you can already see failed. If you can't tell (the GM hides hit and miss, or the DC), the button shows and the use is spent either way.
+- With the 2014 rules it shows on any of those rolls, and not on a creature immune to Charmed.
+- On damage the die comes off the biggest damage roll on the card, and never below 0. Use it before the GM applies the damage, since damage already applied stays applied.
+- It doesn't show on saving throws, initiative, healing, or a natural 20 or natural 1 attack.
+- A GM must be connected: the GM's Foundry checks the request, rolls the die and changes the roll.
+- Clicking the "-5" marker undoes it and gives the use back, as long as nothing else has changed that roll since.
+- Whether the bard can see the creature and still has their reaction is up to you.
+
 ### Precision Attack button (2024 rules)
 
 When a Battle Master misses with an attack roll and has a Superiority Die left, the Precision Attack image shows up under the roll. Click it and the module rolls one Superiority Die (the size comes from your fighter level), adds it to the attack, and spends the die. As in the rules, the die is spent even if the attack still misses.
@@ -64,7 +76,7 @@ If you reroll an attack after its damage was already rolled, the damage doesn't 
 
 **Settings**
 
-- *Peerless Skill Button*, *Precision Attack Button*, *Indomitable Button*, *Heroic Inspiration Button*: turn each one on or off.
+- *Peerless Skill Button*, *Precision Attack Button*, *Indomitable Button*, *Heroic Inspiration Button*, *Cutting Words Button*: turn each one on or off.
 
 ### Sneak Attack button
 
@@ -195,6 +207,10 @@ From version 0.8.0 the module reads the simple flags DDB Importer writes for the
 
 An effect on the target that grants something to attacks against it counts when exactly one creature is targeted. Each one shows as a chip named after the effect, in the roll dialog (click to ignore it) and on the card. Effects marked "once" are used up by the roll; the GM's Foundry removes one on a creature you don't own. Flags with conditions, such as "only against spells", are skipped and left to you. Nothing is read while Automated Conditions 5e itself is active.
 
+### Aura of Courage
+
+With the 2024 rules, a Frightened creature inside an ally paladin's aura (a paladin with the Aura of Courage feature, the same token disposition, within 10 feet or 30 feet from Paladin level 18, not Incapacitated) rolls attacks and ability checks without the Frightened disadvantage. The Frightened condition stays on the creature. A chip names the paladin. dnd5e only has a note on the feature. Added in version 0.8.5.
+
 ### Aura of Protection
 
 dnd5e adds a paladin's Aura of Protection only to the paladin's own saves. From version 0.8.3 the module adds it to everyone in the aura: any creature whose token has the same disposition as the paladin's and is within 10 feet (30 feet from Paladin level 18) adds the paladin's Charisma modifier, at least +1, to its saving throws, death saves and concentration saves included. The aura stops while the paladin is Incapacitated. When two paladins' auras overlap, the higher bonus counts. A chip names the paladin in the roll dialog (click to ignore it) and on the card.
@@ -207,6 +223,7 @@ dnd5e adds a paladin's Aura of Protection only to the paladin's own saves. From 
 - *Pick Thrown by Distance*: on by default.
 - *Read AC5E Effect Flags*: on by default.
 - *Aura of Protection*: on by default.
+- *Aura of Courage*: on by default.
 
 ## Installation
 
