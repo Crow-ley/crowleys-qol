@@ -21,6 +21,7 @@ import { heroicInspiration } from "./roll-mods/modifiers/heroic-inspiration.js";
 import { graze, topple, cleave, slow, push, sap, vex, nick, initMasteryNotes } from "./roll-mods/modifiers/weapon-masteries.js";
 import { registerReaction } from "./roll-mods/reactions.js";
 import { cuttingWords } from "./roll-mods/modifiers/cutting-words.js";
+import { shield } from "./roll-mods/modifiers/shield.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -72,6 +73,8 @@ Hooks.once("init", () => {
   // Reactions on someone else's roll (0.9.0). Drawn after the roller's own
   // buttons; the GM's browser carries them out (reactions.js).
   registerReaction(cuttingWords);
+  // 0.9.6: the attacked creature's own reaction, which raises its AC on the attack.
+  registerReaction(shield);
   // Advantage and disadvantage chips at the start of each d20 row.
   registerRowExtra(cardChips);
   initRollModifiers();

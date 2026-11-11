@@ -132,6 +132,10 @@
         "Name": "Cutting Words Button",
         "Hint": "College of Lore bards get a Cutting Words button on attack rolls, ability checks and damage rolls made by a hostile creature within 60 feet (opposite token disposition). It spends a Bardic Inspiration use and takes the die off that roll. With the 2024 rules there is no button on a roll you can see already failed. A GM must be connected, since the GM's Foundry changes the roll. Use it on damage before the GM applies the damage."
       },
+      "ShieldEnabled": {
+        "Name": "Shield Button",
+        "Hint": "The owner of a creature an attack targets, and the GM, get a Shield button under the attack roll while the creature has the Shield spell ready and a slot to cast it. The click casts the spell (dnd5e asks which slot), puts its +5 AC effect on the caster, and raises the caster's AC on that attack so the card shows hit or miss again. When players can see hit or miss, there is no button on an attack that already missed. When they can't, it shows on every attack against the caster and the slot is spent either way. A GM must be connected, since the GM's Foundry changes the attack card."
+      },
       "AuraOfCourage": {
         "Name": "Aura of Courage",
         "Hint": "With the 2024 rules, a Frightened creature inside an ally paladin's Aura of Courage (a paladin with the feature, same token disposition, within their aura, not Incapacitated) rolls attacks and ability checks without the Frightened disadvantage. The Frightened condition itself stays on the creature. A chip names the paladin. Only applies when the Frightened rule in Condition Rules is ticked."
@@ -199,6 +203,14 @@
       "Used": "{name} ({actor}): rolled {formula} for {result}, took {removed} off the roll.",
       "Undone": "{name} ({actor}): undone, the roll and the Bardic Inspiration use are back.",
       "Undo": "{name} ({actor}): rolled {formula} for {result}, took {removed} off the roll. Click to undo it and get the Bardic Inspiration use back."
+    },
+    "Shield": {
+      "Use": "{name} ({actor}): cast it as a reaction. Your AC against this attack goes from {ac} to {after}, and stays +5 until the start of your next turn.",
+      "Used": "{name} ({actor}): cast as a reaction, AC {before} became {after} against this attack.",
+      "UsedNoAC": "{name} ({actor}): cast as a reaction, +{bonus} AC against this attack.",
+      "CannotCast": "{name} ({actor}) can't be cast on this attack now: no slot left, not prepared, already up, or already cast on it.",
+      "EffectFailed": "Shield was cast, but its +5 AC effect couldn't be put on the caster. Use Apply on the spell's card. Check the console (F12) for details.",
+      "Refused": "{name} was cast, but the attack card couldn't be changed. It may already show Shield for that creature, or the attack no longer targets it. Ask the GM to check the hit."
     },
     "MultiRay": {
       "NextRay": "{name}: roll the next ray, attack and damage ({left} of {total} left). Target first. Shift-click rolls every ray left. Alt for advantage, Ctrl for disadvantage.",

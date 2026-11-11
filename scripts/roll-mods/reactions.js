@@ -1,7 +1,7 @@
 import { MODULE_ID, I18N } from "../constants.js";
 import { askGM, registerSocketHandler } from "../socket.js";
-import { getRolls, getUsedEntries, isD20, isDamage, rulesVersion } from "./rolls.js";
-import { speakerToken, gapIn } from "./distance.js";
+import { RSR_ID, getRolls, getUsedEntries, isD20, isDamage, rollTarget, rulesVersion, usesRsrFlagRolls } from "./rolls.js";
+import { speakerToken, gapIn, tokenDocument } from "./distance.js";
 
 /**
  * REACTIONS ON SOMEONE ELSE'S ROLL (0.9.0)
@@ -39,6 +39,9 @@ import { speakerToken, gapIn } from "./distance.js";
  *               Optional, GM side. Puts things back. Returns false to refuse.
  *   usedTooltip(entry), refundTooltip(entry)
  *               Optional hover text, like a modifier's.
+ *   refusedText(source)
+ *               Optional (0.9.6). The warning when the GM side refuses,
+ *               instead of the general one.
  *
  * Used entries a reaction saves carry `rollType` (which row the marker goes
  * in) and `actorUuid` (whose owner gets the undo button).
@@ -165,6 +168,132 @@ export function reactorsNear(rollerToken, user, feet, has = () => true) {
   return [...found.values()];
 }
 
+/* -------------------------------------------- */
+/*  The creatures an attack targets (0.9.6)     */
+/* -------------------------------------------- */
+
+/**
+ * The creature a saved target stands for. dnd5e saves an attack's targets
+ * as descriptors { token, actor, name, ac } in message.system.targets. The
+ * token's actor comes first, since an unlinked token has its own; the saved
+ * actor uuid is the fallback when the token is gone.
+ * @returns {Actor|null}
+ */
+export function targetActor(descriptor) {
+  const token = tokenDocument(descriptor?.token);
+  if (token?.actor) return token.actor;
+  const actor = typeof descriptor?.actor === "string" ? fromUuidSync(descriptor.actor, { strict: false }) : null;
+  return actor?.documentName === "Actor" ? actor : null;
+}
+
+/**
+ * Positions in message.system.targets that stand for this actor. A linked
+ * actor can have several targeted tokens. Compared by uuid, so the GM side
+ * matches the actor it loaded with fromUuid.
+ * @returns {number[]}
+ */
+export function targetIndexesOf(message, actor) {
+  const indexes = [];
+  (message.system?.targets ?? []).forEach((descriptor, index) => {
+    if (targetActor(descriptor)?.uuid === actor.uuid) indexes.push(index);
+  });
+  return indexes;
+}
+
+/**
+ * Creatures this user may react with among an attack's saved targets: the
+ * counterpart of reactorsNear() for reactions by the creature being
+ * attacked, like Shield. Same ownership rule (a player gets the actors they
+ * own, a GM the actors no player owns), and creatures that can't react are
+ * left out. `has(actor)` runs first, like reactorsNear()'s.
+ * `allForGM: true` offers a GM every targeted creature, player characters
+ * too (Shield, the owner's choice: a GM can cast it for a player who isn't
+ * at the keyboard). Reactions without it keep the usual rule.
+ * @returns {{ actor: Actor, indexes: number[] }[]}  One entry per actor, with
+ *   its positions in message.system.targets.
+ */
+export function reactorsAmongTargets(message, user, has = () => true, { allForGM = false } = {}) {
+  const offered = actor => (allForGM && user.isGM) || offeredTo(actor, user);
+  const found = new Map();
+  const skipped = new Set();
+  (message.system?.targets ?? []).forEach((descriptor, index) => {
+    const actor = targetActor(descriptor);
+    if (!actor || skipped.has(actor)) return;
+    if (found.has(actor)) {
+      found.get(actor).indexes.push(index);
+      return;
+    }
+    if (!has(actor) || !offered(actor) || cannotReact(actor)) {
+      skipped.add(actor);
+      return;
+    }
+    found.set(actor, { actor, indexes: [index] });
+  });
+  return [...found.values()];
+}
+
+/**
+ * GM side: change the saved AC of some of an attack's targets, so dnd5e
+ * draws hit or miss for them again, and add a used entry, in one update.
+ * Shield uses it; the monster's Parry and Combat Inspiration's Defense are
+ * meant to.
+ *
+ * dnd5e works out hit or miss for each target when it draws the card
+ * (AttackMessageData#evaluatedTargets: a miss when the total is below the
+ * saved `ac`, unless the roll is a critical hit, or always when `ac` is null
+ * for total cover). Changing system.targets redraws the attack card, and
+ * dnd5e also redraws the activity card it is summarised on.
+ *
+ * With one target, dnd5e also copied that AC into the attack roll as
+ * options.target, which colours the total and which our own buttons read
+ * (rollTarget()). That is changed too, when it still matches the old AC.
+ * RSR redraws its sections only when a message's rolls or flags change,
+ * which this update always includes (the used entry is a flag).
+ *
+ * Targets with no AC (total cover) are skipped.
+ *
+ * @param {ChatMessage} message  An attack message.
+ * @param {number[]} indexes     Positions in message.system.targets.
+ * @param {number} delta         Added to each of those ACs.
+ * @param {object} usedEntry     What to remember, see engine.js "used markers".
+ * @returns {Promise<object|null>}  The entry as saved, with `acChanges`
+ *   ({ index, token, before, after } for each target changed) and
+ *   `rollTargetBefore` (the roll's old options.target, or null when it was
+ *   left alone), so a later undo can put them back. Null when no target had
+ *   an AC to change.
+ */
+export async function changeTargetAC(message, indexes, delta, usedEntry) {
+  const targets = foundry.utils.deepClone(message.system?.toObject?.()?.targets ?? message.system?.targets ?? []);
+  const acChanges = [];
+  for (const index of new Set(indexes)) {
+    const target = targets[index];
+    if (!target || !Number.isFinite(target.ac)) continue;
+    acChanges.push({ index, token: target.token ?? null, before: target.ac, after: target.ac + delta });
+    target.ac += delta;
+  }
+  if (!acChanges.length) return null;
+  const update = { "system.targets": targets };
+
+  let rollTargetBefore = null;
+  const rolls = getRolls(message);
+  const rollIndex = rolls.findIndex(isD20);
+  const roll = rolls[rollIndex];
+  if (targets.length === 1 && roll && rollTarget(roll) === acChanges[0].before) {
+    rollTargetBefore = acChanges[0].before;
+    const changed = Roll.fromData(roll.toJSON());
+    changed.options.target = acChanges[0].after;
+    rolls[rollIndex] = changed;
+    const serialized = rolls.map(each => each.toJSON());
+    if (usesRsrFlagRolls(message)) update[`flags.${RSR_ID}.rolls`] = serialized;
+    else update.rolls = serialized;
+  }
+
+  const entry = { ...usedEntry, acChanges, rollTargetBefore };
+  update[`flags.${MODULE_ID}.used`] = [...getUsedEntries(message), entry];
+  await message.update(update);
+  return entry;
+}
+
 /**
  * Could this user see the message's roll? The GM side's version of
  * isContentVisible, which only answers for the user whose browser asks.
@@ -231,7 +360,8 @@ export async function useReaction(button, event) {
   });
   // askGM already warned when no GM is connected.
   if (!done && game.users.activeGM) {
-    ui.notifications.warn(game.i18n.format(`${I18N}.Reactions.Refused`, { name: source.name }));
+    ui.notifications.warn(reaction.refusedText?.(source)
+      ?? game.i18n.format(`${I18N}.Reactions.Refused`, { name: source.name }));
   }
 }
 

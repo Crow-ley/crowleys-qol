@@ -24,6 +24,8 @@ export function registerSettings() {
   ]) toggle(key);
   // 0.9.0: the first reaction on someone else's roll.
   toggle("cuttingWordsEnabled");
+  // 0.9.6: Shield on an attack against the caster.
+  toggle("shieldEnabled");
   toggle("cunningStrikeAutoSaves", false);
   for (const key of [
     "multiRayEnabled", "chromaticOrbEnabled", "divineSmiteEnabled", "huntersMarkEnabled", "hexEnabled",

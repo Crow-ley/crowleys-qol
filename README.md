@@ -57,6 +57,18 @@ When a creature hostile to a College of Lore bard (opposite token disposition) m
 - Clicking the "-5" marker undoes it and gives the use back, as long as nothing else has changed that roll since.
 - Whether the bard can see the creature and still has their reaction is up to you.
 
+### Shield button
+
+When an attack roll targets your creature and it has the Shield spell ready with a slot to cast it, a Shield image shows up under the attack roll, even on the GM's card. Click it and dnd5e asks which slot to use, casts Shield, and the module puts the +5 AC effect on your creature and raises its AC on that attack, so the card shows hit or miss again. Closing dnd5e's slot window cancels it and spends nothing. Added in version 0.9.6.
+
+- If you can see the attack already missed, there is no button. If the GM hides hit and miss, the button shows on every attack against you and the slot is spent either way.
+- The +5 AC effect ends at the start of the caster's next turn in combat (a GM has to be logged in). Don't also click Apply on the spell's card: dnd5e's own timing would keep it until the attacker's next turn.
+- It doesn't show while Shield is already up, or once you've cast it on that attack. There is no undo, since it would have to give the slot back.
+- A GM must be connected: the GM's Foundry checks the request and changes the attack card.
+- The GM sees the button too, on player characters as well, so the GM can cast Shield for a player who isn't at the keyboard.
+- Damage already rolled for that attack stays on the card, so the GM decides whether to apply it.
+- Magic Missile isn't an attack roll, so cast Shield against it from the sheet.
+
 ### Precision Attack button (2024 rules)
 
 When a Battle Master misses with an attack roll and has a Superiority Die left, the Precision Attack image shows up under the roll. Click it and the module rolls one Superiority Die (the size comes from your fighter level), adds it to the attack, and spends the die. As in the rules, the die is spent even if the attack still misses.
@@ -76,7 +88,7 @@ If you reroll an attack after its damage was already rolled, the damage doesn't 
 
 **Settings**
 
-- *Peerless Skill Button*, *Precision Attack Button*, *Indomitable Button*, *Heroic Inspiration Button*, *Cutting Words Button*: turn each one on or off.
+- *Peerless Skill Button*, *Precision Attack Button*, *Indomitable Button*, *Heroic Inspiration Button*, *Cutting Words Button*, *Shield Button*: turn each one on or off.
 
 ### Sneak Attack button
 
