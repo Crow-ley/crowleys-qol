@@ -1,6 +1,8 @@
-# Roadmap plan after 0.9.3
+# Roadmap plan after 0.9.5
 
 Written 2026-11-10 and agreed with the owner the same day. Nothing here is built. This is the order for the next releases.
+
+Renumbered the same day: while this was being planned, 0.9.4 and 0.9.5 went to two Aura of Courage changes, so every planned patch moved up by two. The first release is 0.9.6 and the patches now run to 0.9.17. The two minor versions, 0.10.0 and 0.11.0, did not move.
 
 The candidate list came from the automation list of Chris's Premades (CPR) for v13. It was used for ideas only. No CPR code was read or copied.
 
@@ -54,21 +56,21 @@ Not found anywhere: **Silvery Barbs**. It is a Strixhaven spell and is in no ins
 
 ## Releases, in order
 
-### 0.9.4 Shield
+### 0.9.6 Shield
 
 **Model: Opus 5.5, high.** First reaction that acts on an attack against the reactor, with two new shared helpers.
 
-An earlier card paired Shield with Protection as "0.9.2". It was never started, and that number went to the Aura of Courage effect. Protection is now in 0.9.7.
+An earlier card paired Shield with Protection as "0.9.2". It was never started, and that number went to the Aura of Courage effect. Protection is now in 0.9.9.
 
 **Shield** (spell, both rules). The PHB item has the +5 AC effect, but nothing re-checks the attack that triggered it. We add a button on an attack roll for the owner of a creature it targets that has Shield and a slot. The click casts the spell on the player's side through its own activity, then the GM side raises that target's saved AC on the attack card so the card redraws hit or miss.
 
 When dnd5e hides hit or miss from players, the button shows on every attack against the caster and the slot is spent either way (owner's choice, as with Cutting Words).
 
-Fits: the reaction engine (`reactions.js`). New shared code: a way to find reactors among an attack's targets (today `reactorsNear()` only measures from the roller), and an AC re-check against a posted attack. 0.9.7 and 0.9.15 reuse both.
+Fits: the reaction engine (`reactions.js`). New shared code: a way to find reactors among an attack's targets (today `reactorsNear()` only measures from the roller), and an AC re-check against a posted attack. 0.9.9 and 0.9.17 reuse both.
 
 Files: `reactions.js`, new `modifiers/shield.js`.
 
-### 0.9.5 Sharpshooter and Pack Tactics
+### 0.9.7 Sharpshooter and Pack Tactics
 
 **Model: Sonnet 5.5, high.** Two well-defined rules added to code that already measures everything they need.
 
@@ -79,7 +81,7 @@ Fits: the advantage engine (`advantage.js`, next to `nearbyFoe()`). Two new `con
 
 Files: `advantage.js`.
 
-### 0.9.6 Marks that spells leave on a creature
+### 0.9.8 Marks that spells leave on a creature
 
 **Model: Opus 5.5, medium.** One table-driven addition to the advantage engine, following the Sap and Vex pattern.
 
@@ -100,7 +102,7 @@ Files: new `marks.js`, small hooks in `advantage.js`.
 
 Limits to accept: seeing the target, blindsight and truesight are left to the player, as with the other target rules.
 
-### 0.9.7 Protection, Warding Flare and Shadowy Dodge
+### 0.9.9 Protection, Warding Flare and Shadowy Dodge
 
 **Model: Opus 5.5, high.** Three reactions with three ways in, and the shared "after the roll" setting.
 
@@ -119,11 +121,11 @@ Two extras the owner asked for:
 - **A quiet hint for the GM.** When the GM's attack dialog is open anyway and a creature could react (has the feature, is in range, has a use left), it shows a grey chip that is off, such as "Protection available (Vander)". Clicking it on applies the disadvantage and spends what the feature costs. It never opens a dialog by itself.
 - **The button after the roll**, behind the shared setting described under "Timing rule". It is a reaction button under the rolled attack; the GM side rolls a second d20 and keeps the lower.
 
-Fits: `marks.js` for the marks, the reaction engine and the 0.9.4 target helpers for the late button. New shared code: a hook table that reacts to an activity being used (`dnd5e.postUseActivity`, by item identifier), and a helper in `rolls.js` that rolls advantage or disadvantage into a posted d20.
+Fits: `marks.js` for the marks, the reaction engine and the 0.9.6 target helpers for the late button. New shared code: a hook table that reacts to an activity being used (`dnd5e.postUseActivity`, by item identifier), and a helper in `rolls.js` that rolls advantage or disadvantage into a posted d20.
 
 Files: `marks.js`, `rolls.js`, `reactions.js`, `advantage.js` (the hint chip), new `modifiers/declared-reactions.js`.
 
-### 0.9.8 Reckless Attack, Steady Aim and Studied Attacks
+### 0.9.10 Reckless Attack, Steady Aim and Studied Attacks
 
 **Model: Opus 5.5, high.** Reckless Attack changes when the attack dialog opens, including on RSR quick rolls, and Brutal Strike depends on it.
 
@@ -135,13 +137,13 @@ How the RSR part works, read from RSR 6.0.5 and not yet tried: RSR passes `{ con
 
 With the shared "after the roll" setting on, Reckless Attack also gets a button under a rolled Strength attack that rolls a second d20 and keeps the higher.
 
-Fits: the advantage engine, `marks.js`, the activity-use hook table and the roll helper from 0.9.7.
+Fits: the advantage engine, `marks.js`, the activity-use hook table and the roll helper from 0.9.9.
 
 Files: `advantage.js`, `marks.js`, new `modifiers/reckless-attack.js`.
 
-### 0.9.9 Brutal Strike and Improved Brutal Strike
+### 0.9.11 Brutal Strike and Improved Brutal Strike
 
-**Model: Opus 5.5, high.** A picker with damage, forced movement and marks, tied to the Reckless state from 0.9.8.
+**Model: Opus 5.5, high.** A picker with damage, forced movement and marks, tied to the Reckless state from 0.9.10.
 
 The PHB item has the damage activity and the Hamstring Blow effect. Forceful Blow is manual, and the Improved options are trackers that the note says automate nothing.
 
@@ -158,7 +160,7 @@ Fits: the Cunning Strike picker, the damage-bonus pattern, Push in `weapon-maste
 
 Files: new `modifiers/brutal-strike.js`, `weapon-masteries.js` (push distance), `marks.js`.
 
-### 0.9.10 Stunning Strike
+### 0.9.12 Stunning Strike
 
 **Model: Opus 5.5, medium.** One ability on the Cunning Strike save pattern.
 
@@ -170,7 +172,7 @@ Fits: the Cunning Strike picker with GM saves, the once-per-turn helpers, `marks
 
 Files: new `modifiers/stunning-strike.js`, `marks.js`.
 
-### 0.9.11 Eldritch Smite and Repelling Blast
+### 0.9.13 Eldritch Smite and Repelling Blast
 
 **Model: Opus 5.5, medium.** Two warlock buttons built from Divine Smite and Push.
 
@@ -181,7 +183,7 @@ Fits: `divine-smite.js` as the model for the slot and dice, Push and `placeEffec
 
 Files: new `modifiers/eldritch-smite.js` and `modifiers/repelling-blast.js`, `weapon-masteries.js`.
 
-### 0.9.12 Strike dice and Potent Spellcasting
+### 0.9.14 Strike dice and Potent Spellcasting
 
 **Model: Sonnet 5.5, high.** Four buttons that repeat the Colossus Slayer pattern, plus one automatic bonus.
 
@@ -197,7 +199,7 @@ Fits: the damage-bonus pattern (`rollExtraDamage()`, `usedThisTurn()`), and the 
 
 Files: new `modifiers/strike-dice.js` and `modifiers/potent-spellcasting.js`, `damage-bonus.js`.
 
-### 0.9.13 Great Weapon Fighting, Thrown Weapon Fighting and Elemental Adept
+### 0.9.15 Great Weapon Fighting, Thrown Weapon Fighting and Elemental Adept
 
 **Model: Opus 5.5, medium.** Small rules, but they change dice before the roll and one reaches into how damage is applied.
 
@@ -210,7 +212,7 @@ Fits: needs a small new helper for dice modifiers before a damage roll (`dnd5e.p
 
 Files: new `roll-mods/damage-dice.js`, `damage-bonus.js`.
 
-### 0.9.14 Piercer, Crusher and Slasher
+### 0.9.16 Piercer, Crusher and Slasher
 
 **Model: Opus 5.5, medium.** Three feats on existing patterns, each with a once-per-turn part and a Critical Hit part.
 
@@ -222,14 +224,14 @@ Fits: `savage-attacker.js`, Push and `placeEffect()`, `marks.js`.
 
 Files: new `modifiers/damage-type-feats.js`, `weapon-masteries.js`, `marks.js`.
 
-### 0.9.15 Parry and Combat Inspiration
+### 0.9.17 Parry and Combat Inspiration
 
-**Model: Opus 5.5, medium.** Two "when you are hit" reactions on the Shield helpers from 0.9.4.
+**Model: Opus 5.5, medium.** Two "when you are hit" reactions on the Shield helpers from 0.9.6.
 
 - **Parry** (monster). The PHB activity rolls the bonus but nothing adds it to AC. Reaction for the GM on a melee hit against the monster: raise its AC against that attack.
 - **Combat Inspiration** (Valor bard). Description only. Defense is a reaction for the creature holding the die: roll it and add it to AC against the hit. Offense is a damage button for the holder that adds the die to the hit. Both spend the Bardic Inspiration effect, as `bardic-inspiration.js` does.
 
-Fits: the reaction engine with the 0.9.4 helpers; the Offense half fits the damage-bonus pattern.
+Fits: the reaction engine with the 0.9.6 helpers; the Offense half fits the damage-bonus pattern.
 
 Files: new `modifiers/parry.js` and `modifiers/combat-inspiration.js`.
 
@@ -309,9 +311,9 @@ Files: new `modifiers/maneuvers.js`, `marks.js`.
 | Protection, Warding Flare, Shadowy Dodge | Declared before the roll by using the feature. Plus a quiet grey chip for the GM, plus a button after the roll |
 | Buttons after the roll for advantage and disadvantage | One setting for all of them, including Reckless Attack, off by default. The first d20 stands when advantage and disadvantage cancel |
 | Turn prompts | Whisper the GM and the caster's player, with a button. Nothing rolls unasked |
-| Version numbers | Patches count past 0.9.9. Turn prompts are 0.10.0 and maneuvers 0.11.0 |
+| Version numbers | Patches count past 0.9.11. Turn prompts are 0.10.0 and maneuvers 0.11.0 |
 | Elemental Adept's damage type | Ask once and save it on the feat |
 | Sunlight Sensitivity | Dropped |
-| The earlier "Shield and Protection (0.9.2)" card | Never started. Replaced by 0.9.4 and 0.9.7 |
+| The earlier "Shield and Protection (0.9.2)" card | Never started. Replaced by 0.9.6 and 0.9.9 |
 | Maneuvers | Every on-hit maneuver in one release |
 | Order | No preference by class, so the order above stands |
