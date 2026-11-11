@@ -532,6 +532,50 @@ function frightenedReasons(actor) {
   return frightened ? [{ key: "frightened", mode: DISADVANTAGE, who: "self", status: "frightened" }] : [];
 }
 
+/**
+ * Does the spell or feature that asked for this save give the Frightened
+ * condition on a failure (0.9.4)? dnd5e's save button on an activity card
+ * rolls with message system.origin set to that card (SaveActivity
+ * #rollSave), so the card's activity tells which effects it applies. An
+ * effect profile is found by uuid or on the activity's own item, read
+ * synchronously because this runs inside a hook that can't wait.
+ * @param {object} [message]  The roll's message config from preRollD20TestV2.
+ */
+function frightensOnFail(message) {
+  const originId = message?.data?.system?.origin;
+  const origin = originId ? game.messages?.get(originId) : null;
+  let activity = null;
+  try {
+    activity = origin?.getAssociatedActivity?.() ?? null;
+  } catch {
+    activity = null;
+  }
+  for (const profile of activity?.applicableEffects ?? activity?.effects ?? []) {
+    let effect = null;
+    try {
+      effect = profile.uuid ? fromUuidSync(profile.uuid, { strict: false }) : activity.item?.effects?.get(profile._id);
+    } catch {
+      effect = null;
+    }
+    if (effect?.statuses?.has("frightened")) return true;
+  }
+  return false;
+}
+
+/**
+ * A chip on a save against something that would frighten the roller, when an
+ * Aura of Courage makes them immune (0.9.4, 2024 rules). It changes nothing
+ * on the roll. The Frightened effect itself is refused when it is applied
+ * (aura-marker.js).
+ */
+function courageImmuneReasons(actor, message) {
+  if (rulesVersion() !== "modern" || !game.settings.get(MODULE_ID, "auraOfCourage")) return [];
+  if (!frightensOnFail(message)) return [];
+  const [source] = aurasAround(actor, COURAGE);
+  if (!source) return [];
+  return [{ key: "courageImmune", mode: 0, who: "immune", status: "frightened", paladin: source.token.name, feature: source.feature.name }];
+}
+
 /** Does the actor carry our Aura of Courage marker (0.9.2)? */
 function courageMarked(actor) {
   return (actor?.effects ?? []).some(effect => effect.getFlag?.(MODULE_ID, "auraKind") === "courage");
@@ -636,7 +680,7 @@ function applyParts(roll) {
  * this before its dialog opens. Initiative is left alone: dnd5e handles its
  * conditions and the combat tracker can roll it without this hook.
  */
-function onPreRoll(config) {
+function onPreRoll(config, dialog, message) {
   const names = new Set((config.hookNames ?? []).map(name => String(name).toLowerCase()));
   if (names.has("initiativedialog")) return;
 
@@ -657,7 +701,7 @@ function onPreRoll(config) {
     actor = config.subject;
     if (actor?.documentName !== "Actor") return;
     autoFail = autoFailFor(actor, config.ability);
-    reasons = [...auraReasons(actor), ...ac5eReasons("save", actor)];
+    reasons = [...auraReasons(actor), ...courageImmuneReasons(actor, message), ...ac5eReasons("save", actor)];
   } else if (names.has("abilitycheck")) {
     actor = config.subject;
     if (actor?.documentName !== "Actor") return;
@@ -954,6 +998,7 @@ function chipText(reason, { card = false } = {}) {
   if (reason.who === "ac5e") return ac5eText(reason);
   if (reason.who === "aura") return auraText(reason);
   if (reason.who === "courage") return game.i18n.format(`${I18N}.Advantage.Courage`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
+  if (reason.who === "immune") return game.i18n.format(`${I18N}.Advantage.CourageImmune`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   if (reason.who === "mastery") return game.i18n.localize(CONFIG.DND5E.weaponMasteries?.[reason.key]?.label ?? reason.key);
   if (reason.who === "range") return game.i18n.localize(`${I18N}.Advantage.${reason.out ? "OutOfRange" : "LongRange"}`);
   if (reason.who === "foe") return game.i18n.format(`${I18N}.Advantage.NearbyFoe`, { foe: reason.foe ?? "" });
@@ -972,6 +1017,7 @@ function chipTooltip(reason) {
   if (reason.who === "ac5e") return ac5eTooltip(reason);
   if (reason.who === "aura") return auraTooltip(reason);
   if (reason.who === "courage") return game.i18n.format(`${I18N}.Advantage.CourageWhy`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
+  if (reason.who === "immune") return game.i18n.format(`${I18N}.Advantage.CourageImmuneWhy`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   // Reasons that change no advantage say only why.
   if (reason.who === "crit") {
     return game.i18n.format(`${I18N}.Advantage.CritWhy`, { target: reason.target ?? "", condition: conditionName(reason.status) });
@@ -1005,7 +1051,7 @@ function failText(fail) {
 /** The chip kind for a reason: "adv", "dis", "crit", "warn" (out of range) or "bonus" (AC5E). */
 function chipKind(reason) {
   if (reason.who === "crit" || reason.threshold) return "crit";
-  if (reason.who === "courage") return "ward";
+  if (reason.who === "courage" || reason.who === "immune") return "ward";
   if (reason.part) return "bonus";
   if (reason.out) return "warn";
   return reason.mode > 0 ? "adv" : "dis";

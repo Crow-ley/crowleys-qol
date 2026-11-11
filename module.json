@@ -2,7 +2,7 @@
   "id": "crowleys-qol",
   "title": "Crowley's QoL",
   "description": "Small fixes Foundry's D&D 5e system should already have. One-click buttons on chat rolls for class features like Bardic Inspiration, Sneak Attack and Divine Smite, weapon masteries, Advantage and Disadvantage from conditions and distance, and the extra rays of spells like Scorching Ray. It also reads the simple effects DDB Importer adds, and every feature can be switched off.",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "authors": [
     {
       "name": "Crowley",

@@ -369,11 +369,16 @@
       "AuraWhy": "{formula} to this save from {feature} ({paladin}). Only the highest aura counts.",
       "AuraOwnWhy": "{feature} ({paladin}) gives {bonus}. Your own aura already adds {own} through dnd5e, so {formula} more is added.",
       "Courage": "{feature} ({paladin})",
-      "CourageWhy": "Frightened has no effect on this roll while you are inside the aura of {feature} ({paladin})."
+      "CourageWhy": "Frightened has no effect on this roll while you are inside the aura of {feature} ({paladin}).",
+      "CourageImmune": "Immune to Frightened ({paladin})",
+      "CourageImmuneWhy": "{feature} ({paladin}) gives Immunity to the Frightened condition, so this save can't leave you Frightened. Crowley's QoL refuses the Frightened effect if it is applied."
     },
     "AuraMarker": {
       "ProtectionName": "In {feature} ({paladin}) {bonus}",
       "ProtectionDescription": "<p>Inside the {feature} of {paladin}: {bonus} to saving throws. Crowley's QoL adds the bonus when a save is rolled. This effect only shows where the aura reaches and changes nothing on its own.</p>",
+      "Refused": "<p><strong>{actor}</strong> is immune to the Frightened condition ({marker}), so {effect} was not applied.</p>",
+      "Stripped": "<p><strong>{actor}</strong> is immune to the Frightened condition ({marker}), so {effect} was applied without it.</p>",
+      "RefusedNote": "{actor} is immune to Frightened (Aura of Courage): {effect} was not applied as Frightened.",
       "CourageName": "In {feature} ({paladin})",
       "CourageDescription": "<p>Inside the {feature} of {paladin}: Immunity to the Frightened condition. A Frightened creature here keeps the condition, but it has no effect while this effect is on.</p>"
     }

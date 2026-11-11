@@ -290,6 +290,45 @@ function onItemChange(item) {
   if (actor?.documentName === "Actor" && AURA_ITEMS.has(item.system?.identifier)) scheduleActor(actor);
 }
 
+/**
+ * preCreateActiveEffect (0.9.4): Aura of Courage gives Immunity to the
+ * Frightened condition, but dnd5e applies effects from a spell card (or a
+ * token's status menu) without looking at condition immunities. So a new
+ * effect that would make a creature carrying our Courage marker Frightened
+ * is refused here. An effect that is only Frightened (like the Fear spell's)
+ * is not created at all; one that does more keeps the rest and loses the
+ * Frightened status. A chat line says so. This runs on the browser of
+ * whoever applies the effect, before anything is saved, so no GM is needed.
+ * Frightened already on a creature when it walks into the aura is left
+ * alone: the feature says it "has no effect" there, which the immunity on
+ * the marker does.
+ * @returns {false|void}  false stops the effect being created.
+ */
+function onPreCreateEffect(effect, data, options, userId) {
+  if (userId !== game.user.id) return;
+  if (effect.getFlag?.(MODULE_ID, "auraMarker")) return;
+  const actor = effect.parent;
+  if (actor?.documentName !== "Actor" || !effect.statuses?.has("frightened")) return;
+  const marker = markerEffects(actor).find(other => markerKind(other) === "courage" && !other.disabled);
+  if (!marker) return;
+
+  const rest = [...effect.statuses].filter(status => status !== "frightened");
+  const changes = effect.system?.changes ?? effect.changes ?? [];
+  const refuse = !rest.length && !changes.length;
+  announceImmune(actor, effect, marker, refuse).catch(err => console.error(`${MODULE_ID} | immunity note failed`, err));
+  if (refuse) return false;
+  effect.updateSource({ statuses: rest });
+}
+
+/** Tell the table the creature shrugged the Frightened condition off. */
+async function announceImmune(actor, effect, marker, refused) {
+  const escape = text => foundry.utils.escapeHTML(String(text ?? ""));
+  const values = { actor: escape(actor.name), effect: escape(effect.name), marker: escape(marker.name) };
+  const content = game.i18n.format(`${I18N}.AuraMarker.${refused ? "Refused" : "Stripped"}`, values);
+  ui.notifications?.info(game.i18n.format(`${I18N}.AuraMarker.RefusedNote`, { actor: actor.name, effect: effect.name }));
+  await ChatMessage.implementation.create({ content, speaker: ChatMessage.implementation.getSpeaker({ actor }) });
+}
+
 /** A setting changed. */
 function onSettingChange(setting) {
   if (!SETTING_KEYS.has(setting.key) || !isMarkerGM()) return;
@@ -321,6 +360,14 @@ export function initAuraMarker() {
 
   for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, onItemChange);
   for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(hook, onEffectChange);
+  // Aura of Courage's immunity: refuse new Frightened effects (0.9.4).
+  Hooks.on("preCreateActiveEffect", (effect, data, options, userId) => {
+    try {
+      return onPreCreateEffect(effect, data, options, userId);
+    } catch (err) {
+      console.error(`${MODULE_ID} | Frightened immunity check failed`, err);
+    }
+  });
   // A world setting changed for the first time creates its Setting document.
   for (const hook of ["createSetting", "updateSetting"]) Hooks.on(hook, onSettingChange);
 }
