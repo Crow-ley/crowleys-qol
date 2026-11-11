@@ -125,8 +125,8 @@
         "Hint": "A paladin's Charisma modifier (at least +1) is added to the saving throws of creatures with the same token disposition within 10 feet of the paladin, or 30 feet from Paladin level 18. dnd5e only adds it to the paladin's own saves. The aura stops while the paladin is Incapacitated. When several auras reach a creature, only the highest counts. The roll dialog and the chat card show which paladin it came from."
       },
       "AuraMarker": {
-        "Name": "Aura of Protection Token Icon",
-        "Hint": "Creatures inside a paladin's Aura of Protection get an effect icon on their token naming the paladin and the bonus, and it comes off when they leave. The GM's Foundry places and removes it, so a GM has to be logged in. The icon is only a reminder: the bonus is still worked out when the save is rolled. Needs the Aura of Protection setting on."
+        "Name": "Paladin Aura Effects on Tokens",
+        "Hint": "Creatures inside a paladin's aura get an effect on their token for each aura that covers them, naming the paladin, and it comes off when they leave. Aura of Protection's effect is a reminder only: its bonus is worked out when the save is rolled. Aura of Courage's effect (2024 rules) gives Frightened immunity, which shows on the character sheet. The GM's Foundry places and removes these effects, so a GM has to be logged in. Each aura also needs its own setting on."
       },
       "CuttingWordsEnabled": {
         "Name": "Cutting Words Button",
@@ -372,9 +372,10 @@
       "CourageWhy": "Frightened has no effect on this roll while you are inside the aura of {feature} ({paladin})."
     },
     "AuraMarker": {
-      "Name": "In {feature} ({paladin}) {bonus}",
-      "Description": "<p>Inside the {feature} of {paladin}: {bonus} to saving throws. Crowley's QoL adds the bonus when a save is rolled. This effect only shows where the aura reaches and changes nothing on its own.</p>",
-      "Courage": "<p>Also inside {feature} ({paladin}): Frightened gives no Disadvantage on attacks and ability checks.</p>"
+      "ProtectionName": "In {feature} ({paladin}) {bonus}",
+      "ProtectionDescription": "<p>Inside the {feature} of {paladin}: {bonus} to saving throws. Crowley's QoL adds the bonus when a save is rolled. This effect only shows where the aura reaches and changes nothing on its own.</p>",
+      "CourageName": "In {feature} ({paladin})",
+      "CourageDescription": "<p>Inside the {feature} of {paladin}: Immunity to the Frightened condition. A Frightened creature here keeps the condition, but it has no effect while this effect is on.</p>"
     }
   }
 }

@@ -515,14 +515,31 @@ export function aurasAroundToken(token, identifier) {
  * immunity, so the rules setting decides.
  */
 function frightenedReasons(actor) {
-  if (!ruleOn("frightened") || !has(actor, "frightened")) return [];
+  if (!ruleOn("frightened")) return [];
+  const frightened = has(actor, "frightened");
+  // 0.9.2: the Aura of Courage marker (aura-marker.js) makes the creature
+  // immune, so dnd5e takes "frightened" out of its statuses and has() says
+  // no. The Frightened effect is still on it, and the chip should still say
+  // why it does nothing.
+  const warded = !frightened && courageMarked(actor) && frightenedEffect(actor);
+  if (!frightened && !warded) return [];
   if (rulesVersion() === "modern" && game.settings.get(MODULE_ID, "auraOfCourage")) {
     const [source] = aurasAround(actor, COURAGE);
     if (source) {
       return [{ key: "courage", mode: 0, who: "courage", status: "frightened", paladin: source.token.name, feature: source.feature.name }];
     }
   }
-  return [{ key: "frightened", mode: DISADVANTAGE, who: "self", status: "frightened" }];
+  return frightened ? [{ key: "frightened", mode: DISADVANTAGE, who: "self", status: "frightened" }] : [];
+}
+
+/** Does the actor carry our Aura of Courage marker (0.9.2)? */
+function courageMarked(actor) {
+  return (actor?.effects ?? []).some(effect => effect.getFlag?.(MODULE_ID, "auraKind") === "courage");
+}
+
+/** Is a Frightened effect on the actor, even one an immunity has silenced? */
+function frightenedEffect(actor) {
+  return (actor?.effects ?? []).some(effect => !effect.disabled && effect.statuses?.has("frightened"));
 }
 
 /**

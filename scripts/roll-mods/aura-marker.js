@@ -3,23 +3,29 @@ import { rulesVersion } from "./rolls.js";
 import { AURA, COURAGE, auraBonus, aurasAroundToken } from "./advantage.js";
 
 /**
- * AURA MARKER (0.9.1)
+ * AURA MARKERS (0.9.1, Aura of Courage 0.9.2)
  *
- * A token icon on every creature standing in a paladin's Aura of Protection,
- * so players can see who is covered. The marker is an Active Effect with no
- * changes: it only shows where the aura reaches. The save bonus itself is
- * still worked out when the save is rolled (auraReasons in advantage.js), so
- * the marker can never add the bonus twice or apply a stale one.
+ * Token icons on every creature standing in a paladin's aura, so players can
+ * see what covers them. Each aura that applies gets its own Active Effect:
+ *
+ *   protection  "In Aura of Protection (Aldric) +3". No changes: it only
+ *               shows where the aura reaches. The save bonus is still worked
+ *               out when the save is rolled (auraReasons in advantage.js), so
+ *               the marker can never add the bonus twice or apply a stale one.
+ *   courage     "In Aura of Courage (Aldric)" (2024 rules). It adds Frightened
+ *               to the creature's condition immunities
+ *               (system.traits.ci.value), which is what the feature says.
+ *               dnd5e then drops the Frightened status while it is on, and
+ *               the sheet lists the immunity.
  *
  * Only the active GM's browser places and removes markers, since players
  * can't edit actors they don't own. With no GM logged in nothing changes on
- * the tokens, and the roll bonus still works.
+ * the tokens; the roll-time checks still work.
  *
  * Whenever something that could move an aura changes (a token moves, is
  * added or removed, a paladin's Charisma, level, aura item or Incapacitated
  * status changes, or a setting changes), the scene is worked out again a
- * moment later. Each actor on it gets one marker naming the best paladin, or
- * loses its marker.
+ * moment later.
  */
 
 /** Token fields that move a token or change who its allies are. */
@@ -33,24 +39,43 @@ const SETTING_KEYS = new Set([
 /** Item identifiers that make an actor's changes matter to auras. */
 const AURA_ITEMS = new Set([AURA, COURAGE, "paladin"]);
 
+/** The marker kinds, in the order they are placed. */
+const KINDS = ["protection", "courage"];
+
+/** Fallback images when an aura item has none. */
+const IMAGES = {
+  protection: "icons/magic/defensive/barrier-shield-dome-deflect-teal.webp",
+  courage: "icons/magic/light/explosion-beam-impact-silhouette.webp"
+};
+
 /** Is this browser the one that places markers? */
 function isMarkerGM() {
   return !!game.users.activeGM?.isSelf;
 }
 
-/** Should markers show at all? Both the marker and the aura bonus must be on. */
+/** Should markers show at all? */
 function markersOn() {
-  return !!game.settings.get(MODULE_ID, "auraMarker") && !!game.settings.get(MODULE_ID, "auraOfProtection");
+  return !!game.settings.get(MODULE_ID, "auraMarker");
 }
 
-/** Does this actor have an Aura of Protection? */
-function isPaladin(actor) {
-  return !!actor?.items?.some(item => item.system?.identifier === AURA);
+/** Is the Aura of Courage rule in play (2024 rules, setting on)? */
+function courageOn() {
+  return rulesVersion() === "modern" && !!game.settings.get(MODULE_ID, "auraOfCourage");
+}
+
+/** Does this actor have one of the auras? */
+function hasAura(actor) {
+  return !!actor?.items?.some(item => item.system?.identifier === AURA || item.system?.identifier === COURAGE);
 }
 
 /** Our marker effects on an actor. */
 function markerEffects(actor) {
   return (actor?.effects ?? []).filter(effect => effect.getFlag?.(MODULE_ID, "auraMarker"));
+}
+
+/** Which aura a marker is for. 0.9.1 markers had no kind and were all Protection. */
+export function markerKind(effect) {
+  return effect.getFlag?.(MODULE_ID, "auraKind") ?? "protection";
 }
 
 /** "+3" */
@@ -63,94 +88,103 @@ function signed(value) {
 /* -------------------------------------------- */
 
 /**
- * The best Aura of Protection this token stands in, and the first Aura of
- * Courage when that rule is on, or null when it is in no aura.
- * @returns {{ bonus: number, paladin: string, feature: string, img: string, origin: string,
- *   courage: { paladin: string, feature: string }|null }|null}
+ * The auras this token stands in: the best Aura of Protection and the first
+ * Aura of Courage, each null when it doesn't apply or its setting is off.
+ * @returns {{ protection: object|null, courage: object|null }}
  */
 export function auraFor(token) {
-  let best = null;
-  for (const { paladin, token: source, feature } of aurasAroundToken(token, AURA)) {
-    const bonus = auraBonus(paladin);
-    if (!best || bonus > best.bonus) {
-      best = { bonus, paladin: source.name, feature: feature.name, img: feature.img, origin: feature.uuid };
+  let protection = null;
+  if (game.settings.get(MODULE_ID, "auraOfProtection")) {
+    for (const { paladin, token: source, feature } of aurasAroundToken(token, AURA)) {
+      const bonus = auraBonus(paladin);
+      if (!protection || bonus > protection.bonus) {
+        protection = { bonus, paladin: source.name, feature: feature.name, img: feature.img, origin: feature.uuid };
+      }
     }
   }
-  if (!best) return null;
-  best.courage = null;
-  if (rulesVersion() === "modern" && game.settings.get(MODULE_ID, "auraOfCourage")) {
-    const [courage] = aurasAroundToken(token, COURAGE);
-    if (courage) best.courage = { paladin: courage.token.name, feature: courage.feature.name };
+  let courage = null;
+  if (courageOn()) {
+    const [source] = aurasAroundToken(token, COURAGE);
+    if (source) courage = { paladin: source.token.name, feature: source.feature.name, img: source.feature.img, origin: source.feature.uuid };
   }
-  return best;
+  return { protection, courage };
 }
 
 /**
- * The marker each actor on this scene should have. A linked actor with
- * several tokens on the scene is marked when any of them is in an aura, with
- * the best one. Actors with no entry should have no marker.
- * @returns {Map<Actor, object>}
+ * The markers each actor on this scene should have. A linked actor with
+ * several tokens on the scene counts as inside an aura when any of them is,
+ * and gets the best Protection bonus among them. Actors with no entry should
+ * have no markers.
+ * @returns {Map<Actor, { protection: object|null, courage: object|null }>}
  */
 export function wantedMarkers(scene) {
   const wanted = new Map();
   if (!markersOn() || !scene) return wanted;
   // Most scenes have no paladin at all, so check that first.
-  if (!scene.tokens.some(token => isPaladin(token.actor))) return wanted;
+  if (!scene.tokens.some(token => hasAura(token.actor))) return wanted;
   for (const token of scene.tokens) {
     const actor = token.actor;
     if (!actor) continue;
-    const aura = auraFor(token);
-    if (!aura) continue;
-    const before = wanted.get(actor);
-    if (!before || aura.bonus > before.bonus) wanted.set(actor, aura);
+    const { protection, courage } = auraFor(token);
+    if (!protection && !courage) continue;
+    const entry = wanted.get(actor) ?? { protection: null, courage: null };
+    if (protection && (!entry.protection || protection.bonus > entry.protection.bonus)) entry.protection = protection;
+    entry.courage ??= courage;
+    wanted.set(actor, entry);
   }
   return wanted;
 }
 
 /**
- * The marker's data. The key in the flags sums up what it shows, so an
+ * A marker's data. The key in the flags sums up what it shows, so an
  * unchanged marker is left alone instead of being written again.
+ * @param {"protection"|"courage"} kind
  */
-export function markerData(aura) {
+export function markerData(kind, aura) {
   const escape = text => foundry.utils.escapeHTML(String(text ?? ""));
-  const bonus = signed(aura.bonus);
-  let description = game.i18n.format(`${I18N}.AuraMarker.Description`, {
-    feature: escape(aura.feature), paladin: escape(aura.paladin), bonus
-  });
-  if (aura.courage) {
-    description += game.i18n.format(`${I18N}.AuraMarker.Courage`, {
-      feature: escape(aura.courage.feature), paladin: escape(aura.courage.paladin)
-    });
-  }
-  const key = [aura.paladin, aura.feature, aura.bonus, aura.img, aura.courage?.paladin ?? "", aura.courage?.feature ?? ""].join("|");
-  return {
-    name: game.i18n.format(`${I18N}.AuraMarker.Name`, { feature: aura.feature, paladin: aura.paladin, bonus }),
-    img: aura.img || "icons/magic/defensive/barrier-shield-dome-deflect-teal.webp",
+  const Kind = kind === "courage" ? "Courage" : "Protection";
+  const bonus = kind === "protection" ? signed(aura.bonus) : "";
+  const key = [kind, aura.paladin, aura.feature, bonus, aura.img].join("|");
+  const data = {
+    name: game.i18n.format(`${I18N}.AuraMarker.${Kind}Name`, { feature: aura.feature, paladin: aura.paladin, bonus }),
+    img: aura.img || IMAGES[kind],
     origin: aura.origin ?? null,
-    description,
+    description: game.i18n.format(`${I18N}.AuraMarker.${Kind}Description`, {
+      feature: escape(aura.feature), paladin: escape(aura.paladin), bonus
+    }),
     // Foundry draws an effect on the token when showIcon is ALWAYS, or when
     // it is CONDITIONAL (the default) and the effect has a duration. The
     // marker has none, so it must be ALWAYS.
     showIcon: CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS,
-    flags: { [MODULE_ID]: { auraMarker: true, auraKey: key } }
+    system: { changes: [] },
+    flags: { [MODULE_ID]: { auraMarker: true, auraKind: kind, auraKey: key } }
   };
+  // Aura of Courage: Immunity to the Frightened condition. A Set field's
+  // "add" change in Foundry v14 is a union, so this adds one entry to the
+  // creature's condition immunities without touching the others.
+  if (kind === "courage") data.system.changes.push({ key: "system.traits.ci.value", type: "add", value: "frightened" });
+  return data;
 }
 
-/** Give this actor the marker for `aura`, or take its marker away when `aura` is null. */
-async function syncMarker(actor, aura) {
+/** Give this actor the markers in `wanted` and take away the rest. */
+async function syncMarker(actor, wanted) {
   const existing = markerEffects(actor);
-  if (!aura) {
-    if (existing.length) await actor.deleteEmbeddedDocuments("ActiveEffect", existing.map(effect => effect.id));
-    return;
+  const remove = [];
+  const create = [];
+  for (const kind of KINDS) {
+    const [keep, ...extra] = existing.filter(effect => markerKind(effect) === kind);
+    remove.push(...extra.map(effect => effect.id));
+    const aura = wanted?.[kind] ?? null;
+    if (!aura) {
+      if (keep) remove.push(keep.id);
+      continue;
+    }
+    const data = markerData(kind, aura);
+    if (!keep) create.push(data);
+    else if (keep.getFlag(MODULE_ID, "auraKey") !== data.flags[MODULE_ID].auraKey) await keep.update(data);
   }
-  const data = markerData(aura);
-  const [keep, ...extra] = existing;
-  if (extra.length) await actor.deleteEmbeddedDocuments("ActiveEffect", extra.map(effect => effect.id));
-  if (!keep) {
-    await actor.createEmbeddedDocuments("ActiveEffect", [data]);
-  } else if (keep.getFlag(MODULE_ID, "auraKey") !== data.flags[MODULE_ID].auraKey) {
-    await keep.update(data);
-  }
+  if (remove.length) await actor.deleteEmbeddedDocuments("ActiveEffect", remove);
+  if (create.length) await actor.createEmbeddedDocuments("ActiveEffect", create);
 }
 
 /**
@@ -247,7 +281,7 @@ async function clearOrphans() {
 function onEffectChange(effect) {
   if (effect.getFlag?.(MODULE_ID, "auraMarker")) return;
   const actor = effect.parent;
-  if (actor?.documentName === "Actor" && isPaladin(actor)) scheduleActor(actor);
+  if (actor?.documentName === "Actor" && hasAura(actor)) scheduleActor(actor);
 }
 
 /** An item change that could add, remove or resize an aura. */
@@ -279,10 +313,10 @@ export function initAuraMarker() {
   Hooks.on("updateToken", (token, changes) => {
     if (TOKEN_KEYS.some(key => key in changes)) return schedule(token.parent);
     // An unlinked paladin's own changes (Charisma, Incapacitated) arrive as token delta updates.
-    if ("delta" in changes && isPaladin(token.actor)) schedule(token.parent);
+    if ("delta" in changes && hasAura(token.actor)) schedule(token.parent);
   });
   Hooks.on("updateActor", actor => {
-    if (isPaladin(actor)) scheduleActor(actor);
+    if (hasAura(actor)) scheduleActor(actor);
   });
 
   for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, onItemChange);

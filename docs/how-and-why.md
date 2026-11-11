@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 0.9.2 | Aura of Courage gets its own token effect, "In Aura of Courage (paladin)", which adds Frightened to `system.traits.ci.value`, so the creature is immune and the sheet shows it. Markers now have a kind (`flags.crowleys-qol.auraKind`, `protection` or `courage`); `auraFor()` returns both, `syncMarker()` keeps one of each. The Protection marker no longer mentions Courage. `frightenedReasons()` still shows the Courage chip when the immunity has silenced a Frightened effect. Setting `auraMarker` renamed in the menu to "Paladin Aura Effects on Tokens" and no longer needs `auraOfProtection`. Keys `AuraMarker.ProtectionName/Description`, `AuraMarker.CourageName/Description` replace `Name`, `Description`, `Courage`. See section 7p. | The owner asked for every aura that applies something to show, Courage included, and for its immunity to land on the sheet. The feature text is "Immunity to the Frightened condition", which dnd5e models as a condition immunity. |
 | 0.9.1 | Aura marker: every creature inside a paladin's Aura of Protection gets a token effect icon "In Aura of Protection (paladin) +X", placed and removed by the active GM's browser. New `aura-marker.js` (`auraFor()`, `wantedMarkers()`, `markerData()`, scheduling and hooks), `aurasAroundToken()` split out of `aurasAround()` in `advantage.js`, `AURA`, `COURAGE` and `auraBonus()` exported. Setting `auraMarker`, keys `AuraMarker.*` and `Settings.AuraMarker`. See section 7p. | The owner asked for an icon so players can see they are in the aura. The bonus was only visible on a save's chip after rolling. |
 | 0.9.0 | Reactions on someone else's roll: new `reactions.js` (registry, shared checks, GM queries `reaction` and `reactionUndo`) and Cutting Words (`modifiers/cutting-words.js`), the first reaction. `engine.js` draws reaction buttons in the same row and sends their clicks and undos to `reactions.js`. `socket.js`: a handler that returns `false` now makes `askGM()` return false. `rolls.js`: `subtractFromRoll()` and `restoreRoll()`. `gapIn()` and `withinFeet()` moved from `advantage.js` to `distance.js`. Setting `cuttingWordsEnabled`, keys `CuttingWords.*`, `Reactions.*`, `Settings.CuttingWordsEnabled`. See section 7o. | Cutting Words is a bard's player acting on the GM's roll, which the engine couldn't do: it only drew buttons for the roller's owner, and players can't edit GM messages. Shield, Silvery Barbs and Protection need the same thing, so it is built once. dnd5e's item only rolls the die. Gambit's Premades and CPR need Midi QoL. |
 | 0.8.5 | Aura of Courage: a Frightened creature inside an ally paladin's aura (feature `aura-of-courage`) loses the Frightened disadvantage on attacks and checks, and gets a chip naming the paladin. New `aurasAround()` (Aura of Protection now uses it too), `frightenedReasons()`, setting `auraOfCourage`, keys `Advantage.Courage*`, a "ward" chip style. See section 7n. | dnd5e's item only carries a note and an effect that nothing applies. |
@@ -14,11 +15,16 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
 
-## 7p. Aura marker (0.9.1)
+## 7p. Aura markers (0.9.1, Aura of Courage 0.9.2)
 
 ### What it is
 
-A plain Active Effect on each creature standing in a paladin's Aura of Protection, so the token shows an icon. Its name is "In Aura of Protection (Aldric) +3", its image is the aura item's image, and its description says what the aura does (and mentions Aura of Courage when that also covers the creature, with the 2024 rules and `auraOfCourage` on). It has no `changes`. The save bonus is still added by `auraReasons()` when the save is rolled (section 7m), so the marker can't add the bonus a second time, and a save is never stuck with an old marker's number.
+One Active Effect per aura on each creature standing in it, so the token shows an icon for every aura that covers it. Each marker has `flags.crowleys-qol.auraMarker: true` and `auraKind` (`protection` or `courage`; a 0.9.1 marker without a kind is read as `protection` by `markerKind()`). Its image is the aura item's image.
+
+- **Protection**: "In Aura of Protection (Aldric) +3". It has no `changes`. The save bonus is still added by `auraReasons()` when the save is rolled (section 7m), so the marker can't add the bonus a second time, and a save is never stuck with an old marker's number. Needs `auraOfProtection` on.
+- **Courage** (0.9.2): "In Aura of Courage (Aldric)", 2024 rules with `auraOfCourage` on. It has one change, `{ key: "system.traits.ci.value", type: "add", value: "frightened" }`. Foundry v14 applies an "add" change to a SetField as a union (`SetField#_applyChangeAdd` returns `value.union(delta)`), so Frightened joins the creature's condition immunities and the sheet lists it. dnd5e then does the rest: `prepareResistImmune()` deletes every immune condition from `actor.statuses`, and `hasConditionEffect()` skips them, so Frightened's effects stop while the marker is on. The Frightened effect itself stays on the creature, which matches the feature ("that condition has no effect on that ally while there"). The PHB item's own "Courageous" effect has no changes and its note says nothing applies it, so it isn't used.
+
+Courage's roll-time chip (section 7n) needed one change. With the immunity in place `has(actor, "frightened")` is false, so `frightenedReasons()` would draw nothing. It now also looks for a Frightened effect on an actor carrying our Courage marker (`courageMarked()`, `frightenedEffect()`) and still draws the chip naming the paladin.
 
 ### Why the GM places it
 
@@ -40,9 +46,9 @@ Each of these calls `schedule(scene)`. That's a `foundry.utils.debounce` of 150 
 
 ### Working out a scene
 
-`wantedMarkers(scene)` returns the marker each actor should have. It first checks whether any token on the scene belongs to a paladin and stops if none does, which is most scenes. Then for every token it calls `auraFor(token)`, which uses `aurasAroundToken()`, the same check the save uses: same disposition, the paladin isn't Incapacitated or dead, within 10 ft or 30 ft at Paladin level 18. The roll path still finds its token with `attackerToken()`, which reads the player's selected token. That would be wrong on the GM's side, which is why the check was split to take a token. The best bonus wins. A linked actor with several tokens on the scene gets the best of them.
+`wantedMarkers(scene)` returns the markers each actor should have, as `{ protection, courage }`. It first checks whether any token on the scene belongs to an actor with either aura and stops if none does, which is most scenes. Then for every token it calls `auraFor(token)`, which uses `aurasAroundToken()`, the same check the rolls use: same disposition, the paladin isn't Incapacitated or dead, within 10 ft or 30 ft at Paladin level 18. The roll path still finds its token with `attackerToken()`, which reads the player's selected token. That would be wrong on the GM's side, which is why the check was split to take a token. For Protection the best bonus wins; for Courage the first paladin found. A linked actor with several tokens on the scene gets the best of them.
 
-`refreshScene()` then visits every actor with a token on the scene and calls `syncMarker()`. That creates the marker, updates it, or deletes it. The flag `auraKey` sums up what the marker shows (paladin, feature, bonus, image, Courage), so an unchanged marker isn't written again. Extra markers (two on one actor) are deleted.
+`refreshScene()` then visits every actor with a token on the scene and calls `syncMarker()`, which handles each kind in turn: create, update or delete. The flag `auraKey` sums up what a marker shows (kind, paladin, feature, bonus, image), so an unchanged marker isn't written again. Extra markers of the same kind are deleted.
 
 ### Showing on the token
 
@@ -52,9 +58,13 @@ Foundry v14's `Token#_drawEffects` (`client/canvas/placeables/token.mjs`) draws 
 
 - A linked actor whose token is deleted is passed to the refresh as `extra`, so its marker comes off. If it still has a token on another scene, that scene is refreshed instead and decides.
 - `clearOrphans()` removes markers from world actors with no token on any scene, on `ready` and when the setting is turned off. That covers tokens deleted while no GM was logged in.
-- Turning `auraMarker` (or `auraOfProtection`) off refreshes every scene with nothing wanted, which deletes every marker.
+- Turning `auraMarker` off refreshes every scene with nothing wanted, which deletes every marker. Turning `auraOfProtection` or `auraOfCourage` off removes only that kind.
 
 ### Limits
+
+- Turning `auraMarker` off also removes Courage's Frightened immunity from the sheets. The roll-time chip still drops Frightened's disadvantage on attacks and checks.
+- With no GM logged in, a creature that walks out of an Aura of Courage keeps the immunity until a GM logs in and the scene is refreshed.
+- Courage follows the existing 0.8.5 rule: 2024 rules only.
 
 - A linked actor with tokens on two scenes gets the marker from whichever scene was refreshed last.
 - Disabling the module leaves existing markers on the actors. Turn the setting off first to remove them.
