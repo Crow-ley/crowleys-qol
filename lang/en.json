@@ -379,6 +379,12 @@
       "Refused": "<p><strong>{actor}</strong> is immune to the Frightened condition ({marker}), so {effect} was not applied.</p>",
       "Stripped": "<p><strong>{actor}</strong> is immune to the Frightened condition ({marker}), so {effect} was applied without it.</p>",
       "RefusedNote": "{actor} is immune to Frightened (Aura of Courage): {effect} was not applied as Frightened.",
+      "ApplyAnyway": "Apply anyway",
+      "ApplyAnywayHint": "Give the Frightened condition after all, for an ability that gets past the immunity or when this was a mistake.",
+      "ApplyAnywayDone": "{effect} applied to {actor} with the Frightened condition.",
+      "ApplyAnywayGone": "{effect} is no longer on {actor}, so there is nothing to add Frightened to.",
+      "ApplyAnywayNoPermission": "Only the GM or the owner of {actor} can apply this.",
+      "AppliedAnyway": "<p><em>Applied anyway by {user}.</em></p>",
       "CourageName": "In {feature} ({paladin})",
       "CourageDescription": "<p>Inside the {feature} of {paladin}: Immunity to the Frightened condition. A Frightened creature here keeps the condition, but it has no effect while this effect is on.</p>"
     }

@@ -215,6 +215,8 @@ From version 0.9.2 every creature in an Aura of Courage, the paladin included, a
 
 From version 0.9.4 a creature with that effect can't be newly Frightened. A Frightened effect applied to it, from a spell card like Fear or from the token's status menu, is refused, and a chat line says the creature is immune. An effect that does more than frighten keeps the rest. A saving throw against something that frightens on a failure shows an "Immune to Frightened" chip on the card.
 
+From version 0.9.5 that chat line has an **Apply anyway** button, for an ability that gets past the immunity or a refusal that was a mistake. Only the GM and the creature's owners see it. It applies the effect with the Frightened condition after all, and the condition works while that effect lasts even inside the aura.
+
 ### Aura of Protection
 
 dnd5e adds a paladin's Aura of Protection only to the paladin's own saves. From version 0.8.3 the module adds it to everyone in the aura: any creature whose token has the same disposition as the paladin's and is within 10 feet (30 feet from Paladin level 18) adds the paladin's Charisma modifier, at least +1, to its saving throws, death saves and concentration saves included. The aura stops while the paladin is Incapacitated. When two paladins' auras overlap, the higher bonus counts. A chip names the paladin in the roll dialog (click to ignore it) and on the card.

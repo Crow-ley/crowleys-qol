@@ -523,7 +523,9 @@ function frightenedReasons(actor) {
   // why it does nothing.
   const warded = !frightened && courageMarked(actor) && frightenedEffect(actor);
   if (!frightened && !warded) return [];
-  if (rulesVersion() === "modern" && game.settings.get(MODULE_ID, "auraOfCourage")) {
+  // A Frightened effect someone chose to "Apply anyway" (0.9.5) gets past the aura.
+  const forced = (actor?.effects ?? []).some(effect => effect.getFlag?.(MODULE_ID, "frightenedAnyway") && !effect.disabled);
+  if (!forced && rulesVersion() === "modern" && game.settings.get(MODULE_ID, "auraOfCourage")) {
     const [source] = aurasAround(actor, COURAGE);
     if (source) {
       return [{ key: "courage", mode: 0, who: "courage", status: "frightened", paladin: source.token.name, feature: source.feature.name }];

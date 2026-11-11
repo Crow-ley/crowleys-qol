@@ -306,6 +306,8 @@ function onItemChange(item) {
  */
 function onPreCreateEffect(effect, data, options, userId) {
   if (userId !== game.user.id) return;
+  // "Apply anyway" from the chat line (0.9.5) creates the effect with this option.
+  if (options?.[MODULE_ID]?.allowFrightened) return;
   if (effect.getFlag?.(MODULE_ID, "auraMarker")) return;
   const actor = effect.parent;
   if (actor?.documentName !== "Actor" || !effect.statuses?.has("frightened")) return;
@@ -315,18 +317,128 @@ function onPreCreateEffect(effect, data, options, userId) {
   const rest = [...effect.statuses].filter(status => status !== "frightened");
   const changes = effect.system?.changes ?? effect.changes ?? [];
   const refuse = !rest.length && !changes.length;
-  announceImmune(actor, effect, marker, refuse).catch(err => console.error(`${MODULE_ID} | immunity note failed`, err));
+  // The effect as it was asked for, Frightened included, for "Apply anyway".
+  const original = effect.toObject();
+  delete original._id;
+  announceImmune(actor, original, marker, refuse).catch(err => console.error(`${MODULE_ID} | immunity note failed`, err));
   if (refuse) return false;
   effect.updateSource({ statuses: rest });
 }
 
-/** Tell the table the creature shrugged the Frightened condition off. */
-async function announceImmune(actor, effect, marker, refused) {
+/** CSS class of the "Apply anyway" button (0.9.5). */
+const APPLY_ANYWAY = "crowleys-qol-apply-anyway";
+
+/**
+ * Tell the table the creature shrugged the Frightened condition off. The
+ * chat line carries an "Apply anyway" button (0.9.5) for when something gets
+ * past the immunity or the refusal was a mistake. Its flags keep what is
+ * needed to undo the refusal: the target, whether the effect was refused or
+ * stripped, and the effect's data as it was asked for.
+ */
+async function announceImmune(actor, original, marker, refused) {
   const escape = text => foundry.utils.escapeHTML(String(text ?? ""));
-  const values = { actor: escape(actor.name), effect: escape(effect.name), marker: escape(marker.name) };
-  const content = game.i18n.format(`${I18N}.AuraMarker.${refused ? "Refused" : "Stripped"}`, values);
-  ui.notifications?.info(game.i18n.format(`${I18N}.AuraMarker.RefusedNote`, { actor: actor.name, effect: effect.name }));
-  await ChatMessage.implementation.create({ content, speaker: ChatMessage.implementation.getSpeaker({ actor }) });
+  const values = { actor: escape(actor.name), effect: escape(original.name), marker: escape(marker.name) };
+  const text = game.i18n.format(`${I18N}.AuraMarker.${refused ? "Refused" : "Stripped"}`, values);
+  const label = game.i18n.localize(`${I18N}.AuraMarker.ApplyAnyway`);
+  const hint = escape(game.i18n.localize(`${I18N}.AuraMarker.ApplyAnywayHint`));
+  const button = `<button type="button" class="${APPLY_ANYWAY}" data-tooltip="${hint}"><i class="fa-solid fa-person-rays"></i> ${label}</button>`;
+  ui.notifications?.info(game.i18n.format(`${I18N}.AuraMarker.RefusedNote`, { actor: actor.name, effect: original.name }));
+  await ChatMessage.implementation.create({
+    content: text + button,
+    speaker: ChatMessage.implementation.getSpeaker({ actor }),
+    flags: { [MODULE_ID]: { frightenedRefused: { actor: actor.uuid, mode: refused ? "refused" : "stripped", text, data: original } } }
+  });
+}
+
+/**
+ * The change an effect applied anyway carries: it takes Frightened back out
+ * of the condition immunities while the effect lasts, or the Courage
+ * marker's immunity would still make dnd5e ignore it. Foundry sorts changes
+ * by priority before applying them, lowest first, and a Set field's
+ * "subtract" is a difference, so this runs after the marker's "add" (default
+ * priority) and wins.
+ */
+const OVERRIDE = { key: "system.traits.ci.value", type: "subtract", value: "frightened", priority: 100 };
+
+/** Does this effect look like the one the chat line is about? Same name and origin. */
+function sameEffect(effect, data) {
+  return effect.name === data.name && (effect.origin ?? null) === (data.origin ?? null);
+}
+
+/**
+ * "Apply anyway" was clicked (0.9.5). Only the GM or the creature's owners
+ * may, since it changes that creature. A refused effect is created as it was
+ * asked for, past the immunity check; a stripped one gets Frightened back.
+ * Nothing happens twice: a refused effect already on the creature isn't
+ * created again, and a stripped one that already has Frightened is left.
+ * The chat line then says who applied it, when this user may edit it.
+ */
+async function onApplyAnyway(button) {
+  const message = game.messages.get(button.closest("[data-message-id]")?.dataset.messageId);
+  const info = message?.getFlag(MODULE_ID, "frightenedRefused");
+  if (!info || info.applied) return;
+  const actor = await fromUuid(info.actor);
+  const name = info.data?.name ?? "";
+  if (!actor?.isOwner) {
+    ui.notifications.warn(game.i18n.format(`${I18N}.AuraMarker.ApplyAnywayNoPermission`, { actor: actor?.name ?? "" }));
+    return;
+  }
+  button.disabled = true;
+  try {
+    if (info.mode === "refused") {
+      const already = actor.effects.find(effect => sameEffect(effect, info.data) && effect.statuses.has("frightened"));
+      if (!already) {
+        const data = foundry.utils.deepClone(info.data);
+        data.system ??= {};
+        data.system.changes = [...(data.system.changes ?? []), { ...OVERRIDE }];
+        foundry.utils.setProperty(data, `flags.${MODULE_ID}.frightenedAnyway`, true);
+        await actor.createEmbeddedDocuments("ActiveEffect", [data], { [MODULE_ID]: { allowFrightened: true } });
+      }
+    } else {
+      const effect = actor.effects.find(other => sameEffect(other, info.data));
+      if (!effect) {
+        ui.notifications.warn(game.i18n.format(`${I18N}.AuraMarker.ApplyAnywayGone`, { actor: actor.name, effect: name }));
+        button.disabled = false;
+        return;
+      }
+      if (!effect.statuses.has("frightened")) {
+        const changes = effect.toObject().system?.changes ?? [];
+        await effect.update({
+          statuses: [...effect.statuses, "frightened"],
+          "system.changes": [...changes, { ...OVERRIDE }],
+          [`flags.${MODULE_ID}.frightenedAnyway`]: true
+        });
+      }
+    }
+    ui.notifications.info(game.i18n.format(`${I18N}.AuraMarker.ApplyAnywayDone`, { actor: actor.name, effect: name }));
+    if (message.canUserModify(game.user, "update")) {
+      const by = game.i18n.format(`${I18N}.AuraMarker.AppliedAnyway`, { user: foundry.utils.escapeHTML(game.user.name) });
+      await message.update({ content: info.text + by, [`flags.${MODULE_ID}.frightenedRefused.applied`]: true });
+    }
+  } catch (err) {
+    console.error(`${MODULE_ID} | apply anyway failed`, err);
+    ui.notifications.error(game.i18n.format(`${I18N}.RollMods.Error`, { name: game.i18n.localize(`${I18N}.AuraMarker.ApplyAnyway`) }));
+    button.disabled = false;
+  }
+}
+
+/**
+ * Only the GM and the creature's owners see "Apply anyway". Run on every
+ * render of the chat line, since a message is drawn again when it changes.
+ */
+function onRenderRefusal(message, html) {
+  const info = message.getFlag?.(MODULE_ID, "frightenedRefused");
+  if (!info) return;
+  const element = html instanceof HTMLElement ? html : html?.[0];
+  const button = element?.querySelector(`.${APPLY_ANYWAY}`);
+  if (!button) return;
+  let actor = null;
+  try {
+    actor = fromUuidSync(info.actor, { strict: false });
+  } catch {
+    actor = null;
+  }
+  if (info.applied || !actor?.isOwner) button.remove();
 }
 
 /** A setting changed. */
@@ -368,6 +480,25 @@ export function initAuraMarker() {
       console.error(`${MODULE_ID} | Frightened immunity check failed`, err);
     }
   });
+  // "Apply anyway" on the refusal line (0.9.5): hidden from users who can't
+  // change the creature, and one capture listener on the page for the click,
+  // like the module's other chat buttons.
+  for (const hook of ["renderChatMessageHTML", "dnd5e.renderChatMessage"]) {
+    Hooks.on(hook, (message, html) => {
+      try {
+        onRenderRefusal(message, html);
+      } catch (err) {
+        console.error(`${MODULE_ID} | refusal line render failed`, err);
+      }
+    });
+  }
+  window.addEventListener("click", event => {
+    const button = event.target instanceof Element && event.target.closest(`.${APPLY_ANYWAY}`);
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onApplyAnyway(button);
+  }, true);
   // A world setting changed for the first time creates its Setting document.
   for (const hook of ["createSetting", "updateSetting"]) Hooks.on(hook, onSettingChange);
 }
