@@ -215,6 +215,8 @@ With the 2024 rules, a Frightened creature inside an ally paladin's aura (a pala
 
 dnd5e adds a paladin's Aura of Protection only to the paladin's own saves. From version 0.8.3 the module adds it to everyone in the aura: any creature whose token has the same disposition as the paladin's and is within 10 feet (30 feet from Paladin level 18) adds the paladin's Charisma modifier, at least +1, to its saving throws, death saves and concentration saves included. The aura stops while the paladin is Incapacitated. When two paladins' auras overlap, the higher bonus counts. A chip names the paladin in the roll dialog (click to ignore it) and on the card.
 
+From version 0.9.1 every creature in the aura, the paladin included, also gets an effect icon on its token, such as "In Aura of Protection (Aldric) +3". It comes off when the creature leaves the aura or the paladin is Incapacitated. The GM's Foundry places and removes these icons, so a GM has to be logged in for them to update. The icon is only a reminder: the bonus is worked out when the save is rolled, wherever the token stands then.
+
 **Settings**
 
 - *Condition Rules*: tick which rules apply. All are on by default.
@@ -223,6 +225,7 @@ dnd5e adds a paladin's Aura of Protection only to the paladin's own saves. From 
 - *Pick Thrown by Distance*: on by default.
 - *Read AC5E Effect Flags*: on by default.
 - *Aura of Protection*: on by default.
+- *Aura of Protection Token Icon*: on by default. Turning it off removes every icon.
 - *Aura of Courage*: on by default.
 
 ## Installation

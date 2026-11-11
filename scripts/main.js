@@ -2,6 +2,7 @@ import { MODULE_ID } from "./constants.js";
 import { registerSettings, migrateSettings } from "./settings.js";
 import { registerRollModifier, registerRowExtra, initRollModifiers } from "./roll-mods/engine.js";
 import { initAdvantage, cardChips } from "./roll-mods/advantage.js";
+import { initAuraMarker } from "./roll-mods/aura-marker.js";
 import { bardicInspiration } from "./roll-mods/modifiers/bardic-inspiration.js";
 import { tacticalMind } from "./roll-mods/modifiers/tactical-mind.js";
 import { sneakAttack } from "./roll-mods/modifiers/sneak-attack.js";
@@ -78,6 +79,8 @@ Hooks.once("init", () => {
   initMasteryNotes();
   // Advantage from conditions, Sap and Vex, automatic save failures, AC5E flags.
   initAdvantage();
+  // Token icons on creatures in a paladin's Aura of Protection, placed by the GM's browser.
+  initAuraMarker();
   // Requests from players for things only a GM may do (see socket.js).
   // After initAdvantage, which registers the last handler.
   initSocket();

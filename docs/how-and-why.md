@@ -6,12 +6,59 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 0.9.1 | Aura marker: every creature inside a paladin's Aura of Protection gets a token effect icon "In Aura of Protection (paladin) +X", placed and removed by the active GM's browser. New `aura-marker.js` (`auraFor()`, `wantedMarkers()`, `markerData()`, scheduling and hooks), `aurasAroundToken()` split out of `aurasAround()` in `advantage.js`, `AURA`, `COURAGE` and `auraBonus()` exported. Setting `auraMarker`, keys `AuraMarker.*` and `Settings.AuraMarker`. See section 7p. | The owner asked for an icon so players can see they are in the aura. The bonus was only visible on a save's chip after rolling. |
 | 0.9.0 | Reactions on someone else's roll: new `reactions.js` (registry, shared checks, GM queries `reaction` and `reactionUndo`) and Cutting Words (`modifiers/cutting-words.js`), the first reaction. `engine.js` draws reaction buttons in the same row and sends their clicks and undos to `reactions.js`. `socket.js`: a handler that returns `false` now makes `askGM()` return false. `rolls.js`: `subtractFromRoll()` and `restoreRoll()`. `gapIn()` and `withinFeet()` moved from `advantage.js` to `distance.js`. Setting `cuttingWordsEnabled`, keys `CuttingWords.*`, `Reactions.*`, `Settings.CuttingWordsEnabled`. See section 7o. | Cutting Words is a bard's player acting on the GM's roll, which the engine couldn't do: it only drew buttons for the roller's owner, and players can't edit GM messages. Shield, Silvery Barbs and Protection need the same thing, so it is built once. dnd5e's item only rolls the die. Gambit's Premades and CPR need Midi QoL. |
 | 0.8.5 | Aura of Courage: a Frightened creature inside an ally paladin's aura (feature `aura-of-courage`) loses the Frightened disadvantage on attacks and checks, and gets a chip naming the paladin. New `aurasAround()` (Aura of Protection now uses it too), `frightenedReasons()`, setting `auraOfCourage`, keys `Advantage.Courage*`, a "ward" chip style. See section 7n. | dnd5e's item only carries a note and an effect that nothing applies. |
 | 0.8.4 | `fighterLevel()` in `indomitable.js` reads `actor.classes.fighter.system.levels` instead of `.levels`. | In dnd5e 6 a class item keeps its level in `system.levels`. Item5e has no `levels` getter (only Advancement classes do, `get levels()` in `dnd5e.mjs`), so the old read gave undefined and Indomitable added +0. `aura` code in `advantage.js` already used `system.levels`. No other class-item `.levels` reads exist in the scripts. |
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7p. Aura marker (0.9.1)
+
+### What it is
+
+A plain Active Effect on each creature standing in a paladin's Aura of Protection, so the token shows an icon. Its name is "In Aura of Protection (Aldric) +3", its image is the aura item's image, and its description says what the aura does (and mentions Aura of Courage when that also covers the creature, with the 2024 rules and `auraOfCourage` on). It has no `changes`. The save bonus is still added by `auraReasons()` when the save is rolled (section 7m), so the marker can't add the bonus a second time, and a save is never stuck with an old marker's number.
+
+### Why the GM places it
+
+Creating or deleting an effect on an actor needs owner rights, and a player doesn't own the other party members. So only the active GM's browser (`game.users.activeGM?.isSelf`) writes markers. With no GM logged in, the icons stop updating. The roll bonus is unaffected.
+
+### When it updates
+
+`initAuraMarker()` in `aura-marker.js` listens for anything that could change who is in an aura:
+
+- `createToken`, `deleteToken`, and `updateToken` when x, y, elevation, width, height, disposition, `actorLink` or `actorId` change.
+- An unlinked paladin's own changes arrive as `updateToken` with `delta`, so those count when the token's actor is a paladin.
+- `updateActor` for a paladin (Charisma, level).
+- `createItem`, `updateItem`, `deleteItem` for items with identifier `aura-of-protection`, `aura-of-courage` or `paladin` (the class item, for the level 18 reach).
+- `createActiveEffect`, `updateActiveEffect`, `deleteActiveEffect` on a paladin (Incapacitated or dead coming or going). Our own markers are skipped here, or each marker would trigger another refresh.
+- `createSetting` and `updateSetting` for `auraMarker`, `auraOfProtection`, `auraOfCourage` and dnd5e's `rulesVersion`. A world setting changed for the first time creates its Setting document, hence both hooks.
+- `ready` (every scene, plus `clearOrphans()`) and `canvasReady` (the scene the GM opened).
+
+Each of these calls `schedule(scene)`. That's a `foundry.utils.debounce` of 150 ms per scene, so a token dragged across the map gives one refresh. Refreshes of the same scene are chained on a promise, so two can't both create a marker.
+
+### Working out a scene
+
+`wantedMarkers(scene)` returns the marker each actor should have. It first checks whether any token on the scene belongs to a paladin and stops if none does, which is most scenes. Then for every token it calls `auraFor(token)`, which uses `aurasAroundToken()`, the same check the save uses: same disposition, the paladin isn't Incapacitated or dead, within 10 ft or 30 ft at Paladin level 18. The roll path still finds its token with `attackerToken()`, which reads the player's selected token. That would be wrong on the GM's side, which is why the check was split to take a token. The best bonus wins. A linked actor with several tokens on the scene gets the best of them.
+
+`refreshScene()` then visits every actor with a token on the scene and calls `syncMarker()`. That creates the marker, updates it, or deletes it. The flag `auraKey` sums up what the marker shows (paladin, feature, bonus, image, Courage), so an unchanged marker isn't written again. Extra markers (two on one actor) are deleted.
+
+### Showing on the token
+
+Foundry v14's `Token#_drawEffects` (`client/canvas/placeables/token.mjs`) draws an actor's `appliedEffects` whose `showIcon` is `ALWAYS`, or `CONDITIONAL` (the default) with a duration (`isTemporary`). The marker has no duration, so it sets `showIcon: CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS`. dnd5e's own "Protected" effect on the paladin has no duration and the default `showIcon`, which is why it never showed.
+
+### Tidying up
+
+- A linked actor whose token is deleted is passed to the refresh as `extra`, so its marker comes off. If it still has a token on another scene, that scene is refreshed instead and decides.
+- `clearOrphans()` removes markers from world actors with no token on any scene, on `ready` and when the setting is turned off. That covers tokens deleted while no GM was logged in.
+- Turning `auraMarker` (or `auraOfProtection`) off refreshes every scene with nothing wanted, which deletes every marker.
+
+### Limits
+
+- A linked actor with tokens on two scenes gets the marker from whichever scene was refreshed last.
+- Disabling the module leaves existing markers on the actors. Turn the setting off first to remove them.
+- Token and paladin names go into the description, which is HTML, so they are escaped with `foundry.utils.escapeHTML`. The effect name is plain text.
 
 ## 7o. Reactions and Cutting Words (0.9.0)
 

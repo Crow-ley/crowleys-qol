@@ -69,6 +69,8 @@ export function registerSettings() {
   toggle("ac5eFlags");
   // 0.8.3: Aura of Protection on allies' saves.
   toggle("auraOfProtection");
+  // 0.9.1: a token icon on creatures in the aura (aura-marker.js).
+  toggle("auraMarker");
   // 0.8.5: Aura of Courage ignores Frightened for allies in the aura.
   toggle("auraOfCourage");
 

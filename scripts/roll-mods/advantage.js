@@ -433,9 +433,9 @@ export function checkReasons(actor) {
 /* -------------------------------------------- */
 
 /** The feature's identifier on dnd5e's Paladin items, 2024 and 2014. */
-const AURA = "aura-of-protection";
+export const AURA = "aura-of-protection";
 /** Aura of Courage (0.8.5), paladin level 10. */
-const COURAGE = "aura-of-courage";
+export const COURAGE = "aura-of-courage";
 
 /**
  * How far a paladin's aura reaches, in feet: 10, or 30 from Paladin level 18
@@ -447,7 +447,7 @@ function auraReach(paladin) {
 }
 
 /** The bonus an aura gives: the paladin's Charisma modifier, at least +1. */
-function auraBonus(paladin) {
+export function auraBonus(paladin) {
   return Math.max(1, paladin.system.abilities?.cha?.mod ?? 0);
 }
 
@@ -472,22 +472,33 @@ function ownAuraInRoll(actor) {
 
 /**
  * Every paladin whose aura the roller stands in (0.8.5, shared by Aura of
- * Protection and Aura of Courage). A token on the roller's scene with the
- * same disposition counts when its actor has the feature `identifier`, isn't
- * Incapacitated or dead, and the roller is within its reach. The paladin is
- * always inside their own aura.
+ * Protection and Aura of Courage). Measured from the roller's token, found
+ * the way the distance rules find it (attackerToken).
  * @returns {{ paladin: Actor, token: TokenDocument, feature: Item }[]}
  */
 function aurasAround(actor, identifier) {
+  return aurasAroundToken(attackerToken(actor), identifier);
+}
+
+/**
+ * Every paladin whose aura this token stands in (0.9.1, split out of
+ * aurasAround so the aura marker can ask about any token on the GM's side).
+ * A token on the same scene with the same disposition counts when its actor
+ * has the feature `identifier`, isn't Incapacitated or dead, and `token` is
+ * within its reach. A paladin is always inside their own aura.
+ * @param {TokenDocument|null} token
+ * @returns {{ paladin: Actor, token: TokenDocument, feature: Item }[]}
+ */
+export function aurasAroundToken(token, identifier) {
   const found = [];
-  const token = attackerToken(actor);
   if (!token?.parent) return found;
+  const actor = token.actor;
   for (const other of token.parent.tokens) {
     if (other.disposition !== token.disposition) continue;
     const paladin = other.actor;
     const feature = paladin?.items?.find(item => item.system?.identifier === identifier);
     if (!feature || has(paladin, "incapacitated") || has(paladin, "dead")) continue;
-    const self = other === token || paladin === actor;
+    const self = other === token || (!!actor && paladin === actor);
     if (!self && !withinFeet(token, other, auraReach(paladin))) continue;
     found.push({ paladin, token: other, feature });
   }
