@@ -22,10 +22,23 @@ export function tokenDocument(value) {
   return value.document ?? (value.documentName === "Token" ? value : null);
 }
 
-/** The centre of a token, in canvas pixels. */
+/**
+ * Where a token really is: its saved data. While Foundry v14 animates a move,
+ * it copies the animated position into the TokenDocument on every frame
+ * (Token#animateFrame merges the animation data into this.document), so
+ * token.x and token.y are somewhere along the way. token._source already
+ * holds the destination (0.9.3). Falls back to the token itself for plain
+ * objects in tests.
+ */
+export function savedPosition(token) {
+  return token?._source ?? token;
+}
+
+/** The centre of a token, in canvas pixels, at its saved position. */
 export function tokenCenter(token) {
   const size = token.parent.grid.size;
-  return { x: token.x + (token.width * size) / 2, y: token.y + (token.height * size) / 2 };
+  const { x, y, width, height } = savedPosition(token);
+  return { x: x + (width * size) / 2, y: y + (height * size) / 2 };
 }
 
 /**
@@ -36,6 +49,8 @@ export function tokenCenter(token) {
  * between their edges, treating each token as a circle.
  *
  * Elevation is ignored. Tokens on different scenes are infinitely far apart.
+ * Both tokens are measured at their saved positions (savedPosition), so a
+ * token still sliding to where it was moved counts as already there.
  * @returns {number}
  */
 export function gapBetween(a, b) {
@@ -45,13 +60,15 @@ export function gapBetween(a, b) {
   if (grid.isGridless) {
     const ca = tokenCenter(a);
     const cb = tokenCenter(b);
-    const pixels = Math.hypot(ca.x - cb.x, ca.y - cb.y) - ((a.width + b.width) * grid.size) / 2;
+    const pixels = Math.hypot(ca.x - cb.x, ca.y - cb.y) - ((savedPosition(a).width + savedPosition(b).width) * grid.size) / 2;
     return Math.max(0, pixels) / grid.size * grid.distance;
   }
 
+  // getOccupiedGridSpaceOffsets(data) reads data.x, data.y, size and level
+  // before the document's own (animated) values.
   let best = Infinity;
-  for (const p of a.getOccupiedGridSpaceOffsets()) {
-    for (const q of b.getOccupiedGridSpaceOffsets()) {
+  for (const p of a.getOccupiedGridSpaceOffsets(a._source ?? {})) {
+    for (const q of b.getOccupiedGridSpaceOffsets(b._source ?? {})) {
       const distance = grid.measurePath([grid.getCenterPoint(p), grid.getCenterPoint(q)]).distance;
       if (distance < best) best = distance;
     }
