@@ -195,6 +195,10 @@ From version 0.8.0 the module reads the simple flags DDB Importer writes for the
 
 An effect on the target that grants something to attacks against it counts when exactly one creature is targeted. Each one shows as a chip named after the effect, in the roll dialog (click to ignore it) and on the card. Effects marked "once" are used up by the roll; the GM's Foundry removes one on a creature you don't own. Flags with conditions, such as "only against spells", are skipped and left to you. Nothing is read while Automated Conditions 5e itself is active.
 
+### Aura of Protection
+
+dnd5e adds a paladin's Aura of Protection only to the paladin's own saves. From version 0.8.3 the module adds it to everyone in the aura: any creature whose token has the same disposition as the paladin's and is within 10 feet (30 feet from Paladin level 18) adds the paladin's Charisma modifier, at least +1, to its saving throws, death saves and concentration saves included. The aura stops while the paladin is Incapacitated. When two paladins' auras overlap, the higher bonus counts. A chip names the paladin in the roll dialog (click to ignore it) and on the card.
+
 **Settings**
 
 - *Condition Rules*: tick which rules apply. All are on by default.
@@ -202,6 +206,7 @@ An effect on the target that grants something to attacks against it counts when 
 - *Show Advantage Reasons on Chat Cards*: on by default.
 - *Pick Thrown by Distance*: on by default.
 - *Read AC5E Effect Flags*: on by default.
+- *Aura of Protection*: on by default.
 
 ## Installation
 

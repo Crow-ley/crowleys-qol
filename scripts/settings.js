@@ -65,6 +65,8 @@ export function registerSettings() {
   toggle("advantageCardChips");
   // 0.8.0: read the plain AC5E flags DDB Importer puts on effects.
   toggle("ac5eFlags");
+  // 0.8.3: Aura of Protection on allies' saves.
+  toggle("auraOfProtection");
 
   // Hidden: has migrateSettings() already added each batch of new choices
   // in this world? One flag per batch (see ADDED_CHOICES).

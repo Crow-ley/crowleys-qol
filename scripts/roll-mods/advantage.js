@@ -44,6 +44,10 @@ import { ac5eReasons, consumeOnce, initAc5eFlags } from "./ac5e-flags.js";
  * Automated Conditions 5e: advantage, disadvantage, a bonus formula added to
  * the roll as an extra part, and a lower critical threshold. Damage rolls
  * get the bonus too, through dnd5e.preRollDamageV2.
+ *
+ * Aura of Protection (0.8.3) adds a paladin's Charisma modifier to the saves
+ * of allies within 10 feet (30 from level 18) as a bonus part, the same way.
+ * dnd5e's item only gives the paladin their own bonus.
  */
 
 const ADVANTAGE = 1;
@@ -198,12 +202,17 @@ function gapIn(a, b, units) {
 }
 
 /**
- * Within 5 feet. A little slack covers metric scenes, where one 1.5 m
- * square is 4.92 feet.
+ * Within this many feet. Half a foot of slack covers metric scenes, where
+ * one 1.5 m square is 4.92 feet and two are 9.84.
  */
+function withinFeet(a, b, feet) {
+  const gap = gapIn(a, b, "ft");
+  return gap !== null && gap <= feet + 0.5;
+}
+
+/** Within 5 feet. */
 function within5(a, b) {
-  const feet = gapIn(a, b, "ft");
-  return feet !== null && feet <= 5.5;
+  return withinFeet(a, b, 5);
 }
 
 /** "30 ft", using dnd5e's own formatting when it is there. */
@@ -448,6 +457,82 @@ export function checkReasons(actor) {
   return [];
 }
 
+/* -------------------------------------------- */
+/*  Aura of Protection (0.8.3)                  */
+/* -------------------------------------------- */
+
+/** The feature's identifier on dnd5e's Paladin items, 2024 and 2014. */
+const AURA = "aura-of-protection";
+
+/**
+ * How far a paladin's aura reaches, in feet: 10, or 30 from Paladin level 18
+ * (Aura Expansion in 2024, Aura Improvements in 2014). A class item keeps
+ * its level in system.levels.
+ */
+function auraReach(paladin) {
+  return (paladin.classes?.paladin?.system?.levels ?? 0) >= 18 ? 30 : 10;
+}
+
+/** The bonus an aura gives: the paladin's Charisma modifier, at least +1. */
+function auraBonus(paladin) {
+  return Math.max(1, paladin.system.abilities?.cha?.mod ?? 0);
+}
+
+/**
+ * How much of the roller's own aura dnd5e already put in the roll. The PHB
+ * Aura of Protection item carries a "Protected" effect that adds
+ * @abilities.cha.mod to every save of the paladin who owns it (key
+ * system.bonuses.abilities.save), and only to them. While an effect on the
+ * aura item changes that key, the roll already holds the Charisma
+ * modifier, so it is taken off what we add. 0 for anyone else.
+ */
+function ownAuraInRoll(actor) {
+  for (const effect of actor.appliedEffects ?? []) {
+    if (effect.parent?.system?.identifier !== AURA) continue;
+    const changes = effect.system?.changes ?? effect.changes ?? [];
+    if (changes.some(change => change.key === "system.bonuses.abilities.save")) {
+      return actor.system.abilities?.cha?.mod ?? 0;
+    }
+  }
+  return 0;
+}
+
+/**
+ * Aura of Protection on a save: the best aura the roller stands in. A
+ * token on the roller's scene with the same disposition counts when its
+ * actor has the feature, isn't Incapacitated or dead, and the roller is
+ * within its reach. The paladin is always inside their own aura. Auras
+ * don't stack (the creature picks one), so the highest wins.
+ * @returns {object[]}  One bonus reason ({ who: "aura", part, ... }), or none.
+ */
+export function auraReasons(actor) {
+  if (!game.settings.get(MODULE_ID, "auraOfProtection")) return [];
+  const token = attackerToken(actor);
+  if (!token?.parent) return [];
+
+  let best = null;
+  for (const other of token.parent.tokens) {
+    if (other.disposition !== token.disposition) continue;
+    const paladin = other.actor;
+    const feature = paladin?.items?.find(item => item.system?.identifier === AURA);
+    if (!feature || has(paladin, "incapacitated") || has(paladin, "dead")) continue;
+    const self = other === token || paladin === actor;
+    if (!self && !withinFeet(token, other, auraReach(paladin))) continue;
+    const bonus = auraBonus(paladin);
+    if (!best || bonus > best.bonus) best = { bonus, paladin: other.name, feature: feature.name };
+  }
+  if (!best) return [];
+
+  // A paladin whose own effect is on already has their modifier in the
+  // roll. Only the rest is added: nothing when their own aura is the best,
+  // the difference when a stronger one is nearby, and +1 more when their
+  // modifier is 0 (the effect adds the bare modifier, the aura is at least +1).
+  const own = ownAuraInRoll(actor);
+  const added = best.bonus - own;
+  if (added <= 0) return [];
+  return [{ key: "auraOfProtection", mode: 0, who: "aura", part: String(added), ...best, own }];
+}
+
 /**
  * Does this save fail automatically? Strength and Dexterity saves of a
  * Paralyzed, Petrified, Stunned or Unconscious creature do, in both rules.
@@ -535,7 +620,7 @@ function onPreRoll(config) {
     actor = config.subject;
     if (actor?.documentName !== "Actor") return;
     autoFail = autoFailFor(actor, config.ability);
-    reasons = ac5eReasons("save", actor);
+    reasons = [...auraReasons(actor), ...ac5eReasons("save", actor)];
   } else if (names.has("abilitycheck")) {
     actor = config.subject;
     if (actor?.documentName !== "Actor") return;
@@ -816,9 +901,21 @@ function ac5eTooltip(reason) {
   return reason.once ? `${text} ${game.i18n.localize(`${I18N}.Advantage.Ac5eOnce`)}` : text;
 }
 
+/** Chip text for Aura of Protection: "Aura of Protection (Aldric) +3". */
+function auraText(reason) {
+  return game.i18n.format(`${I18N}.Advantage.Aura`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "", formula: signed(reason.part ?? "") });
+}
+
+/** Hover text for Aura of Protection, saying when the roller's own aura was already counted. */
+function auraTooltip(reason) {
+  const values = { feature: reason.feature ?? "", paladin: reason.paladin ?? "", formula: signed(reason.part ?? ""), bonus: signed(String(reason.bonus ?? "")), own: reason.own ?? 0 };
+  return game.i18n.format(`${I18N}.Advantage.${reason.own ? "AuraOwnWhy" : "AuraWhy"}`, values);
+}
+
 /** Short text on a chip: "Poisoned", "Goblin: Restrained", "Vex". */
 function chipText(reason, { card = false } = {}) {
   if (reason.who === "ac5e") return ac5eText(reason);
+  if (reason.who === "aura") return auraText(reason);
   if (reason.who === "mastery") return game.i18n.localize(CONFIG.DND5E.weaponMasteries?.[reason.key]?.label ?? reason.key);
   if (reason.who === "range") return game.i18n.localize(`${I18N}.Advantage.${reason.out ? "OutOfRange" : "LongRange"}`);
   if (reason.who === "foe") return game.i18n.format(`${I18N}.Advantage.NearbyFoe`, { foe: reason.foe ?? "" });
@@ -835,6 +932,7 @@ function chipText(reason, { card = false } = {}) {
 /** Hover text on a chip: "Disadvantage: you are Poisoned." */
 function chipTooltip(reason) {
   if (reason.who === "ac5e") return ac5eTooltip(reason);
+  if (reason.who === "aura") return auraTooltip(reason);
   // Reasons that change no advantage say only why.
   if (reason.who === "crit") {
     return game.i18n.format(`${I18N}.Advantage.CritWhy`, { target: reason.target ?? "", condition: conditionName(reason.status) });

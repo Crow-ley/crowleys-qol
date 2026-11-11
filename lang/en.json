@@ -119,6 +119,10 @@
       "Ac5eFlags": {
         "Name": "Read AC5E Effect Flags",
         "Hint": "DDB Importer gives some imported effects flags for the Automated Conditions 5e module (AC5E). With this on, Crowley's QoL reads the simple ones: Advantage, Disadvantage, a plain bonus like -1d4, and a critical threshold like 19, on attacks, saves, checks and damage. Flags with conditions or code are skipped. Effects marked \"once\" are used up by the roll. Nothing is read while AC5E itself is active, since it applies them already."
+      },
+      "AuraOfProtection": {
+        "Name": "Aura of Protection",
+        "Hint": "A paladin's Charisma modifier (at least +1) is added to the saving throws of creatures with the same token disposition within 10 feet of the paladin, or 30 feet from Paladin level 18. dnd5e only adds it to the paladin's own saves. The aura stops while the paladin is Incapacitated. When several auras reach a creature, only the highest counts. The roll dialog and the chat card show which paladin it came from."
       }
     },
     "RollMods": {
@@ -336,7 +340,10 @@
       "Ac5eCrit": "{effect}: crit {threshold}+",
       "Ac5eBonusWhy": "{formula} to the roll, {why}",
       "Ac5eCritWhy": "A hit is a Critical Hit on a d20 roll of {threshold} or higher, {why}",
-      "Ac5eOnce": "The effect is used up by this roll."
+      "Ac5eOnce": "The effect is used up by this roll.",
+      "Aura": "{feature} ({paladin}) {formula}",
+      "AuraWhy": "{formula} to this save from {feature} ({paladin}). Only the highest aura counts.",
+      "AuraOwnWhy": "{feature} ({paladin}) gives {bonus}. Your own aura already adds {own} through dnd5e, so {formula} more is added."
     }
   }
 }
