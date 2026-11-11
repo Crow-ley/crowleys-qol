@@ -83,5 +83,5 @@ export const indomitable = {
 
 /** The character's Fighter level. Indomitable's bonus is this, not their total level. */
 function fighterLevel(actor) {
-  return actor.classes?.fighter?.levels ?? 0;
+  return actor.classes?.fighter?.system?.levels ?? 0;
 }
