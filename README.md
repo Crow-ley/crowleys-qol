@@ -203,11 +203,16 @@ From version 0.7.0 the module also measures between your token and your target:
 - Attacks against a Dodging creature have Disadvantage, unless it is Incapacitated or its Speed is 0.
 - While you have dnd5e's Hiding status your attacks have Advantage, and Hiding comes off once you attack. Attacks against a Hiding creature have Disadvantage.
 
+From version 0.9.7 two feats and features that change those rules are covered:
+
+- Sharpshooter removes the long range Disadvantage from weapon attacks, and in the 2024 rules the Disadvantage from an enemy within 5 feet. A target beyond long range still gets the "Out of range" warning, and spells don't count. A grey "Sharpshooter" chip shows when the feat removed a Disadvantage.
+- Pack Tactics (a monster feature) gives Advantage on an attack while an ally of the attacker is within 5 feet of the target and isn't Incapacitated. Allies are tokens with the attacker's disposition, and it needs exactly one target.
+
 Distance rules need your token on the same scene as the target. With a linked character that has several tokens, select the one that is attacking.
 
 Advantage and Disadvantage together cancel out, as the rules say. In the roll dialog each reason shows as a small chip above the buttons. Click one to ignore it for that roll, for example when the source of your fear is out of sight. The button you click still decides the roll. In chat, the same reasons show as chips under the roll. Ready Set Roll's quick rolls skip the dialog but still get the reasons.
 
-If your world saved the *Condition Rules* list before 0.7.0, the GM's Foundry ticks the new distance rules once when the world loads. Untick any you don't want; they stay off.
+If your world saved the *Condition Rules* list before 0.7.0, the GM's Foundry ticks the new distance rules once when the world loads, and it does the same for Sharpshooter and Pack Tactics if your list predates 0.9.7. Untick any you don't want; they stay off.
 
 ### Effects from DDB Importer (AC5E flags)
 

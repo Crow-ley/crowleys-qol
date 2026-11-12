@@ -58,11 +58,16 @@ export const CONDITION_RULES = [
   "blinded", "frightened", "grappled", "invisible", "poisoned", "prone", "restrained",
   "paralyzed", "petrified", "stunned", "unconscious", "exhaustion", "encumbered",
   // 0.7.0
-  "dodging", "hiding", "proneDistance", "autoCrit", "longRange", "nearbyFoe"
+  "dodging", "hiding", "proneDistance", "autoCrit", "longRange", "nearbyFoe",
+  // 0.9.7
+  "sharpshooter", "packTactics"
 ];
 
 /** Rules added in 0.7.0. settings.js ticks them once in worlds with an older saved list. */
 export const DISTANCE_RULES = ["dodging", "hiding", "proneDistance", "autoCrit", "longRange", "nearbyFoe"];
+
+/** Rules added in 0.9.7, ticked once the same way. */
+export const FEAT_RULES = ["sharpshooter", "packTactics"];
 
 /** An attack within 5 feet of a creature with one of these is a Critical Hit if it hits. */
 const AUTO_CRIT = ["paralyzed", "unconscious"];
@@ -246,6 +251,34 @@ function attackRange(activity, mode) {
   return { normal: range.value, long: range.value, units: range.units };
 }
 
+/** Does the actor own an item with this identifier? */
+function hasFeature(actor, identifier) {
+  return !!actor?.items?.some(item => item.system?.identifier === identifier);
+}
+
+/** Sharpshooter (0.9.7): the rule is on, the actor has the feat and this is a weapon attack. */
+function sharpshooterApplies(actor, activity) {
+  return ruleOn("sharpshooter") && activity?.item?.type === "weapon" && hasFeature(actor, "sharpshooter");
+}
+
+/**
+ * The first creature that gives Pack Tactics (0.9.7): an ally of the
+ * attacker, within 5 feet of the target, that isn't Incapacitated or dead.
+ * An ally is a token with the attacker's disposition, other than the
+ * attacker and the target, and not hidden from players.
+ * @returns {TokenDocument|null}
+ */
+function packAlly(token, target) {
+  if (!token?.parent || target.parent !== token.parent) return null;
+  for (const other of token.parent.tokens) {
+    if (other === token || other === target || other.hidden || other.disposition !== token.disposition) continue;
+    const ally = other.actor;
+    if (!ally || has(ally, "incapacitated") || has(ally, "dead")) continue;
+    if (within5(other, target)) return other;
+  }
+  return null;
+}
+
 /**
  * The first enemy within 5 feet of a ranged attacker, or null. An enemy is
  * a token whose disposition is the opposite of the attacker's (friendly
@@ -261,7 +294,7 @@ function nearbyFoe(actor, token, activity) {
   const enemy = token.disposition === FRIENDLY ? HOSTILE : token.disposition === HOSTILE ? FRIENDLY : null;
   if (enemy === null) return null;
 
-  const feat = identifier => actor.items?.some(item => item.system?.identifier === identifier);
+  const feat = identifier => hasFeature(actor, identifier);
   const modern = rulesVersion() === "modern";
   const spell = (activity?.actionType ?? "").endsWith("sak");
   if (spell && modern && feat("spell-sniper")) return null;
@@ -297,6 +330,8 @@ function nearbyFoe(actor, token, activity) {
  *   who "range" (long range, or `out: true` for out of range), "foe" (an
  *   enemy next to a ranged attacker, `foe` is its name), "crit" (a hit is
  *   a Critical Hit; mode 0, so it changes no advantage).
+ *   Since 0.9.7 who "pack" (Pack Tactics, `ally` is the nearby ally's name) and
+ *   who "feat" (Sharpshooter skipped a long range or nearby foe reason; mode 0, `kind` "long" or "foe").
  *   near     For a Prone target: within 5 feet or not.
  *   consume  "hiding": the attacker's Hiding comes off after the attack.
  *   distance, normal, limit  Formatted distances for the chip's text.
@@ -399,6 +434,12 @@ function distanceReasons(actor, target, activity, mode, token) {
       reasons.push({ key: "autoCrit", mode: 0, who: "crit", status: helpless, target: target.name });
     }
 
+    // Pack Tactics: an ally next to the target.
+    if (ruleOn("packTactics") && hasFeature(actor, "pack-tactics")) {
+      const ally = packAlly(token, target);
+      if (ally) reasons.push({ key: "packTactics", mode: ADVANTAGE, who: "pack", target: target.name, ally: ally.name });
+    }
+
     // Long range and out of range.
     const range = ruleOn("longRange") ? attackRange(activity, mode) : null;
     const gap = range ? gapIn(token, target, range.units) : null;
@@ -407,7 +448,12 @@ function distanceReasons(actor, target, activity, mode, token) {
       if (gap > range.long + 0.01) {
         reasons.push({ key: "longRange", mode: 0, who: "range", out: true, target: target.name, distance, limit: formatDistance(range.long, range.units) });
       } else if (gap > range.normal + 0.01 && isRangedAttack(activity, mode)) {
-        reasons.push({ key: "longRange", mode: DISADVANTAGE, who: "range", target: target.name, distance, normal: formatDistance(range.normal, range.units) });
+        const normal = formatDistance(range.normal, range.units);
+        if (sharpshooterApplies(actor, activity)) {
+          reasons.push({ key: "sharpshooter", mode: 0, who: "feat", kind: "long", target: target.name, distance, normal });
+        } else {
+          reasons.push({ key: "longRange", mode: DISADVANTAGE, who: "range", target: target.name, distance, normal });
+        }
       }
     }
   }
@@ -415,7 +461,11 @@ function distanceReasons(actor, target, activity, mode, token) {
   // An enemy within 5 feet of a ranged attacker.
   if (ruleOn("nearbyFoe") && activity && isRangedAttack(activity, mode)) {
     const foe = nearbyFoe(actor, token, activity);
-    if (foe) reasons.push({ key: "nearbyFoe", mode: DISADVANTAGE, who: "foe", foe: foe.name });
+    if (foe && rulesVersion() === "modern" && sharpshooterApplies(actor, activity)) {
+      reasons.push({ key: "sharpshooter", mode: 0, who: "feat", kind: "foe", foe: foe.name });
+    } else if (foe) {
+      reasons.push({ key: "nearbyFoe", mode: DISADVANTAGE, who: "foe", foe: foe.name });
+    }
   }
   return reasons;
 }
@@ -1004,6 +1054,8 @@ function chipText(reason, { card = false } = {}) {
   if (reason.who === "mastery") return game.i18n.localize(CONFIG.DND5E.weaponMasteries?.[reason.key]?.label ?? reason.key);
   if (reason.who === "range") return game.i18n.localize(`${I18N}.Advantage.${reason.out ? "OutOfRange" : "LongRange"}`);
   if (reason.who === "foe") return game.i18n.format(`${I18N}.Advantage.NearbyFoe`, { foe: reason.foe ?? "" });
+  if (reason.who === "pack") return game.i18n.localize(`${I18N}.Advantage.PackTactics`);
+  if (reason.who === "feat") return game.i18n.localize(`${I18N}.Advantage.Sharpshooter`);
   if (reason.who === "crit") return game.i18n.localize(`${I18N}.Advantage.${card ? "CritHit" : "CritIfHit"}`);
   if (reason.key === "proneDistance") {
     return game.i18n.format(`${I18N}.Advantage.${reason.near ? "ProneNear" : "ProneFar"}`, { target: reason.target ?? "" });
@@ -1021,6 +1073,9 @@ function chipTooltip(reason) {
   if (reason.who === "courage") return game.i18n.format(`${I18N}.Advantage.CourageWhy`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   if (reason.who === "immune") return game.i18n.format(`${I18N}.Advantage.CourageImmuneWhy`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   // Reasons that change no advantage say only why.
+  if (reason.who === "feat") {
+    return game.i18n.format(`${I18N}.Advantage.Sharpshooter${reason.kind === "foe" ? "Foe" : "Long"}Why`, { target: reason.target ?? "", distance: reason.distance ?? "", normal: reason.normal ?? "", foe: reason.foe ?? "" });
+  }
   if (reason.who === "crit") {
     return game.i18n.format(`${I18N}.Advantage.CritWhy`, { target: reason.target ?? "", condition: conditionName(reason.status) });
   }
@@ -1035,8 +1090,10 @@ function chipTooltip(reason) {
     why = game.i18n.format(`${I18N}.Advantage.Why.LongRange`, { target: reason.target ?? "", distance: reason.distance ?? "", normal: reason.normal ?? "" });
   } else if (reason.who === "foe") {
     why = game.i18n.format(`${I18N}.Advantage.Why.NearbyFoe`, { foe: reason.foe ?? "" });
+  } else if (reason.who === "pack") {
+    why = game.i18n.format(`${I18N}.Advantage.Why.PackTactics`, { ally: reason.ally ?? "", target: reason.target ?? "" });
   } else if (reason.who === "mastery") {
-    why = game.i18n.format(`${I18N}.Advantage.Why.${reason.key === "sap" ? "Sap" : "Vex"}`, { target: reason.target ?? "" });
+    why =game.i18n.format(`${I18N}.Advantage.Why.${reason.key === "sap" ? "Sap" : "Vex"}`, { target: reason.target ?? "" });
   } else if (reason.who === "target") {
     why = game.i18n.format(`${I18N}.Advantage.Why.Target`, { target: reason.target ?? "", condition: conditionName(reason.status) });
   } else {
@@ -1053,7 +1110,7 @@ function failText(fail) {
 /** The chip kind for a reason: "adv", "dis", "crit", "warn" (out of range) or "bonus" (AC5E). */
 function chipKind(reason) {
   if (reason.who === "crit" || reason.threshold) return "crit";
-  if (reason.who === "courage" || reason.who === "immune") return "ward";
+  if (reason.who === "courage" || reason.who === "immune" || reason.who === "feat") return "ward";
   if (reason.part) return "bonus";
   if (reason.out) return "warn";
   return reason.mode > 0 ? "adv" : "dis";

@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 0.9.7 | Sharpshooter and Pack Tactics in the advantage engine (`advantage.js`). New `hasFeature()`, `sharpshooterApplies()` and `packAlly()`. `distanceReasons()` skips the long range Disadvantage when Sharpshooter applies and adds a `who: "pack"` Advantage reason for Pack Tactics, and for Sharpshooter in the 2024 rules the nearby foe Disadvantage is skipped too. Where a reason is skipped a grey `who: "feat"` chip says so. Two new `conditionRules` choices, `sharpshooter` and `packTactics` (`FEAT_RULES`), ticked once in older worlds by `migrateSettings()` (flag `featRulesAdded`). Keys `Settings.ConditionRules.Sharpshooter`, `.PackTactics`, `Advantage.PackTactics`, `Advantage.Why.PackTactics`, `Advantage.Sharpshooter`, `Advantage.SharpshooterLongWhy`, `Advantage.SharpshooterFoeWhy`. See section 7r. | Our own 0.7.0 distance rules drew a Disadvantage chip that Sharpshooter removes, and dnd5e's Pack Tactics is description only. |
 | 0.9.6 | Shield, a reaction by the creature being attacked: new `modifiers/shield.js`, registered in `main.js`. `reactions.js` gets `targetActor()`, `targetIndexesOf()` and `reactorsAmongTargets()` (this user's creatures among an attack's saved targets, the counterpart of `reactorsNear()`; option `allForGM` offers the GM player characters too, which Shield uses; the effect Shield applies gets `untilYourNextTurn()` timing so it ends at the start of the caster's next turn), the GM-side `changeTargetAC()` (raises saved target ACs on a posted attack and the roll's `options.target` with one target, records `acChanges` and `rollTargetBefore`), and an optional `refusedText(source)` field on a reaction. Setting `shieldEnabled`, keys `Shield.*`, `Settings.ShieldEnabled`. See section 7q. | Roadmap entry 7, planned as 0.9.4 before 0.9.4 and 0.9.5 went to Aura of Courage. dnd5e's PHB Shield has the +5 AC effect, but the attack that triggered it still shows a hit, since dnd5e saved the target's AC when the attack was rolled. |
 | 0.9.5 | "Apply anyway" button on the immunity chat line (`aura-marker.js`). The line's flags (`frightenedRefused`: target uuid, `refused` or `stripped`, the line's text, the effect data as asked for) let `onApplyAnyway()` create the refused effect past the check (option `crowleys-qol.allowFrightened`) or put Frightened back on a stripped one. Either way the effect also gets a change subtracting Frightened from `system.traits.ci.value` at priority 100 and the flag `frightenedAnyway`. `onRenderRefusal()` hides the button from users who don't own the creature and after it's used. `frightenedReasons()` in `advantage.js` skips the Courage chip while a `frightenedAnyway` effect is on. Keys `AuraMarker.ApplyAnyway*`, `AppliedAnyway`. See section 7p. | The owner asked for a way past the refusal, for an ability that overrides the immunity or a mistake. |
 | 0.9.4 | Aura of Courage's immunity is enforced and shown. `aura-marker.js`: a `preCreateActiveEffect` hook (`onPreCreateEffect()`) refuses a new effect with the Frightened status on an actor carrying our Courage marker, or strips Frightened from an effect that does more, and `announceImmune()` posts a chat line. `advantage.js`: `onPreRoll()` now takes the message config, and `courageImmuneReasons()` adds an "Immune to Frightened" chip (`who: "immune"`, "ward" style, mode 0) to a save whose activity applies Frightened (`frightensOnFail()`). Keys `AuraMarker.Refused`, `Stripped`, `RefusedNote`, `Advantage.CourageImmune`, `CourageImmuneWhy`. See section 7p. | The owner's test: Syrena's Fear landed on Test Actor while Test Actor's sheet listed Frightened immunity, and no card said so. dnd5e's effects tray creates the effect without checking `traits.ci`; the immunity only suppresses the status afterwards (`prepareResistImmune()`), so the Fear effect still sat on the sheet and token. |
@@ -18,6 +19,38 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7r. Sharpshooter and Pack Tactics (0.9.7)
+
+### What was wrong or missing
+
+- Since 0.7.0 the module draws a long range Disadvantage and, for ranged attacks, a nearby foe Disadvantage. Sharpshooter removes both for weapon attacks, so a Sharpshooter's card showed a wrong chip. Crossbow Expert and Spell Sniper were already skipped in `nearbyFoe()`.
+- Pack Tactics is a monster feature whose description says Advantage when an ally is within 5 feet of the target. Nothing in dnd5e applies it.
+
+### Sharpshooter
+
+- Found by the item identifier `sharpshooter` on the attacker's actor, like `crossbow-expert` and `spell-sniper`. It only counts for weapon attacks (`activity.item.type === "weapon"`), so a spell attack still gets both Disadvantages.
+- Long range: the 2014 and 2024 feats both say attacking at long range doesn't impose Disadvantage on ranged weapon attacks. In `distanceReasons()` the Disadvantage branch has an extra `!sharpshooterApplies()`. The "out of range" branch is untouched, since the feat doesn't extend the range.
+- Nearby foe: only the 2024 feat names an enemy within 5 feet, so `nearbyFoe()` returns null for it when `rulesVersion()` is `modern`. In 2014 that rule belongs to Crossbow Expert.
+- Cover isn't touched. The ruling was that dnd5e treats cover as a status on the target, and our module draws no cover chip.
+- Chip: when the feat skips a reason, `distanceReasons()` draws a grey "ward" chip instead (`{ key: "sharpshooter", mode: 0, who: "feat", kind: "long" | "foe" }`). It changes no advantage and only appears when a long range or nearby foe Disadvantage would otherwise have been drawn. Without it a Sharpshooter saw nothing and couldn't tell whether the feat applied. `nearbyFoe()` now always returns the foe, and the caller decides between the Disadvantage and the chip. `kind` keeps the two chips apart in `sameReason()`.
+- Setting: the `sharpshooter` choice in Condition Rules. Unticked, the feat does nothing and the Disadvantages show as before.
+
+### Pack Tactics
+
+- Found by the identifier `pack-tactics` on the attacker's actor. Runs inside the same-scene block of `distanceReasons()`, so it needs the attacker's token on the target's scene and exactly one target (the same single-target rule as the other target reasons).
+- `packAlly()` walks the scene's tokens and returns the first one that isn't the attacker or the target, isn't hidden from players, has the attacker's disposition, has an actor that isn't Incapacitated or dead, and is within 5 feet of the target (`withinFeet()` from `distance.js`, measured from saved positions).
+- The reason is `{ key: "packTactics", mode: 1, who: "pack", target, ally }`. `chipText()` shows "Pack Tactics" and the tooltip names the ally. `sameReason()` already compares `key`, `who`, `target` and `mode`, so a clicked-off chip survives the dialog's rebuilds.
+- Disposition is the only definition of "ally". A neutral attacker counts neutral tokens as allies. Charmed allies and the like aren't checked.
+- It applies to any attack roll, melee or ranged, as the feature says.
+
+### Settings migration
+
+`FEAT_RULES` (`sharpshooter`, `packTactics`) is a new entry in `ADDED_CHOICES` in `settings.js` with the hidden flag `featRulesAdded`. A world that saved Condition Rules earlier would otherwise show both unticked. The active GM's client ticks them once on `ready`, and a later untick sticks.
+
+### Where to test
+
+Foundry v14, dnd5e 6.0.x, the module's Condition Rules setting with both new rules ticked. See the test steps given with the release.
 
 ## 7q. Shield (0.9.6)
 

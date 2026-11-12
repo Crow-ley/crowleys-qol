@@ -102,7 +102,9 @@
         "ProneDistance": "Prone target: Advantage on attacks from within 5 feet, Disadvantage from farther away",
         "AutoCrit": "Paralyzed or Unconscious target: a hit from within 5 feet is a Critical Hit",
         "LongRange": "Range: Disadvantage at long range, a warning when the target is out of range or reach",
-        "NearbyFoe": "Enemy next to you: Disadvantage on ranged attacks while a hostile creature is within 5 feet"
+        "NearbyFoe": "Enemy next to you: Disadvantage on ranged attacks while a hostile creature is within 5 feet",
+        "Sharpshooter": "Sharpshooter: no Disadvantage from long range on weapon attacks, and in 2024 none from an enemy next to you",
+        "PackTactics": "Pack Tactics: Advantage when an ally of the attacker that isn't Incapacitated is within 5 feet of the target"
       },
       "AutoFailSaves": {
         "Name": "Automatic Strength and Dexterity Save Failures",
@@ -356,6 +358,7 @@
         "ProneFar": "{target} is Prone and more than 5 feet away.",
         "LongRange": "{target} is {distance} away, past the normal range of {normal}.",
         "NearbyFoe": "{foe} is within 5 feet of you, and ranged attacks next to an enemy have Disadvantage.",
+        "PackTactics": "{ally} is within 5 feet of {target} and isn't Incapacitated.",
         "Ac5eSelf": "from {effect}.",
         "Ac5eTarget": "from {effect} on {target}."
       },
@@ -363,6 +366,10 @@
       "ProneFar": "{target}: Prone, far",
       "LongRange": "Long range",
       "NearbyFoe": "{foe} next to you",
+      "PackTactics": "Pack Tactics",
+      "Sharpshooter": "Sharpshooter",
+      "SharpshooterLongWhy": "Sharpshooter: {target} is {distance} away, past the normal range of {normal}, which gives no Disadvantage on weapon attacks.",
+      "SharpshooterFoeWhy": "Sharpshooter: {foe} is within 5 feet of you, which gives no Disadvantage on ranged weapon attacks.",
       "OutOfRange": "Out of range",
       "OutOfRangeWhy": "{target} is {distance} away. The range is {limit}.",
       "OutOfRangeWarn": "{target} is {distance} away, out of range of {item} ({limit}). The attack is still rolled.",

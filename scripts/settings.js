@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "./constants.js";
-import { CONDITION_RULES, DISTANCE_RULES } from "./roll-mods/advantage.js";
+import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES } from "./roll-mods/advantage.js";
 
 /**
  * Register every setting the module uses, in the order the settings menu
@@ -111,10 +111,12 @@ function toggle(key, value = true) {
  * unticked there. migrateSettings() ticks each batch once.
  *   0.6.0: Sap and Vex in Weapon Mastery Buttons.
  *   0.7.0: the distance rules in Condition Rules.
+ *   0.9.7: Sharpshooter and Pack Tactics in Condition Rules.
  */
 const ADDED_CHOICES = [
   { flag: "sapVexAdded", setting: "masteries", keys: ["sap", "vex"] },
-  { flag: "distanceRulesAdded", setting: "conditionRules", keys: DISTANCE_RULES }
+  { flag: "distanceRulesAdded", setting: "conditionRules", keys: DISTANCE_RULES },
+  { flag: "featRulesAdded", setting: "conditionRules", keys: FEAT_RULES }
 ];
 
 /**
