@@ -2,6 +2,7 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { rollTarget, rulesVersion } from "./rolls.js";
 import { gapIn, withinFeet } from "./distance.js";
 import { ac5eReasons, consumeOnce, initAc5eFlags } from "./ac5e-flags.js";
+import { MARK_RULES, addMarkReasons, useUpMarks, initMarks } from "./marks.js";
 
 /**
  * ADVANTAGE ENGINE (0.6.0)
@@ -60,7 +61,9 @@ export const CONDITION_RULES = [
   // 0.7.0
   "dodging", "hiding", "proneDistance", "autoCrit", "longRange", "nearbyFoe",
   // 0.9.7
-  "sharpshooter", "packTactics"
+  "sharpshooter", "packTactics",
+  // 0.9.8, marks that spells leave (marks.js)
+  ...MARK_RULES
 ];
 
 /** Rules added in 0.7.0. settings.js ticks them once in worlds with an older saved list. */
@@ -332,6 +335,7 @@ function nearbyFoe(actor, token, activity) {
  *   a Critical Hit; mode 0, so it changes no advantage).
  *   Since 0.9.7 who "pack" (Pack Tactics, `ally` is the nearby ally's name) and
  *   who "feat" (Sharpshooter skipped a long range or nearby foe reason; mode 0, `kind` "long" or "foe").
+ *   Since 0.9.8 who "mark" (a spell's effect, see marks.js; `spell` is its name).
  *   near     For a Prone target: within 5 feet or not.
  *   consume  "hiding": the attacker's Hiding comes off after the attack.
  *   distance, normal, limit  Formatted distances for the chip's text.
@@ -407,7 +411,7 @@ export function attackReasons(actor, target, ability, { activity = null, mode = 
   }
 
   reasons.push(...distanceReasons(actor, target, activity, mode, token === undefined ? attackerToken(actor) : token));
-  return reasons;
+  return addMarkReasons(reasons, actor, target, "attack", ruleOn);
 }
 
 /**
@@ -475,7 +479,7 @@ function distanceReasons(actor, target, activity, mode, token) {
  * dnd5e already handles Poisoned and Exhaustion here. Frightened is missing.
  */
 export function checkReasons(actor) {
-  return frightenedReasons(actor);
+  return addMarkReasons(frightenedReasons(actor), actor, null, "check", ruleOn);
 }
 
 /* -------------------------------------------- */
@@ -986,11 +990,12 @@ export function forceFail(roll) {
  */
 async function onRollAttack(rolls, { subject } = {}) {
   const used = new Set();
+  const marks = new Set();
   let unhide = false;
   for (const roll of rolls ?? []) {
     for (const reason of roll.options?.[MODULE_ID]?.reasons ?? []) {
       if (reason.off) continue;
-      if (reason.effect) used.add(reason.effect);
+      if (reason.effect) (reason.who === "mark" ? marks : used).add(reason.effect);
       if (reason.consume === "hiding") unhide = true;
     }
   }
@@ -998,6 +1003,8 @@ async function onRollAttack(rolls, { subject } = {}) {
     const effect = await fromUuid(uuid);
     if (effect?.isOwner) await effect.delete();
   }
+  // Guiding Bolt sits on the target, so the GM may have to remove it.
+  if (marks.size) await useUpMarks([...marks]);
   // Attacking gives away a hidden attacker (0.7.0, the owner's choice).
   const actor = subject?.actor;
   if (unhide && actor?.isOwner && actor.statuses?.has("hiding")) {
@@ -1056,6 +1063,7 @@ function chipText(reason, { card = false } = {}) {
   if (reason.who === "foe") return game.i18n.format(`${I18N}.Advantage.NearbyFoe`, { foe: reason.foe ?? "" });
   if (reason.who === "pack") return game.i18n.localize(`${I18N}.Advantage.PackTactics`);
   if (reason.who === "feat") return game.i18n.localize(`${I18N}.Advantage.Sharpshooter`);
+  if (reason.who === "mark") return reason.target ? game.i18n.format(`${I18N}.Advantage.Target`, { target: reason.target, condition: reason.spell ?? "" }) : reason.spell ?? "";
   if (reason.who === "crit") return game.i18n.localize(`${I18N}.Advantage.${card ? "CritHit" : "CritIfHit"}`);
   if (reason.key === "proneDistance") {
     return game.i18n.format(`${I18N}.Advantage.${reason.near ? "ProneNear" : "ProneFar"}`, { target: reason.target ?? "" });
@@ -1072,6 +1080,7 @@ function chipTooltip(reason) {
   if (reason.who === "aura") return auraTooltip(reason);
   if (reason.who === "courage") return game.i18n.format(`${I18N}.Advantage.CourageWhy`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   if (reason.who === "immune") return game.i18n.format(`${I18N}.Advantage.CourageImmuneWhy`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
+  if (reason.who === "mark") return markTooltip(reason);
   // Reasons that change no advantage say only why.
   if (reason.who === "feat") {
     return game.i18n.format(`${I18N}.Advantage.Sharpshooter${reason.kind === "foe" ? "Foe" : "Long"}Why`, { target: reason.target ?? "", distance: reason.distance ?? "", normal: reason.normal ?? "", foe: reason.foe ?? "" });
@@ -1102,6 +1111,23 @@ function chipTooltip(reason) {
   return game.i18n.format(`${I18N}.Advantage.${mode}`, { why });
 }
 
+/** Hover text for a spell's mark (0.9.8). */
+function markTooltip(reason) {
+  const values = { spell: reason.spell ?? "", target: reason.target ?? "" };
+  if (reason.outlinedSelf) return game.i18n.format(`${I18N}.Advantage.MarkOutlinedWhy`, values);
+  let why;
+  if (reason.type) {
+    const type = CONFIG.DND5E.creatureTypes?.[reason.type];
+    why = game.i18n.format(`${I18N}.Advantage.Why.MarkType`, { ...values, type: type ? game.i18n.localize(type.label) : reason.type });
+  } else {
+    why = game.i18n.format(`${I18N}.Advantage.Why.${reason.target ? "MarkTarget" : "MarkSelf"}`, values);
+  }
+  const parts = [game.i18n.format(`${I18N}.Advantage.${reason.mode > 0 ? "Advantage" : "Disadvantage"}`, { why })];
+  if (reason.cancels) parts.push(game.i18n.format(`${I18N}.Advantage.MarkNoInvisible`, values));
+  if (reason.effect) parts.push(game.i18n.localize(`${I18N}.Advantage.MarkOnce`));
+  return parts.join(" ");
+}
+
 /** Text for the "fails automatically" chip. */
 function failText(fail) {
   return game.i18n.format(`${I18N}.Advantage.AutoFail`, { condition: conditionName(fail.status) });
@@ -1111,6 +1137,7 @@ function failText(fail) {
 function chipKind(reason) {
   if (reason.who === "crit" || reason.threshold) return "crit";
   if (reason.who === "courage" || reason.who === "immune" || reason.who === "feat") return "ward";
+  if (reason.who === "mark" && !reason.mode) return "ward";
   if (reason.part) return "bonus";
   if (reason.out) return "warn";
   return reason.mode > 0 ? "adv" : "dis";
@@ -1257,8 +1284,9 @@ export function initAdvantage() {
       console.error(`${MODULE_ID} | attack mode change failed`, err);
     }
   });
+  initMarks();
   Hooks.on("dnd5e.rollAttackV2", (rolls, data) => {
-    onRollAttack(rolls, data).catch(err => console.error(`${MODULE_ID} | using up Sap, Vex or Hiding failed`, err));
+    onRollAttack(rolls, data).catch(err => console.error(`${MODULE_ID} | using up Sap, Vex, Hiding or Guiding Bolt failed`, err));
   });
   // The damage dialog gets the same chips for AC5E damage bonuses (0.8.0).
   for (const hook of ["renderD20RollConfigurationDialog", "renderDamageRollConfigurationDialog"]) {

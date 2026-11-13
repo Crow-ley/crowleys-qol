@@ -1,5 +1,6 @@
 import { MODULE_ID, I18N } from "./constants.js";
 import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES } from "./roll-mods/advantage.js";
+import { MARK_RULES } from "./roll-mods/marks.js";
 
 /**
  * Register every setting the module uses, in the order the settings menu
@@ -27,6 +28,10 @@ export function registerSettings() {
   // 0.9.6: Shield on an attack against the caster.
   toggle("shieldEnabled");
   toggle("cunningStrikeAutoSaves", false);
+  // 0.9.8: the GM's browser rolls Heat Metal's save and applies Heated Metal.
+  toggle("heatMetalAutoSaves", false);
+  // 0.9.8: start that save when the damage is rolled, with no click.
+  toggle("heatMetalOnDamage", false);
   for (const key of [
     "multiRayEnabled", "chromaticOrbEnabled", "divineSmiteEnabled", "huntersMarkEnabled", "hexEnabled",
     "colossusSlayerEnabled", "savageAttackerEnabled"
@@ -112,11 +117,13 @@ function toggle(key, value = true) {
  *   0.6.0: Sap and Vex in Weapon Mastery Buttons.
  *   0.7.0: the distance rules in Condition Rules.
  *   0.9.7: Sharpshooter and Pack Tactics in Condition Rules.
+ *   0.9.8: the spell marks in Condition Rules.
  */
 const ADDED_CHOICES = [
   { flag: "sapVexAdded", setting: "masteries", keys: ["sap", "vex"] },
   { flag: "distanceRulesAdded", setting: "conditionRules", keys: DISTANCE_RULES },
-  { flag: "featRulesAdded", setting: "conditionRules", keys: FEAT_RULES }
+  { flag: "featRulesAdded", setting: "conditionRules", keys: FEAT_RULES },
+  { flag: "markRulesAdded", setting: "conditionRules", keys: MARK_RULES }
 ];
 
 /**

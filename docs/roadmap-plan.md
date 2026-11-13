@@ -253,6 +253,7 @@ First table:
 | Searing Smite | the "Seared" creature's turn start | the "Start of Turn Save" activity |
 | Regeneration (monster) | turn start with at least 1 HP | the monster's heal activity |
 | Heroic Warrior (Champion 10) | the fighter's turn start without Heroic Inspiration | turns inspiration on, no prompt needed |
+| Heat Metal | the caster's turn start while concentrating on it | a Reheat button that runs the "Reheat" activity (added 2026-11-11, owner's choice; the 0.9.8 save button then follows the new damage) |
 
 Entering an area mid-move is left for a later patch. It needs movement tracking and a once-per-turn guard for each creature.
 
@@ -286,6 +287,18 @@ Fits: the Cunning Strike picker with GM saves, `precision-attack.js`, `marks.js`
 
 Files: new `modifiers/maneuvers.js`, `marks.js`.
 
+### 0.11.1 Target creatures in a placed area
+
+**Model: Opus 5.5, medium.** Added 2026-11-11 at the owner's request. It can move up the list if the owner wants it sooner.
+
+dnd5e 6 places an area spell's template as a Region (`TemplatePlacement.fromActivity`, flags `dnd5e.activity` and `dnd5e.origin`, attached to the caster's token for an emanation) but targets nobody, so the player clicks each creature before the save or damage card can use them. This came up with Faerie Fire: an outlined creature only helps if players can see and target it.
+
+We add targeting on placement. On `createRegion` with a `dnd5e.activity` flag, the client of the user who placed it targets the tokens inside (`region.tokens`), releasing earlier targets. It skips tokens that user can't see, so hidden creatures don't leak. The owner asked for enemies, meaning tokens hostile to the caster, by disposition as Cutting Words does. Most area spells also hit allies, so the release chat asks whether "every creature" should be a setting choice and whether the caster is skipped. It's a one-time target when the area is placed. Nothing follows a moved or attached area.
+
+Check first: Walled Templates 0.9.6 and Smart Target 4.0.3 are installed. Walled Templates had auto-targeting for measured templates on v13. Confirm whether either works with dnd5e 6 regions on v14 before building.
+
+Fits: a new `area-targets.js`, its own enable setting.
+
 ## Parked: fits, not scheduled
 
 | Candidate | What is missing | Fits |
@@ -299,6 +312,13 @@ Files: new `modifiers/maneuvers.js`, `marks.js`.
 | Eldritch Hex | Description only | Advantage engine, low value |
 | Area spells on entering mid-move | Save when a creature walks into the area | The 0.10.0 prompt system plus movement tracking |
 | 2014 variants | Per ability, as CLAUDE.md already says | |
+
+## Ideas, not decided
+
+The owner's ideas from 2026-11-11. They're on the roadmap but have no release yet.
+
+- **Status conditions in the right-click menu.** Rework the token's right-click status list so a condition can be found by searching instead of scanning the grid of icons. Check first what Foundry v14 and dnd5e 6 draw there, and whether another installed module already adds a search.
+- **Removing areas that are no longer needed.** Delete a spell's placed region when its concentration ends, and give an easy way to clear an area like Fireball's once it has been rolled. dnd5e 6.0.x places the region with `flags.dnd5e.activity`, `item` and `origin` but no `dependentOn`, so ending concentration leaves it on the map. Its own concentration cleanup (`getDependents()`) only covers documents linked that way.
 
 ## Decisions the owner made (2026-11-10)
 

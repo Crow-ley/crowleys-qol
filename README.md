@@ -208,11 +208,22 @@ From version 0.9.7 two feats and features that change those rules are covered:
 - Sharpshooter removes the long range Disadvantage from weapon attacks, and in the 2024 rules the Disadvantage from an enemy within 5 feet. A target beyond long range still gets the "Out of range" warning, and spells don't count. A grey "Sharpshooter" chip shows when the feat removed a Disadvantage.
 - Pack Tactics (a monster feature) gives Advantage on an attack while an ally of the attacker is within 5 feet of the target and isn't Incapacitated. Allies are tokens with the attacker's disposition, and it needs exactly one target.
 
+From version 0.9.8 the effects six Player's Handbook spells leave on a creature count too. The spells' own effects do nothing by themselves in dnd5e:
+
+- Faerie Fire: Advantage on attacks against an outlined creature, and being Invisible doesn't help it. A newly outlined creature also loses the Invisible status, so its token shows to everyone.
+- Guiding Bolt: Advantage on the next attack against the creature it hit, by anyone. That attack removes the effect.
+- Shining Smite: Advantage on attacks against the creature.
+- Blur: Disadvantage on attacks against you. Casting Blur puts a Blurred effect on your token, and it goes away when your concentration ends.
+- Protection from Evil and Good: Disadvantage on attacks against the protected creature by aberrations, celestials, elementals, fey, fiends and undead.
+- Heat Metal: Disadvantage on the attacks and ability checks of a creature with the Heated Metal effect. The PHB spell keeps that effect on a save activity players never use, so a Heat Metal save button appears under the spell's damage. It posts the save card for the same targets, and a failed save applies Heated Metal until the start of your next turn. *Heat Metal: Roll Saves Automatically* has the GM's Foundry roll the saves instead, and *Heat Metal: Save When the Damage Is Rolled* starts the save with no click. After a failed automatic save, the GM and the target's owner get a note with an "It dropped the object" button, since the spell lets the creature drop the object instead. Heated Metal also comes off when your concentration on Heat Metal ends.
+
+Whether the attacker can see the creature (Blur, Faerie Fire) is left to you: click the chip off in the roll dialog.
+
 Distance rules need your token on the same scene as the target. With a linked character that has several tokens, select the one that is attacking.
 
 Advantage and Disadvantage together cancel out, as the rules say. In the roll dialog each reason shows as a small chip above the buttons. Click one to ignore it for that roll, for example when the source of your fear is out of sight. The button you click still decides the roll. In chat, the same reasons show as chips under the roll. Ready Set Roll's quick rolls skip the dialog but still get the reasons.
 
-If your world saved the *Condition Rules* list before 0.7.0, the GM's Foundry ticks the new distance rules once when the world loads, and it does the same for Sharpshooter and Pack Tactics if your list predates 0.9.7. Untick any you don't want; they stay off.
+If your world saved the *Condition Rules* list before 0.7.0, the GM's Foundry ticks the new distance rules once when the world loads, and it does the same for Sharpshooter and Pack Tactics if your list predates 0.9.7, and for the spells if it predates 0.9.8. Untick any you don't want; they stay off.
 
 ### Effects from DDB Importer (AC5E flags)
 

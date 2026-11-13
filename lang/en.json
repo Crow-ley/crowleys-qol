@@ -25,6 +25,14 @@
         "Name": "Cunning Strike: Roll Saves Automatically",
         "Hint": "Off: each effect posts its own card with a save button and an effect tray for the GM. On: the GM's browser rolls each targeted creature's save and applies the condition on a failure. Needs a GM connected."
       },
+      "HeatMetalAutoSaves": {
+        "Name": "Heat Metal: Roll Saves Automatically",
+        "Hint": "2024 rules. Off: the Heat Metal save button posts the spell's save card for the targets, with a save button and an effect tray. On: the GM's browser rolls each target's Constitution save and puts Heated Metal on a failure. Needs a GM connected."
+      },
+      "HeatMetalOnDamage": {
+        "Name": "Heat Metal: Save When the Damage Is Rolled",
+        "Hint": "2024 rules. Skip the Heat Metal button: the save starts as soon as the spell's damage is rolled against a target, by the caster's own browser. It posts the save card, or rolls the save when the setting above is on. A damage roll with no target keeps its button."
+      },
       "MultiRayEnabled": {
         "Name": "Multiple Rays Button",
         "Hint": "Show a button on Scorching Ray, Magic Missile and Eldritch Blast cards that rolls the next ray, dart or beam without casting again. Shift-click rolls all that are left."
@@ -104,7 +112,13 @@
         "LongRange": "Range: Disadvantage at long range, a warning when the target is out of range or reach",
         "NearbyFoe": "Enemy next to you: Disadvantage on ranged attacks while a hostile creature is within 5 feet",
         "Sharpshooter": "Sharpshooter: no Disadvantage from long range on weapon attacks, and in 2024 none from an enemy next to you",
-        "PackTactics": "Pack Tactics: Advantage when an ally of the attacker that isn't Incapacitated is within 5 feet of the target"
+        "PackTactics": "Pack Tactics: Advantage when an ally of the attacker that isn't Incapacitated is within 5 feet of the target",
+        "FaerieFire": "Faerie Fire: Advantage on attacks against an outlined creature, and being Invisible doesn't help it",
+        "GuidingBolt": "Guiding Bolt: Advantage on the next attack against the creature, which uses the effect up",
+        "ShiningSmite": "Shining Smite: Advantage on attacks against the creature",
+        "Blur": "Blur: Disadvantage on attacks against a creature while its Blurred effect is on",
+        "ProtectionEvilGood": "Protection from Evil and Good: Disadvantage on attacks by aberrations, celestials, elementals, fey, fiends and undead against the creature",
+        "HeatMetal": "Heat Metal: Disadvantage on the creature's attacks and ability checks while it has the Heated Metal effect"
       },
       "AutoFailSaves": {
         "Name": "Automatic Strength and Dexterity Save Failures",
@@ -213,6 +227,18 @@
       "CannotCast": "{name} ({actor}) can't be cast on this attack now: no slot left, not prepared, already up, or already cast on it.",
       "EffectFailed": "Shield was cast, but its +5 AC effect couldn't be put on the caster. Use Apply on the spell's card. Check the console (F12) for details.",
       "Refused": "{name} was cast, but the attack card couldn't be changed. It may already show Shield for that creature, or the attack no longer targets it. Ask the GM to check the hit."
+    },
+    "HeatMetal": {
+      "Use": "{name}: post the Constitution save for the targets. On a failure they get Disadvantage on attacks and ability checks until the start of your next turn.",
+      "Posted": "save",
+      "Rolled": "save rolled",
+      "Used": "{name}: posted the save card for the targets of this damage.",
+      "UsedAuto": "{name}: the GM's browser rolled the targets' saves.",
+      "NoTarget": "{name}: no target on this damage roll, so the save card was posted instead of rolling.",
+      "Failed": "{target} failed the Heat Metal save. It drops the object if it can. If it doesn't, it has Disadvantage on attacks and ability checks until the start of {caster}'s next turn, and Heated Metal is on it.",
+      "DropButton": "It dropped the object",
+      "Dropped": "The object was dropped. Heated Metal is off.",
+      "DropGone": "Heated Metal is already gone, or you can't change it."
     },
     "MultiRay": {
       "NextRay": "{name}: roll the next ray, attack and damage ({left} of {total} left). Target first. Shift-click rolls every ray left. Alt for advantage, Ctrl for disadvantage.",
@@ -359,6 +385,9 @@
         "LongRange": "{target} is {distance} away, past the normal range of {normal}.",
         "NearbyFoe": "{foe} is within 5 feet of you, and ranged attacks next to an enemy have Disadvantage.",
         "PackTactics": "{ally} is within 5 feet of {target} and isn't Incapacitated.",
+        "MarkTarget": "{target} is under {spell}.",
+        "MarkSelf": "you are under {spell}.",
+        "MarkType": "{target} is under {spell}, and you are a creature of type {type}.",
         "Ac5eSelf": "from {effect}.",
         "Ac5eTarget": "from {effect} on {target}."
       },
@@ -370,6 +399,9 @@
       "Sharpshooter": "Sharpshooter",
       "SharpshooterLongWhy": "Sharpshooter: {target} is {distance} away, past the normal range of {normal}, which gives no Disadvantage on weapon attacks.",
       "SharpshooterFoeWhy": "Sharpshooter: {foe} is within 5 feet of you, which gives no Disadvantage on ranged weapon attacks.",
+      "MarkNoInvisible": "Being Invisible doesn't help {target} while outlined.",
+      "MarkOnce": "This attack uses the effect up.",
+      "MarkOutlinedWhy": "{spell}: you are outlined, so being Invisible gives you no Advantage.",
       "OutOfRange": "Out of range",
       "OutOfRangeWhy": "{target} is {distance} away. The range is {limit}.",
       "OutOfRangeWarn": "{target} is {distance} away, out of range of {item} ({limit}). The attack is still rolled.",

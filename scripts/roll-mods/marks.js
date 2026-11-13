@@ -1,0 +1,211 @@
+import { MODULE_ID } from "../constants.js";
+import { askGM, registerSocketHandler } from "../socket.js";
+
+// Marks (0.9.8): spell effects the PHB leaves empty, read at roll time.
+
+const ADVANTAGE = 1;
+const DISADVANTAGE = -1;
+
+// Creature types Protection from Evil and Good works against.
+const PFEG_TYPES = ["aberration", "celestial", "elemental", "fey", "fiend", "undead"];
+
+/**
+ * One row per spell, matched by its item identifier, or by the PHB item id when the item is gone.
+ * on: "target" (attacks against the bearer) or "self" (the bearer's own rolls).
+ */
+export const MARKS = [
+  { key: "faerieFire", identifier: "faerie-fire", id: "phbsplFaerieFire", on: "target", mode: ADVANTAGE, noInvisible: true },
+  { key: "guidingBolt", identifier: "guiding-bolt", id: "phbsplGuidingBol", on: "target", mode: ADVANTAGE, once: true },
+  { key: "shiningSmite", identifier: "shining-smite", id: "phbsplShiningSmi", on: "target", mode: ADVANTAGE },
+  { key: "blur", identifier: "blur", id: "phbsplBlur000000", on: "target", mode: DISADVANTAGE },
+  { key: "protectionEvilGood", identifier: "protection-from-evil-and-good", id: "phbEvilAndGoodPr", on: "target", mode: DISADVANTAGE, types: PFEG_TYPES },
+  { key: "heatMetal", identifier: "heat-metal", id: "phbsplHeatMetal0", on: "self", mode: DISADVANTAGE, checks: true }
+];
+
+/** Condition Rules keys added in 0.9.8. */
+export const MARK_RULES = MARKS.map(mark => mark.key);
+
+/** The item a uuid points into: an item, or one of its activities or effects. */
+function itemAt(uuid) {
+  if (typeof uuid !== "string" || !uuid) return null;
+  const base = uuid.split(/\.(?:Activity|ActiveEffect)\./)[0];
+  try {
+    const doc = fromUuidSync(base, { strict: false });
+    // A compendium index entry has no documentName, only its uuid.
+    const isItem = doc?.documentName === "Item" || (!doc?.documentName && /\.Item\.[^.]+$/.test(doc?.uuid ?? ""));
+    return isItem ? doc : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Every uuid an applied effect keeps of where it came from. */
+function sourceUuids(effect) {
+  const origin = effect.system?.origin ?? {};
+  return [origin.activity, origin.item, effect._stats?.duplicateSource, effect._stats?.compendiumSource, effect.origin]
+    .filter(uuid => typeof uuid === "string" && uuid);
+}
+
+/** The table row for this effect, or null. */
+export function markOf(effect) {
+  if (!effect) return null;
+  const uuids = sourceUuids(effect);
+  const item = effect.parent?.documentName === "Item" ? effect.parent : uuids.map(itemAt).find(Boolean);
+  const identifier = item?.system?.identifier;
+  return MARKS.find(mark => (identifier && mark.identifier === identifier)
+    || uuids.some(uuid => uuid.includes(`Item.${mark.id}`))) ?? null;
+}
+
+/** The spell's name for a chip, from its item when that can be found. */
+function spellName(effect) {
+  const item = effect.parent?.documentName === "Item" ? effect.parent : sourceUuids(effect).map(itemAt).find(Boolean);
+  return item?.name ?? effect.name ?? "";
+}
+
+/** Active marks on an actor whose rule is ticked. */
+function marksOn(actor, ruleOn) {
+  const found = [];
+  for (const effect of actor?.appliedEffects ?? []) {
+    if (effect.disabled || effect.active === false) continue;
+    const mark = markOf(effect);
+    // Two effects from one spell (a hand-enabled item effect and our copy) give one reason
+    if (mark && ruleOn(mark.key) && !found.some(each => each.mark === mark)) found.push({ mark, effect });
+  }
+  return found;
+}
+
+/** The attacker's creature type, as dnd5e stores it. */
+function creatureType(actor) {
+  return actor?.system?.details?.type?.value ?? null;
+}
+
+/**
+ * Add mark reasons to an attack's or check's reasons, and drop Invisible reasons Faerie Fire cancels.
+ * @param {object[]} reasons             Reasons worked out so far.
+ * @param {Actor} actor                  The roller.
+ * @param {TokenDocument|null} target    The one target of an attack, or null.
+ * @param {"attack"|"check"} kind
+ * @param {function(string): boolean} ruleOn
+ * @returns {object[]}
+ */
+export function addMarkReasons(reasons, actor, target, kind, ruleOn) {
+  const added = [];
+  const outlined = { self: null, target: null };
+
+  for (const { mark, effect } of marksOn(actor, ruleOn)) {
+    if (mark.noInvisible) outlined.self = spellName(effect);
+    if (mark.on !== "self" || (kind === "check" && !mark.checks)) continue;
+    added.push({ key: mark.key, mode: mark.mode, who: "mark", spell: spellName(effect) });
+  }
+
+  const victim = kind === "attack" ? target?.actor : null;
+  for (const { mark, effect } of marksOn(victim, ruleOn)) {
+    if (mark.noInvisible) outlined.target = spellName(effect);
+    if (mark.on !== "target") continue;
+    if (mark.types && !mark.types.includes(creatureType(actor))) continue;
+    const reason = { key: mark.key, mode: mark.mode, who: "mark", spell: spellName(effect), target: target.name };
+    if (mark.types) reason.type = creatureType(actor);
+    if (mark.once) reason.effect = effect.uuid;
+    added.push(reason);
+  }
+
+  // Faerie Fire: an outlined creature gets nothing from Invisible.
+  const dropped = { self: false, target: false };
+  const kept = reasons.filter(reason => {
+    if (reason.status !== "invisible" || !(reason.who in dropped) || !outlined[reason.who]) return true;
+    dropped[reason.who] = true;
+    return false;
+  });
+  if (dropped.target) {
+    for (const reason of added) if (reason.key === "faerieFire") reason.cancels = true;
+  }
+  // The attacker is outlined: a chip that changes nothing, saying why Invisible is gone.
+  if (dropped.self) added.push({ key: "faerieFire", mode: 0, who: "mark", spell: outlined.self, outlinedSelf: true });
+  return [...kept, ...added];
+}
+
+/** Use up once-only marks (Guiding Bolt) behind an attack; others' effects go to the GM. */
+export async function useUpMarks(uuids) {
+  const forGM = [];
+  for (const uuid of uuids) {
+    const effect = await fromUuid(uuid);
+    if (!markOf(effect)?.once) continue;
+    if (effect.isOwner) await effect.delete();
+    else forGM.push(uuid);
+  }
+  if (forGM.length) await askGM("markUsed", { uuids: forGM });
+}
+
+/** GM side: only once-only mark effects can be removed this way. */
+async function onGMMarkUsed(data) {
+  for (const uuid of Array.isArray(data?.uuids) ? data.uuids.slice(0, 20) : []) {
+    if (typeof uuid !== "string") continue;
+    const effect = await fromUuid(uuid);
+    if (effect?.documentName !== "ActiveEffect" || !markOf(effect)?.once) continue;
+    await effect.delete();
+  }
+}
+
+/** Outlined creatures become immune to Invisible, so dnd5e drops the status and the token shows. */
+export function onPreCreateEffect(effect) {
+  if (markOf(effect)?.key !== "faerieFire") return;
+  const changes = effect.system?.changes ?? [];
+  if (changes.some(c => c.key === "system.traits.ci.value" && c.value === "invisible")) return;
+  effect.updateSource({ "system.changes": [...changes, { key: "system.traits.ci.value", type: "add", value: "invisible" }] });
+}
+
+/** Blur: the PHB spell only has a disabled transfer effect, so casting it puts a linked copy on the caster. */
+export async function onPostUseActivity(activity, config, results) {
+  try {
+    const item = activity?.item;
+    const actor = item?.actor;
+    if (item?.system?.identifier !== "blur" || !actor?.isOwner) return;
+    if (!new Set(game.settings.get(MODULE_ID, "conditionRules") ?? []).has("blur")) return;
+    // The PHB item has one effect, "Blurred"; a copy of the item without it gets a plain one
+    const source = item.effects.contents[0];
+    const sourceUuid = source?.uuid ?? item.uuid;
+    // A new cast replaces any older copy, since a stale one may be expired or orphaned
+    const old = actor.effects.filter(effect => effect._stats?.duplicateSource === sourceUuid).map(effect => effect.id);
+    const concentration = results?.effects?.find(effect => effect.statuses?.has(CONFIG.specialStatusEffects.CONCENTRATING));
+    const base = source?.toObject() ?? { name: item.name === "Blur" ? "Blurred" : item.name, img: item.img, duration: { value: 60, units: "seconds" } };
+    const data = foundry.utils.mergeObject(base, {
+      disabled: false,
+      transfer: false,
+      // The item's turnStart expiry makes dnd5e drop the 60 seconds and end the copy at the next turn
+      duration: { expiry: null },
+      _stats: { duplicateSource: sourceUuid, compendiumSource: null },
+      system: { origin: { activity: activity.uuid, message: results?.message?.uuid } }
+    });
+    // dnd5e deletes dependents when the concentration effect goes
+    if (concentration) {
+      foundry.utils.setProperty(data, "flags.dnd5e.dependentOn", concentration.uuid);
+      foundry.utils.setProperty(data, `flags.${MODULE_ID}.concentration`, concentration.uuid);
+    }
+    if (old.length) await actor.deleteEmbeddedDocuments("ActiveEffect", old);
+    await ActiveEffect.implementation.create(data, { parent: actor });
+  } catch (err) {
+    console.error(`${MODULE_ID} | Blur: could not place the effect`, err);
+  }
+}
+
+/** Backup for dnd5e's dependents: remove the copy when the concentration effect it was cast with goes. */
+export function onDeleteEffect(effect, options, userId) {
+  if (userId !== game.userId || effect.parent?.documentName !== "Actor") return;
+  const actor = effect.parent;
+  const uuid = effect.uuid;
+  const copies = actor.effects.filter(each => each.getFlag(MODULE_ID, "concentration") === uuid).map(each => each.id);
+  if (!copies.length) return;
+  // dnd5e deletes dependents too; wait for it, then take only what is left
+  setTimeout(() => {
+    const left = copies.filter(id => actor.effects.has(id));
+    if (left.length) actor.deleteEmbeddedDocuments("ActiveEffect", left).catch(() => {});
+  }, 1000);
+}
+
+/** Register the GM query and the effect hooks. Called during "init". */
+export function initMarks() {
+  registerSocketHandler("markUsed", onGMMarkUsed);
+  Hooks.on("preCreateActiveEffect", onPreCreateEffect);
+  Hooks.on("dnd5e.postUseActivity", onPostUseActivity);
+  Hooks.on("deleteActiveEffect", onDeleteEffect);
+}

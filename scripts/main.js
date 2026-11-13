@@ -22,6 +22,7 @@ import { graze, topple, cleave, slow, push, sap, vex, nick, initMasteryNotes } f
 import { registerReaction } from "./roll-mods/reactions.js";
 import { cuttingWords } from "./roll-mods/modifiers/cutting-words.js";
 import { shield } from "./roll-mods/modifiers/shield.js";
+import { heatMetal, initHeatMetal } from "./roll-mods/modifiers/heat-metal.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -70,6 +71,8 @@ Hooks.once("init", () => {
   registerRollModifier(colossusSlayer);
   registerRollModifier(chromaticOrb);
   registerRollModifier(multiRay);
+  // 0.9.8: the save that puts Heated Metal on the target (marks.js reads it).
+  registerRollModifier(heatMetal);
   // Reactions on someone else's roll (0.9.0). Drawn after the roller's own
   // buttons; the GM's browser carries them out (reactions.js).
   registerReaction(cuttingWords);
@@ -80,6 +83,8 @@ Hooks.once("init", () => {
   initRollModifiers();
   // The GM's notes and Undo button for masteries used on the wrong result.
   initMasteryNotes();
+  // Heat Metal's save on damage and the "dropped the object" button.
+  initHeatMetal();
   // Advantage from conditions, Sap and Vex, automatic save failures, AC5E flags.
   initAdvantage();
   // Token icons on creatures in a paladin's Aura of Protection, placed by the GM's browser.
