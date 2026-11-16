@@ -177,6 +177,14 @@
         "Name": "Stunning Strike: Roll Saves Automatically",
         "Hint": "Off: the icon posts the Stunning Strike save card, and when the creature rolls its save from that card the GM's Foundry applies the result. On: the GM's Foundry rolls the save right away. If no GM is connected, the card is posted."
       },
+      "EldritchSmiteEnabled": {
+        "Name": "Eldritch Smite Button",
+        "Hint": "With the 2024 rules, a warlock's hit with their pact weapon gets an Eldritch Smite icon under its damage, once per turn, while a Pact Magic slot is left. The click spends the slot and adds 1d8 Force damage plus 1d8 per slot level to the hit's own roll, so a Critical Hit doubles it. A Huge or smaller target is knocked Prone straight away by the GM's Foundry (a GM must be connected for that part), and a Prone marker under the damage is a button that takes it off again. The pact weapon is the one carrying Pact of the Blade's enchantment. If no weapon carries it, any melee weapon counts."
+      },
+      "RepellingBlastEnabled": {
+        "Name": "Repelling Blast Button",
+        "Hint": "With the 2024 rules, a hit with the cantrip carrying the Repelling Blast enchantment gets an icon under the attack roll that pushes a Large or smaller target 5 or 10 feet straight away from the warlock. If no cantrip carries the enchantment, Eldritch Blast counts. When players can't see hit or miss, the icon shows on every attack. The GM's Foundry moves the token and checks for walls, so a GM must be connected and viewing that scene. The marker is an undo button that moves the token back."
+      },
       "FirearmReloadEnabled": {
         "Name": "Firearm Reload Button",
         "Hint": "A reload icon under the newest attack made with a firearm that has shots spent, for the attacker's owner. Counts weapons with the Reload or Firearm property that track shots as item uses (the Dungeon Master's Guide firearms do), and Steinhardt's Guide Barrel and Artillery weapons while that module is on. The click runs the weapon's own Reload activity (Shift-click for the bonus action one) or Steinhardt's reload. A weapon with no Reload activity is refilled directly. The badge shows the shots still loaded."
@@ -572,6 +580,29 @@
         "stunned": "Stunned",
         "slowed": "Stunning Strike"
       }
+    },
+    "EldritchSmite": {
+      "Use": "{name}: spend a Pact Magic slot ({left} left) to add {dice} Force damage to this hit. A Huge or smaller target is knocked Prone, and a Prone marker under the damage can take that back.",
+      "AlreadyUsed": "{name} was already used this turn.",
+      "NoSlot": "{name}: no Pact Magic slots left.",
+      "NotProne": "{name}: the damage was added, but the target could not be knocked Prone. Ask the GM to apply it.",
+      "Used": "{name} (level {level} slot): {formula} = {result} Force.",
+      "Prone": "{target} was knocked Prone.",
+      "Already": "{target} was already Prone.",
+      "TooBig": "{target} is too big to be knocked Prone.",
+      "Undone": "Prone was taken off {target}.",
+      "ProneText": "Prone",
+      "UndoRequest": "{name}: {target} was knocked Prone. Click to take the Prone off (the damage and the slot stay)."
+    },
+    "Repelling": {
+      "Use": "{name}: push the target up to 10 feet straight away from you (Large or smaller).",
+      "NeedTarget": "{name}: target the creature you hit first.",
+      "TooBig": "{name}: {target} is larger than Large and can't be pushed.",
+      "NotApplied": "{name}: the push could not be made. A GM must be connected and viewing the scene.",
+      "Used": "{name}: {target} was pushed {distance} feet.",
+      "Blocked": "{name}: a wall stopped {target} from moving.",
+      "BlockedShort": "blocked",
+      "UndoRequest": "{name}: {target} was pushed. Click to move it back."
     },
     "Aimed": {
       "Effect": {

@@ -389,7 +389,22 @@ export async function addRollToMessage(message, roll, usedEntry) {
   // here as well showed them twice. Older RSR layouts keep rolls in a flag,
   // which DSN doesn't watch, so those still get our throw.
   if (game.dice3d && usesRsrFlagRolls(message)) await game.dice3d.showForRoll(roll, game.user, true);
-  await saveRolls(message, rolls, usedEntry);
+  // RSR's DSN hook throws every roll of a quick-roll child again, so skip DSN and throw only this one (0.9.13)
+  const skipDsn = !!game.dice3d && rsrWorkflowChild(message) && !message.getFlag("dice-so-nice", "skip");
+  await saveRolls(message, rolls, usedEntry, skipDsn ? { "flags.dice-so-nice.skip": true } : {});
+  if (!skipDsn) return;
+  try {
+    const whisper = message.whisper?.length ? message.whisper : null;
+    await game.dice3d.showForRoll(roll, game.user, true, whisper, message.blind ?? false, message.id, message.speaker);
+  } finally {
+    await message.update({ "flags.dice-so-nice.skip": false });
+  }
+}
+
+/** A damage or attack message from RSR's dnd5e 6 quick-roll workflow. */
+function rsrWorkflowChild(message) {
+  const flags = message.flags?.[RSR_ID];
+  return flags?.workflowVersion === 2 && !!flags.parentId && !usesRsrFlagRolls(message);
 }
 
 /**
@@ -397,11 +412,11 @@ export async function addRollToMessage(message, roll, usedEntry) {
  * entry to the message's list of used modifiers. One update, so every
  * connected player redraws the card once with both changes.
  */
-export async function saveRolls(message, rolls, usedEntry) {
+export async function saveRolls(message, rolls, usedEntry, extra = {}) {
   const serialized = rolls.map(roll => roll.toJSON());
   const used = [...getUsedEntries(message), usedEntry];
 
-  const update = { [`flags.${MODULE_ID}.used`]: used };
+  const update = { ...extra, [`flags.${MODULE_ID}.used`]: used };
   if (usesRsrFlagRolls(message)) update[`flags.${RSR_ID}.rolls`] = serialized;
   else update.rolls = serialized;
   await message.update(update);

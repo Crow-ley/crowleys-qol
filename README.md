@@ -111,6 +111,17 @@ Added in version 0.9.12. Monk, 2024 rules.
 - Failure: Stunned until the start of the monk's next turn. Success: its Speed is halved and the next attack roll against it has Advantage, until the start of the monk's next turn. The Player's Handbook item only covered the failure.
 - A GM has to be logged in. The Advantage has its own tick in *Condition Rules*, ticked once in worlds that saved that list before 0.9.12.
 
+### Eldritch Smite and Repelling Blast
+
+Added in version 0.9.13. Warlock invocations, 2024 rules.
+
+- When a warlock hits with their pact weapon, an Eldritch Smite icon shows under the damage while a Pact Magic slot is left. The badge shows the slots left. Once per turn.
+- The click spends the slot and adds 1d8 Force damage plus 1d8 per slot level to the hit itself, so a Critical Hit doubles it. A Huge or smaller target is knocked Prone at once by the GM's Foundry, so a GM has to be logged in for the Prone part. A Prone marker with the Prone icon shows next to the smite's damage marker. If you didn't want it Prone, click it to take the Prone off; the damage and the slot stay.
+- The pact weapon is the weapon carrying Pact of the Blade's enchantment (the feature's Forge Pact Weapon activity). If no weapon carries it, any melee weapon counts.
+- A hit with the cantrip carrying the Repelling Blast enchantment gets an icon under the attack roll. Pick 5 or 10 feet and the GM's Foundry pushes a Large or smaller target straight away from you, stopping at walls. If no cantrip carries the enchantment, Eldritch Blast counts. The used marker moves the target back.
+- When players can't see hit or miss, the Repelling Blast icon shows on every attack, as the weapon mastery buttons do.
+- *Eldritch Smite Button* and *Repelling Blast Button*: turn each one on or off.
+
 ### Firearm Reload button
 
 After you fire a gun that has shots spent, a bullets image shows up under that attack roll. A gun that fires without an attack roll, like a Blunderbuss with Spread Fire, gets it at the bottom of its card instead. The number on it is how many shots are still loaded. Click it to reload. Added in version 0.9.9.

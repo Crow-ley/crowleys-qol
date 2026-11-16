@@ -29,6 +29,8 @@ import { recklessLate } from "./roll-mods/modifiers/reckless-attack.js";
 import { studiedAttacks, initAimedAttacks } from "./roll-mods/modifiers/aimed-attacks.js";
 import { brutalStrike } from "./roll-mods/modifiers/brutal-strike.js";
 import { stunningStrike, initStunningStrike } from "./roll-mods/modifiers/stunning-strike.js";
+import { eldritchSmite } from "./roll-mods/modifiers/eldritch-smite.js";
+import { repellingBlast } from "./roll-mods/modifiers/repelling-blast.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -71,6 +73,8 @@ Hooks.once("init", () => {
   registerRollModifier(push);
   registerRollModifier(sap);
   registerRollModifier(vex);
+  // 0.9.13: Repelling Blast pushes on a hit with the enchanted cantrip.
+  registerRollModifier(repellingBlast);
   // Savage Attacker rerolls the weapon's own dice, so it comes before the add-ons.
   registerRollModifier(savageAttacker);
   registerRollModifier(sneakAttack);
@@ -80,6 +84,8 @@ Hooks.once("init", () => {
   // 0.9.12: Stunning Strike on a monk's hit.
   registerRollModifier(stunningStrike);
   registerRollModifier(divineSmite);
+  // 0.9.13: Eldritch Smite on a pact weapon hit.
+  registerRollModifier(eldritchSmite);
   registerRollModifier(huntersMark);
   registerRollModifier(hex);
   registerRollModifier(colossusSlayer);

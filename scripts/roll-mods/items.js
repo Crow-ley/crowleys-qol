@@ -35,6 +35,27 @@ export function findLinkedItem(actor, feature, fallbackIdentifier) {
   return actor.identifiedItems?.get(fallbackIdentifier)?.first() ?? null;
 }
 
+/**
+ * Does `item` carry an active enchantment from a feature with this identifier?
+ * dnd5e sets an applied enchantment's `origin` to the enchant activity's uuid (0.9.13).
+ */
+export function enchantedBy(item, identifier) {
+  return !!item?.effects?.some(effect => {
+    const applied = effect.isAppliedEnchantment ?? (effect.type === "enchantment" && effect.transfer);
+    if (!applied || effect.disabled || !effect.origin) return false;
+    return enchantmentSource(item, effect.origin)?.system?.identifier === identifier;
+  });
+}
+
+/** The item behind an enchant activity uuid, or the actor's item with that id. */
+function enchantmentSource(item, origin) {
+  const found = fromUuidSync(origin, { strict: false });
+  const source = found?.item ?? (found?.documentName === "Item" ? found : null);
+  if (source) return source;
+  const id = origin.match(/Item\.([^.]+)/)?.[1];
+  return id ? item.actor?.items?.get(id) ?? null : null;
+}
+
 /** Add `amount` to an item's spent uses, kept between 0 and its max. */
 export async function changeSpent(item, amount) {
   const { spent = 0, max = 0 } = item.system.uses;

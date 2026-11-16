@@ -108,7 +108,7 @@ function resultHidden() {
  * buttons don't give the result away. If the player picks one that doesn't
  * apply, the GM gets a note with an Undo button (see noteForGM).
  */
-function showFor(roll, needs) {
+export function showFor(roll, needs) {
   const result = attackResult(roll);
   return result === "unknown" || result === needs || resultHidden();
 }
@@ -133,7 +133,7 @@ function damageTypeOf(message, weapon) {
  * attack, or failing that the tokens this user targets now.
  * @returns {TokenDocument[]}
  */
-function attackTargets(message) {
+export function attackTargets(message) {
   const saved = (message.system?.targets ?? []).map(target => tokenDocument(target.token)).filter(Boolean);
   if (saved.length) return saved;
   return [...(game.user.targets ?? [])].map(token => token.document).filter(Boolean);
@@ -159,7 +159,7 @@ function toppleDC(actor, message) {
  * use this instead of oncePerRoll, so the button comes back after an Undo
  * and the player can choose again.
  */
-function activeUse(message, id) {
+export function activeUse(message, id) {
   return getUsedEntries(message).some(entry => entry.id === id && !entry.refunded);
 }
 
@@ -722,6 +722,12 @@ export async function pushToken(attacker, target, wanted) {
   const direction = { x: (start.x - from.x) / length, y: (start.y - from.y) / length };
 
   const grid = scene.grid;
+  // On a square grid a diagonal square counts as one space, so step by the longer axis
+  if (grid.isSquare ?? (grid.type === CONST.GRID_TYPES?.SQUARE)) {
+    const longer = Math.max(Math.abs(direction.x), Math.abs(direction.y));
+    direction.x /= longer;
+    direction.y /= longer;
+  }
   const from0 = { x: target.x, y: target.y };
   for (let spaces = wanted; spaces >= 1; spaces--) {
     const pixels = spaces * grid.size;
