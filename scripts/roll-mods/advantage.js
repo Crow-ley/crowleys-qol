@@ -2,6 +2,7 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { rollTarget, rulesVersion } from "./rolls.js";
 import { gapIn, withinFeet } from "./distance.js";
 import { ac5eReasons, consumeOnce, initAc5eFlags } from "./ac5e-flags.js";
+import { potentReasons } from "./modifiers/potent-spellcasting.js";
 import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, addMarkReasons, useUpMarks, initMarks } from "./marks.js";
 import { declaredOffers, spendOffers } from "./modifiers/declared-reactions.js";
 import { recklessReasons, asksReckless, onRecklessRoll } from "./modifiers/reckless-attack.js";
@@ -815,7 +816,8 @@ function onPreDamage(config) {
   if (actor?.documentName !== "Actor") return;
   const roll = config.rolls?.[0];
   if (!roll) return;
-  const reasons = ac5eReasons("damage", actor, singleTarget());
+  // 0.9.14: Potent Spellcasting adds the Wisdom modifier to a cleric or druid cantrip
+  const reasons = [...ac5eReasons("damage", actor, singleTarget()), ...potentReasons(config.subject)];
   if (!reasons.length) return;
   roll.options ??= {};
   roll.options[MODULE_ID] = { reasons: foundry.utils.deepClone(reasons), base: {}, damage: true };
@@ -1100,6 +1102,7 @@ function auraTooltip(reason) {
 function chipText(reason, { card = false } = {}) {
   if (reason.who === "ac5e") return ac5eText(reason);
   if (reason.who === "aura") return auraText(reason);
+  if (reason.who === "potent") return game.i18n.format(`${I18N}.Advantage.Potent`, { feature: reason.feature ?? "", bonus: signed(String(reason.bonus ?? "")) });
   if (reason.who === "courage") return game.i18n.format(`${I18N}.Advantage.Courage`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   if (reason.who === "immune") return game.i18n.format(`${I18N}.Advantage.CourageImmune`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   if (reason.who === "mastery") return game.i18n.localize(CONFIG.DND5E.weaponMasteries?.[reason.key]?.label ?? reason.key);
@@ -1125,6 +1128,7 @@ function chipText(reason, { card = false } = {}) {
 function chipTooltip(reason) {
   if (reason.who === "ac5e") return ac5eTooltip(reason);
   if (reason.who === "aura") return auraTooltip(reason);
+  if (reason.who === "potent") return game.i18n.format(`${I18N}.Advantage.PotentWhy`, { feature: reason.feature ?? "", bonus: signed(String(reason.bonus ?? "")) });
   if (reason.who === "courage") return game.i18n.format(`${I18N}.Advantage.CourageWhy`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   if (reason.who === "immune") return game.i18n.format(`${I18N}.Advantage.CourageImmuneWhy`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   if (reason.who === "mark") return markTooltip(reason);

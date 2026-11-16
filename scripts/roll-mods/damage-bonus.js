@@ -153,7 +153,7 @@ export function hasEffectFrom(target, status, actor, item) {
  * one not tied to any scene, which Foundry shows everywhere) locked these
  * abilities for characters who weren't in it.
  */
-function currentTurnKey(actor) {
+export function currentTurnKey(actor) {
   const combat = game.combats?.find(c => c.started && c.combatants?.some(combatant =>
     combatant.actor === actor || combatant.actor?.uuid === actor.uuid || combatant.actorId === actor.id));
   if (!combat) return null;

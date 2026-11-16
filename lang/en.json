@@ -185,6 +185,26 @@
         "Name": "Repelling Blast Button",
         "Hint": "With the 2024 rules, a hit with the cantrip carrying the Repelling Blast enchantment gets an icon under the attack roll that pushes a Large or smaller target 5 or 10 feet straight away from the warlock. If no cantrip carries the enchantment, Eldritch Blast counts. When players can't see hit or miss, the icon shows on every attack. The GM's Foundry moves the token and checks for walls, so a GM must be connected and viewing that scene. The marker is an undo button that moves the token back."
       },
+      "DivineStrikeEnabled": {
+        "Name": "Divine Strike Button",
+        "Hint": "With the 2024 rules, a cleric with Blessed Strikes: Divine Strike gets a button under a weapon hit that adds the class's Divine Strike dice as Necrotic or Radiant damage, once per turn. The dice go into the hit's own roll, so a Critical Hit doubles them."
+      },
+      "PrimalStrikeEnabled": {
+        "Name": "Primal Strike Button",
+        "Hint": "With the 2024 rules, a druid with Elemental Fury: Primal Strike gets a button under a weapon or Wild Shape hit that adds the Elemental Fury dice as Cold, Fire, Lightning or Thunder damage, once per turn. The dice go into the hit's own roll."
+      },
+      "DreadfulStrikesEnabled": {
+        "Name": "Dreadful Strikes Button",
+        "Hint": "With the 2024 rules, a Fey Wanderer ranger gets a button under a weapon hit that adds the Dreadful Strikes Psychic dice, once per turn for each target. The dice go into the hit's own roll."
+      },
+      "DreadAmbusherEnabled": {
+        "Name": "Dread Ambusher Button",
+        "Hint": "With the 2024 rules, a Gloom Stalker ranger gets a button under a weapon hit that adds the Dreadful Strike Psychic dice once per turn and spends one use of Dread Ambusher. The dice go into the hit's own roll."
+      },
+      "PotentSpellcastingEnabled": {
+        "Name": "Potent Spellcasting",
+        "Hint": "With the 2024 rules, a cleric or druid with Potent Spellcasting adds their Wisdom modifier to the damage of cantrips from that class. The bonus shows as a chip in the damage dialog, which turns it off for that roll. A cantrip counts when dnd5e says a Cleric or Druid class granted it."
+      },
       "FirearmReloadEnabled": {
         "Name": "Firearm Reload Button",
         "Hint": "A reload icon under the newest attack made with a firearm that has shots spent, for the attacker's owner. Counts weapons with the Reload or Firearm property that track shots as item uses (the Dungeon Master's Guide firearms do), and Steinhardt's Guide Barrel and Artillery weapons while that module is on. The click runs the weapon's own Reload activity (Shift-click for the bonus action one) or Steinhardt's reload. A weapon with no Reload activity is refilled directly. The badge shows the shots still loaded."
@@ -512,6 +532,8 @@
       "Aura": "{feature} ({paladin}) {formula}",
       "AuraWhy": "{formula} to this save from {feature} ({paladin}). Only the highest aura counts.",
       "AuraOwnWhy": "{feature} ({paladin}) gives {bonus}. Your own aura already adds {own} through dnd5e, so {formula} more is added.",
+      "Potent": "{feature} {bonus}",
+      "PotentWhy": "{bonus} damage from {feature}, your Wisdom modifier. Click to leave it out of this roll.",
       "Courage": "{feature} ({paladin})",
       "CourageWhy": "Frightened has no effect on this roll while you are inside the aura of {feature} ({paladin}).",
       "CourageImmune": "Immune to Frightened ({paladin})",
@@ -580,6 +602,17 @@
         "stunned": "Stunned",
         "slowed": "Stunning Strike"
       }
+    },
+    "StrikeDice": {
+      "Use": "Use {name}: add {dice} damage to this hit, once per turn.",
+      "Used": "{name}: {formula} rolled {result} damage.",
+      "AlreadyUsed": "{name} was already used this turn.",
+      "NoUses": "{name} has no uses left.",
+      "Pick": "Choose the damage type for {name} ({dice}).",
+      "divineStrike": { "Name": "Divine Strike" },
+      "primalStrike": { "Name": "Primal Strike" },
+      "dreadfulStrikes": { "Name": "Dreadful Strikes" },
+      "dreadAmbusher": { "Name": "Dread Ambusher" }
     },
     "EldritchSmite": {
       "Use": "{name}: spend a Pact Magic slot ({left} left) to add {dice} Force damage to this hit. A Huge or smaller target is knocked Prone, and a Prone marker under the damage can take that back.",

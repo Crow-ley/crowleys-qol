@@ -31,6 +31,7 @@ import { brutalStrike } from "./roll-mods/modifiers/brutal-strike.js";
 import { stunningStrike, initStunningStrike } from "./roll-mods/modifiers/stunning-strike.js";
 import { eldritchSmite } from "./roll-mods/modifiers/eldritch-smite.js";
 import { repellingBlast } from "./roll-mods/modifiers/repelling-blast.js";
+import { divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher } from "./roll-mods/modifiers/strike-dice.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -89,6 +90,11 @@ Hooks.once("init", () => {
   registerRollModifier(huntersMark);
   registerRollModifier(hex);
   registerRollModifier(colossusSlayer);
+  // 0.9.14: strike dice once per turn on a weapon hit.
+  registerRollModifier(divineStrike);
+  registerRollModifier(primalStrike);
+  registerRollModifier(dreadfulStrikes);
+  registerRollModifier(dreadAmbusher);
   registerRollModifier(chromaticOrb);
   registerRollModifier(multiRay);
   // 0.9.8: the save that puts Heated Metal on the target (marks.js reads it).

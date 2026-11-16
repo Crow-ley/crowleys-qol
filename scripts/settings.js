@@ -44,6 +44,8 @@ export function registerSettings() {
   // 0.9.13: Eldritch Smite and Repelling Blast icons for warlocks.
   toggle("eldritchSmiteEnabled");
   toggle("repellingBlastEnabled");
+  // 0.9.14: strike dice buttons and the Wisdom modifier on cleric and druid cantrips.
+  for (const key of ["divineStrikeEnabled", "primalStrikeEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled", "potentSpellcastingEnabled"]) toggle(key);
   // 0.9.9: reload icon under a firearm's attack.
   toggle("firearmReloadEnabled");
   // Reloading Steinhardt's barrels with that icon takes no bullets.

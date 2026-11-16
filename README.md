@@ -122,6 +122,15 @@ Added in version 0.9.13. Warlock invocations, 2024 rules.
 - When players can't see hit or miss, the Repelling Blast icon shows on every attack, as the weapon mastery buttons do.
 - *Eldritch Smite Button* and *Repelling Blast Button*: turn each one on or off.
 
+### Strike dice and Potent Spellcasting
+
+Added in version 0.9.14. 2024 rules.
+
+- Divine Strike (cleric), Primal Strike (druid), Dreadful Strikes (Fey Wanderer ranger) and Dread Ambusher (Gloom Stalker ranger) each show a button under a weapon hit. Primal Strike also works on a Wild Shape attack. The click adds the feature's dice to the hit itself, so a Critical Hit doubles them. Divine Strike asks Necrotic or Radiant, and Primal Strike asks Cold, Fire, Lightning or Thunder (the last pick comes first).
+- Each is once per turn in a combat you are fighting in. Dreadful Strikes is once per turn for each target. Dread Ambusher spends one use of the feature.
+- Potent Spellcasting adds your Wisdom modifier to the damage of cantrips that a Cleric or Druid class granted you. It shows as a chip in the damage dialog, and clicking the chip leaves it out of that roll.
+- *Divine Strike Button*, *Primal Strike Button*, *Dreadful Strikes Button*, *Dread Ambusher Button* and *Potent Spellcasting*: turn each one on or off.
+
 ### Firearm Reload button
 
 After you fire a gun that has shots spent, a bullets image shows up under that attack roll. A gun that fires without an attack roll, like a Blunderbuss with Spread Fire, gets it at the bottom of its card instead. The number on it is how many shots are still loaded. Click it to reload. Added in version 0.9.9.
