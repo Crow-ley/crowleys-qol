@@ -35,7 +35,10 @@ export const MARKS = [
   { key: "staggeringBlow", identifier: "improved-brutal-strike", activity: "I30qGlPDcyKwz65H", on: "self", mode: DISADVANTAGE, once: true, savesOnly: true },
   { key: "sunderingBlow", identifier: "improved-brutal-strike", activity: "UmRlsf4QWW98I4FS", on: "target", mode: 0, bonus: "5", once: true, others: true },
   // 0.9.12: flagOnly, so the Stunned effect from the same activity never matches; keep leaves the half Speed
-  { key: "stunningStrike", identifier: "stunning-strike", activity: "Xto99a8Zt46VLwaR", flagOnly: true, on: "target", mode: ADVANTAGE, once: true, keep: true }
+  { key: "stunningStrike", identifier: "stunning-strike", activity: "Xto99a8Zt46VLwaR", flagOnly: true, on: "target", mode: ADVANTAGE, once: true, keep: true },
+  // 0.9.16: Enhanced Critical, flagOnly since the PHB Crushed effect sits on the feat's owner
+  { key: "crusher", identifier: "crusher", id: "phbftCrusher0000", flagOnly: true, on: "target", mode: ADVANTAGE },
+  { key: "slasher", identifier: "slasher", id: "phbftSlasher0000", flagOnly: true, on: "self", mode: DISADVANTAGE }
 ];
 
 /** Condition Rules keys added in 0.9.9. */
@@ -50,9 +53,12 @@ export const BRUTAL_RULES = ["staggeringBlow", "sunderingBlow"];
 /** Condition Rules keys added in 0.9.12. */
 export const STUNNING_RULES = ["stunningStrike"];
 
+/** Condition Rules keys added in 0.9.16. */
+export const CRITICAL_RULES = ["crusher", "slasher"];
+
 /** Condition Rules keys added in 0.9.8. */
 export const MARK_RULES = MARKS.map(mark => mark.key)
-  .filter(key => ![...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES].includes(key));
+  .filter(key => ![...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES, ...CRITICAL_RULES].includes(key));
 
 /** Does the next attack use this mark up? Protection lasts a round in 2024 and one attack in 2014. */
 export function usedUpBy(mark) {

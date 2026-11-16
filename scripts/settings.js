@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "./constants.js";
 import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES } from "./roll-mods/advantage.js";
-import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES } from "./roll-mods/marks.js";
+import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES } from "./roll-mods/marks.js";
 
 /**
  * Register every setting the module uses, in the order the settings menu
@@ -48,6 +48,10 @@ export function registerSettings() {
   for (const key of ["divineStrikeEnabled", "primalStrikeEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled", "potentSpellcastingEnabled"]) toggle(key);
   // 0.9.15: damage dice from fighting styles, Elemental Adept and Healer.
   for (const key of ["greatWeaponFightingEnabled", "thrownWeaponFightingEnabled", "elementalAdeptEnabled", "healerEnabled"]) toggle(key);
+  // 0.9.16: Piercer, Crusher and Slasher icons, and their Critical Hit parts without a click.
+  for (const key of ["piercerEnabled", "crusherEnabled", "slasherEnabled"]) toggle(key);
+  toggle("damageFeatsAutoCritical", false);
+  toggle("slasherAllSpeeds", false);
   // 0.9.9: reload icon under a firearm's attack.
   toggle("firearmReloadEnabled");
   // Reloading Steinhardt's barrels with that icon takes no bullets.
@@ -151,6 +155,7 @@ function toggle(key, value = true) {
  *   0.9.10: Reckless Attack, Steady Aim and Studied Attacks in Condition Rules.
  *   0.9.11: Staggering and Sundering Blow in Condition Rules.
  *   0.9.12: Stunning Strike in Condition Rules.
+ *   0.9.16: Crusher and Slasher in Condition Rules.
  */
 const ADDED_CHOICES = [
   { flag: "sapVexAdded", setting: "masteries", keys: ["sap", "vex"] },
@@ -160,7 +165,8 @@ const ADDED_CHOICES = [
   { flag: "declaredRulesAdded", setting: "conditionRules", keys: DECLARED_RULES },
   { flag: "aimedRulesAdded", setting: "conditionRules", keys: AIMED_RULES },
   { flag: "brutalRulesAdded", setting: "conditionRules", keys: BRUTAL_RULES },
-  { flag: "stunningRulesAdded", setting: "conditionRules", keys: STUNNING_RULES }
+  { flag: "stunningRulesAdded", setting: "conditionRules", keys: STUNNING_RULES },
+  { flag: "criticalRulesAdded", setting: "conditionRules", keys: CRITICAL_RULES }
 ];
 
 /**

@@ -141,6 +141,17 @@ Added in version 0.9.15. Each one shows as a chip in the damage dialog, and clic
 - Healer (2024 rules): a 1 on a healing spell's die is rolled again once, and the new roll stands. The feat's own Battle Medic activities already did this.
 - *Great Weapon Fighting*, *Thrown Weapon Fighting*, *Elemental Adept* and *Healer*: turn each one on or off.
 
+### Piercer, Crusher and Slasher
+
+Added in version 0.9.16. Works with the 2024 feats and the older ones from Tasha's, which read the same. Each feat puts an icon under an attack's damage of its type, once per turn in a combat you are fighting in.
+
+- Piercer: rerolls the piercing die that is furthest below its average, and the new roll stands.
+- Crusher: pushes the target 5 feet straight away from you, if it is no more than one size larger than you. A wall stops it. The GM must be viewing the scene.
+- Slasher: lowers the target's Speed by 10 feet until the start of your next turn, using the Player's Handbook "Slashed" effect.
+- On a Critical Hit each feat gets a second icon: Piercer adds one more die of the weapon's size, Crusher gives attack rolls against the target Advantage, and Slasher gives the target Disadvantage on its attack rolls, both until the start of your next turn.
+- Clicking the used marker of Crusher or Slasher undoes it and gives back the turn's use. The damage stays.
+- *Piercer*, *Crusher* and *Slasher*: turn each one on or off. *Critical Hits Without a Click* makes the Critical Hit part happen by itself. *Slasher Lowers Every Speed* lowers flying, swimming and the rest too, the way the Slow mastery does.
+
 ### Firearm Reload button
 
 After you fire a gun that has shots spent, a bullets image shows up under that attack roll. A gun that fires without an attack roll, like a Blunderbuss with Spread Fire, gets it at the bottom of its card instead. The number on it is how many shots are still loaded. Click it to reload. Added in version 0.9.9.

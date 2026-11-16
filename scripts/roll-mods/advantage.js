@@ -4,7 +4,7 @@ import { gapIn, withinFeet } from "./distance.js";
 import { ac5eReasons, consumeOnce, initAc5eFlags } from "./ac5e-flags.js";
 import { potentReasons } from "./modifiers/potent-spellcasting.js";
 import { damageDiceReasons } from "./damage-dice.js";
-import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, addMarkReasons, useUpMarks, initMarks } from "./marks.js";
+import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, addMarkReasons, useUpMarks, initMarks } from "./marks.js";
 import { declaredOffers, spendOffers } from "./modifiers/declared-reactions.js";
 import { recklessReasons, asksReckless, onRecklessRoll } from "./modifiers/reckless-attack.js";
 import { onStudiedRoll } from "./modifiers/aimed-attacks.js";
@@ -77,7 +77,9 @@ export const CONDITION_RULES = [
   // 0.9.11, Staggering and Sundering Blow
   ...BRUTAL_RULES,
   // 0.9.12, Stunning Strike on a success
-  ...STUNNING_RULES
+  ...STUNNING_RULES,
+  // 0.9.16, Crusher and Slasher on a Critical Hit
+  ...CRITICAL_RULES
 ];
 
 /** Rules added in 0.7.0. settings.js ticks them once in worlds with an older saved list. */
@@ -1191,6 +1193,8 @@ function markTooltip(reason) {
     why = game.i18n.format(`${I18N}.Advantage.Why.MarkStudied`, values);
   } else if (reason.key === "stunningStrike") {
     why = game.i18n.format(`${I18N}.Advantage.Why.MarkStunning`, values);
+  } else if (reason.key === "crusher" || reason.key === "slasher") {
+    why = game.i18n.format(`${I18N}.Advantage.Why.${reason.key === "crusher" ? "MarkCrusher" : "MarkSlasher"}`, values);
   } else if (reason.key === "reckless" || reason.key === "steadyAim") {
     why = game.i18n.format(`${I18N}.Advantage.Why.${reason.key === "reckless" ? "MarkReckless" : "MarkSteady"}`, values);
   } else if (reason.by) {

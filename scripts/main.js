@@ -33,6 +33,7 @@ import { eldritchSmite } from "./roll-mods/modifiers/eldritch-smite.js";
 import { repellingBlast } from "./roll-mods/modifiers/repelling-blast.js";
 import { divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher } from "./roll-mods/modifiers/strike-dice.js";
 import { initDamageDice } from "./roll-mods/damage-dice.js";
+import { piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical, initDamageFeats } from "./roll-mods/modifiers/damage-type-feats.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -79,6 +80,13 @@ Hooks.once("init", () => {
   registerRollModifier(repellingBlast);
   // Savage Attacker rerolls the weapon's own dice, so it comes before the add-ons.
   registerRollModifier(savageAttacker);
+  // 0.9.16: Piercer rerolls a die after Savage Attacker's reroll; the others follow.
+  registerRollModifier(piercer);
+  registerRollModifier(piercerCritical);
+  registerRollModifier(crusherPush);
+  registerRollModifier(crusherCritical);
+  registerRollModifier(slasher);
+  registerRollModifier(slasherCritical);
   registerRollModifier(sneakAttack);
   registerRollModifier(cunningStrike);
   // 0.9.11: Brutal Strike on a Reckless hit that gave up Advantage.
@@ -130,6 +138,8 @@ Hooks.once("init", () => {
   initAdvantage();
   // 0.9.15: dice modifiers from fighting styles, Elemental Adept and Healer.
   initDamageDice();
+  // 0.9.16: Enhanced Critical without a click, behind a setting.
+  initDamageFeats();
   // Token icons on creatures in a paladin's Aura of Protection, placed by the GM's browser.
   initAuraMarker();
   // Requests from players for things only a GM may do (see socket.js).

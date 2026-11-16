@@ -127,7 +127,9 @@
         "StudiedAttacks": "Studied Attacks (2024): a fighter who misses a creature has Advantage on the next attack against it before the end of their next turn",
         "StaggeringBlow": "Staggering Blow (2024): Disadvantage on the creature's next saving throw before the barbarian's next turn",
         "SunderingBlow": "Sundering Blow (2024): +5 to the next attack roll against the creature by anyone but the barbarian, before the barbarian's next turn",
-        "StunningStrike": "Stunning Strike (2024): a creature that succeeds on the save gives the next attack roll against it Advantage, before the monk's next turn"
+        "StunningStrike": "Stunning Strike (2024): a creature that succeeds on the save gives the next attack roll against it Advantage, before the monk's next turn",
+        "Crusher": "Crusher: after a Critical Hit with bludgeoning damage, attack rolls against the creature have Advantage until the attacker's next turn",
+        "Slasher": "Slasher: after a Critical Hit with slashing damage, the creature has Disadvantage on its attack rolls until the attacker's next turn"
       },
       "AutoFailSaves": {
         "Name": "Automatic Strength and Dexterity Save Failures",
@@ -220,6 +222,26 @@
       "HealerEnabled": {
         "Name": "Healer",
         "Hint": "With the 2024 rules, a character with the Healer feat rolls a 1 again on their healing spells' dice, and the new roll stands. The feat's own Battle Medic activities already do this."
+      },
+      "PiercerEnabled": {
+        "Name": "Piercer",
+        "Hint": "Once per turn, an icon under an attack's piercing damage rerolls the die that is furthest below its average, and the new roll stands. On a Critical Hit a second icon adds one more die of the weapon's size."
+      },
+      "CrusherEnabled": {
+        "Name": "Crusher",
+        "Hint": "Once per turn, an icon under an attack's bludgeoning damage pushes the target 5 feet straight away (no more than one size larger than the attacker). On a Critical Hit a second icon gives attacks against it Advantage until the attacker's next turn."
+      },
+      "SlasherEnabled": {
+        "Name": "Slasher",
+        "Hint": "Once per turn, an icon under an attack's slashing damage lowers the target's Speed by 10 feet until the attacker's next turn. On a Critical Hit a second icon gives it Disadvantage on its attacks for as long."
+      },
+      "DamageFeatsAutoCritical": {
+        "Name": "Piercer, Crusher and Slasher: Critical Hits Without a Click",
+        "Hint": "The Critical Hit part of these feats happens by itself when the attacker's damage is posted, instead of waiting for its icon. The marker can still undo Crusher's and Slasher's effect."
+      },
+      "SlasherAllSpeeds": {
+        "Name": "Slasher Lowers Every Speed",
+        "Hint": "Off: the Player's Handbook Slashed effect lowers walking speed only. On: every speed goes down by 10 feet (3 meters on a metric sheet), the way the Slow mastery does it."
       },
       "FirearmReloadEnabled": {
         "Name": "Firearm Reload Button",
@@ -511,7 +533,9 @@
         "MarkStudied": "you missed {target} and used {spell}.",
         "MarkReckless": "{target} is attacking recklessly.",
         "MarkSteady": "you used {spell} this turn.",
-        "MarkStunning": "{target} succeeded on the save against {spell}."
+        "MarkStunning": "{target} succeeded on the save against {spell}.",
+        "MarkCrusher": "{target} took a Critical Hit from {spell}.",
+        "MarkSlasher": "{by} landed a Critical Hit on you with {spell}."
       },
       "ProneNear": "{target}: Prone, close",
       "ProneFar": "{target}: Prone, far",
@@ -665,6 +689,42 @@
       "Undone": "Prone was taken off {target}.",
       "ProneText": "Prone",
       "UndoRequest": "{name}: {target} was knocked Prone. Click to take the Prone off (the damage and the slot stay)."
+    },
+    "DamageFeats": {
+      "NeedTarget": "{name}: target the creature you hit first.",
+      "AlreadyUsed": "{name} was already used this turn.",
+      "NotApplied": "{name} could not be applied. A GM must be connected, and for a push viewing the scene.",
+      "UndoRequest": "{name} on {target}: click to undo it. The damage stays.",
+      "Undone": "{name} on {target} was undone.",
+      "CritEffect": "{name} (Critical Hit)",
+      "Piercer": {
+        "Use": "{name}: reroll the piercing damage die furthest below its average. The new roll stands.",
+        "Used": "{name}: a d{faces} showing {from} was rerolled to {to}.",
+        "CritUse": "{name}: Critical Hit, roll one more d{faces} of piercing damage.",
+        "CritUsed": "{name}: Critical Hit, {formula} added {result} piercing damage."
+      },
+      "CrusherPush": {
+        "Use": "{name}: push the target 5 feet straight away from you.",
+        "Used": "{name}: {target} was pushed 5 feet.",
+        "TooBig": "{name}: {target} is more than one size larger than you and can't be moved.",
+        "Blocked": "{name}: a wall stopped {target} from moving.",
+        "BlockedShort": "Blocked"
+      },
+      "CrusherCritical": {
+        "Use": "{name}: Critical Hit, attacks against the target have Advantage until your next turn.",
+        "Used": "{name}: attacks against {target} have Advantage until the start of your next turn.",
+        "Short": "Adv."
+      },
+      "Slasher": {
+        "Use": "{name}: lower the target's Speed by 10 feet until your next turn.",
+        "Used": "{name}: {target}'s Speed is 10 feet lower until the start of your next turn.",
+        "Short": "-10"
+      },
+      "SlasherCritical": {
+        "Use": "{name}: Critical Hit, the target has Disadvantage on its attacks until your next turn.",
+        "Used": "{name}: {target} has Disadvantage on attack rolls until the start of your next turn.",
+        "Short": "Dis."
+      }
     },
     "Repelling": {
       "Use": "{name}: push the target up to 10 feet straight away from you (Large or smaller).",
