@@ -6,6 +6,8 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 0.9.9 | Firearm reload icon. New `modifiers/firearm-reload.js` (modifier `firearmReload`, `rollType: "d20"`, `oncePerRoll`, both rules, plus `firearmReloadCard` with `rollType: "usage"` for uses with no attack roll such as Spread Fire), registered in `main.js` after Heat Metal. `shotsOf()` reads loaded and total shots from item uses (weapons with `rel` or `fir`) or, while `sgeh-monkeydm` is active, from Steinhardt's flags `barrelCount` and `emptyBarrels` (weapons with `brl` or `art`). The icon shows only under the weapon's newest attack (`latestAttackWith()`, last 50 messages) while shots are spent. A click runs the weapon's Reload activity found by `reloadActivities()` (a negative `itemUses` cost on the item itself), Shift for the bonus action one, or refills `system.uses.spent` and posts a chat line when there is none. Barrel weapons call Steinhardt's own `sgehReload` card action. `initFirearmReload()` redraws the affected cards on `updateItem` and `createChatMessage`. Setting `firearmReloadEnabled` (on), and `reloadWithoutAmmo` (off: our icon refills Steinhardt barrels without bullets). Keys `Settings.FirearmReloadEnabled`, `Settings.ReloadWithoutAmmo`, `FirearmReload.*`. See section 7u. | The owner asked for Reload from Steinhardt's Guide and an icon under the attack. dnd5e's Reload and Firearm properties are labels only, and nothing puts a reload control under the attack that emptied the gun. Folded into 0.9.9 by the owner's choice. |
+| 0.9.9 | Protection, Warding Flare and Shadowy Dodge. `marks.js`: three new `MARKS` rows (`protection` with `guard` and `onceLegacy`, `wardingFlare` on the bearer's own attacks and `once`, `shadowyDodge` `once`), `usedUpBy()` (replaces the `once` checks in `useUpMarks()` and `markUsed`), `holdsShield()`, `guardHolds()`, `sourceItem()`, `usedBy()`. `addMarkReasons()` gives self marks `by` and an `effect` to use up, and Protection reasons a `guard` name. New `modifiers/declared-reactions.js`: `onUseActivity()` on `dnd5e.postUseActivity` places the mark (on the one target, or the user for Shadowy Dodge) with `untilYourNextTurn()` timing, or asks the GM through the new query `declaredMark`, which checks the use card and claims it (flag `declaredMark`). `declaredOffers()` adds off `who: "offer"` reasons to the GM's attack dialog, and `spendOffers()` (called from `onRollAttack()`) spends a use or places Protection when the GM turned one on. A `dnd5e.preUseActivity` hook (`checkUse()`) turns off Flare's template placement (`create.measuredTemplate`) and cancels the use, before anything is spent, without one target, out of range (5 ft Protection, 30 ft Warding Flare) or, for Protection, without a shield. The reaction `lateDeclared` (setting `lateAdvantage`, off by default) adds Disadvantage after the roll through the new `rollModeIntoD20()` in `rolls.js`. `advantage.js`: `reasonsForAttack()` adds the offers, `onPostBuildAttack()` keeps both off and on clicks, `sameReason()` compares `by`, chips for `offer`, tooltips `MarkGuard` and `MarkBy`. Three new `conditionRules` choices (`DECLARED_RULES`), ticked once by `migrateSettings()` (flag `declaredRulesAdded`). Keys `Settings.ConditionRules.Protection`, `.WardingFlare`, `.ShadowyDodge`, `Settings.LateAdvantage`, `Declared.*`, `Advantage.Offer`, `.OfferUsed`, `.OfferWhy.*`, `Advantage.Why.MarkGuard`, `.MarkBy`. See section 7t. | Roadmap entry 10. The PHB Protection effect is a tracker, Warding Flare only spends its use, and Shadowy Dodge only posts a card. None of them gives the attack Disadvantage. |
 | 0.9.8 | Marks that spells leave. New `roll-mods/marks.js`: a `MARKS` table (Faerie Fire, Guiding Bolt, Shining Smite, Blur, Protection from Evil and Good, Heat Metal), `markOf()` (the table row for an effect, matched by its source item's identifier, or by the PHB item id in its source uuids), `addMarkReasons()` (called at the end of `attackReasons()` and `checkReasons()` in `advantage.js`; adds `who: "mark"` reasons and drops Invisible reasons Faerie Fire cancels), `onPreCreateEffect()` (a new Outlined effect gets an Invisible immunity change, so the token shows), `useUpMarks()` and the GM query `markUsed` for Guiding Bolt. `onRollAttack()` sends mark effects to `useUpMarks()`. `chipText()`, `markTooltip()` and `chipKind()` draw the chips. Six new `conditionRules` choices (`MARK_RULES`), ticked once in older worlds by `migrateSettings()` (flag `markRulesAdded`). Keys `Settings.ConditionRules.FaerieFire`, `.GuidingBolt`, `.ShiningSmite`, `.Blur`, `.ProtectionEvilGood`, `.HeatMetal`, `Advantage.Why.MarkTarget`, `.MarkSelf`, `.MarkType`, `Advantage.MarkNoInvisible`, `.MarkOnce`, `.MarkOutlinedWhy`. `onPostUseActivity()` places an enabled, concentration-linked copy of Blur's effect on the caster when the spell is cast. New `roll-mods/modifiers/heat-metal.js` (modifier `heatMetalSave`, `rollType: "damage"`, `oncePerRoll`, gated by the Heat Metal tick): a button under Heat Metal's damage that posts the spell's "On Damage Save" card for the same targets, or with the new setting `heatMetalAutoSaves` (off by default) has the GM's browser roll the saves through the query `heatMetalSave` and place Heated Metal on a failure. Setting `heatMetalOnDamage` (off by default) starts the save when the damage is rolled, with no click, through `initHeatMetal()` on `createChatMessage`. After a failed automatic save a whispered note has an "It dropped the object" button that removes Heated Metal again (`noteDrop()`, `onDropClick()`). Heated Metal is removed when the caster's concentration ends (flag `heatMetalFrom`, hooks `preCreateActiveEffect` and `deleteActiveEffect`). `main.js` calls `initHeatMetal()` during `init`. Keys `Settings.HeatMetalAutoSaves`, `Settings.HeatMetalOnDamage`, `HeatMetal.Use`, `.Posted`, `.Rolled`, `.Used`, `.UsedAuto`, `.NoTarget`, `.Failed`, `.DropButton`, `.Dropped`, `.DropGone`. See section 7s. | Roadmap entry 9. The PHB items place these effects, but each is an empty tracker, so none of the Advantage or Disadvantage they describe happens. |
 | 0.9.7 | Sharpshooter and Pack Tactics in the advantage engine (`advantage.js`). New `hasFeature()`, `sharpshooterApplies()` and `packAlly()`. `distanceReasons()` skips the long range Disadvantage when Sharpshooter applies and adds a `who: "pack"` Advantage reason for Pack Tactics, and for Sharpshooter in the 2024 rules the nearby foe Disadvantage is skipped too. Where a reason is skipped a grey `who: "feat"` chip says so. Two new `conditionRules` choices, `sharpshooter` and `packTactics` (`FEAT_RULES`), ticked once in older worlds by `migrateSettings()` (flag `featRulesAdded`). Keys `Settings.ConditionRules.Sharpshooter`, `.PackTactics`, `Advantage.PackTactics`, `Advantage.Why.PackTactics`, `Advantage.Sharpshooter`, `Advantage.SharpshooterLongWhy`, `Advantage.SharpshooterFoeWhy`. See section 7r. | Our own 0.7.0 distance rules drew a Disadvantage chip that Sharpshooter removes, and dnd5e's Pack Tactics is description only. |
 | 0.9.6 | Shield, a reaction by the creature being attacked: new `modifiers/shield.js`, registered in `main.js`. `reactions.js` gets `targetActor()`, `targetIndexesOf()` and `reactorsAmongTargets()` (this user's creatures among an attack's saved targets, the counterpart of `reactorsNear()`; option `allForGM` offers the GM player characters too, which Shield uses; the effect Shield applies gets `untilYourNextTurn()` timing so it ends at the start of the caster's next turn), the GM-side `changeTargetAC()` (raises saved target ACs on a posted attack and the roll's `options.target` with one target, records `acChanges` and `rollTargetBefore`), and an optional `refusedText(source)` field on a reaction. Setting `shieldEnabled`, keys `Shield.*`, `Settings.ShieldEnabled`. See section 7q. | Roadmap entry 7, planned as 0.9.4 before 0.9.4 and 0.9.5 went to Aura of Courage. dnd5e's PHB Shield has the +5 AC effect, but the attack that triggered it still shows a hit, since dnd5e saved the target's AC when the attack was rolled. |
@@ -20,6 +22,152 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7u. Firearm reload (0.9.9)
+
+### The rule
+
+Steinhardt's Guide to the Eldritch Hunt calls it Barrel X. X is how many shots fit before the gun must be reloaded. Each gun is Fast reload (an attack, an action or a bonus action) or Slow reload (an attack or an action), and needs a free hand. Artillery reloads with an action. The 2024 Dungeon Master's Guide has the same idea under the name Reload: a number of shots, then an action or a bonus action to reload.
+
+### What already exists
+
+| Where | What it does |
+|---|---|
+| dnd5e 6.0.6 | `CONFIG.DND5E.itemProperties` has `fir` (Firearm) and `rel` (Reload). No code reads either. `AttackActivity#rollAttack` takes one off the chosen ammunition item's quantity after every attack. It does not count shots per reload. |
+| DMG 2024 module (`dnd-dungeon-masters-guide`, pack `equipment`) | Shotgun, Revolver, Hunting Rifle, Semiautomatic Pistol and Automatic Rifle have item uses equal to their Reload number. The attack activity costs 1 use. Two utility activities, "Reload (Action)" and "Reload (Bonus Action)", cost a negative number of uses, which gives them back. dnd5e refuses an activity whose cost can't be paid, so an empty gun can't fire. |
+| Steinhardt's module (`sgeh-monkeydm` 8.0.0) | Its own weapon property `brl` and flags `barrelCount`, `emptyBarrels`, `reload`, `loadedAmmo`. Bullets are spent when reloading (loaded into the barrels) and not when firing. Adds "x/y Shots" and a "Reload Barrel" button to the item card, but only when the barrels were already empty when that card was made. Turned off in the owner's `dfv` world. |
+| RSR, Midi QoL, Chris's Premades, Gambit's Premades | No reload code. |
+
+In `dfv`, Vander Wickham's Shotgun is the DMG version. Alucard's Shotgun came from DDB and has no uses, so there is nothing to count on it.
+
+So the counting is already done by item data. What's missing is a reload control under the attack that emptied the gun.
+
+### What we add
+
+An icon with a bullets image (core `icons/weapons/ammunition/ammunition-bullets-round.webp`) in our row under the attack roll. The badge on it is the number of shots still loaded. It shows when:
+
+- the setting `firearmReloadEnabled` is on,
+- the message is an attack whose item is a weapon on the roller's actor,
+- `shotsOf()` finds shots and fewer are loaded than the weapon holds,
+- the message is the newest attack made with that weapon (`latestAttackWith()` looks at the last 50 messages).
+
+The last check keeps the icon off older cards. Without it every card that weapon ever fired from would show one.
+
+Some firearms fire without an attack roll. Steinhardt's Spread Fire (the Blunderbuss) is a save activity that sprays a cone, so there is no attack message to put the icon under. The owner's first test hit this: the card showed "2/2 Shots" and a Dexterity save, and no icon. A second modifier, `firearmReloadCard` (`rollType: "usage"`), puts the same icon at the bottom of the weapon's own card when the activity used isn't an attack (`message.system.activity.type`). Both share `reloadSource()`, and "newest card" counts both kinds (`latestShotWith()` and `isShotCard()`): an attack message, or a usage card whose activity isn't an attack. An attack's own usage card is skipped, since its icon belongs under the attack roll.
+
+`shotsOf()` has two sources. A weapon with `rel` or `fir` and item uses reads `uses.value` and `uses.max`. While `sgeh-monkeydm` is active, a weapon with `brl` or `art` reads `barrelCount` and `emptyBarrels` instead, using that module's own defaults of 1 when a flag is missing. Steinhardt's flags are ignored while its module is off, since nothing updates them then (and `getFlag` throws for an inactive module's scope).
+
+### The click
+
+The owner chose to run the weapon's own Reload activity, and to keep the reload free for item-use guns, since dnd5e already takes a bullet for each shot.
+
+- `reloadActivities()` finds activities with an `itemUses` cost on the weapon itself and a negative value. That matches the DMG's two Reload activities without depending on their names.
+- A plain click runs the one with activation `action`, a Shift-click the one with `bonus`. With only one, either click runs it. The call is `activity.use({}, { configure: false })`, which skips dnd5e's dialog and posts the activity's card. The click event is not passed, for the same reason as in `rollFromCard()`.
+- A weapon with no Reload activity gets `system.uses.spent` set to 0 and a short chat line that copies the attack's whisper and blind settings.
+- A Steinhardt barrel weapon calls that module's own card action, `UsageMessageData.metadata.actions.sgehReload`, with the attack's usage card data as `this` (or `{ activity }` when there is no usage card). It opens Steinhardt's ammunition dialog, spends bullets and posts its own chat line. This uses another module's internal action. If a later version renames it, the click warns and changes nothing.
+
+Setting `reloadWithoutAmmo` (off by default, the owner's request after the first test) makes reloading Steinhardt guns through our icon free. The owner's rule: firing stays as it is and an empty gun still has to be reloaded, but reloading doesn't need bullets in the inventory. Steinhardt's reload can't do that, since its dialog only lists ammunition items and does nothing when there are none. With the setting on, the click sets Steinhardt's `emptyBarrels` flag to 0 with `item.setFlag("sgeh-monkeydm", ...)` (allowed because that module is active whenever we read its flags) and posts our own chat line. `loadedAmmo` is left alone, so a gun loaded earlier keeps firing that ammunition's properties. Steinhardt's own "Reload Barrel" card button still asks for bullets: the owner chose not to replace another module's action. DMG guns are unaffected, since their reload was already free.
+
+Partial reloads work. A Shotgun with 1 of 2 shots spent and a Reload cost of -2 would land on -1 spent, and Foundry's `NumberField` clamps it to its `min` of 0 when the item is updated.
+
+Afterwards the module compares the shots before and after. Only when more are loaded does it save a used entry (`text` like "2/2") on the attack message, which turns the icon into the usual faded marker. A closed dialog or a refused activity leaves the icon in place.
+
+### Keeping the icon on the right card
+
+Shots change after a card is drawn. Steinhardt's module marks a barrel empty in `dnd5e.postRollAttack`, after the attack message exists. A reload from the sheet changes the uses too, and a new attack makes the previous card no longer the newest. `initFirearmReload()` listens to `updateItem` (a change to `system.uses.spent` or Steinhardt's `emptyBarrels`) and `createChatMessage` (an attack), and after 150 ms redraws:
+
+- every card on screen that shows a reload icon for that weapon,
+- the weapon's newest card. For an attack that's the usage card the attack sits on as a summary row (`getOriginatingMessage()`), or the attack itself. A usage card is its own origin.
+
+Redrawing is `ui.chat.updateMessage()`, the same call dnd5e uses to refresh an item card. It only redraws cards already in the chat log. For a message that isn't drawn, Foundry's `#updateMessage` would post it at the end of the log as if it had just become visible.
+
+### Limits
+
+- A firearm without item uses (like DDB's Shotgun) gets no icon. dnd5e doesn't store the Reload number anywhere except the description.
+- Steinhardt's Twinned Barrel, Fan Fire and jams are left to its module.
+- Who may reload, a free hand and the action economy are left to the table, as with every other button.
+
+## 7t. Protection, Warding Flare and Shadowy Dodge (0.9.9)
+
+### What was missing
+
+All three give someone else's attack Disadvantage. In the 2024 PHB:
+
+| Feature | PHB item | What it does today |
+|---|---|---|
+| Protection (fighting style, `phbfstProtection`) | "Protect", a reaction utility activity that targets one creature and applies the "Protected" effect | The effect has no changes. Its Foundry note says the Disadvantage is not automated |
+| Warding Flare (Light cleric, `phbclcWardingFla`) | "Flare", a reaction that spends a use and places a 30 ft emanation | The use is spent. The note says the Disadvantage is not automated |
+| Shadowy Dodge (Gloom Stalker 15, `phbrgrShadowyDod`) | A reaction that targets a space within 30 ft | A card only. No effect, no use limit |
+
+dnd5e 6.0.6 and RSR have no code for any of them. Midi QoL and CPR are off in the owner's world.
+
+### When they happen
+
+The owner's rule is that Advantage and Disadvantage are declared before the roll, and the module never pops up a dialog because a creature was attacked. So the player uses the feature's own activity first, and the module turns that into a mark the attack reads. That reuses the 0.9.8 marks (section 7s) instead of a new system.
+
+### Placing the mark
+
+`dnd5e.postUseActivity` runs on the browser of the user who used the activity. `onUseActivity()` in `declared-reactions.js` checks the item's identifier and the tick in Condition Rules, then picks who gets the mark:
+
+- Protection: the user's one target, the ally.
+- Warding Flare: the user's one target, the attacker.
+- Shadowy Dodge: the user's own creature.
+
+The checks run earlier, in `checkUse()` on `dnd5e.preUseActivity`, which fires before the use dialog and before dnd5e spends anything. Returning false there cancels the use. It refuses with a warning when there isn't exactly one target (or the target is the reactor), when the protector holds no shield, and when the reactor's nearest token is farther from the target than the feature allows: 5 feet for Protection, 30 feet for Warding Flare. Both rules describe the reaction as taken against a creature that is already that close, and the owner asked for the range to count after testing. Until then the mark was placed with only a warning, and Flare's use was already spent when the warning came.
+
+Flare's PHB activity also places a 30 ft emanation template, to show who is close enough. The mark goes on the target instead, so the template is only in the way. dnd5e's `_prepareUsageConfig()` sets `create.measuredTemplate` before the `dnd5e.preUseActivity` hook fires, so a hook on it sets that to false while the Warding Flare rule is ticked. The use dialog reads the same value, so its "place template" box starts unticked and the player can still tick it. The mark is an effect that ends at the start of the reactor's next turn (`untilYourNextTurn(reactor, "turnStart")`, the timing Slow and Shield use). Protection copies the PHB "Protected" effect from the activity (`getEffect()`) and sets `_stats.duplicateSource`, like the effects tray, so a later Apply click updates it instead of adding a second one. The other two get a plain effect named after the feature. Every mark has `system.origin.activity` set, which is how `markOf()` finds its row, and flags `declared` and `by` (the reactor's uuid). A new use replaces the reactor's older mark of the same kind.
+
+A player can't change an effect on a creature they don't own, which is usual for Protection (an ally another player owns) and Warding Flare (the GM's monster). Then the GM query `declaredMark` places it. The GM side checks the use card: an activity card, posted in the last ten minutes, for an item with that identifier on an actor the sender owns, and not already used (flag `declaredMark`, set before the effect is created). So one use places one mark, and a player can't place one without spending what the activity costs.
+
+### Reading the mark
+
+Three rows in `MARKS`:
+
+- `protection`, on the target: Disadvantage while the protector holds a shield and has a token within 5 feet of the target (`guardHolds()`). The protector is the actor of the item the effect came from. "Holds a shield" is dnd5e's own `ac.equippedShield`, found while it works out AC, with a fallback of an equipped shield item. In 2024 the mark lasts until the protector's next turn. In 2014 only the triggering attack has Disadvantage, so the row has `onceLegacy` and the attack uses it up.
+- `wardingFlare`, on the bearer's own attack rolls (never its checks): used up by that attack.
+- `shadowyDodge`, on the target: used up by the next attack against it.
+
+`usedUpBy(mark)` decides whether a mark is used up and replaces the plain `once` checks, in both `useUpMarks()` and the GM's `markUsed`. Self marks now carry an `effect` to use up too (before 0.9.9 only target marks did). The tooltip names the protector ("Vander protects Ally with Protection, holding a shield within 5 feet") or the reactor ("Cleric used Warding Flare on you").
+
+### The GM's grey chip
+
+When the GM opens an attack dialog, `declaredOffers()` looks for a creature that could react: it has the feature (by identifier), a use left, isn't Incapacitated, its token is hostile to the attacker's (`isHostile()`), and:
+
+- Protection: within 5 feet of the one target, holding a shield, not the attacker or the target, and the target isn't already protected.
+- Warding Flare: within 30 feet of the attacker, and the attacker carries no Flare mark yet.
+- Shadowy Dodge: it is the one target, with no Dodge mark yet.
+
+Each is a `who: "offer"` reason with `off: true`, so it starts grey and changes nothing. Clicking it turns it on like any other chip: `applyReasons()` counts it, and the dialog picks Disadvantage. When the attack is rolled, `spendOffers()` (from `onRollAttack()`, GM only) spends a Warding Flare use with `changeSpent()`, and in 2024 places Protection on the target, so later attacks against it until the protector's next turn get Disadvantage too. Shadowy Dodge costs nothing. A chip the GM left off is dropped from the card.
+
+`onPostBuildAttack()` works the reasons out again when the attack mode changes. It used to carry over only reasons clicked off; it now carries over the clicked state either way, so a chip the GM turned on stays on. `sameReason()` compares `by` too, so two protectors stay apart.
+
+Players never get these chips. Ready Set Roll's quick rolls skip the dialog, so the chips stay off there.
+
+### After the roll
+
+The world setting `lateAdvantage` ("Allow Advantage and Disadvantage After the Roll", off by default) registers one reaction, `lateDeclared`, for all three features. Its button shows under an attack roll for the owner of a creature that could react, with the same checks as the chips (Protection near any target, Warding Flare within 30 feet of the attacker, Shadowy Dodge on a target). It hides on an attack the user can see already missed every target, on a roll that already has Disadvantage, and after one use on that roll. The GM gets it for creatures no player owns, as with every reaction.
+
+The click goes through the reaction query. The GM side checks again, then calls `rollModeIntoD20(message, rollIndex, -1, ...)` in `rolls.js`, then spends Warding Flare's use, and in 2024 places Protection on the protected target. No activity card is posted in this case.
+
+`rollModeIntoD20()` is the shared helper for later releases that add Advantage or Disadvantage after the roll (Reckless Attack, Steady Aim):
+
+- On a normal roll it rolls one more d20, with the old die's modifiers except the keep ones (Halfling Lucky's `r1=1` stays), adds its results to the d20 term, marks the losing die `active: false, discarded: true`, and adds dnd5e 6's own `dis` (or `adv`) modifier, so the formula reads `1d20dis` like a roll made with Disadvantage.
+- On a roll that had the opposite mode, the two cancel. The owner's rule: the first d20 rolled stands, and every other die is discarded.
+- On a roll that already had this mode it does nothing.
+
+`options.advantageMode` is set to the new mode, so dnd5e's `hasDisadvantage` and a later reroll (`rerollD20()`) agree with it. Like `rerollD20()`, it sets the finished roll's `_total` and `_evaluated` by hand, since Foundry has no public way to change a term of a finished roll. The new term is made with the die's own class (`D20Die.fromData()`), so dnd5e's critical checks keep working.
+
+### Limits
+
+- Out of combat, the mark has no turn to end on and stays until removed or used up. Protection can be deleted from the token's effects.
+- Whether the reactor can see the attacker, and whether they still have their reaction this round, is left to the players. dnd5e tracks no reaction use.
+- The chip and the late button need tokens on the same scene. Protection's 5 feet is measured from the protector's nearest token.
+- Shadowy Dodge's teleport stays manual.
+- Seeing the creature is left to the player. Range and the shield are checked when the activity is used, and Protection's shield and 5 feet again when the attack is rolled.
+
+### Settings migration
+
+Three new Condition Rules choices (`DECLARED_RULES`). `MARK_RULES` leaves them out, since worlds that already ran the 0.9.8 migration would never tick them. `migrateSettings()` ticks them once under the flag `declaredRulesAdded`.
 
 ## 7s. Marks that spells leave (0.9.8)
 

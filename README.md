@@ -69,6 +69,35 @@ When an attack roll targets your creature and it has the Shield spell ready with
 - Damage already rolled for that attack stays on the card, so the GM decides whether to apply it.
 - Magic Missile isn't an attack roll, so cast Shield against it from the sheet.
 
+### Protection, Warding Flare and Shadowy Dodge
+
+Each of these gives someone else's attack Disadvantage. You use them before the attack is rolled, through the feature's own button on your sheet, and the module puts an effect on the right creature that the attack reads. Added in version 0.9.9.
+
+- Protection (fighting style): target the ally, then use Protect. Attacks against that ally get Disadvantage while you hold a shield within 5 feet of them, until the start of your next turn. With the 2014 rules only the next attack gets it.
+- Warding Flare (Light cleric): target the attacker, then use Flare. Its next attack roll gets Disadvantage, and the feature's use is spent by dnd5e. The 30 ft area the Player's Handbook version places is skipped, since the effect goes on your target. Tick it in dnd5e's use window if you still want it.
+- Protection needs a shield and the ally within 5 feet, and Warding Flare needs the attacker within 30 feet. Otherwise the feature isn't used, nothing is spent, and a message says why.
+- Shadowy Dodge (Gloom Stalker): use it, and the next attack roll against you gets Disadvantage. Moving your token is up to you.
+- The GM sees the Disadvantage as a chip in the roll dialog and on the card, and can click it off.
+- When the GM's attack dialog is open and one of these could be used (the creature has the feature, a use left, a shield for Protection, and is close enough), a grey chip such as "Protection available (Vander)" shows. Clicking it turns on the Disadvantage, and the use is spent when the attack is rolled. Nothing pops up on its own.
+- *Allow Advantage and Disadvantage After the Roll* (off by default) adds a button under an attack that was already rolled, for tables that allow it late. The GM's Foundry rolls a second d20 and keeps the lower. If the attack had Advantage, the two cancel and the first d20 rolled stands.
+- Each one has a tick in *Condition Rules*. A world that saved that list before 0.9.9 gets them ticked once.
+
+### Firearm Reload button
+
+After you fire a gun that has shots spent, a bullets image shows up under that attack roll. A gun that fires without an attack roll, like a Blunderbuss with Spread Fire, gets it at the bottom of its card instead. The number on it is how many shots are still loaded. Click it to reload. Added in version 0.9.9.
+
+- Guns with the Reload or Firearm property count when they track shots as item uses, the way the Dungeon Master's Guide firearms do (a Shotgun has 2 uses, and each attack spends one). The click runs the gun's own "Reload (Action)" activity. Shift-click runs "Reload (Bonus Action)". A gun with no Reload activity is refilled directly, with a short line in chat.
+- Reloading these guns costs no bullets, since dnd5e already takes one bullet from your ammunition for every shot.
+- Steinhardt's Guide to the Eldritch Hunt guns (Barrel and Artillery weapons) count while the Steinhardt's Guide module is turned on. The click opens that module's own reload, which asks for the ammunition and loads bullets into the barrels.
+- The image only shows under the newest attack made with that gun, and it goes away once the gun is full again.
+- An empty gun can't fire: dnd5e refuses the attack when no uses are left.
+- A gun without item uses (like one imported from D&D Beyond) gets no button, since Foundry doesn't know how many shots it holds.
+
+**Settings**
+
+- *Firearm Reload Button*: turn the feature on or off.
+- *Reload Without Ammunition*: off by default. When on, the button refills a Steinhardt's Guide gun without needing bullets in your inventory. You still have to reload when it's empty. Steinhardt's own Reload Barrel button still asks for ammunition.
+
 ### Precision Attack button (2024 rules)
 
 When a Battle Master misses with an attack roll and has a Superiority Die left, the Precision Attack image shows up under the roll. Click it and the module rolls one Superiority Die (the size comes from your fighter level), adds it to the attack, and spends the die. As in the rules, the die is spent even if the attack still misses.
@@ -223,7 +252,7 @@ Distance rules need your token on the same scene as the target. With a linked ch
 
 Advantage and Disadvantage together cancel out, as the rules say. In the roll dialog each reason shows as a small chip above the buttons. Click one to ignore it for that roll, for example when the source of your fear is out of sight. The button you click still decides the roll. In chat, the same reasons show as chips under the roll. Ready Set Roll's quick rolls skip the dialog but still get the reasons.
 
-If your world saved the *Condition Rules* list before 0.7.0, the GM's Foundry ticks the new distance rules once when the world loads, and it does the same for Sharpshooter and Pack Tactics if your list predates 0.9.7, and for the spells if it predates 0.9.8. Untick any you don't want; they stay off.
+If your world saved the *Condition Rules* list before 0.7.0, the GM's Foundry ticks the new distance rules once when the world loads, and it does the same for Sharpshooter and Pack Tactics if your list predates 0.9.7, and for the spells if it predates 0.9.8, and for Protection, Warding Flare and Shadowy Dodge if it predates 0.9.9. Untick any you don't want; they stay off.
 
 ### Effects from DDB Importer (AC5E flags)
 

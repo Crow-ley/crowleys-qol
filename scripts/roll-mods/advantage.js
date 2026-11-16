@@ -2,7 +2,8 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { rollTarget, rulesVersion } from "./rolls.js";
 import { gapIn, withinFeet } from "./distance.js";
 import { ac5eReasons, consumeOnce, initAc5eFlags } from "./ac5e-flags.js";
-import { MARK_RULES, addMarkReasons, useUpMarks, initMarks } from "./marks.js";
+import { MARK_RULES, DECLARED_RULES, addMarkReasons, useUpMarks, initMarks } from "./marks.js";
+import { declaredOffers, spendOffers } from "./modifiers/declared-reactions.js";
 
 /**
  * ADVANTAGE ENGINE (0.6.0)
@@ -63,7 +64,9 @@ export const CONDITION_RULES = [
   // 0.9.7
   "sharpshooter", "packTactics",
   // 0.9.8, marks that spells leave (marks.js)
-  ...MARK_RULES
+  ...MARK_RULES,
+  // 0.9.9, Protection, Warding Flare and Shadowy Dodge
+  ...DECLARED_RULES
 ];
 
 /** Rules added in 0.7.0. settings.js ticks them once in worlds with an older saved list. */
@@ -336,6 +339,7 @@ function nearbyFoe(actor, token, activity) {
  *   Since 0.9.7 who "pack" (Pack Tactics, `ally` is the nearby ally's name) and
  *   who "feat" (Sharpshooter skipped a long range or nearby foe reason; mode 0, `kind` "long" or "foe").
  *   Since 0.9.8 who "mark" (a spell's effect, see marks.js; `spell` is its name).
+ *   Since 0.9.9 who "offer" (the GM's hint that a creature could react, off until clicked).
  *   near     For a Prone target: within 5 feet or not.
  *   consume  "hiding": the attacker's Hiding comes off after the attack.
  *   distance, normal, limit  Formatted distances for the chip's text.
@@ -849,7 +853,10 @@ function singleTarget() {
 
 /** All the reasons for an attack made with this activity in this mode. */
 function reasonsForAttack(activity, ability, mode) {
-  return attackReasons(activity.actor, singleTarget(), ability, { activity, mode });
+  const target = singleTarget();
+  const reasons = attackReasons(activity.actor, target, ability, { activity, mode });
+  // 0.9.9: grey chips for the GM when a creature could react
+  return [...reasons, ...declaredOffers(activity.actor, target, attackerToken(activity.actor))];
 }
 
 /** Tell the player the target is out of range. The roll still goes ahead (the owner's choice). */
@@ -864,7 +871,7 @@ function warnOutOfRange(reasons, activity) {
 /** Same reason, for keeping a reason clicked off when the list is worked out again. */
 function sameReason(a, b) {
   return a.key === b.key && a.who === b.who && a.status === b.status && a.target === b.target && a.mode === b.mode
-    && a.uuid === b.uuid && a.kind === b.kind;
+    && a.uuid === b.uuid && a.kind === b.kind && a.by === b.by;
 }
 
 /**
@@ -902,7 +909,9 @@ function onPostBuildAttack(process, config, index, { app } = {}) {
     ...(data.reasons ?? []).filter(reason => reason.who === "ac5e")
   ];
   for (const reason of reasons) {
-    if (data.reasons?.some(old => old.off && sameReason(old, reason))) reason.off = true;
+    const old = data.reasons?.find(each => sameReason(each, reason));
+    // Keep what was clicked, off or (for the GM's hints) on
+    if (old) reason.off = old.off;
   }
   if (!data.reasons?.some(reason => reason.out)) warnOutOfRange(reasons, process.subject);
   Object.assign(data, { reasons, mode });
@@ -992,6 +1001,8 @@ async function onRollAttack(rolls, { subject } = {}) {
   const used = new Set();
   const marks = new Set();
   let unhide = false;
+  // Hints the GM turned on spend their feature's cost (0.9.9)
+  await spendOffers(rolls?.[0]?.options?.[MODULE_ID]?.reasons ?? []);
   for (const roll of rolls ?? []) {
     for (const reason of roll.options?.[MODULE_ID]?.reasons ?? []) {
       if (reason.off) continue;
@@ -1064,6 +1075,7 @@ function chipText(reason, { card = false } = {}) {
   if (reason.who === "pack") return game.i18n.localize(`${I18N}.Advantage.PackTactics`);
   if (reason.who === "feat") return game.i18n.localize(`${I18N}.Advantage.Sharpshooter`);
   if (reason.who === "mark") return reason.target ? game.i18n.format(`${I18N}.Advantage.Target`, { target: reason.target, condition: reason.spell ?? "" }) : reason.spell ?? "";
+  if (reason.who === "offer") return game.i18n.format(`${I18N}.Advantage.${card ? "OfferUsed" : "Offer"}`, { feature: reason.feature ?? "", by: reason.by ?? "" });
   if (reason.who === "crit") return game.i18n.localize(`${I18N}.Advantage.${card ? "CritHit" : "CritIfHit"}`);
   if (reason.key === "proneDistance") {
     return game.i18n.format(`${I18N}.Advantage.${reason.near ? "ProneNear" : "ProneFar"}`, { target: reason.target ?? "" });
@@ -1081,6 +1093,9 @@ function chipTooltip(reason) {
   if (reason.who === "courage") return game.i18n.format(`${I18N}.Advantage.CourageWhy`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   if (reason.who === "immune") return game.i18n.format(`${I18N}.Advantage.CourageImmuneWhy`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   if (reason.who === "mark") return markTooltip(reason);
+  if (reason.who === "offer") {
+    return game.i18n.format(`${I18N}.Advantage.OfferWhy.${reason.key}`, { feature: reason.feature ?? "", by: reason.by ?? "", target: reason.offer?.target ?? "" });
+  }
   // Reasons that change no advantage say only why.
   if (reason.who === "feat") {
     return game.i18n.format(`${I18N}.Advantage.Sharpshooter${reason.kind === "foe" ? "Foe" : "Long"}Why`, { target: reason.target ?? "", distance: reason.distance ?? "", normal: reason.normal ?? "", foe: reason.foe ?? "" });
@@ -1113,10 +1128,14 @@ function chipTooltip(reason) {
 
 /** Hover text for a spell's mark (0.9.8). */
 function markTooltip(reason) {
-  const values = { spell: reason.spell ?? "", target: reason.target ?? "" };
+  const values = { spell: reason.spell ?? "", target: reason.target ?? "", by: reason.guard ?? reason.by ?? "" };
   if (reason.outlinedSelf) return game.i18n.format(`${I18N}.Advantage.MarkOutlinedWhy`, values);
   let why;
-  if (reason.type) {
+  if (reason.guard) {
+    why = game.i18n.format(`${I18N}.Advantage.Why.MarkGuard`, values);
+  } else if (reason.by) {
+    why = game.i18n.format(`${I18N}.Advantage.Why.MarkBy`, values);
+  } else if (reason.type) {
     const type = CONFIG.DND5E.creatureTypes?.[reason.type];
     why = game.i18n.format(`${I18N}.Advantage.Why.MarkType`, { ...values, type: type ? game.i18n.localize(type.label) : reason.type });
   } else {

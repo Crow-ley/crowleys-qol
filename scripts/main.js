@@ -23,6 +23,8 @@ import { registerReaction } from "./roll-mods/reactions.js";
 import { cuttingWords } from "./roll-mods/modifiers/cutting-words.js";
 import { shield } from "./roll-mods/modifiers/shield.js";
 import { heatMetal, initHeatMetal } from "./roll-mods/modifiers/heat-metal.js";
+import { lateDeclared, initDeclaredReactions } from "./roll-mods/modifiers/declared-reactions.js";
+import { firearmReload, firearmReloadCard, initFirearmReload } from "./roll-mods/modifiers/firearm-reload.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -73,11 +75,17 @@ Hooks.once("init", () => {
   registerRollModifier(multiRay);
   // 0.9.8: the save that puts Heated Metal on the target (marks.js reads it).
   registerRollModifier(heatMetal);
+  // 0.9.9: reload icon under a firearm's newest attack once it has spent shots.
+  registerRollModifier(firearmReload);
+  // The same on the weapon's own card when it fired without an attack roll (Spread Fire).
+  registerRollModifier(firearmReloadCard);
   // Reactions on someone else's roll (0.9.0). Drawn after the roller's own
   // buttons; the GM's browser carries them out (reactions.js).
   registerReaction(cuttingWords);
   // 0.9.6: the attacked creature's own reaction, which raises its AC on the attack.
   registerReaction(shield);
+  // 0.9.9: Protection, Warding Flare and Shadowy Dodge after the roll, behind a setting.
+  registerReaction(lateDeclared);
   // Advantage and disadvantage chips at the start of each d20 row.
   registerRowExtra(cardChips);
   initRollModifiers();
@@ -85,6 +93,10 @@ Hooks.once("init", () => {
   initMasteryNotes();
   // Heat Metal's save on damage and the "dropped the object" button.
   initHeatMetal();
+  // 0.9.9: using Protection, Warding Flare or Shadowy Dodge places a mark the next attack reads.
+  initDeclaredReactions();
+  // Redraws attack cards when a firearm's loaded shots change.
+  initFirearmReload();
   // Advantage from conditions, Sap and Vex, automatic save failures, AC5E flags.
   initAdvantage();
   // Token icons on creatures in a paladin's Aura of Protection, placed by the GM's browser.

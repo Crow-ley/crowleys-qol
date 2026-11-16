@@ -104,7 +104,7 @@ Limits to accept: seeing the target, blindsight and truesight are left to the pl
 
 ### 0.9.9 Protection, Warding Flare and Shadowy Dodge
 
-**Model: Opus 5.5, high.** Three reactions with three ways in, and the shared "after the roll" setting.
+**Model: Opus 5.5, high.** Three reactions with three ways in, and the shared "after the roll" setting. Built in 0.9.9 (How and Why 7t). `reactions.js` needed no change.
 
 All three impose disadvantage on someone else's attack. The owner's rule is that this is declared before the roll, with no pop-up when a creature is attacked. So each one works through its own PHB activity:
 
@@ -124,6 +124,8 @@ Two extras the owner asked for:
 Fits: `marks.js` for the marks, the reaction engine and the 0.9.6 target helpers for the late button. New shared code: a hook table that reacts to an activity being used (`dnd5e.postUseActivity`, by item identifier), and a helper in `rolls.js` that rolls advantage or disadvantage into a posted d20.
 
 Files: `marks.js`, `rolls.js`, `reactions.js`, `advantage.js` (the hint chip), new `modifiers/declared-reactions.js`.
+
+**Added to 0.9.9 later (2026-11-14): firearm reload.** The owner asked for it and chose to ship it in this release instead of moving the plan. A reload icon under a firearm's newest attack while it has shots spent, in new `modifiers/firearm-reload.js` (How and Why 7u). The DMG firearms already count shots as item uses with Reload activities, so the click runs that activity. Steinhardt's Guide guns are read from that module's own flags while it is on.
 
 ### 0.9.10 Reckless Attack, Steady Aim and Studied Attacks
 

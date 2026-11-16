@@ -301,6 +301,78 @@ export async function rerollD20(message, rollIndex, makeEntry, { bonus = null } 
 }
 
 /**
+ * Add advantage (1) or disadvantage (-1) to a posted d20 roll and save it (0.9.9).
+ * A normal roll gets a second d20; with the opposite mode already on, the two cancel and the first d20 stands.
+ * Sets `_total` and `_evaluated` by hand, like rerollD20.
+ * @param {ChatMessage} message
+ * @param {number} rollIndex
+ * @param {1|-1} mode
+ * @param {function(object): object} makeEntry  Gets { previous, rolled, kept, cancelled }.
+ * @returns {Promise<object|null>}  That info, or null when the roll already had this mode.
+ */
+export async function rollModeIntoD20(message, rollIndex, mode, makeEntry) {
+  const rolls = getRolls(message);
+  const original = rolls[rollIndex];
+  const die = original?.terms?.[0];
+  if (!isD20(original) || die?.faces !== 20) throw new Error("Not a roll that starts with a d20");
+  const { ADV_MODE } = CONFIG.Dice.D20Roll;
+  const had = original.options?.advantageMode ?? ADV_MODE.NORMAL;
+  const wanted = mode > 0 ? ADV_MODE.ADVANTAGE : ADV_MODE.DISADVANTAGE;
+  if (had === wanted) return null;
+
+  // dnd5e 6 marks advantage with its own adv/dis modifiers, older rolls with kh/kl
+  const modifiers = (die.modifiers ?? []).filter(m => !/^(adv|dis)\d*$/i.test(m) && !/^k[hl]\d*$/i.test(m));
+  const results = die.results.map(result => ({ ...result }));
+  const previous = die.total;
+  const info = { previous, rolled: null, kept: previous, cancelled: false };
+  let newMode;
+
+  if (had === ADV_MODE.NORMAL) {
+    const extra = await new Roll(`1d20${modifiers.join("")}`).evaluate();
+    if (game.dice3d) await game.dice3d.showForRoll(extra, game.user, true);
+    const added = extra.terms[0].results.map(result => ({ ...result }));
+    info.rolled = extra.terms[0].total;
+    const keepNew = mode < 0 ? info.rolled < previous : info.rolled > previous;
+    for (const result of keepNew ? results : added) {
+      if (result.active === false) continue;
+      result.active = false;
+      result.discarded = true;
+    }
+    results.push(...added);
+    modifiers.push(mode < 0 ? "dis" : "adv");
+    info.kept = keepNew ? info.rolled : previous;
+    newMode = wanted;
+  } else {
+    // Advantage and disadvantage cancel: the first d20 rolled stands (the owner's rule)
+    const first = results.find(result => !result.rerolled);
+    for (const result of results) {
+      if (result.rerolled) continue;
+      result.active = result === first;
+      result.discarded = result !== first;
+    }
+    info.kept = first?.result ?? previous;
+    info.cancelled = true;
+    newMode = ADV_MODE.NORMAL;
+  }
+
+  const term = die.constructor.fromData({ ...die.toJSON(), modifiers, results });
+  term.options.advantageMode = newMode;
+  const kept = results.filter(result => result.active !== false).reduce((sum, result) => sum + (result.count ?? result.result), 0);
+  const options = foundry.utils.deepClone(original.options);
+  delete options.rsreforgedCriticalBase; // RSR's saved copy would bring back the old d20
+  options.advantageMode = newMode;
+  const combined = original.constructor.fromTerms([term, ...original.terms.slice(1)], options);
+  combined._total = original.total - previous + kept;
+  combined._evaluated = true;
+  rolls[rollIndex] = combined;
+  info.kept = kept;
+  info.total = combined._total;
+
+  await saveRolls(message, rolls, makeEntry(info));
+  return info;
+}
+
+/**
  * Add a whole new roll to a chat message and save it, with a record of what
  * was used. Used for extra damage: dnd5e totals every damage roll in the
  * message, and applies each one by its own damage type.

@@ -1,5 +1,7 @@
 import { MODULE_ID } from "../constants.js";
 import { askGM, registerSocketHandler } from "../socket.js";
+import { rulesVersion } from "./rolls.js";
+import { nearestToken, inReach } from "./reactions.js";
 
 // Marks (0.9.8): spell effects the PHB leaves empty, read at roll time.
 
@@ -19,11 +21,23 @@ export const MARKS = [
   { key: "shiningSmite", identifier: "shining-smite", id: "phbsplShiningSmi", on: "target", mode: ADVANTAGE },
   { key: "blur", identifier: "blur", id: "phbsplBlur000000", on: "target", mode: DISADVANTAGE },
   { key: "protectionEvilGood", identifier: "protection-from-evil-and-good", id: "phbEvilAndGoodPr", on: "target", mode: DISADVANTAGE, types: PFEG_TYPES },
-  { key: "heatMetal", identifier: "heat-metal", id: "phbsplHeatMetal0", on: "self", mode: DISADVANTAGE, checks: true }
+  { key: "heatMetal", identifier: "heat-metal", id: "phbsplHeatMetal0", on: "self", mode: DISADVANTAGE, checks: true },
+  // 0.9.9: placed when the feature's own activity is used (declared-reactions.js)
+  { key: "protection", identifier: "protection", id: "phbfstProtection", on: "target", mode: DISADVANTAGE, guard: true, onceLegacy: true },
+  { key: "wardingFlare", identifier: "warding-flare", id: "phbclcWardingFla", on: "self", mode: DISADVANTAGE, once: true },
+  { key: "shadowyDodge", identifier: "shadowy-dodge", id: "phbrgrShadowyDod", on: "target", mode: DISADVANTAGE, once: true }
 ];
 
+/** Condition Rules keys added in 0.9.9. */
+export const DECLARED_RULES = ["protection", "wardingFlare", "shadowyDodge"];
+
 /** Condition Rules keys added in 0.9.8. */
-export const MARK_RULES = MARKS.map(mark => mark.key);
+export const MARK_RULES = MARKS.map(mark => mark.key).filter(key => !DECLARED_RULES.includes(key));
+
+/** Does the next attack use this mark up? Protection lasts a round in 2024 and one attack in 2014. */
+export function usedUpBy(mark) {
+  return !!mark && (mark.once || (mark.onceLegacy && rulesVersion() === "legacy"));
+}
 
 /** The item a uuid points into: an item, or one of its activities or effects. */
 function itemAt(uuid) {
@@ -46,20 +60,42 @@ function sourceUuids(effect) {
     .filter(uuid => typeof uuid === "string" && uuid);
 }
 
+/** The item an effect came from, or null. */
+function sourceItem(effect) {
+  return effect.parent?.documentName === "Item" ? effect.parent : sourceUuids(effect).map(itemAt).find(Boolean) ?? null;
+}
+
 /** The table row for this effect, or null. */
 export function markOf(effect) {
   if (!effect) return null;
   const uuids = sourceUuids(effect);
-  const item = effect.parent?.documentName === "Item" ? effect.parent : uuids.map(itemAt).find(Boolean);
-  const identifier = item?.system?.identifier;
+  const identifier = sourceItem(effect)?.system?.identifier;
   return MARKS.find(mark => (identifier && mark.identifier === identifier)
     || uuids.some(uuid => uuid.includes(`Item.${mark.id}`))) ?? null;
 }
 
 /** The spell's name for a chip, from its item when that can be found. */
 function spellName(effect) {
-  const item = effect.parent?.documentName === "Item" ? effect.parent : sourceUuids(effect).map(itemAt).find(Boolean);
-  return item?.name ?? effect.name ?? "";
+  return sourceItem(effect)?.name ?? effect.name ?? "";
+}
+
+/** Whoever used the feature: the source item's actor. */
+function usedBy(effect) {
+  return sourceItem(effect)?.actor ?? null;
+}
+
+/** Is a shield equipped? dnd5e notes it while working out AC. */
+export function holdsShield(actor) {
+  if (actor?.system?.attributes?.ac?.equippedShield) return true;
+  return !!actor?.items?.some(item => item.type === "equipment" && item.system.type?.value === "shield" && item.system.equipped);
+}
+
+/** Protection only counts while the protector holds a shield within 5 feet of the target. */
+function guardHolds(effect, target) {
+  const protector = usedBy(effect);
+  if (!protector || !holdsShield(protector) || !target) return null;
+  const near = nearestToken(protector, target);
+  return near && inReach(near.feet, 5) ? protector : null;
 }
 
 /** Active marks on an actor whose rule is ticked. */
@@ -95,7 +131,11 @@ export function addMarkReasons(reasons, actor, target, kind, ruleOn) {
   for (const { mark, effect } of marksOn(actor, ruleOn)) {
     if (mark.noInvisible) outlined.self = spellName(effect);
     if (mark.on !== "self" || (kind === "check" && !mark.checks)) continue;
-    added.push({ key: mark.key, mode: mark.mode, who: "mark", spell: spellName(effect) });
+    const reason = { key: mark.key, mode: mark.mode, who: "mark", spell: spellName(effect) };
+    const by = usedBy(effect);
+    if (by && by !== actor) reason.by = by.name;
+    if (usedUpBy(mark)) reason.effect = effect.uuid;
+    added.push(reason);
   }
 
   const victim = kind === "attack" ? target?.actor : null;
@@ -104,8 +144,13 @@ export function addMarkReasons(reasons, actor, target, kind, ruleOn) {
     if (mark.on !== "target") continue;
     if (mark.types && !mark.types.includes(creatureType(actor))) continue;
     const reason = { key: mark.key, mode: mark.mode, who: "mark", spell: spellName(effect), target: target.name };
+    if (mark.guard) {
+      const protector = guardHolds(effect, target);
+      if (!protector || protector === actor) continue;
+      reason.guard = protector.name;
+    }
     if (mark.types) reason.type = creatureType(actor);
-    if (mark.once) reason.effect = effect.uuid;
+    if (usedUpBy(mark)) reason.effect = effect.uuid;
     added.push(reason);
   }
 
@@ -129,7 +174,7 @@ export async function useUpMarks(uuids) {
   const forGM = [];
   for (const uuid of uuids) {
     const effect = await fromUuid(uuid);
-    if (!markOf(effect)?.once) continue;
+    if (!usedUpBy(markOf(effect))) continue;
     if (effect.isOwner) await effect.delete();
     else forGM.push(uuid);
   }
@@ -141,7 +186,7 @@ async function onGMMarkUsed(data) {
   for (const uuid of Array.isArray(data?.uuids) ? data.uuids.slice(0, 20) : []) {
     if (typeof uuid !== "string") continue;
     const effect = await fromUuid(uuid);
-    if (effect?.documentName !== "ActiveEffect" || !markOf(effect)?.once) continue;
+    if (effect?.documentName !== "ActiveEffect" || !usedUpBy(markOf(effect))) continue;
     await effect.delete();
   }
 }

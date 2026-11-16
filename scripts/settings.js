@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "./constants.js";
 import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES } from "./roll-mods/advantage.js";
-import { MARK_RULES } from "./roll-mods/marks.js";
+import { MARK_RULES, DECLARED_RULES } from "./roll-mods/marks.js";
 
 /**
  * Register every setting the module uses, in the order the settings menu
@@ -36,6 +36,10 @@ export function registerSettings() {
     "multiRayEnabled", "chromaticOrbEnabled", "divineSmiteEnabled", "huntersMarkEnabled", "hexEnabled",
     "colossusSlayerEnabled", "savageAttackerEnabled"
   ]) toggle(key);
+  // 0.9.9: reload icon under a firearm's attack.
+  toggle("firearmReloadEnabled");
+  // Reloading Steinhardt's barrels with that icon takes no bullets.
+  toggle("reloadWithoutAmmo", false);
 
   // Weapon masteries: one multi-select instead of eight checkboxes. Foundry
   // draws a SetField setting with choices as a list of checkboxes. Labels are
@@ -68,6 +72,8 @@ export function registerSettings() {
     })),
     default: CONDITION_RULES
   });
+  // 0.9.9: reaction buttons that add Disadvantage to an attack already rolled
+  toggle("lateAdvantage", false);
   toggle("autoFailSaves");
   // 0.7.0: switch a Thrown weapon between melee and thrown by distance.
   toggle("autoThrown");
@@ -118,12 +124,14 @@ function toggle(key, value = true) {
  *   0.7.0: the distance rules in Condition Rules.
  *   0.9.7: Sharpshooter and Pack Tactics in Condition Rules.
  *   0.9.8: the spell marks in Condition Rules.
+ *   0.9.9: Protection, Warding Flare and Shadowy Dodge in Condition Rules.
  */
 const ADDED_CHOICES = [
   { flag: "sapVexAdded", setting: "masteries", keys: ["sap", "vex"] },
   { flag: "distanceRulesAdded", setting: "conditionRules", keys: DISTANCE_RULES },
   { flag: "featRulesAdded", setting: "conditionRules", keys: FEAT_RULES },
-  { flag: "markRulesAdded", setting: "conditionRules", keys: MARK_RULES }
+  { flag: "markRulesAdded", setting: "conditionRules", keys: MARK_RULES },
+  { flag: "declaredRulesAdded", setting: "conditionRules", keys: DECLARED_RULES }
 ];
 
 /**
