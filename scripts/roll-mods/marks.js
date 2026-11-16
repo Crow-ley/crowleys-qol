@@ -33,7 +33,9 @@ export const MARKS = [
   { key: "studiedAttacks", identifier: "studied-attacks", id: "phbftrStudiedAtt", on: "self", mode: ADVANTAGE, once: true, vsTarget: true },
   // 0.9.11: both come from one item, so they match by its activity (brutal-strike.js places them)
   { key: "staggeringBlow", identifier: "improved-brutal-strike", activity: "I30qGlPDcyKwz65H", on: "self", mode: DISADVANTAGE, once: true, savesOnly: true },
-  { key: "sunderingBlow", identifier: "improved-brutal-strike", activity: "UmRlsf4QWW98I4FS", on: "target", mode: 0, bonus: "5", once: true, others: true }
+  { key: "sunderingBlow", identifier: "improved-brutal-strike", activity: "UmRlsf4QWW98I4FS", on: "target", mode: 0, bonus: "5", once: true, others: true },
+  // 0.9.12: flagOnly, so the Stunned effect from the same activity never matches; keep leaves the half Speed
+  { key: "stunningStrike", identifier: "stunning-strike", activity: "Xto99a8Zt46VLwaR", flagOnly: true, on: "target", mode: ADVANTAGE, once: true, keep: true }
 ];
 
 /** Condition Rules keys added in 0.9.9. */
@@ -45,9 +47,12 @@ export const AIMED_RULES = ["reckless", "steadyAim", "studiedAttacks"];
 /** Condition Rules keys added in 0.9.11. */
 export const BRUTAL_RULES = ["staggeringBlow", "sunderingBlow"];
 
+/** Condition Rules keys added in 0.9.12. */
+export const STUNNING_RULES = ["stunningStrike"];
+
 /** Condition Rules keys added in 0.9.8. */
 export const MARK_RULES = MARKS.map(mark => mark.key)
-  .filter(key => ![...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES].includes(key));
+  .filter(key => ![...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES].includes(key));
 
 /** Does the next attack use this mark up? Protection lasts a round in 2024 and one attack in 2014. */
 export function usedUpBy(mark) {
@@ -87,10 +92,10 @@ export function markOf(effect) {
   const flagged = effect.flags?.[MODULE_ID]?.mark;
   if (flagged) return MARKS.find(mark => mark.key === flagged) ?? null;
   const uuids = sourceUuids(effect);
-  const byActivity = MARKS.find(mark => mark.activity && uuids.some(uuid => uuid.includes(`Activity.${mark.activity}`)));
+  const byActivity = MARKS.find(mark => mark.activity && !mark.flagOnly && uuids.some(uuid => uuid.includes(`Activity.${mark.activity}`)));
   if (byActivity) return byActivity;
   const identifier = sourceItem(effect)?.system?.identifier;
-  return MARKS.find(mark => !mark.activity && ((identifier && mark.identifier === identifier)
+  return MARKS.find(mark => !mark.activity && !mark.flagOnly && ((identifier && mark.identifier === identifier)
     || uuids.some(uuid => uuid.includes(`Item.${mark.id}`)))) ?? null;
 }
 

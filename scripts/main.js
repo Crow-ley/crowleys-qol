@@ -28,6 +28,7 @@ import { firearmReload, firearmReloadCard, initFirearmReload } from "./roll-mods
 import { recklessLate } from "./roll-mods/modifiers/reckless-attack.js";
 import { studiedAttacks, initAimedAttacks } from "./roll-mods/modifiers/aimed-attacks.js";
 import { brutalStrike } from "./roll-mods/modifiers/brutal-strike.js";
+import { stunningStrike, initStunningStrike } from "./roll-mods/modifiers/stunning-strike.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -76,6 +77,8 @@ Hooks.once("init", () => {
   registerRollModifier(cunningStrike);
   // 0.9.11: Brutal Strike on a Reckless hit that gave up Advantage.
   registerRollModifier(brutalStrike);
+  // 0.9.12: Stunning Strike on a monk's hit.
+  registerRollModifier(stunningStrike);
   registerRollModifier(divineSmite);
   registerRollModifier(huntersMark);
   registerRollModifier(hex);
@@ -106,6 +109,8 @@ Hooks.once("init", () => {
   initDeclaredReactions();
   // 0.9.10: using Steady Aim places its effect.
   initAimedAttacks();
+  // 0.9.12: saves rolled from a posted Stunning Strike card.
+  initStunningStrike();
   // Redraws attack cards when a firearm's loaded shots change.
   initFirearmReload();
   // Advantage from conditions, Sap and Vex, automatic save failures, AC5E flags.

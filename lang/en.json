@@ -126,7 +126,8 @@
         "SteadyAim": "Steady Aim (2024): using it gives Advantage on the rogue's next attack this turn and Speed 0 until the turn ends",
         "StudiedAttacks": "Studied Attacks (2024): a fighter who misses a creature has Advantage on the next attack against it before the end of their next turn",
         "StaggeringBlow": "Staggering Blow (2024): Disadvantage on the creature's next saving throw before the barbarian's next turn",
-        "SunderingBlow": "Sundering Blow (2024): +5 to the next attack roll against the creature by anyone but the barbarian, before the barbarian's next turn"
+        "SunderingBlow": "Sundering Blow (2024): +5 to the next attack roll against the creature by anyone but the barbarian, before the barbarian's next turn",
+        "StunningStrike": "Stunning Strike (2024): a creature that succeeds on the save gives the next attack roll against it Advantage, before the monk's next turn"
       },
       "AutoFailSaves": {
         "Name": "Automatic Strength and Dexterity Save Failures",
@@ -167,6 +168,14 @@
       "BrutalStrikeEnabled": {
         "Name": "Brutal Strike Button",
         "Hint": "With the 2024 rules, a barbarian's Strength attack dialog gets a Brutal Strike chip while Reckless is on or being asked about. Turning it on gives up every Advantage on that attack (and declares Reckless if it wasn't yet). On a hit, an icon under the damage adds the Brutal Strike dice to the hit and opens a list of effects: one, or two different ones from level 17. Clicking the Reckless chip off on a later attack counts too. Once per turn. Forceful Blow, Hamstring Blow, Staggering Blow and Sundering Blow are carried out by the GM's Foundry, so a GM must be connected. Staggering and Sundering Blow also need their Condition Rules ticks."
+      },
+      "StunningStrikeEnabled": {
+        "Name": "Stunning Strike Button",
+        "Hint": "With the 2024 rules, a monk's hit with a Monk weapon or an Unarmed Strike gets a Stunning Strike icon under its damage, once per turn, while a Focus Point is left. The click spends the Focus Point and starts the Constitution save. On a failure the creature is Stunned. On a success its Speed is halved and the next attack roll against it has Advantage. Both last until the start of the monk's next turn. The GM's Foundry applies the result, so a GM must be connected. The Advantage also needs its Condition Rules tick."
+      },
+      "StunningStrikeAutoSaves": {
+        "Name": "Stunning Strike: Roll Saves Automatically",
+        "Hint": "Off: the icon posts the Stunning Strike save card, and when the creature rolls its save from that card the GM's Foundry applies the result. On: the GM's Foundry rolls the save right away. If no GM is connected, the card is posted."
       },
       "FirearmReloadEnabled": {
         "Name": "Firearm Reload Button",
@@ -457,7 +466,8 @@
         "Ac5eTarget": "from {effect} on {target}.",
         "MarkStudied": "you missed {target} and used {spell}.",
         "MarkReckless": "{target} is attacking recklessly.",
-        "MarkSteady": "you used {spell} this turn."
+        "MarkSteady": "you used {spell} this turn.",
+        "MarkStunning": "{target} succeeded on the save against {spell}."
       },
       "ProneNear": "{target}: Prone, close",
       "ProneFar": "{target}: Prone, far",
@@ -543,6 +553,24 @@
         "hamstring": { "Name": "Hamstring Blow", "Text": "its Speed drops by 15 feet until the start of your next turn." },
         "staggering": { "Name": "Staggering Blow", "Text": "Disadvantage on its next saving throw, and it can't make Opportunity Attacks, until the start of your next turn." },
         "sundering": { "Name": "Sundering Blow", "Text": "before the start of your next turn, the next attack roll against it by another creature gets +5." }
+      }
+    },
+    "Stunning": {
+      "Use": "{name}: spend a Focus Point ({uses} left). The creature makes a Constitution save. Failure: Stunned. Success: half Speed, and the next attack against it has Advantage. Until the start of your next turn.",
+      "AlreadyUsed": "{name} was already used this turn.",
+      "NoFocus": "{name}: no Focus Points left.",
+      "NeedTarget": "{name}: target the creature you hit first.",
+      "Posted": "save",
+      "Rolled": "save rolled",
+      "Used": "{name} on {target}: the save card was posted. The GM's Foundry applies the result when the save is rolled from it.",
+      "UsedAuto": "{name} on {target}: the GM's Foundry is rolling the save.",
+      "Result": {
+        "stunned": "{name}: {target} failed the save and is Stunned until the start of your next turn.",
+        "slowed": "{name}: {target} succeeded on the save. Its Speed is halved and the next attack against it has Advantage, until the start of your next turn."
+      },
+      "Effect": {
+        "stunned": "Stunned",
+        "slowed": "Stunning Strike"
       }
     },
     "Aimed": {

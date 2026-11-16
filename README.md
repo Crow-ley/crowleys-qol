@@ -102,6 +102,15 @@ Added in version 0.9.11. Barbarian, 2024 rules.
 - The GM's Foundry pushes the creature and places the effects, so a GM has to be logged in. The used marker can undo the effects; the damage stays.
 - Staggering and Sundering Blow have ticks in *Condition Rules*. A world that saved that list before 0.9.11 gets them ticked once.
 
+### Stunning Strike
+
+Added in version 0.9.12. Monk, 2024 rules.
+
+- When a monk hits with a Monk weapon (a Simple melee weapon, or a Martial melee weapon with Light) or an Unarmed Strike, a Stunning Strike icon shows under the damage while a Focus Point is left. The badge shows the Focus Points left. Once per turn.
+- The click spends the Focus Point and posts the Stunning Strike save card for the creature hit. When it rolls its Constitution save from that card, the GM's Foundry applies the result. With *Stunning Strike: Roll Saves Automatically* on, the GM's Foundry rolls the save right away instead.
+- Failure: Stunned until the start of the monk's next turn. Success: its Speed is halved and the next attack roll against it has Advantage, until the start of the monk's next turn. The Player's Handbook item only covered the failure.
+- A GM has to be logged in. The Advantage has its own tick in *Condition Rules*, ticked once in worlds that saved that list before 0.9.12.
+
 ### Firearm Reload button
 
 After you fire a gun that has shots spent, a bullets image shows up under that attack roll. A gun that fires without an attack roll, like a Blunderbuss with Spread Fire, gets it at the bottom of its card instead. The number on it is how many shots are still loaded. Click it to reload. Added in version 0.9.9.
