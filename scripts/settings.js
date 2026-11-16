@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "./constants.js";
 import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES } from "./roll-mods/advantage.js";
-import { MARK_RULES, DECLARED_RULES } from "./roll-mods/marks.js";
+import { MARK_RULES, DECLARED_RULES, AIMED_RULES } from "./roll-mods/marks.js";
 
 /**
  * Register every setting the module uses, in the order the settings menu
@@ -74,6 +74,17 @@ export function registerSettings() {
   });
   // 0.9.9: reaction buttons that add Disadvantage to an attack already rolled
   toggle("lateAdvantage", false);
+  // 0.9.10: Studied Attacks marks a miss even when players can't see hit or miss
+  toggle("studiedAutomatic", false);
+  // 0.9.10: each player chooses whether the attack dialog opens to ask about Reckless
+  game.settings.register(MODULE_ID, "recklessAsk", {
+    name: `${I18N}.Settings.RecklessAsk.Name`,
+    hint: `${I18N}.Settings.RecklessAsk.Hint`,
+    scope: "client",
+    config: true,
+    type: Boolean,
+    default: true
+  });
   toggle("autoFailSaves");
   // 0.7.0: switch a Thrown weapon between melee and thrown by distance.
   toggle("autoThrown");
@@ -125,13 +136,15 @@ function toggle(key, value = true) {
  *   0.9.7: Sharpshooter and Pack Tactics in Condition Rules.
  *   0.9.8: the spell marks in Condition Rules.
  *   0.9.9: Protection, Warding Flare and Shadowy Dodge in Condition Rules.
+ *   0.9.10: Reckless Attack, Steady Aim and Studied Attacks in Condition Rules.
  */
 const ADDED_CHOICES = [
   { flag: "sapVexAdded", setting: "masteries", keys: ["sap", "vex"] },
   { flag: "distanceRulesAdded", setting: "conditionRules", keys: DISTANCE_RULES },
   { flag: "featRulesAdded", setting: "conditionRules", keys: FEAT_RULES },
   { flag: "markRulesAdded", setting: "conditionRules", keys: MARK_RULES },
-  { flag: "declaredRulesAdded", setting: "conditionRules", keys: DECLARED_RULES }
+  { flag: "declaredRulesAdded", setting: "conditionRules", keys: DECLARED_RULES },
+  { flag: "aimedRulesAdded", setting: "conditionRules", keys: AIMED_RULES }
 ];
 
 /**

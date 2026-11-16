@@ -2,8 +2,10 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { rollTarget, rulesVersion } from "./rolls.js";
 import { gapIn, withinFeet } from "./distance.js";
 import { ac5eReasons, consumeOnce, initAc5eFlags } from "./ac5e-flags.js";
-import { MARK_RULES, DECLARED_RULES, addMarkReasons, useUpMarks, initMarks } from "./marks.js";
+import { MARK_RULES, DECLARED_RULES, AIMED_RULES, addMarkReasons, useUpMarks, initMarks } from "./marks.js";
 import { declaredOffers, spendOffers } from "./modifiers/declared-reactions.js";
+import { recklessReasons, asksReckless, onRecklessRoll } from "./modifiers/reckless-attack.js";
+import { onStudiedRoll } from "./modifiers/aimed-attacks.js";
 
 /**
  * ADVANTAGE ENGINE (0.6.0)
@@ -66,7 +68,9 @@ export const CONDITION_RULES = [
   // 0.9.8, marks that spells leave (marks.js)
   ...MARK_RULES,
   // 0.9.9, Protection, Warding Flare and Shadowy Dodge
-  ...DECLARED_RULES
+  ...DECLARED_RULES,
+  // 0.9.10, Reckless Attack, Steady Aim and Studied Attacks
+  ...AIMED_RULES
 ];
 
 /** Rules added in 0.7.0. settings.js ticks them once in worlds with an older saved list. */
@@ -757,6 +761,8 @@ function onPreRoll(config, dialog, message) {
     reasons = reasonsForAttack(config.subject, config.ability ?? config.subject?.ability, mode);
     warnOutOfRange(reasons, config.subject);
     reasons.push(...ac5eReasons("attack", actor, singleTarget()));
+    // 0.9.10: open the dialog to ask about Reckless, even on an RSR quick roll
+    if (asksReckless(reasons, config)) dialog.configure = true;
   } else if (names.has("savingthrow")) {
     actor = config.subject;
     if (actor?.documentName !== "Actor") return;
@@ -855,6 +861,8 @@ function singleTarget() {
 function reasonsForAttack(activity, ability, mode) {
   const target = singleTarget();
   const reasons = attackReasons(activity.actor, target, ability, { activity, mode });
+  // 0.9.10: Reckless Attack on the barbarian's own Strength attacks
+  reasons.push(...recklessReasons(activity.actor, activity, ability, mode));
   // 0.9.9: grey chips for the GM when a creature could react
   return [...reasons, ...declaredOffers(activity.actor, target, attackerToken(activity.actor))];
 }
@@ -1016,8 +1024,11 @@ async function onRollAttack(rolls, { subject } = {}) {
   }
   // Guiding Bolt sits on the target, so the GM may have to remove it.
   if (marks.size) await useUpMarks([...marks]);
-  // Attacking gives away a hidden attacker (0.7.0, the owner's choice).
   const actor = subject?.actor;
+  // 0.9.10: Reckless placed or declined; a missed fighter's Studied Attacks mark
+  await onRecklessRoll(rolls, actor);
+  await onStudiedRoll(rolls, actor);
+  // Attacking gives away a hidden attacker (0.7.0, the owner's choice).
   if (unhide && actor?.isOwner && actor.statuses?.has("hiding")) {
     await actor.toggleStatusEffect("hiding", { active: false });
   }
@@ -1076,6 +1087,7 @@ function chipText(reason, { card = false } = {}) {
   if (reason.who === "feat") return game.i18n.localize(`${I18N}.Advantage.Sharpshooter`);
   if (reason.who === "mark") return reason.target ? game.i18n.format(`${I18N}.Advantage.Target`, { target: reason.target, condition: reason.spell ?? "" }) : reason.spell ?? "";
   if (reason.who === "offer") return game.i18n.format(`${I18N}.Advantage.${card ? "OfferUsed" : "Offer"}`, { feature: reason.feature ?? "", by: reason.by ?? "" });
+  if (reason.who === "reckless") return reason.feature ?? "";
   if (reason.who === "crit") return game.i18n.localize(`${I18N}.Advantage.${card ? "CritHit" : "CritIfHit"}`);
   if (reason.key === "proneDistance") {
     return game.i18n.format(`${I18N}.Advantage.${reason.near ? "ProneNear" : "ProneFar"}`, { target: reason.target ?? "" });
@@ -1096,6 +1108,7 @@ function chipTooltip(reason) {
   if (reason.who === "offer") {
     return game.i18n.format(`${I18N}.Advantage.OfferWhy.${reason.key}`, { feature: reason.feature ?? "", by: reason.by ?? "", target: reason.offer?.target ?? "" });
   }
+  if (reason.who === "reckless") return game.i18n.format(`${I18N}.Advantage.${reason.ask ? "RecklessAsk" : "RecklessWhy"}`, { feature: reason.feature ?? "" });
   // Reasons that change no advantage say only why.
   if (reason.who === "feat") {
     return game.i18n.format(`${I18N}.Advantage.Sharpshooter${reason.kind === "foe" ? "Foe" : "Long"}Why`, { target: reason.target ?? "", distance: reason.distance ?? "", normal: reason.normal ?? "", foe: reason.foe ?? "" });
@@ -1133,6 +1146,10 @@ function markTooltip(reason) {
   let why;
   if (reason.guard) {
     why = game.i18n.format(`${I18N}.Advantage.Why.MarkGuard`, values);
+  } else if (reason.studied) {
+    why = game.i18n.format(`${I18N}.Advantage.Why.MarkStudied`, values);
+  } else if (reason.key === "reckless" || reason.key === "steadyAim") {
+    why = game.i18n.format(`${I18N}.Advantage.Why.${reason.key === "reckless" ? "MarkReckless" : "MarkSteady"}`, values);
   } else if (reason.by) {
     why = game.i18n.format(`${I18N}.Advantage.Why.MarkBy`, values);
   } else if (reason.type) {

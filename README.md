@@ -82,6 +82,17 @@ Each of these gives someone else's attack Disadvantage. You use them before the 
 - *Allow Advantage and Disadvantage After the Roll* (off by default) adds a button under an attack that was already rolled, for tables that allow it late. The GM's Foundry rolls a second d20 and keeps the lower. If the attack had Advantage, the two cancel and the first d20 rolled stands.
 - Each one has a tick in *Condition Rules*. A world that saved that list before 0.9.9 gets them ticked once.
 
+### Reckless Attack, Steady Aim and Studied Attacks
+
+Added in version 0.9.10.
+
+- Reckless Attack (barbarian): on your first Strength attack of your turn, the attack dialog opens with a grey Reckless chip, even when Ready Set Roll would roll without it. Click the chip to attack recklessly. That attack and your Strength attacks until your next turn have Advantage, and attacks against you have Advantage too. Leave it off to attack normally, and the rest of the turn rolls as usual. Outside combat it asks on each Strength attack until Reckless is on. Turning on the Reckless effect yourself counts the same. With the 2014 rules only melee weapon attacks count.
+- *Ask About Reckless Attack* is each player's own setting. Turn it off and the dialog won't open by itself; the chip still shows when you open it.
+- Steady Aim (rogue, 2024): use it from your sheet. Your next attack roll this turn has Advantage, and your Speed is 0 until the end of the turn. The rule that you haven't moved this turn is left to you.
+- Studied Attacks (fighter, 2024): when you miss a creature, your next attack against it before the end of your next turn has Advantage. It only counts when one creature is targeted and its AC is known. When dnd5e hides hit or miss from players, a Studied Attacks button shows under every attack against one creature instead, hit or miss. Click it when the GM says you missed, and your next attack against that creature has Advantage. *Studied Attacks: Automatic When Hidden* (off by default) marks misses automatically anyway, though the effect that appears then tells the player the attack missed.
+- With *Allow Advantage and Disadvantage After the Roll* on, an attack where Reckless was asked and left off gets a button that attacks recklessly after the roll: a second d20, keep the higher.
+- Each one has a tick in *Condition Rules*. A world that saved that list before 0.9.10 gets them ticked once.
+
 ### Firearm Reload button
 
 After you fire a gun that has shots spent, a bullets image shows up under that attack roll. A gun that fires without an attack roll, like a Blunderbuss with Spread Fire, gets it at the bottom of its card instead. The number on it is how many shots are still loaded. Click it to reload. Added in version 0.9.9.
@@ -252,7 +263,7 @@ Distance rules need your token on the same scene as the target. With a linked ch
 
 Advantage and Disadvantage together cancel out, as the rules say. In the roll dialog each reason shows as a small chip above the buttons. Click one to ignore it for that roll, for example when the source of your fear is out of sight. The button you click still decides the roll. In chat, the same reasons show as chips under the roll. Ready Set Roll's quick rolls skip the dialog but still get the reasons.
 
-If your world saved the *Condition Rules* list before 0.7.0, the GM's Foundry ticks the new distance rules once when the world loads, and it does the same for Sharpshooter and Pack Tactics if your list predates 0.9.7, and for the spells if it predates 0.9.8, and for Protection, Warding Flare and Shadowy Dodge if it predates 0.9.9. Untick any you don't want; they stay off.
+If your world saved the *Condition Rules* list before 0.7.0, the GM's Foundry ticks the new distance rules once when the world loads, and it does the same for Sharpshooter and Pack Tactics if your list predates 0.9.7, and for the spells if it predates 0.9.8, and for Protection, Warding Flare and Shadowy Dodge if it predates 0.9.9, and for Reckless Attack, Steady Aim and Studied Attacks if it predates 0.9.10. Untick any you don't want; they stay off.
 
 ### Effects from DDB Importer (AC5E flags)
 

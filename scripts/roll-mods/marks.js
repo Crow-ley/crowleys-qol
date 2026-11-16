@@ -25,14 +25,22 @@ export const MARKS = [
   // 0.9.9: placed when the feature's own activity is used (declared-reactions.js)
   { key: "protection", identifier: "protection", id: "phbfstProtection", on: "target", mode: DISADVANTAGE, guard: true, onceLegacy: true },
   { key: "wardingFlare", identifier: "warding-flare", id: "phbclcWardingFla", on: "self", mode: DISADVANTAGE, once: true },
-  { key: "shadowyDodge", identifier: "shadowy-dodge", id: "phbrgrShadowyDod", on: "target", mode: DISADVANTAGE, once: true }
+  { key: "shadowyDodge", identifier: "shadowy-dodge", id: "phbrgrShadowyDod", on: "target", mode: DISADVANTAGE, once: true },
+  // 0.9.10: the barbarian's own attacks are in reckless-attack.js
+  { key: "reckless", identifier: "reckless-attack", id: "phbbrbRecklessAt", on: "target", mode: ADVANTAGE },
+  // keep: the attack spends the Advantage, the Speed 0 stays until the turn ends
+  { key: "steadyAim", identifier: "steady-aim", id: "phbrgeSteadyAim0", on: "self", mode: ADVANTAGE, once: true, keep: true },
+  { key: "studiedAttacks", identifier: "studied-attacks", id: "phbftrStudiedAtt", on: "self", mode: ADVANTAGE, once: true, vsTarget: true }
 ];
 
 /** Condition Rules keys added in 0.9.9. */
 export const DECLARED_RULES = ["protection", "wardingFlare", "shadowyDodge"];
 
+/** Condition Rules keys added in 0.9.10. */
+export const AIMED_RULES = ["reckless", "steadyAim", "studiedAttacks"];
+
 /** Condition Rules keys added in 0.9.8. */
-export const MARK_RULES = MARKS.map(mark => mark.key).filter(key => !DECLARED_RULES.includes(key));
+export const MARK_RULES = MARKS.map(mark => mark.key).filter(key => !DECLARED_RULES.includes(key) && !AIMED_RULES.includes(key));
 
 /** Does the next attack use this mark up? Protection lasts a round in 2024 and one attack in 2014. */
 export function usedUpBy(mark) {
@@ -102,12 +110,25 @@ function guardHolds(effect, target) {
 function marksOn(actor, ruleOn) {
   const found = [];
   for (const effect of actor?.appliedEffects ?? []) {
-    if (effect.disabled || effect.active === false) continue;
+    if (effect.disabled || effect.active === false || effect.getFlag?.(MODULE_ID, "markSpent")) continue;
     const mark = markOf(effect);
     // Two effects from one spell (a hand-enabled item effect and our copy) give one reason
     if (mark && ruleOn(mark.key) && !found.some(each => each.mark === mark)) found.push({ mark, effect });
   }
   return found;
+}
+
+/** Is this mark set against `token`? Studied Attacks keeps the missed creature in its flags. */
+export function aimedAt(effect, token) {
+  const flags = effect.flags?.[MODULE_ID] ?? {};
+  if (!token) return false;
+  return flags.target === token.uuid || (!!flags.targetActor && flags.targetActor === token.actor?.uuid);
+}
+
+/** Use up a mark: delete it, or for a `keep` row only switch its Advantage off. */
+async function spendMark(effect, mark) {
+  if (mark.keep) await effect.setFlag(MODULE_ID, "markSpent", true);
+  else await effect.delete();
 }
 
 /** The attacker's creature type, as dnd5e stores it. */
@@ -131,7 +152,9 @@ export function addMarkReasons(reasons, actor, target, kind, ruleOn) {
   for (const { mark, effect } of marksOn(actor, ruleOn)) {
     if (mark.noInvisible) outlined.self = spellName(effect);
     if (mark.on !== "self" || (kind === "check" && !mark.checks)) continue;
+    if (mark.vsTarget && !aimedAt(effect, target)) continue;
     const reason = { key: mark.key, mode: mark.mode, who: "mark", spell: spellName(effect) };
+    if (mark.vsTarget) Object.assign(reason, { target: target.name, studied: true });
     const by = usedBy(effect);
     if (by && by !== actor) reason.by = by.name;
     if (usedUpBy(mark)) reason.effect = effect.uuid;
@@ -174,8 +197,9 @@ export async function useUpMarks(uuids) {
   const forGM = [];
   for (const uuid of uuids) {
     const effect = await fromUuid(uuid);
-    if (!usedUpBy(markOf(effect))) continue;
-    if (effect.isOwner) await effect.delete();
+    const mark = markOf(effect);
+    if (!usedUpBy(mark)) continue;
+    if (effect.isOwner) await spendMark(effect, mark);
     else forGM.push(uuid);
   }
   if (forGM.length) await askGM("markUsed", { uuids: forGM });
@@ -186,8 +210,9 @@ async function onGMMarkUsed(data) {
   for (const uuid of Array.isArray(data?.uuids) ? data.uuids.slice(0, 20) : []) {
     if (typeof uuid !== "string") continue;
     const effect = await fromUuid(uuid);
-    if (effect?.documentName !== "ActiveEffect" || !usedUpBy(markOf(effect))) continue;
-    await effect.delete();
+    const mark = effect?.documentName === "ActiveEffect" ? markOf(effect) : null;
+    if (!usedUpBy(mark)) continue;
+    await spendMark(effect, mark);
   }
 }
 

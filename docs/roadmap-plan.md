@@ -129,7 +129,7 @@ Files: `marks.js`, `rolls.js`, `reactions.js`, `advantage.js` (the hint chip), n
 
 ### 0.9.10 Reckless Attack, Steady Aim and Studied Attacks
 
-**Model: Opus 5.5, high.** Reckless Attack changes when the attack dialog opens, including on RSR quick rolls, and Brutal Strike depends on it.
+**Model: Opus 5.5, high.** Reckless Attack changes when the attack dialog opens, including on RSR quick rolls, and Brutal Strike depends on it. Built in 0.9.10 (How and Why 7v), in `modifiers/reckless-attack.js` and `modifiers/aimed-attacks.js`.
 
 - **Reckless Attack** (barbarian, both rules). The PHB item has a "Reckless" tracker that isn't attached to any activity. The owner chose "ask on the first attack": on the barbarian's first Strength attack of their turn, when Reckless isn't on yet, the module opens the attack dialog with a Reckless chip, even when RSR would have skipped the dialog. Clicking the chip gives advantage and places the PHB effect until the start of the barbarian's next turn. While the effect is on, the barbarian's Strength attacks get an advantage reason, attacks against the barbarian get one too, and later attacks that turn roll without the dialog. Turning the effect on by hand counts the same. Outside combat it asks on each Strength attack while Reckless is off. A client setting turns the asking off.
 - **Steady Aim** (rogue, 2024). The PHB activity only posts a card. When that activity is used we place an effect on the rogue: advantage on the next attack this turn, used up by it, with Speed 0 until the turn ends.

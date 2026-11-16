@@ -25,6 +25,8 @@ import { shield } from "./roll-mods/modifiers/shield.js";
 import { heatMetal, initHeatMetal } from "./roll-mods/modifiers/heat-metal.js";
 import { lateDeclared, initDeclaredReactions } from "./roll-mods/modifiers/declared-reactions.js";
 import { firearmReload, firearmReloadCard, initFirearmReload } from "./roll-mods/modifiers/firearm-reload.js";
+import { recklessLate } from "./roll-mods/modifiers/reckless-attack.js";
+import { studiedAttacks, initAimedAttacks } from "./roll-mods/modifiers/aimed-attacks.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -53,6 +55,10 @@ Hooks.once("init", () => {
   registerRollModifier(precisionAttack);
   registerRollModifier(indomitable);
   registerRollModifier(heroicInspiration);
+  // 0.9.10: Reckless Attack after the roll, behind the lateAdvantage setting.
+  registerRollModifier(recklessLate);
+  // 0.9.10: Studied Attacks when the player can't see hit or miss.
+  registerRollModifier(studiedAttacks);
   // Weapon masteries, after the bonuses so a Graze can wait until the attack
   // has had its chance to hit.
   registerRollModifier(nick);
@@ -95,6 +101,8 @@ Hooks.once("init", () => {
   initHeatMetal();
   // 0.9.9: using Protection, Warding Flare or Shadowy Dodge places a mark the next attack reads.
   initDeclaredReactions();
+  // 0.9.10: using Steady Aim places its effect.
+  initAimedAttacks();
   // Redraws attack cards when a firearm's loaded shots change.
   initFirearmReload();
   // Advantage from conditions, Sap and Vex, automatic save failures, AC5E flags.

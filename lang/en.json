@@ -121,7 +121,10 @@
         "HeatMetal": "Heat Metal: Disadvantage on the creature's attacks and ability checks while it has the Heated Metal effect",
         "Protection": "Protection (fighting style): using Protect on an ally gives attacks against it Disadvantage while you hold a shield within 5 feet, until your next turn (one attack in 2014)",
         "WardingFlare": "Warding Flare: using Flare on an attacker gives its next attack roll Disadvantage",
-        "ShadowyDodge": "Shadowy Dodge: using it gives the next attack roll against you Disadvantage"
+        "ShadowyDodge": "Shadowy Dodge: using it gives the next attack roll against you Disadvantage",
+        "Reckless": "Reckless Attack: the attack dialog asks on the barbarian's first Strength attack of the turn; while Reckless is on, Advantage on their Strength attacks and on attacks against them",
+        "SteadyAim": "Steady Aim (2024): using it gives Advantage on the rogue's next attack this turn and Speed 0 until the turn ends",
+        "StudiedAttacks": "Studied Attacks (2024): a fighter who misses a creature has Advantage on the next attack against it before the end of their next turn"
       },
       "AutoFailSaves": {
         "Name": "Automatic Strength and Dexterity Save Failures",
@@ -169,7 +172,15 @@
       },
       "LateAdvantage": {
         "Name": "Allow Advantage and Disadvantage After the Roll",
-        "Hint": "For tables that let players react late. Protection, Warding Flare and Shadowy Dodge get a button under an attack that was already rolled. The GM's Foundry rolls a second d20 and keeps the lower. If the attack had Advantage, the two cancel and the first d20 rolled stands. Off by default: normally these are used before the roll, through the feature's own activity."
+        "Hint": "For tables that let players react late. Protection, Warding Flare and Shadowy Dodge get a button under an attack that was already rolled. The GM's Foundry rolls a second d20 and keeps the lower. If the attack had Advantage, the two cancel and the first d20 rolled stands. Reckless Attack gets a button under the barbarian's own Strength attack when it was asked and left off, which rolls a second d20 and keeps the higher. Off by default: normally these are used before the roll."
+      },
+      "RecklessAsk": {
+        "Name": "Ask About Reckless Attack",
+        "Hint": "Your own choice on this computer. On a barbarian's first Strength attack of the turn, open the attack dialog with a Reckless chip, even when Ready Set Roll would roll without it. Turn this off to roll as usual; the chip still shows whenever the dialog opens."
+      },
+      "StudiedAutomatic": {
+        "Name": "Studied Attacks: Automatic When Hidden",
+        "Hint": "When dnd5e hides hit or miss from players, Studied Attacks puts a button under every attack against one creature, and the player clicks it when the GM says it missed. Turn this on to mark misses automatically anyway. The effect that appears on the fighter after a miss then tells the player the attack missed."
       }
     },
     "RollMods": {
@@ -437,7 +448,10 @@
         "MarkGuard": "{by} protects {target} with {spell}, holding a shield within 5 feet.",
         "MarkBy": "{by} used {spell} on you.",
         "Ac5eSelf": "from {effect}.",
-        "Ac5eTarget": "from {effect} on {target}."
+        "Ac5eTarget": "from {effect} on {target}.",
+        "MarkStudied": "you missed {target} and used {spell}.",
+        "MarkReckless": "{target} is attacking recklessly.",
+        "MarkSteady": "you used {spell} this turn."
       },
       "ProneNear": "{target}: Prone, close",
       "ProneFar": "{target}: Prone, far",
@@ -477,7 +491,9 @@
       "Courage": "{feature} ({paladin})",
       "CourageWhy": "Frightened has no effect on this roll while you are inside the aura of {feature} ({paladin}).",
       "CourageImmune": "Immune to Frightened ({paladin})",
-      "CourageImmuneWhy": "{feature} ({paladin}) gives Immunity to the Frightened condition, so this save can't leave you Frightened. Crowley's QoL refuses the Frightened effect if it is applied."
+      "CourageImmuneWhy": "{feature} ({paladin}) gives Immunity to the Frightened condition, so this save can't leave you Frightened. Crowley's QoL refuses the Frightened effect if it is applied.",
+      "RecklessAsk": "{feature}: click to attack recklessly. This attack and your Strength attacks until your next turn have Advantage, and so do attacks against you. Leave it off to attack normally.",
+      "RecklessWhy": "Advantage: you are attacking recklessly ({feature})."
     },
     "AuraMarker": {
       "ProtectionName": "In {feature} ({paladin}) {bonus}",
@@ -493,6 +509,22 @@
       "AppliedAnyway": "<p><em>Applied anyway by {user}.</em></p>",
       "CourageName": "In {feature} ({paladin})",
       "CourageDescription": "<p>Inside the {feature} of {paladin}: Immunity to the Frightened condition. A Frightened creature here keeps the condition, but it has no effect while this effect is on.</p>"
+    },
+    "Reckless": {
+      "Effect": "<p>{actor} attacks recklessly ({feature}): Advantage on their Strength attacks, and attacks against them have Advantage. Lasts until the start of {actor}'s next turn.</p>",
+      "Late": "{name}: attack recklessly after the roll. Rolls a second d20 and keeps the higher, then puts Reckless on until your next turn.",
+      "LateUsed": "{name} after the roll. The d20s were {previous} and {rolled}, so {kept} counts.",
+      "LateUsedCancelled": "{name} after the roll cancelled the Disadvantage, so the first d20 rolled ({kept}) counts."
+    },
+    "Aimed": {
+      "Effect": {
+        "steadyAim": "<p>{feature}: Advantage on your next attack roll this turn, and your Speed is 0 until the end of the turn. Crowley's QoL spends the Advantage once that attack is rolled.</p>",
+        "studiedAttacks": "<p>{feature}: Advantage on your next attack roll against {target} before the end of your next turn. Crowley's QoL removes it once that attack is rolled.</p>"
+      },
+      "Studied": {
+        "Button": "{name}: click if the GM says this attack against {target} missed. Your next attack against {target} before the end of your next turn has Advantage.",
+        "Used": "{name}: the next attack against {target} has Advantage."
+      }
     }
   }
 }
