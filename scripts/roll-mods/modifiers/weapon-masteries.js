@@ -683,25 +683,45 @@ registerSocketHandler("masteryPush", async (data, user) => {
   const attacker = speakerToken(message);
   if (!attacker || attacker.parent !== scene) return;
 
+  // The request is in feet (5 or 10); one grid space counts as 5 feet.
+  const wanted = Math.min(2, Math.max(1, Math.round((Number(data.distance) || 0) / 5)));
+  const pushed = await pushToken(attacker, target, wanted);
+  if (!pushed) return;
+  if (pushed.spaces) {
+    await announce(message, game.i18n.format(`${I18N}.Masteries.Push.Applied`, {
+      name: masteryName("push"), actor: attacker.name, target: target.name,
+      distance: game.i18n.format(`${I18N}.Masteries.Push.Feet`, { distance: pushed.spaces * 5 })
+    }));
+    // An Undo for every Push, hit or miss, in case the player changes their mind.
+    await noteForGM(message, "push", { kind: "push", token: target.uuid, from: pushed.from }, { applied: !missed, target: target.name });
+    return;
+  }
+  await announce(message, game.i18n.format(`${I18N}.Masteries.Push.Blocked`, { name: masteryName("push"), target: target.name }));
+  if (missed) await noteForGM(message, "push", null);
+});
+
+/**
+ * GM side: push `target` straight away from `attacker`, up to `wanted` grid spaces,
+ * fewer when a wall is in the way. Shared with Brutal Strike's Forceful Blow (0.9.11).
+ * @returns {Promise<{ spaces: number, from: { x: number, y: number } }|null>}
+ *   spaces 0 when every distance was blocked, null when it couldn't be tried.
+ */
+export async function pushToken(attacker, target, wanted) {
+  const scene = target.parent;
   // Walls are checked on the canvas, so the GM has to be looking at that scene.
   if (canvas.scene !== scene) {
     ui.notifications.warn(game.i18n.format(`${I18N}.Masteries.Push.ViewScene`, { scene: scene.name, target: target.name }));
-    return;
+    return null;
   }
 
   // Straight away from the attacker, centre to centre.
   const from = tokenCenter(attacker);
   const start = tokenCenter(target);
   const length = Math.hypot(start.x - from.x, start.y - from.y);
-  if (!length) return;
+  if (!length) return null;
   const direction = { x: (start.x - from.x) / length, y: (start.y - from.y) / length };
 
-  // The full distance, or less if a wall is in the way. A pushed creature
-  // stops at the wall instead of going through it. The request is in feet
-  // (5 or 10), and one grid space counts as 5 feet, so a metric scene
-  // (1.5 m spaces) pushes the same one or two spaces.
   const grid = scene.grid;
-  const wanted = Math.min(2, Math.max(1, Math.round((Number(data.distance) || 0) / 5)));
   const from0 = { x: target.x, y: target.y };
   for (let spaces = wanted; spaces >= 1; spaces--) {
     const pixels = spaces * grid.size;
@@ -713,17 +733,10 @@ registerSocketHandler("masteryPush", async (data, user) => {
     if (!grid.isGridless) position = target.getSnappedPosition?.(position) ?? position;
     // "displace" is Foundry's forced movement: it doesn't use the target's own movement.
     await target.update({ x: position.x, y: position.y, action: "displace" });
-    await announce(message, game.i18n.format(`${I18N}.Masteries.Push.Applied`, {
-      name: masteryName("push"), actor: attacker.name, target: target.name,
-      distance: game.i18n.format(`${I18N}.Masteries.Push.Feet`, { distance: spaces * 5 })
-    }));
-    // An Undo for every Push, hit or miss, in case the player changes their mind.
-    await noteForGM(message, "push", { kind: "push", token: target.uuid, from: from0 }, { applied: !missed, target: target.name });
-    return;
+    return { spaces, from: from0 };
   }
-  await announce(message, game.i18n.format(`${I18N}.Masteries.Push.Blocked`, { name: masteryName("push"), target: target.name }));
-  if (missed) await noteForGM(message, "push", null);
-});
+  return { spaces: 0, from: from0 };
+}
 
 /**
  * A short chat line saying what a mastery did, posted by the GM's browser

@@ -30,7 +30,10 @@ export const MARKS = [
   { key: "reckless", identifier: "reckless-attack", id: "phbbrbRecklessAt", on: "target", mode: ADVANTAGE },
   // keep: the attack spends the Advantage, the Speed 0 stays until the turn ends
   { key: "steadyAim", identifier: "steady-aim", id: "phbrgeSteadyAim0", on: "self", mode: ADVANTAGE, once: true, keep: true },
-  { key: "studiedAttacks", identifier: "studied-attacks", id: "phbftrStudiedAtt", on: "self", mode: ADVANTAGE, once: true, vsTarget: true }
+  { key: "studiedAttacks", identifier: "studied-attacks", id: "phbftrStudiedAtt", on: "self", mode: ADVANTAGE, once: true, vsTarget: true },
+  // 0.9.11: both come from one item, so they match by its activity (brutal-strike.js places them)
+  { key: "staggeringBlow", identifier: "improved-brutal-strike", activity: "I30qGlPDcyKwz65H", on: "self", mode: DISADVANTAGE, once: true, savesOnly: true },
+  { key: "sunderingBlow", identifier: "improved-brutal-strike", activity: "UmRlsf4QWW98I4FS", on: "target", mode: 0, bonus: "5", once: true, others: true }
 ];
 
 /** Condition Rules keys added in 0.9.9. */
@@ -39,8 +42,12 @@ export const DECLARED_RULES = ["protection", "wardingFlare", "shadowyDodge"];
 /** Condition Rules keys added in 0.9.10. */
 export const AIMED_RULES = ["reckless", "steadyAim", "studiedAttacks"];
 
+/** Condition Rules keys added in 0.9.11. */
+export const BRUTAL_RULES = ["staggeringBlow", "sunderingBlow"];
+
 /** Condition Rules keys added in 0.9.8. */
-export const MARK_RULES = MARKS.map(mark => mark.key).filter(key => !DECLARED_RULES.includes(key) && !AIMED_RULES.includes(key));
+export const MARK_RULES = MARKS.map(mark => mark.key)
+  .filter(key => ![...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES].includes(key));
 
 /** Does the next attack use this mark up? Protection lasts a round in 2024 and one attack in 2014. */
 export function usedUpBy(mark) {
@@ -76,10 +83,15 @@ function sourceItem(effect) {
 /** The table row for this effect, or null. */
 export function markOf(effect) {
   if (!effect) return null;
+  // Marks we place name their row
+  const flagged = effect.flags?.[MODULE_ID]?.mark;
+  if (flagged) return MARKS.find(mark => mark.key === flagged) ?? null;
   const uuids = sourceUuids(effect);
+  const byActivity = MARKS.find(mark => mark.activity && uuids.some(uuid => uuid.includes(`Activity.${mark.activity}`)));
+  if (byActivity) return byActivity;
   const identifier = sourceItem(effect)?.system?.identifier;
-  return MARKS.find(mark => (identifier && mark.identifier === identifier)
-    || uuids.some(uuid => uuid.includes(`Item.${mark.id}`))) ?? null;
+  return MARKS.find(mark => !mark.activity && ((identifier && mark.identifier === identifier)
+    || uuids.some(uuid => uuid.includes(`Item.${mark.id}`)))) ?? null;
 }
 
 /** The spell's name for a chip, from its item when that can be found. */
@@ -141,17 +153,18 @@ function creatureType(actor) {
  * @param {object[]} reasons             Reasons worked out so far.
  * @param {Actor} actor                  The roller.
  * @param {TokenDocument|null} target    The one target of an attack, or null.
- * @param {"attack"|"check"} kind
+ * @param {"attack"|"check"|"save"} kind
  * @param {function(string): boolean} ruleOn
  * @returns {object[]}
  */
 export function addMarkReasons(reasons, actor, target, kind, ruleOn) {
   const added = [];
   const outlined = { self: null, target: null };
+  const fits = mark => kind === "attack" ? !mark.savesOnly : kind === "check" ? !!mark.checks : !!mark.savesOnly;
 
   for (const { mark, effect } of marksOn(actor, ruleOn)) {
     if (mark.noInvisible) outlined.self = spellName(effect);
-    if (mark.on !== "self" || (kind === "check" && !mark.checks)) continue;
+    if (mark.on !== "self" || !fits(mark)) continue;
     if (mark.vsTarget && !aimedAt(effect, target)) continue;
     const reason = { key: mark.key, mode: mark.mode, who: "mark", spell: spellName(effect) };
     if (mark.vsTarget) Object.assign(reason, { target: target.name, studied: true });
@@ -166,7 +179,10 @@ export function addMarkReasons(reasons, actor, target, kind, ruleOn) {
     if (mark.noInvisible) outlined.target = spellName(effect);
     if (mark.on !== "target") continue;
     if (mark.types && !mark.types.includes(creatureType(actor))) continue;
+    // Sundering Blow: only someone other than the barbarian gets the bonus
+    if (mark.others && usedBy(effect) === actor) continue;
     const reason = { key: mark.key, mode: mark.mode, who: "mark", spell: spellName(effect), target: target.name };
+    if (mark.bonus) reason.part = mark.bonus;
     if (mark.guard) {
       const protector = guardHolds(effect, target);
       if (!protector || protector === actor) continue;

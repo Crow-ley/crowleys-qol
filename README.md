@@ -93,6 +93,15 @@ Added in version 0.9.10.
 - With *Allow Advantage and Disadvantage After the Roll* on, an attack where Reckless was asked and left off gets a button that attacks recklessly after the roll: a second d20, keep the higher.
 - Each one has a tick in *Condition Rules*. A world that saved that list before 0.9.10 gets them ticked once.
 
+### Brutal Strike
+
+Added in version 0.9.11. Barbarian, 2024 rules.
+
+- While Reckless is on (or the dialog is asking about it), your Strength attack dialog shows a grey Brutal Strike chip. Click it to give up every Advantage on that attack. It also declares Reckless if you hadn't yet. Clicking the Reckless chip off on a later attack works too. The attack can't have Disadvantage.
+- On a hit, a Brutal Strike icon shows under the damage. Click it to add 1d10 (2d10 at level 17) to the hit and pick an effect: Forceful Blow (push 15 feet), Hamstring Blow (Speed -15 feet). From level 13, Staggering Blow (Disadvantage on its next save) and Sundering Blow (+5 to the next attack against it by someone else). At level 17 you pick two different ones. Once per turn.
+- The GM's Foundry pushes the creature and places the effects, so a GM has to be logged in. The used marker can undo the effects; the damage stays.
+- Staggering and Sundering Blow have ticks in *Condition Rules*. A world that saved that list before 0.9.11 gets them ticked once.
+
 ### Firearm Reload button
 
 After you fire a gun that has shots spent, a bullets image shows up under that attack roll. A gun that fires without an attack roll, like a Blunderbuss with Spread Fire, gets it at the bottom of its card instead. The number on it is how many shots are still loaded. Click it to reload. Added in version 0.9.9.
@@ -263,7 +272,7 @@ Distance rules need your token on the same scene as the target. With a linked ch
 
 Advantage and Disadvantage together cancel out, as the rules say. In the roll dialog each reason shows as a small chip above the buttons. Click one to ignore it for that roll, for example when the source of your fear is out of sight. The button you click still decides the roll. In chat, the same reasons show as chips under the roll. Ready Set Roll's quick rolls skip the dialog but still get the reasons.
 
-If your world saved the *Condition Rules* list before 0.7.0, the GM's Foundry ticks the new distance rules once when the world loads, and it does the same for Sharpshooter and Pack Tactics if your list predates 0.9.7, and for the spells if it predates 0.9.8, and for Protection, Warding Flare and Shadowy Dodge if it predates 0.9.9, and for Reckless Attack, Steady Aim and Studied Attacks if it predates 0.9.10. Untick any you don't want; they stay off.
+If your world saved the *Condition Rules* list before 0.7.0, the GM's Foundry ticks the new distance rules once when the world loads, and it does the same for Sharpshooter and Pack Tactics if your list predates 0.9.7, and for the spells if it predates 0.9.8, and for Protection, Warding Flare and Shadowy Dodge if it predates 0.9.9, and for Reckless Attack, Steady Aim and Studied Attacks if it predates 0.9.10, and for Staggering and Sundering Blow if it predates 0.9.11. Untick any you don't want; they stay off.
 
 ### Effects from DDB Importer (AC5E flags)
 

@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "./constants.js";
 import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES } from "./roll-mods/advantage.js";
-import { MARK_RULES, DECLARED_RULES, AIMED_RULES } from "./roll-mods/marks.js";
+import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES } from "./roll-mods/marks.js";
 
 /**
  * Register every setting the module uses, in the order the settings menu
@@ -36,6 +36,8 @@ export function registerSettings() {
     "multiRayEnabled", "chromaticOrbEnabled", "divineSmiteEnabled", "huntersMarkEnabled", "hexEnabled",
     "colossusSlayerEnabled", "savageAttackerEnabled"
   ]) toggle(key);
+  // 0.9.11: Brutal Strike icon under a Reckless hit that gave up Advantage.
+  toggle("brutalStrikeEnabled");
   // 0.9.9: reload icon under a firearm's attack.
   toggle("firearmReloadEnabled");
   // Reloading Steinhardt's barrels with that icon takes no bullets.
@@ -137,6 +139,7 @@ function toggle(key, value = true) {
  *   0.9.8: the spell marks in Condition Rules.
  *   0.9.9: Protection, Warding Flare and Shadowy Dodge in Condition Rules.
  *   0.9.10: Reckless Attack, Steady Aim and Studied Attacks in Condition Rules.
+ *   0.9.11: Staggering and Sundering Blow in Condition Rules.
  */
 const ADDED_CHOICES = [
   { flag: "sapVexAdded", setting: "masteries", keys: ["sap", "vex"] },
@@ -144,7 +147,8 @@ const ADDED_CHOICES = [
   { flag: "featRulesAdded", setting: "conditionRules", keys: FEAT_RULES },
   { flag: "markRulesAdded", setting: "conditionRules", keys: MARK_RULES },
   { flag: "declaredRulesAdded", setting: "conditionRules", keys: DECLARED_RULES },
-  { flag: "aimedRulesAdded", setting: "conditionRules", keys: AIMED_RULES }
+  { flag: "aimedRulesAdded", setting: "conditionRules", keys: AIMED_RULES },
+  { flag: "brutalRulesAdded", setting: "conditionRules", keys: BRUTAL_RULES }
 ];
 
 /**

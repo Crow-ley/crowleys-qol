@@ -2,10 +2,11 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { rollTarget, rulesVersion } from "./rolls.js";
 import { gapIn, withinFeet } from "./distance.js";
 import { ac5eReasons, consumeOnce, initAc5eFlags } from "./ac5e-flags.js";
-import { MARK_RULES, DECLARED_RULES, AIMED_RULES, addMarkReasons, useUpMarks, initMarks } from "./marks.js";
+import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, addMarkReasons, useUpMarks, initMarks } from "./marks.js";
 import { declaredOffers, spendOffers } from "./modifiers/declared-reactions.js";
 import { recklessReasons, asksReckless, onRecklessRoll } from "./modifiers/reckless-attack.js";
 import { onStudiedRoll } from "./modifiers/aimed-attacks.js";
+import { brutalReasons, asksBrutal, linkBrutal } from "./modifiers/brutal-strike.js";
 
 /**
  * ADVANTAGE ENGINE (0.6.0)
@@ -70,7 +71,9 @@ export const CONDITION_RULES = [
   // 0.9.9, Protection, Warding Flare and Shadowy Dodge
   ...DECLARED_RULES,
   // 0.9.10, Reckless Attack, Steady Aim and Studied Attacks
-  ...AIMED_RULES
+  ...AIMED_RULES,
+  // 0.9.11, Staggering and Sundering Blow
+  ...BRUTAL_RULES
 ];
 
 /** Rules added in 0.7.0. settings.js ticks them once in worlds with an older saved list. */
@@ -715,7 +718,9 @@ function applyReasons(options) {
   }
   // Damage rolls have no advantage.
   if (data.damage) return;
-  options.advantage = !!data.base?.advantage || active.some(reason => reason.mode > 0);
+  // Brutal Strike (0.9.11) gives up every Advantage on the roll
+  const forgo = active.some(reason => reason.forgo);
+  options.advantage = !forgo && (!!data.base?.advantage || active.some(reason => reason.mode > 0));
   options.disadvantage = !!data.base?.disadvantage || active.some(reason => reason.mode < 0);
 }
 
@@ -761,13 +766,15 @@ function onPreRoll(config, dialog, message) {
     reasons = reasonsForAttack(config.subject, config.ability ?? config.subject?.ability, mode);
     warnOutOfRange(reasons, config.subject);
     reasons.push(...ac5eReasons("attack", actor, singleTarget()));
-    // 0.9.10: open the dialog to ask about Reckless, even on an RSR quick roll
-    if (asksReckless(reasons, config)) dialog.configure = true;
+    // 0.9.10: open the dialog to ask about Reckless, even on an RSR quick roll (0.9.11: or Brutal Strike)
+    if (asksReckless(reasons, config) || asksBrutal(reasons, config)) dialog.configure = true;
   } else if (names.has("savingthrow")) {
     actor = config.subject;
     if (actor?.documentName !== "Actor") return;
     autoFail = autoFailFor(actor, config.ability);
-    reasons = [...auraReasons(actor), ...courageImmuneReasons(actor, message), ...ac5eReasons("save", actor)];
+    const own = [...auraReasons(actor), ...courageImmuneReasons(actor, message), ...ac5eReasons("save", actor)];
+    // 0.9.11: Staggering Blow
+    reasons = addMarkReasons(own, actor, null, "save", ruleOn);
   } else if (names.has("abilitycheck")) {
     actor = config.subject;
     if (actor?.documentName !== "Actor") return;
@@ -863,6 +870,8 @@ function reasonsForAttack(activity, ability, mode) {
   const reasons = attackReasons(activity.actor, target, ability, { activity, mode });
   // 0.9.10: Reckless Attack on the barbarian's own Strength attacks
   reasons.push(...recklessReasons(activity.actor, activity, ability, mode));
+  // 0.9.11: Brutal Strike, off until the barbarian gives up Advantage for it
+  reasons.push(...brutalReasons(activity.actor, activity, ability, mode, reasons));
   // 0.9.9: grey chips for the GM when a creature could react
   return [...reasons, ...declaredOffers(activity.actor, target, attackerToken(activity.actor))];
 }
@@ -1034,6 +1043,17 @@ async function onRollAttack(rolls, { subject } = {}) {
   }
 }
 
+/** dnd5e.rollSavingThrow: once-only marks behind the save are used up. */
+async function onRollSave(rolls) {
+  const uuids = new Set();
+  for (const roll of rolls ?? []) {
+    for (const reason of roll.options?.[MODULE_ID]?.reasons ?? []) {
+      if (!reason.off && reason.who === "mark" && reason.effect) uuids.add(reason.effect);
+    }
+  }
+  if (uuids.size) await useUpMarks([...uuids]);
+}
+
 /* -------------------------------------------- */
 /*  Drawing the chips                           */
 /* -------------------------------------------- */
@@ -1088,6 +1108,7 @@ function chipText(reason, { card = false } = {}) {
   if (reason.who === "mark") return reason.target ? game.i18n.format(`${I18N}.Advantage.Target`, { target: reason.target, condition: reason.spell ?? "" }) : reason.spell ?? "";
   if (reason.who === "offer") return game.i18n.format(`${I18N}.Advantage.${card ? "OfferUsed" : "Offer"}`, { feature: reason.feature ?? "", by: reason.by ?? "" });
   if (reason.who === "reckless") return reason.feature ?? "";
+  if (reason.who === "brutal") return game.i18n.format(`${I18N}.Advantage.${card ? "BrutalUsed" : "Brutal"}`, { feature: reason.feature ?? "" });
   if (reason.who === "crit") return game.i18n.localize(`${I18N}.Advantage.${card ? "CritHit" : "CritIfHit"}`);
   if (reason.key === "proneDistance") {
     return game.i18n.format(`${I18N}.Advantage.${reason.near ? "ProneNear" : "ProneFar"}`, { target: reason.target ?? "" });
@@ -1109,6 +1130,7 @@ function chipTooltip(reason) {
     return game.i18n.format(`${I18N}.Advantage.OfferWhy.${reason.key}`, { feature: reason.feature ?? "", by: reason.by ?? "", target: reason.offer?.target ?? "" });
   }
   if (reason.who === "reckless") return game.i18n.format(`${I18N}.Advantage.${reason.ask ? "RecklessAsk" : "RecklessWhy"}`, { feature: reason.feature ?? "" });
+  if (reason.who === "brutal") return game.i18n.format(`${I18N}.Advantage.BrutalWhy`, { feature: reason.feature ?? "" });
   // Reasons that change no advantage say only why.
   if (reason.who === "feat") {
     return game.i18n.format(`${I18N}.Advantage.Sharpshooter${reason.kind === "foe" ? "Foe" : "Long"}Why`, { target: reason.target ?? "", distance: reason.distance ?? "", normal: reason.normal ?? "", foe: reason.foe ?? "" });
@@ -1143,6 +1165,8 @@ function chipTooltip(reason) {
 function markTooltip(reason) {
   const values = { spell: reason.spell ?? "", target: reason.target ?? "", by: reason.guard ?? reason.by ?? "" };
   if (reason.outlinedSelf) return game.i18n.format(`${I18N}.Advantage.MarkOutlinedWhy`, values);
+  // Sundering Blow: a bonus, used up by this attack
+  if (reason.part) return game.i18n.format(`${I18N}.Advantage.MarkBonusWhy`, { ...values, bonus: signed(reason.part) });
   let why;
   if (reason.guard) {
     why = game.i18n.format(`${I18N}.Advantage.Why.MarkGuard`, values);
@@ -1172,9 +1196,9 @@ function failText(fail) {
 /** The chip kind for a reason: "adv", "dis", "crit", "warn" (out of range) or "bonus" (AC5E). */
 function chipKind(reason) {
   if (reason.who === "crit" || reason.threshold) return "crit";
-  if (reason.who === "courage" || reason.who === "immune" || reason.who === "feat") return "ward";
-  if (reason.who === "mark" && !reason.mode) return "ward";
+  if (reason.who === "courage" || reason.who === "immune" || reason.who === "feat" || reason.who === "brutal") return "ward";
   if (reason.part) return "bonus";
+  if (reason.who === "mark" && !reason.mode) return "ward";
   if (reason.out) return "warn";
   return reason.mode > 0 ? "adv" : "dis";
 }
@@ -1284,6 +1308,8 @@ function toggleReason(app, index) {
     const item = index === "autoFail" ? data.autoFail : data.reasons?.[index];
     if (!item) continue;
     item.off = !item.off;
+    // Brutal Strike needs Reckless declared (0.9.11)
+    linkBrutal(data.reasons ?? [], item);
     applyReasons(roll.options);
     applyParts(roll);
     if (!data.damage) setAdvantageMode(roll.options, app.config);
@@ -1323,6 +1349,10 @@ export function initAdvantage() {
   initMarks();
   Hooks.on("dnd5e.rollAttackV2", (rolls, data) => {
     onRollAttack(rolls, data).catch(err => console.error(`${MODULE_ID} | using up Sap, Vex, Hiding or Guiding Bolt failed`, err));
+  });
+  // 0.9.11: a save uses up Staggering Blow
+  Hooks.on("dnd5e.rollSavingThrow", rolls => {
+    onRollSave(rolls).catch(err => console.error(`${MODULE_ID} | using up a save mark failed`, err));
   });
   // The damage dialog gets the same chips for AC5E damage bonuses (0.8.0).
   for (const hook of ["renderD20RollConfigurationDialog", "renderDamageRollConfigurationDialog"]) {

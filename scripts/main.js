@@ -27,6 +27,7 @@ import { lateDeclared, initDeclaredReactions } from "./roll-mods/modifiers/decla
 import { firearmReload, firearmReloadCard, initFirearmReload } from "./roll-mods/modifiers/firearm-reload.js";
 import { recklessLate } from "./roll-mods/modifiers/reckless-attack.js";
 import { studiedAttacks, initAimedAttacks } from "./roll-mods/modifiers/aimed-attacks.js";
+import { brutalStrike } from "./roll-mods/modifiers/brutal-strike.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -73,6 +74,8 @@ Hooks.once("init", () => {
   registerRollModifier(savageAttacker);
   registerRollModifier(sneakAttack);
   registerRollModifier(cunningStrike);
+  // 0.9.11: Brutal Strike on a Reckless hit that gave up Advantage.
+  registerRollModifier(brutalStrike);
   registerRollModifier(divineSmite);
   registerRollModifier(huntersMark);
   registerRollModifier(hex);

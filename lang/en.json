@@ -124,7 +124,9 @@
         "ShadowyDodge": "Shadowy Dodge: using it gives the next attack roll against you Disadvantage",
         "Reckless": "Reckless Attack: the attack dialog asks on the barbarian's first Strength attack of the turn; while Reckless is on, Advantage on their Strength attacks and on attacks against them",
         "SteadyAim": "Steady Aim (2024): using it gives Advantage on the rogue's next attack this turn and Speed 0 until the turn ends",
-        "StudiedAttacks": "Studied Attacks (2024): a fighter who misses a creature has Advantage on the next attack against it before the end of their next turn"
+        "StudiedAttacks": "Studied Attacks (2024): a fighter who misses a creature has Advantage on the next attack against it before the end of their next turn",
+        "StaggeringBlow": "Staggering Blow (2024): Disadvantage on the creature's next saving throw before the barbarian's next turn",
+        "SunderingBlow": "Sundering Blow (2024): +5 to the next attack roll against the creature by anyone but the barbarian, before the barbarian's next turn"
       },
       "AutoFailSaves": {
         "Name": "Automatic Strength and Dexterity Save Failures",
@@ -161,6 +163,10 @@
       "AuraOfCourage": {
         "Name": "Aura of Courage",
         "Hint": "With the 2024 rules, a Frightened creature inside an ally paladin's Aura of Courage (a paladin with the feature, same token disposition, within their aura, not Incapacitated) rolls attacks and ability checks without the Frightened disadvantage. The Frightened condition itself stays on the creature. A chip names the paladin. Only applies when the Frightened rule in Condition Rules is ticked."
+      },
+      "BrutalStrikeEnabled": {
+        "Name": "Brutal Strike Button",
+        "Hint": "With the 2024 rules, a barbarian's Strength attack dialog gets a Brutal Strike chip while Reckless is on or being asked about. Turning it on gives up every Advantage on that attack (and declares Reckless if it wasn't yet). On a hit, an icon under the damage adds the Brutal Strike dice to the hit and opens a list of effects: one, or two different ones from level 17. Clicking the Reckless chip off on a later attack counts too. Once per turn. Forceful Blow, Hamstring Blow, Staggering Blow and Sundering Blow are carried out by the GM's Foundry, so a GM must be connected. Staggering and Sundering Blow also need their Condition Rules ticks."
       },
       "FirearmReloadEnabled": {
         "Name": "Firearm Reload Button",
@@ -493,7 +499,11 @@
       "CourageImmune": "Immune to Frightened ({paladin})",
       "CourageImmuneWhy": "{feature} ({paladin}) gives Immunity to the Frightened condition, so this save can't leave you Frightened. Crowley's QoL refuses the Frightened effect if it is applied.",
       "RecklessAsk": "{feature}: click to attack recklessly. This attack and your Strength attacks until your next turn have Advantage, and so do attacks against you. Leave it off to attack normally.",
-      "RecklessWhy": "Advantage: you are attacking recklessly ({feature})."
+      "RecklessWhy": "Advantage: you are attacking recklessly ({feature}).",
+      "Brutal": "{feature}: give up Advantage",
+      "BrutalUsed": "{feature}: Advantage given up",
+      "BrutalWhy": "{feature}: click to give up every Advantage on this attack for Brutal Strike, and roll it normal. This also declares Reckless Attack. On a hit, the damage gets a Brutal Strike icon. The attack can't have Disadvantage.",
+      "MarkBonusWhy": "{bonus} to this attack from {spell} on {target}. This attack uses the effect up."
     },
     "AuraMarker": {
       "ProtectionName": "In {feature} ({paladin}) {bonus}",
@@ -515,6 +525,25 @@
       "Late": "{name}: attack recklessly after the roll. Rolls a second d20 and keeps the higher, then puts Reckless on until your next turn.",
       "LateUsed": "{name} after the roll. The d20s were {previous} and {rolled}, so {kept} counts.",
       "LateUsedCancelled": "{name} after the roll cancelled the Disadvantage, so the first d20 rolled ({kept}) counts."
+    },
+    "Brutal": {
+      "Use": "{name}: +{formula} damage and pick {max} effect(s)",
+      "AlreadyUsed": "{name} was already used this turn.",
+      "NeedTarget": "{name}: target the creature you hit first.",
+      "NotApplied": "{name}: the damage was added, but the effects could not be applied. Ask the GM to apply them.",
+      "Used": "{name}: {formula} = {result} {type}. {blows}",
+      "UndoRequest": "{name} on {target}: {blows}. Click to undo the effects (the damage stays).",
+      "Pushed": "pushed {distance} ft",
+      "Blocked": "blocked by a wall",
+      "Pick": "Pick {max} effect(s) for {target}:",
+      "Confirm": "Strike",
+      "Cancel": "Cancel",
+      "Blows": {
+        "forceful": { "Name": "Forceful Blow", "Text": "push it 15 feet straight away from you. You can then move up to half your Speed toward it without provoking Opportunity Attacks." },
+        "hamstring": { "Name": "Hamstring Blow", "Text": "its Speed drops by 15 feet until the start of your next turn." },
+        "staggering": { "Name": "Staggering Blow", "Text": "Disadvantage on its next saving throw, and it can't make Opportunity Attacks, until the start of your next turn." },
+        "sundering": { "Name": "Sundering Blow", "Text": "before the start of your next turn, the next attack roll against it by another creature gets +5." }
+      }
     },
     "Aimed": {
       "Effect": {

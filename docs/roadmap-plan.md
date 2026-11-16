@@ -145,7 +145,7 @@ Files: `advantage.js`, `marks.js`, new `modifiers/reckless-attack.js`.
 
 ### 0.9.11 Brutal Strike and Improved Brutal Strike
 
-**Model: Opus 5.5, high.** A picker with damage, forced movement and marks, tied to the Reckless state from 0.9.10.
+**Model: Opus 5.5, high.** A picker with damage, forced movement and marks, tied to the Reckless state from 0.9.10. Built in 0.9.11 (How and Why 7w), in `modifiers/brutal-strike.js`. Besides the Reckless chip clicked off, a grey Brutal Strike chip in the dialog gives up the Advantage, so the first attack of the turn can use it too.
 
 The PHB item has the damage activity and the Hamstring Blow effect. Forceful Blow is manual, and the Improved options are trackers that the note says automate nothing.
 
