@@ -32,6 +32,7 @@ import { stunningStrike, initStunningStrike } from "./roll-mods/modifiers/stunni
 import { eldritchSmite } from "./roll-mods/modifiers/eldritch-smite.js";
 import { repellingBlast } from "./roll-mods/modifiers/repelling-blast.js";
 import { divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher } from "./roll-mods/modifiers/strike-dice.js";
+import { initDamageDice } from "./roll-mods/damage-dice.js";
 
 /**
  * Entry point. Foundry loads this file because it is listed under
@@ -127,6 +128,8 @@ Hooks.once("init", () => {
   initFirearmReload();
   // Advantage from conditions, Sap and Vex, automatic save failures, AC5E flags.
   initAdvantage();
+  // 0.9.15: dice modifiers from fighting styles, Elemental Adept and Healer.
+  initDamageDice();
   // Token icons on creatures in a paladin's Aura of Protection, placed by the GM's browser.
   initAuraMarker();
   // Requests from players for things only a GM may do (see socket.js).

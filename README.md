@@ -131,6 +131,16 @@ Added in version 0.9.14. 2024 rules.
 - Potent Spellcasting adds your Wisdom modifier to the damage of cantrips that a Cleric or Druid class granted you. It shows as a chip in the damage dialog, and clicking the chip leaves it out of that roll.
 - *Divine Strike Button*, *Primal Strike Button*, *Dreadful Strikes Button*, *Dread Ambusher Button* and *Potent Spellcasting*: turn each one on or off.
 
+### Fighting styles, Elemental Adept and Healer
+
+Added in version 0.9.15. Each one shows as a chip in the damage dialog, and clicking the chip leaves it out of that roll. The chip also shows on the damage card.
+
+- Great Weapon Fighting (2024 rules): a 1 or 2 on a damage die counts as a 3 when you attack in melee with a Two-Handed weapon, or a Versatile weapon used two-handed. Extra dice this module's buttons add to that hit (Divine Smite, Hunter's Mark and the like) count too.
+- Thrown Weapon Fighting: +2 damage on a ranged attack with a Thrown weapon, such as a thrown dagger or a dart.
+- Elemental Adept: a 1 on your spells' damage dice of your chosen type counts as a 2, and targets' Resistance to that type doesn't count when the damage is applied, from dnd5e's damage buttons or Ready Set Roll's. Immunity still counts. The module asks for the type when the feat is added to a character. To change it, open the feat's Details tab. With the feat taken twice, each copy has its own type.
+- Healer (2024 rules): a 1 on a healing spell's die is rolled again once, and the new roll stands. The feat's own Battle Medic activities already did this.
+- *Great Weapon Fighting*, *Thrown Weapon Fighting*, *Elemental Adept* and *Healer*: turn each one on or off.
+
 ### Firearm Reload button
 
 After you fire a gun that has shots spent, a bullets image shows up under that attack roll. A gun that fires without an attack roll, like a Blunderbuss with Spread Fire, gets it at the bottom of its card instead. The number on it is how many shots are still loaded. Click it to reload. Added in version 0.9.9.

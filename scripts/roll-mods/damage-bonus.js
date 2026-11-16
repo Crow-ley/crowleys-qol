@@ -1,5 +1,6 @@
 import { MODULE_ID } from "../constants.js";
 import { getRolls, isD20 } from "./rolls.js";
+import { inheritDice } from "./damage-dice.js";
 
 /**
  * DAMAGE BONUS HELPERS
@@ -37,6 +38,8 @@ export async function rollExtraDamage(actor, message, rollIndex, formula, { type
     isCritical: baseRoll.isCritical,
     critical
   });
+  // 0.9.15: Great Weapon Fighting and the like reach these dice too
+  inheritDice(message, roll);
   await roll.evaluate();
   if (flavor) for (const term of roll.terms) term.options.flavor ??= flavor;
   // No Dice So Nice call here: addRollToMessage() decides whether DSN shows it.

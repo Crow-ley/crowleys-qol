@@ -46,6 +46,8 @@ export function registerSettings() {
   toggle("repellingBlastEnabled");
   // 0.9.14: strike dice buttons and the Wisdom modifier on cleric and druid cantrips.
   for (const key of ["divineStrikeEnabled", "primalStrikeEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled", "potentSpellcastingEnabled"]) toggle(key);
+  // 0.9.15: damage dice from fighting styles, Elemental Adept and Healer.
+  for (const key of ["greatWeaponFightingEnabled", "thrownWeaponFightingEnabled", "elementalAdeptEnabled", "healerEnabled"]) toggle(key);
   // 0.9.9: reload icon under a firearm's attack.
   toggle("firearmReloadEnabled");
   // Reloading Steinhardt's barrels with that icon takes no bullets.

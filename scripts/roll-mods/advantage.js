@@ -3,6 +3,7 @@ import { rollTarget, rulesVersion } from "./rolls.js";
 import { gapIn, withinFeet } from "./distance.js";
 import { ac5eReasons, consumeOnce, initAc5eFlags } from "./ac5e-flags.js";
 import { potentReasons } from "./modifiers/potent-spellcasting.js";
+import { damageDiceReasons } from "./damage-dice.js";
 import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, addMarkReasons, useUpMarks, initMarks } from "./marks.js";
 import { declaredOffers, spendOffers } from "./modifiers/declared-reactions.js";
 import { recklessReasons, asksReckless, onRecklessRoll } from "./modifiers/reckless-attack.js";
@@ -817,7 +818,8 @@ function onPreDamage(config) {
   const roll = config.rolls?.[0];
   if (!roll) return;
   // 0.9.14: Potent Spellcasting adds the Wisdom modifier to a cleric or druid cantrip
-  const reasons = [...ac5eReasons("damage", actor, singleTarget()), ...potentReasons(config.subject)];
+  // 0.9.15: fighting styles, Elemental Adept and Healer (damage-dice.js)
+  const reasons = [...ac5eReasons("damage", actor, singleTarget()), ...potentReasons(config.subject), ...damageDiceReasons(config)];
   if (!reasons.length) return;
   roll.options ??= {};
   roll.options[MODULE_ID] = { reasons: foundry.utils.deepClone(reasons), base: {}, damage: true };
@@ -1098,11 +1100,19 @@ function auraTooltip(reason) {
   return game.i18n.format(`${I18N}.Advantage.${reason.own ? "AuraOwnWhy" : "AuraWhy"}`, values);
 }
 
+/** Chip or hover text for a damage dice feat (0.9.15). */
+function diceText(reason, kind) {
+  const label = CONFIG.DND5E.damageTypes?.[reason.damageType]?.label;
+  const type = label ? game.i18n.localize(label) : reason.damageType ?? "";
+  return game.i18n.format(`${I18N}.DamageDice.${reason.key.capitalize()}.${kind}`, { feature: reason.feature ?? "", type });
+}
+
 /** Short text on a chip: "Poisoned", "Goblin: Restrained", "Vex". */
 function chipText(reason, { card = false } = {}) {
   if (reason.who === "ac5e") return ac5eText(reason);
   if (reason.who === "aura") return auraText(reason);
   if (reason.who === "potent") return game.i18n.format(`${I18N}.Advantage.Potent`, { feature: reason.feature ?? "", bonus: signed(String(reason.bonus ?? "")) });
+  if (reason.who === "dice") return diceText(reason, "Chip");
   if (reason.who === "courage") return game.i18n.format(`${I18N}.Advantage.Courage`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   if (reason.who === "immune") return game.i18n.format(`${I18N}.Advantage.CourageImmune`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   if (reason.who === "mastery") return game.i18n.localize(CONFIG.DND5E.weaponMasteries?.[reason.key]?.label ?? reason.key);
@@ -1129,6 +1139,7 @@ function chipTooltip(reason) {
   if (reason.who === "ac5e") return ac5eTooltip(reason);
   if (reason.who === "aura") return auraTooltip(reason);
   if (reason.who === "potent") return game.i18n.format(`${I18N}.Advantage.PotentWhy`, { feature: reason.feature ?? "", bonus: signed(String(reason.bonus ?? "")) });
+  if (reason.who === "dice") return diceText(reason, "Why");
   if (reason.who === "courage") return game.i18n.format(`${I18N}.Advantage.CourageWhy`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   if (reason.who === "immune") return game.i18n.format(`${I18N}.Advantage.CourageImmuneWhy`, { feature: reason.feature ?? "", paladin: reason.paladin ?? "" });
   if (reason.who === "mark") return markTooltip(reason);
@@ -1205,7 +1216,7 @@ function failText(fail) {
 function chipKind(reason) {
   if (reason.who === "crit" || reason.threshold) return "crit";
   if (reason.who === "courage" || reason.who === "immune" || reason.who === "feat" || reason.who === "brutal") return "ward";
-  if (reason.part) return "bonus";
+  if (reason.part || reason.who === "dice") return "bonus";
   if (reason.who === "mark" && !reason.mode) return "ward";
   if (reason.out) return "warn";
   return reason.mode > 0 ? "adv" : "dis";

@@ -205,6 +205,22 @@
         "Name": "Potent Spellcasting",
         "Hint": "With the 2024 rules, a cleric or druid with Potent Spellcasting adds their Wisdom modifier to the damage of cantrips from that class. The bonus shows as a chip in the damage dialog, which turns it off for that roll. A cantrip counts when dnd5e says a Cleric or Druid class granted it."
       },
+      "GreatWeaponFightingEnabled": {
+        "Name": "Great Weapon Fighting",
+        "Hint": "With the 2024 rules, a character with Great Weapon Fighting counts any 1 or 2 on a damage die as a 3 when attacking with a Two-Handed weapon, or a Versatile one used two-handed, in melee. Extra dice from this module's buttons on that hit count too. A chip in the damage dialog turns it off for that roll."
+      },
+      "ThrownWeaponFightingEnabled": {
+        "Name": "Thrown Weapon Fighting",
+        "Hint": "A character with Thrown Weapon Fighting adds +2 to the damage of a ranged attack with a Thrown weapon (the Thrown attack mode, or darts). A chip in the damage dialog turns it off for that roll."
+      },
+      "ElementalAdeptEnabled": {
+        "Name": "Elemental Adept",
+        "Hint": "A character with Elemental Adept counts any 1 as a 2 on their spells' damage dice of the chosen type, and targets' Resistance to that type doesn't count when the damage is applied (dnd5e's damage tray and Ready Set Roll's apply buttons). The type is asked when the feat is added and can be changed on the feat's Details tab."
+      },
+      "HealerEnabled": {
+        "Name": "Healer",
+        "Hint": "With the 2024 rules, a character with the Healer feat rolls a 1 again on their healing spells' dice, and the new roll stands. The feat's own Battle Medic activities already do this."
+      },
       "FirearmReloadEnabled": {
         "Name": "Firearm Reload Button",
         "Hint": "A reload icon under the newest attack made with a firearm that has shots spent, for the attacker's owner. Counts weapons with the Reload or Firearm property that track shots as item uses (the Dungeon Master's Guide firearms do), and Steinhardt's Guide Barrel and Artillery weapons while that module is on. The click runs the weapon's own Reload activity (Shift-click for the bonus action one) or Steinhardt's reload. A weapon with no Reload activity is refilled directly. The badge shows the shots still loaded."
@@ -613,6 +629,29 @@
       "primalStrike": { "Name": "Primal Strike" },
       "dreadfulStrikes": { "Name": "Dreadful Strikes" },
       "dreadAmbusher": { "Name": "Dread Ambusher" }
+    },
+    "DamageDice": {
+      "GreatWeaponFighting": {
+        "Chip": "{feature}: 1s and 2s count as 3",
+        "Why": "{feature}: any 1 or 2 on a damage die of this two-handed melee attack counts as a 3. Click to leave it out of this roll."
+      },
+      "ThrownWeaponFighting": {
+        "Chip": "{feature} +2",
+        "Why": "+2 damage from {feature}, for a ranged attack with a Thrown weapon. Click to leave it out of this roll."
+      },
+      "ElementalAdept": {
+        "Chip": "{feature} ({type})",
+        "Why": "{feature}: any 1 on a {type} damage die counts as a 2, and Resistance to {type} doesn't count when this damage is applied. Click to leave it out of this roll."
+      },
+      "Healer": {
+        "Chip": "{feature}: reroll 1s",
+        "Why": "{feature}: a 1 on a healing die is rolled again once, and the new roll stands. Click to leave it out of this roll."
+      },
+      "AdeptPick": "Which damage type did you choose for {feature}?",
+      "AdeptLater": "{feature} has no damage type yet, so this roll goes without it. Pick one in the dialog.",
+      "AdeptLegend": "Crowley's QoL",
+      "AdeptLabel": "Elemental Adept damage type",
+      "AdeptNone": "Not chosen"
     },
     "EldritchSmite": {
       "Use": "{name}: spend a Pact Magic slot ({left} left) to add {dice} Force damage to this hit. A Huge or smaller target is knocked Prone, and a Prone marker under the damage can take that back.",
