@@ -325,7 +325,7 @@ function castCard(castId, attack, actor, spell) {
 /* -------------------------------------------- */
 
 /** dnd5e's Attack Roll Visibility: "all", "hideAC" or "none". */
-function attackVisibility() {
+export function attackVisibility() {
   try {
     return game.settings.get("dnd5e", "attackRollVisibility");
   } catch {
@@ -334,12 +334,12 @@ function attackVisibility() {
 }
 
 /** Can this user see hit or miss on attack cards? dnd5e's own test (AttackMessageData#displayResult). */
-function resultKnown(user) {
+export function resultKnown(user) {
   return user.isGM || attackVisibility() !== "none";
 }
 
 /** Does the roll miss this AC? dnd5e's own test (AttackMessageData#evaluatedTargets). */
-function misses(roll, ac) {
+export function misses(roll, ac) {
   if (roll?.isCritical) return false;
   return roll.total < ac || roll.isFumble === true;
 }

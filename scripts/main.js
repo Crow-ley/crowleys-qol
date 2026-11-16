@@ -22,6 +22,8 @@ import { graze, topple, cleave, slow, push, sap, vex, nick, initMasteryNotes } f
 import { registerReaction } from "./roll-mods/reactions.js";
 import { cuttingWords } from "./roll-mods/modifiers/cutting-words.js";
 import { shield } from "./roll-mods/modifiers/shield.js";
+import { parry } from "./roll-mods/modifiers/parry.js";
+import { combatDefense, combatOffense } from "./roll-mods/modifiers/combat-inspiration.js";
 import { heatMetal, initHeatMetal } from "./roll-mods/modifiers/heat-metal.js";
 import { lateDeclared, initDeclaredReactions } from "./roll-mods/modifiers/declared-reactions.js";
 import { firearmReload, firearmReloadCard, initFirearmReload } from "./roll-mods/modifiers/firearm-reload.js";
@@ -104,6 +106,8 @@ Hooks.once("init", () => {
   registerRollModifier(primalStrike);
   registerRollModifier(dreadfulStrikes);
   registerRollModifier(dreadAmbusher);
+  // 0.9.17: a Valor bard's die added to the holder's hit.
+  registerRollModifier(combatOffense);
   registerRollModifier(chromaticOrb);
   registerRollModifier(multiRay);
   // 0.9.8: the save that puts Heated Metal on the target (marks.js reads it).
@@ -117,6 +121,9 @@ Hooks.once("init", () => {
   registerReaction(cuttingWords);
   // 0.9.6: the attacked creature's own reaction, which raises its AC on the attack.
   registerReaction(shield);
+  // 0.9.17: the monster's Parry and Combat Inspiration's Defense raise AC the same way.
+  registerReaction(parry);
+  registerReaction(combatDefense);
   // 0.9.9: Protection, Warding Flare and Shadowy Dodge after the roll, behind a setting.
   registerReaction(lateDeclared);
   // Advantage and disadvantage chips at the start of each d20 row.

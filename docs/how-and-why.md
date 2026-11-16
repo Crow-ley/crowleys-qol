@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 0.9.17 | Parry and Combat Inspiration. New `modifiers/parry.js`: the reaction `parry` (`rollTypes: ["d20"]`, both rules) on a melee attack (`isMelee()`: the activity's action type for the saved `system.mode` starts with "m") for targets with a monster Parry feature (`isParryItem()` skips the Battle Master maneuver, which shares the identifier). `parryBonus()` reads the activity's roll formula (`@prof`) with the monster's roll data, else "adds N to its AC" from the description, else 2. The GM side raises the saved AC with `changeTargetAC()`; the entry is `refundable`, and `undo` calls the new `restoreTargetAC()` in `reactions.js`, which puts the ACs and the roll's `options.target` back while they still hold what Parry left. New `modifiers/combat-inspiration.js`: the reaction `combatDefense` (like Shield, `allForGM`; `prepare()` finds the die on the player's side, the GM side rolls it, raises the AC by the result and deletes the effect) and the roll modifier `combatOffense` (`rollType: "damage"`, after Dread Ambusher, `oncePerRoll`; a `DamageRoll` of the die with the hit's damage type and no `isCritical`, added with `addRollToMessage()`, then the effect deleted). `combatDie()` needs the bard found by `giverOf()` (`system.origin`, `_stats.duplicateSource`, `origin`) to have `combat-inspiration`, or no bard found. `bardic-inspiration.js` exports `inspirationEffect()`, `resolveDieFormula()` and the prompt-free `knownDie()`. `shield.js` exports `attackVisibility()`, `resultKnown()` and `misses()`. Settings `parryEnabled`, `combatInspirationEnabled`. Keys `Settings.ParryEnabled`, `Settings.CombatInspirationEnabled`, `Parry.*`, `CombatInspiration.*`. See section 7zc. | Roadmap entry 18. The Monster Manual Parry rolls its bonus but nothing adds it to AC, and the PHB Combat Inspiration is description only. |
 | 0.9.16 | Piercer, Crusher and Slasher. New `modifiers/damage-type-feats.js` with six roll modifiers (`rollType: "damage"`, after Savage Attacker, `oncePerRoll`, both rules): `piercer` and `piercerCritical`, `crusherPush` and `crusherCritical`, `slasher` and `slasherCritical`. `hitWith()` checks the setting, a damage message from an attack that isn't a known miss, a roll of the feat's type (`options.type`) and the feat item; the critical ones also need `isCritical` on that roll or its attack. Piercer's reroll (`worstDie()`) picks the piercing die furthest below its average across every piercing roll on the card, rerolls it with the term's own modifiers, marks the old result `rerolled` and inactive, and saves a copy of the roll with `saveRolls()`. Piercer's critical die is an undoubled `1d<faces>` `DamageRoll` added with `addRollToMessage()`. The other four go through the GM query `damageFeat` (kinds `crusherPush`, `crusherCritical`, `slasher`, `slasherCritical`): owner, saved target, feat and roll re-checked, one use per hit. Crusher moves the target one space with `pushToken()`; the others copy the feat's PHB effect with `untilYourNextTurn(attacker, "turnStart")` and flags `damageFeat`, `damageFeatFrom`, and `mark` for the critical ones. `damageFeatUndo` moves the token back or deletes the effect, and the player's side gives back the turn flag (`piercerTurn`, `crusherTurn`, `slasherTurn`). `initDamageFeats()` watches `createChatMessage` and `updateChatMessage` on the author's browser and clicks the critical icons itself while `damageFeatsAutoCritical` is on. `marks.js`: rows `crusher` (target, Advantage) and `slasher` (self, Disadvantage), both `flagOnly`, `CRITICAL_RULES`. `advantage.js`: tooltips `MarkCrusher`, `MarkSlasher`. Settings `piercerEnabled`, `crusherEnabled`, `slasherEnabled`, `damageFeatsAutoCritical`, `slasherAllSpeeds`, two `conditionRules` choices (flag `criticalRulesAdded`). Keys `Settings.<Name>`, `Settings.ConditionRules.Crusher`, `.Slasher`, `Advantage.Why.MarkCrusher`, `.MarkSlasher`, `DamageFeats.*`. See section 7zb. | Roadmap entry 17. The PHB Piercer has no automation, Crusher only an unused tracker effect, and Slasher an effect attached to nothing. |
 | 0.9.15 | Great Weapon Fighting, Thrown Weapon Fighting, Elemental Adept and Healer. New `roll-mods/damage-dice.js`: `damageDiceReasons(config)` returns `who: "dice"` reasons (`greatWeaponFighting` with `dice: "min3"`, `thrownWeaponFighting` with `part: "2"`, `elementalAdept` with `dice: "min2"`, `damageType` and `resist`, `healer` with `dice: "r1"` on `healing` rolls). `advantage.js`: `onPreDamage()` adds them to the damage reasons, `diceText()` draws the chip and hover text, `chipKind()` styles them as "bonus". A `dnd5e.postDamageRollConfiguration` hook runs `applyDice()` on the built rolls: it pushes the modifier onto every `Die` term without one of that kind, adds the roll property `crowleys-qol-ignoreResistance` for Elemental Adept, and calls `resetFormula()`. `rollExtraDamage()` in `damage-bonus.js` calls `inheritDice()`, so dice from our buttons get the same treatment. A `dnd5e.preCalculateDamage` hook puts the marked types into a copy of `options.ignore.resistance`. Elemental Adept's type is feat flag `adeptType`, asked by `askAdeptType()` on `createItem` (or on the first spell damage roll without one), and changed with a dropdown added to the feat's Details tab (`renderItemSheet5e`). Settings `greatWeaponFightingEnabled`, `thrownWeaponFightingEnabled`, `elementalAdeptEnabled`, `healerEnabled`. Keys `Settings.<Name>`, `DamageDice.*`. See section 7za. | Roadmap entry 16. The PHB items for the three feats are description only, and Healer's item rerolls 1s for Battle Medic but not for healing spells. |
 | 0.9.14 | Strike dice and Potent Spellcasting. New `modifiers/strike-dice.js`: one `DEFINITIONS` table (Divine Strike, Primal Strike, Dreadful Strikes, Dread Ambusher) and `make()`, which builds a roll modifier for each (`rollType: "damage"`, after Colossus Slayer, `oncePerRoll`, 2024 only). The button shows under a hit that isn't a known miss while the actor has the feature item (`featureItem()`), a scale value (`scaleDice()`) and the once-per-turn check is open. The click picks a damage type (`pickType()`, last pick first, saved as actor flag `<id>Type`) when there are several, rolls `@scale...` with `rollExtraDamage()`, saves it with `addRollToMessage()`, then spends and marks the turn. Dreadful Strikes keeps a list of target uuids per turn in the actor flag `dreadfulStrikesTurn`. Dread Ambusher spends a use through `useHolder()` and `spendUse()`. New `modifiers/potent-spellcasting.js`: `potentReasons(activity)` returns a `who: "potent"` reason with `part: "@abilities.wis.mod"` for a level 0 spell whose `system.classIdentifier` is cleric or druid, while the actor has that class's Potent Spellcasting item. `advantage.js`: `onPreDamage()` adds it to the AC5E reasons, `chipText()` and `chipTooltip()` draw it. `damage-bonus.js`: `currentTurnKey()` exported. Settings `divineStrikeEnabled`, `primalStrikeEnabled`, `dreadfulStrikesEnabled`, `dreadAmbusherEnabled`, `potentSpellcastingEnabled`. Keys `Settings.<Name>`, `StrikeDice.*`, `Advantage.Potent`, `Advantage.PotentWhy`. See section 7z. | Roadmap entry 15. Each PHB strike is a separate damage activity with once per turn and the hit check manual, and the Potent Spellcasting items leave the Wisdom modifier to the player. |
@@ -29,6 +30,54 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zc. Parry and Combat Inspiration (0.9.17)
+
+### What was missing
+
+| Feature | Item | Missing |
+|---|---|---|
+| Parry, 2024 | Monster Manual `mmParry000000000`, identifier `parry`: one utility activity, reaction, condition "hit by a melee attack roll while holding a weapon", roll "Bonus AC" `@prof` | Adding the bonus to AC against that attack |
+| Parry, 2014 | SRD `kfi26Jy0VLXv9TTm`, same identifier: a utility activity with no formula, "adds 2 to its AC" in the text | The same |
+| Combat Inspiration | PHB `phbbrdCombatInsp`, identifier `combat-inspiration`: no activities, no effects | Everything |
+
+dnd5e 6 has no code for either, and neither do RSR, Midi QoL, CPR or Gambit's Premades (searched 2026-11-15).
+
+### Owner's choices (2026-11-15)
+
+- Offense isn't doubled on a Critical Hit. The rule says to add the number rolled.
+- When the bard who gave the die can't be found, the Combat Inspiration buttons still show.
+- Parry doesn't check that the monster holds a weapon or sees the attacker. That is left to the GM.
+
+### Parry
+
+A reaction by the attacked creature, built on the Shield helpers (section 7q). `reactorsAmongTargets()` gives the button to the GM for monsters no player owns and to a player for a monster they own. Shield's `allForGM` isn't used, since Parry is a monster feature.
+
+The attack must be melee. Monster natural weapons have the weapon type `natural`, which `isMeleeWeaponHit()` would miss, so `isMelee()` asks the attack's activity for its action type in the saved attack mode (`mwak` or `msak`) and refuses a ranged or thrown mode.
+
+The Battle Master's Parry maneuver has the same identifier. `isParryItem()` skips class features, the `maneuver` subtype, and items with a heal activity.
+
+`parryBonus()` evaluates the activity's roll formula with the monster's roll data when it is deterministic, so a monster's `@prof` gives its own Proficiency Bonus. The 2014 item has no formula, so the bonus comes from "adds N to its AC" in the description, else 2.
+
+The GM side checks the feature and that it hasn't parried this attack, then calls `changeTargetAC()` with the bonus. The entry is `refundable`, since nothing was spent.
+
+### Undo
+
+`restoreTargetAC()` in `reactions.js` is the reverse of `changeTargetAC()`. It checks every changed target still has the AC Parry left, so a Shield or a second change on top is never lost, then puts back the ACs, the roll's `options.target` when it still matches, and marks the entry `refunded`, all in one update.
+
+### Combat Inspiration
+
+The holder's Bardic Inspiration effect is found the way the Bardic Inspiration button finds it (`inspirationEffect()`, the effect names in the `bardicEffectNames` setting). `combatDie()` then looks for the bard. dnd5e's effects tray copies the bard's "Inspired" effect with `system.origin.activity` set to the bard's activity and `_stats.duplicateSource` to the bard's effect, and older effects carry the bard's item in `origin`. `giverOf()` follows each in turn, skipping compendium uuids and the holder itself. A bard found without `combat-inspiration` hides the buttons.
+
+**Defense** is a reaction like Shield, with `allForGM` so the GM can use it for an absent player. Shield's visibility rules apply: no button on a miss or Critical Hit the user can see, and a button on every attack when Attack Roll Visibility is "none". `prepare()` finds the die on the player's side, prompting if nothing names it. The GM side checks the effect is still on the creature, takes the die from the effect or the bard (`knownDie()`), or the player's pick when it is a Bardic Inspiration die, rolls it with Dice So Nice, raises the AC by the result with `changeTargetAC()`, and then deletes the effect. No undo: the die was rolled.
+
+**Offense** is a roll modifier on the holder's own damage card, after the other damage add-ons. It needs attack damage that isn't a known miss, and in 2014 a weapon. The die is rolled as a new `DamageRoll` with the type and properties of the card's first damage roll and no `isCritical`, so dnd5e doesn't double it, and saved with `addRollToMessage()`. `inheritDice()` isn't called: Great Weapon Fighting and the like change weapon dice, not this one. The effect is deleted after the roll is saved.
+
+### Limits
+
+- dnd5e tracks no reaction use, so neither Parry nor Defense checks the creature still has its reaction.
+- 2014 Defense is used before the creature knows whether it hits. The button still hides on a miss the user can see.
+- Not tested in Foundry when built.
 
 ## 7zb. Piercer, Crusher and Slasher (0.9.16)
 
@@ -87,7 +136,7 @@ The chips read "{target} took a Critical Hit from Crusher" and "{attacker} lande
 - Crusher doesn't check that the space is unoccupied, the same as Push.
 - The Critical Hit icons need the hit to be a Critical Hit on the card. A crit forced later by a reroll shows them once the card redraws.
 - Piercer has no undo, since the old die is gone.
-- Not tested in Foundry when built.
+- Tested by the owner in Foundry on 2026-11-15.
 
 ## 7za. Fighting styles, Elemental Adept and Healer (0.9.15)
 

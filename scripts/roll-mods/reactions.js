@@ -295,6 +295,43 @@ export async function changeTargetAC(message, indexes, delta, usedEntry) {
 }
 
 /**
+ * GM side: undo a changeTargetAC() entry (0.9.17, Parry). Only while each
+ * changed target still has the AC it left, so a later Shield on top isn't
+ * lost. Marks the entry refunded in the same update.
+ * @returns {Promise<boolean>}
+ */
+export async function restoreTargetAC(message, entryIndex, entry) {
+  const changes = entry?.acChanges ?? [];
+  if (!changes.length) return false;
+  const targets = foundry.utils.deepClone(message.system?.toObject?.()?.targets ?? message.system?.targets ?? []);
+  for (const { index, before, after } of changes) {
+    if (targets[index]?.ac !== after) return false;
+    targets[index].ac = before;
+  }
+  const update = { "system.targets": targets };
+
+  if (entry.rollTargetBefore !== null && entry.rollTargetBefore !== undefined) {
+    const rolls = getRolls(message);
+    const rollIndex = rolls.findIndex(isD20);
+    const roll = rolls[rollIndex];
+    if (roll && rollTarget(roll) === changes[0].after) {
+      const changed = Roll.fromData(roll.toJSON());
+      changed.options.target = entry.rollTargetBefore;
+      rolls[rollIndex] = changed;
+      const serialized = rolls.map(each => each.toJSON());
+      if (usesRsrFlagRolls(message)) update[`flags.${RSR_ID}.rolls`] = serialized;
+      else update.rolls = serialized;
+    }
+  }
+
+  const used = getUsedEntries(message);
+  used[entryIndex] = { ...used[entryIndex], refunded: true };
+  update[`flags.${MODULE_ID}.used`] = used;
+  await message.update(update);
+  return true;
+}
+
+/**
  * Could this user see the message's roll? The GM side's version of
  * isContentVisible, which only answers for the user whose browser asks.
  * Blind rolls are hidden from every player; whispers need the user in them.

@@ -69,6 +69,25 @@ When an attack roll targets your creature and it has the Shield spell ready with
 - Damage already rolled for that attack stays on the card, so the GM decides whether to apply it.
 - Magic Missile isn't an attack roll, so cast Shield against it from the sheet.
 
+### Parry button
+
+When a melee attack roll targets a monster with the Parry feature, the GM gets a Parry image under the attack roll. Click it and the monster's AC on that attack goes up by its Parry bonus (its Proficiency Bonus in the 2024 Monster Manual, usually 2 for older monsters), so the card shows hit or miss again. Added in version 0.9.17.
+
+- No button on an attack the GM can see already missed, or on a Critical Hit.
+- Whether the monster holds a weapon and can see the attacker is up to the GM.
+- Clicking the used marker undoes it.
+- Players who own a monster with Parry get the button for it too.
+
+### Combat Inspiration buttons
+
+A creature holding a Bardic Inspiration die from a College of Valor bard can spend it two more ways. Added in version 0.9.17.
+
+- Defense: when an attack roll targets the creature, a button under it rolls the die and adds it to the creature's AC against that attack. Same rules as Shield: no button on a miss you can see, and the GM gets it too.
+- Offense: after the creature hits, a button under its damage adds the die to the damage. It isn't doubled on a Critical Hit. With the 2014 rules it only shows on weapon damage.
+- Either one uses up the Bardic Inspiration effect.
+- The buttons hide when the bard who gave the die is known and doesn't have Combat Inspiration.
+- A GM must be connected for Defense.
+
 ### Protection, Warding Flare and Shadowy Dodge
 
 Each of these gives someone else's attack Disadvantage. You use them before the attack is rolled, through the feature's own button on your sheet, and the module puts an effect on the right creature that the attack reads. Added in version 0.9.9.
@@ -187,7 +206,7 @@ If you reroll an attack after its damage was already rolled, the damage doesn't 
 
 **Settings**
 
-- *Peerless Skill Button*, *Precision Attack Button*, *Indomitable Button*, *Heroic Inspiration Button*, *Cutting Words Button*, *Shield Button*: turn each one on or off.
+- *Peerless Skill Button*, *Precision Attack Button*, *Indomitable Button*, *Heroic Inspiration Button*, *Cutting Words Button*, *Shield Button*, *Parry Button*, *Combat Inspiration Buttons*: turn each one on or off.
 
 ### Sneak Attack button
 

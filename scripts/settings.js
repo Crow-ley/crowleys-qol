@@ -27,6 +27,9 @@ export function registerSettings() {
   toggle("cuttingWordsEnabled");
   // 0.9.6: Shield on an attack against the caster.
   toggle("shieldEnabled");
+  // 0.9.17: the monster's Parry, and both halves of Combat Inspiration.
+  toggle("parryEnabled");
+  toggle("combatInspirationEnabled");
   toggle("cunningStrikeAutoSaves", false);
   // 0.9.8: the GM's browser rolls Heat Metal's save and applies Heated Metal.
   toggle("heatMetalAutoSaves", false);

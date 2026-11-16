@@ -163,6 +163,14 @@
         "Name": "Shield Button",
         "Hint": "The owner of a creature an attack targets, and the GM, get a Shield button under the attack roll while the creature has the Shield spell ready and a slot to cast it. The click casts the spell (dnd5e asks which slot), puts its +5 AC effect on the caster, and raises the caster's AC on that attack so the card shows hit or miss again. When players can see hit or miss, there is no button on an attack that already missed. When they can't, it shows on every attack against the caster and the slot is spent either way. A GM must be connected, since the GM's Foundry changes the attack card."
       },
+      "ParryEnabled": {
+        "Name": "Parry Button",
+        "Hint": "A creature with the monster Parry feature gets a Parry button under a melee attack roll that targets it. The GM gets it for monsters no player owns. The click raises the creature's AC on that attack by its Parry bonus (the Proficiency Bonus in the 2024 Monster Manual, the number in the text for older monsters), so the card shows hit or miss again. Whether it holds a weapon and sees the attacker is up to the GM. The used marker undoes it. A GM must be connected."
+      },
+      "CombatInspirationEnabled": {
+        "Name": "Combat Inspiration Buttons",
+        "Hint": "A creature holding a Bardic Inspiration die from a College of Valor bard gets two more ways to spend it. Defense: a button under an attack roll that targets it rolls the die and adds it to its AC against that attack (the GM gets it too, as with Shield). Offense: a button under the damage of its own hit adds the die to the damage, not doubled on a Critical Hit. Either one removes the Bardic Inspiration effect. Hidden when the bard who gave the die is known and has no Combat Inspiration. A GM must be connected for Defense."
+      },
       "AuraOfCourage": {
         "Name": "Aura of Courage",
         "Hint": "With the 2024 rules, a Frightened creature inside an ally paladin's Aura of Courage (a paladin with the feature, same token disposition, within their aura, not Incapacitated) rolls attacks and ability checks without the Frightened disadvantage. The Frightened condition itself stays on the creature. A chip names the paladin. Only applies when the Frightened rule in Condition Rules is ticked."
@@ -326,6 +334,25 @@
       "Used": "{name} ({actor}): rolled {formula} for {result}, took {removed} off the roll.",
       "Undone": "{name} ({actor}): undone, the roll and the Bardic Inspiration use are back.",
       "Undo": "{name} ({actor}): rolled {formula} for {result}, took {removed} off the roll. Click to undo it and get the Bardic Inspiration use back."
+    },
+    "Parry": {
+      "Use": "{name} ({actor}): use it as a reaction. AC against this attack goes from {ac} to {after} (+{bonus}).",
+      "Used": "{name} ({actor}): AC {before} became {after} against this attack.",
+      "UsedNoAC": "{name} ({actor}): +{bonus} AC against this attack.",
+      "Undo": "{name} ({actor}): AC {before} became {after} against this attack. Click to undo it.",
+      "UndoNoAC": "{name} ({actor}): +{bonus} AC against this attack. Click to undo it.",
+      "Undone": "{name} ({actor}): undone.",
+      "Refused": "{name} couldn't be used on this attack. It may already show a Parry for that creature, or the attack isn't a melee attack against it."
+    },
+    "CombatInspiration": {
+      "Name": "Combat Inspiration",
+      "Flavor": "Combat Inspiration",
+      "DefenseUse": "{name} ({actor}): Combat Inspiration, Defense. Use your reaction to roll the die and add it to your AC of {ac} against this attack.",
+      "DefenseUsed": "Combat Inspiration ({actor}): rolled {formula} for {result}, AC {before} became {after} against this attack.",
+      "DefenseUsedNoAC": "Combat Inspiration ({actor}): rolled {formula} for {result} and added it to AC against this attack.",
+      "OffenseUse": "{name}: Combat Inspiration, Offense. Roll the die and add it to this hit's damage.",
+      "OffenseUsed": "Combat Inspiration: rolled {formula} for {result} extra damage.",
+      "Refused": "Combat Inspiration couldn't be used on this attack. The die may already be spent, or the attack no longer targets that creature."
     },
     "Shield": {
       "Use": "{name} ({actor}): cast it as a reaction. Your AC against this attack goes from {ac} to {after}, and stays +5 until the start of your next turn.",
