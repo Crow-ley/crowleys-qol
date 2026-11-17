@@ -1,28 +1,14 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { getUsedEntries, isAttackMessage } from "../rolls.js";
+import { setting, escape } from "../../util.js";
+import { getUsedEntries, isAttackMessage, resultKnown, misses, sourceOf } from "../rolls.js";
 import { reactorsAmongTargets, targetIndexesOf, changeTargetAC, restoreTargetAC, cannotReact } from "../reactions.js";
-import { attackVisibility, resultKnown, misses } from "./shield.js";
+import { shownChange } from "./shield.js";
 
-/**
- * PARRY (monster feature, both rules), a reaction on a melee attack (0.9.17)
- *
- * 2024: "hit by a melee attack roll while holding a weapon", the monster adds
- * its Proficiency Bonus to AC against that attack. 2014 (SRD): it adds a flat
- * number, usually 2, against one melee attack that would hit it.
- * The Monster Manual item's activity rolls that number as "Bonus AC", but
- * nothing adds it to the attack, so the card still says hit.
- *
- * Who gets the button follows reactorsAmongTargets(): the GM for monsters no
- * player owns, a player for monsters they own. The GM side raises the
- * monster's saved AC on the attack with changeTargetAC(), like Shield.
- * Holding a weapon and seeing the attacker are left to the GM (the owner's
- * choice). Undo puts the AC back, since nothing was spent.
- *
- * Visibility is Shield's: no button on a miss or a Critical Hit the user can
- * see, and a button on every melee attack when they can't. See How and Why 7zc.
- */
+// Parry (monster feature, both rules), a reaction on a melee attack (How and Why 7zc). The monster
+// adds its Proficiency Bonus (2024) or a flat number (2014) to AC against that attack. The item only
+// rolls the number, so the GM side raises the saved AC like Shield. Undo puts it back.
 
-/** The feature's identifier in the 2024 Monster Manual and the 2014 SRD. */
+/** Shared with the Battle Master's Parry maneuver, which isParryItem() skips. */
 const IDENTIFIER = "parry";
 
 /** The 2014 SRD item has no formula, only this number in its text. */
@@ -32,10 +18,7 @@ export const parry = {
   id: "parry",
   rollTypes: ["d20"],
   rules: ["modern", "legacy"],
-
-  enabled() {
-    return game.settings.get(MODULE_ID, "parryEnabled");
-  },
+  enabled: () => setting("parryEnabled"),
 
   /** Melee attack rolls with saved targets. Runs on the GM's side too. */
   appliesTo(message) {
@@ -56,17 +39,10 @@ export const parry = {
       if (!targets.length) continue;
       if (known && targets.every(target => misses(roll, target.ac))) continue;
       const ac = targets[0].ac;
-      sources.push({
-        actor,
-        source: {
-          uuid: feature.uuid,
-          name: feature.name,
-          img: feature.img,
-          label: game.i18n.format(`${I18N}.Parry.Use`, {
-            name: escape(feature.name), actor: escape(actor.name), bonus, ac, after: ac + bonus
-          })
-        }
+      const label = game.i18n.format(`${I18N}.Parry.Use`, {
+        name: escape(feature.name), actor: escape(actor.name), bonus, ac, after: ac + bonus
       });
+      sources.push({ actor, source: sourceOf(feature, label) });
     }
     return sources;
   },
@@ -95,7 +71,7 @@ export const parry = {
   },
 
   /** GM side: put the AC back. Refused once something else changed it. */
-  async undo({ message, entryIndex, entry }) {
+  undo({ message, entryIndex, entry }) {
     return restoreTargetAC(message, entryIndex, entry);
   },
 
@@ -112,22 +88,16 @@ export const parry = {
   }
 };
 
-/** Hover text with the AC numbers only for those allowed to see them, as Shield does. */
+/** Hover text, with the AC numbers only for those allowed to see them. */
 function tooltip(kind, entry) {
-  const change = entry.acChanges?.[0];
-  const actor = entry.actorUuid ? fromUuidSync(entry.actorUuid, { strict: false }) : null;
-  const showAC = game.user.isGM || !!actor?.isOwner || attackVisibility() === "all";
-  const data = { name: escape(entry.name ?? ""), actor: escape(entry.actorName ?? ""), bonus: entry.bonus ?? "" };
+  const data = { name: escape(entry.name), actor: escape(entry.actorName), bonus: entry.bonus ?? "" };
   if (entry.refunded) return game.i18n.format(`${I18N}.Parry.Undone`, data);
-  if (showAC && change) return game.i18n.format(`${I18N}.Parry.${kind}`, { ...data, before: change.before, after: change.after });
+  const change = shownChange(entry);
+  if (change) return game.i18n.format(`${I18N}.Parry.${kind}`, { ...data, before: change.before, after: change.after });
   return game.i18n.format(`${I18N}.Parry.${kind}NoAC`, data);
 }
 
-/**
- * Is this a melee attack? Read from the activity's action type for the mode
- * it was rolled in (mwak or msak), since monster natural weapons aren't
- * simpleM or martialM.
- */
+/** Read from the activity's action type (mwak or msak), since monster natural weapons aren't simpleM or martialM. */
 function isMelee(message) {
   const activity = message.getAssociatedActivity?.();
   const mode = message.system?.mode ?? "";
@@ -136,32 +106,22 @@ function isMelee(message) {
   return type.startsWith("m");
 }
 
-/** Did this creature already parry this attack? */
 function alreadyParried(actor, used) {
   return used.some(entry => entry.id === parry.id && entry.actorUuid === actor.uuid && !entry.refunded);
 }
 
-/** The monster's Parry feature, if it has one. */
 function parryFeature(actor) {
   return [...(actor.identifiedItems?.get(IDENTIFIER) ?? [])].find(isParryItem) ?? null;
 }
 
-/**
- * The Battle Master's Parry maneuver shares the identifier. It is a class
- * feature with a heal activity, so both mark it.
- */
+/** The Battle Master's maneuver is a class feature with a heal activity. */
 function isParryItem(item) {
   if (item.type !== "feat") return false;
   if (item.system.type?.value === "class" || item.system.type?.subtype === "maneuver") return false;
   return !item.system.activities?.some?.(activity => activity.type === "heal");
 }
 
-/**
- * The AC bonus: the reaction activity's roll formula (2024: @prof) with the
- * monster's roll data, else a number from "adds N to its AC" in the
- * description (2014 copies), else 2.
- * @returns {number}
- */
+/** The AC bonus: the activity's roll formula (2024: @prof), else "adds N to its AC" in the description, else 2. */
 function parryBonus(actor, feature) {
   const formula = feature.system.activities?.find?.(each => each.roll?.formula)?.roll?.formula;
   if (formula) {
@@ -178,9 +138,4 @@ function parryBonus(actor, feature) {
   const text = feature.system.description?.value ?? "";
   const match = text.match(/adds\s+(\d+)\s+to\s+its\s+AC/i);
   return match ? Number(match[1]) : FALLBACK;
-}
-
-/** Names go into tooltips, which Foundry draws as HTML. */
-function escape(text) {
-  return foundry.utils.escapeHTML(String(text ?? ""));
 }

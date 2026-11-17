@@ -1,10 +1,4 @@
-/**
- * DISTANCE HELPERS
- *
- * Measuring between tokens for rules like Cleave's "within 5 feet of the
- * first creature". The later range rules (long range, a foe next to a ranged
- * attacker) use the same measurement.
- */
+// Tokens: finding them and measuring between them.
 
 /** The token a chat message was spoken by, if it still exists. */
 export function speakerToken(message) {
@@ -12,7 +6,7 @@ export function speakerToken(message) {
   return game.scenes.get(scene)?.tokens.get(token) ?? null;
 }
 
-/** A token document from a UUID, or from a token placeable. */
+/** A token document from a UUID or from a token placeable. */
 export function tokenDocument(value) {
   if (!value) return null;
   if (typeof value === "string") {
@@ -22,19 +16,26 @@ export function tokenDocument(value) {
   return value.document ?? (value.documentName === "Token" ? value : null);
 }
 
+/** The token documents this user targets now. */
+export function userTargets() {
+  return [...(game.user.targets ?? [])].map(token => token.document).filter(Boolean);
+}
+
+/** The one token this user targets, or null with none or several. */
+export function oneTarget() {
+  const targets = userTargets();
+  return targets.length === 1 ? targets[0] : null;
+}
+
 /**
- * Where a token really is: its saved data. While Foundry v14 animates a move,
- * it copies the animated position into the TokenDocument on every frame
- * (Token#animateFrame merges the animation data into this.document), so
- * token.x and token.y are somewhere along the way. token._source already
- * holds the destination (0.9.3). Falls back to the token itself for plain
- * objects in tests.
+ * Where a token really is. Foundry v14 copies the animated position into the document on every
+ * frame of a move, so token.x and token.y are mid-slide. token._source holds the destination.
  */
 export function savedPosition(token) {
   return token?._source ?? token;
 }
 
-/** The centre of a token, in canvas pixels, at its saved position. */
+/** The centre of a token in canvas pixels, at its saved position. */
 export function tokenCenter(token) {
   const size = token.parent.grid.size;
   const { x, y, width, height } = savedPosition(token);
@@ -42,16 +43,9 @@ export function tokenCenter(token) {
 }
 
 /**
- * How far apart two tokens are, in the scene's units (usually feet), counted
- * the way the 5e rules count it on a grid: the distance between the nearest
- * squares the two tokens cover, using the scene's own diagonal rule. Two
- * tokens side by side are 5 feet apart. On a gridless scene it is the gap
- * between their edges, treating each token as a circle.
- *
- * Elevation is ignored. Tokens on different scenes are infinitely far apart.
- * Both tokens are measured at their saved positions (savedPosition), so a
- * token still sliding to where it was moved counts as already there.
- * @returns {number}
+ * The gap between two tokens in scene units, counted as the 5e rules count it: between the nearest
+ * squares they cover, with the scene's diagonal rule. Gridless: between their edges, as circles.
+ * Elevation is ignored. Tokens on different scenes are Infinity apart.
  */
 export function gapBetween(a, b) {
   if (!a || !b || a.parent !== b.parent) return Infinity;
@@ -64,8 +58,7 @@ export function gapBetween(a, b) {
     return Math.max(0, pixels) / grid.size * grid.distance;
   }
 
-  // getOccupiedGridSpaceOffsets(data) reads data.x, data.y, size and level
-  // before the document's own (animated) values.
+  // Passing _source makes Foundry read the saved position, not the animated one
   let best = Infinity;
   for (const p of a.getOccupiedGridSpaceOffsets(a._source ?? {})) {
     for (const q of b.getOccupiedGridSpaceOffsets(b._source ?? {})) {
@@ -76,12 +69,7 @@ export function gapBetween(a, b) {
   return best;
 }
 
-/**
- * The gap between two tokens (see gapBetween) in `units`, a dnd5e length
- * unit like "ft" or "m". The scene measures in its own units, which can
- * differ from a weapon's. Null when they can't be measured.
- * Moved here from advantage.js in 0.9.0 so reactions measure the same way.
- */
+/** gapBetween() in a dnd5e length unit like "ft" or "m". Null when it can't be measured. */
 export function gapIn(a, b, units) {
   const gap = gapBetween(a, b);
   if (!Number.isFinite(gap)) return null;
@@ -95,10 +83,7 @@ export function gapIn(a, b, units) {
   }
 }
 
-/**
- * Within this many feet. Half a foot of slack covers metric scenes, where
- * one 1.5 m square is 4.92 feet and two are 9.84.
- */
+/** Within this many feet. Half a foot of slack covers metric squares (1.5 m is 4.92 ft). */
 export function withinFeet(a, b, feet) {
   const gap = gapIn(a, b, "ft");
   return gap !== null && gap <= feet + 0.5;

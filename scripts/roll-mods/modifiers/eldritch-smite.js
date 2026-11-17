@@ -1,11 +1,12 @@
-import { MODULE_ID, I18N } from "../../constants.js";
-import { isDamageMessage, addRollToMessage, getUsedEntries, updateUsedEntry, rulesVersion } from "../rolls.js";
-import { askGM, registerSocketHandler } from "../../socket.js";
+import { I18N } from "../../constants.js";
+import { setting, escape } from "../../util.js";
+import { USED, isDamageMessage, addRollToMessage, getUsedEntries, updateUsedEntry, rulesVersion, sourceOf, rolledEntry } from "../rolls.js";
+import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { tokenDocument } from "../distance.js";
-import { rollExtraDamage, weaponOf, knownMiss, sizeAbove, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
-import { enchantedBy } from "../items.js";
+import { rollExtraDamage, weaponOf, knownMiss, sizeAbove, struckToken, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
+import { featureItem, enchantedBy } from "../items.js";
 
-// 0.9.13: Eldritch Smite on the hit's own roll, with Prone (How and Why 7y).
+// Eldritch Smite on the hit's own roll, with Prone (How and Why 7y).
 
 const IDENTIFIER = "eldritch-smite";
 const PACT_BLADE = "pact-of-the-blade";
@@ -13,13 +14,7 @@ const PACT_BLADE = "pact-of-the-blade";
 const TURN_FLAG = "eldritchSmiteTurn";
 
 function on() {
-  return game.settings.get(MODULE_ID, "eldritchSmiteEnabled") && rulesVersion() === "modern";
-}
-
-/** The actor's item with this identifier, skipping dnd5e's cached copies. */
-function featureItem(actor, identifier) {
-  const items = actor?.identifiedItems?.get(identifier) ?? actor?.items?.filter(item => item.system?.identifier === identifier) ?? [];
-  return [...items].find(item => !item.getFlag?.("dnd5e", "cachedFor")) ?? null;
+  return setting("eldritchSmiteEnabled") && rulesVersion() === "modern";
 }
 
 /** The Pact Magic slot, when one is left. */
@@ -33,8 +28,8 @@ function isMeleeWeapon(weapon) {
 }
 
 /**
- * The weapon bonded by Pact of the Blade's enchantment. With no weapon bonded
- * that way, any melee weapon counts, since the player may track the bond by hand.
+ * The weapon bonded by Pact of the Blade's enchantment. With no weapon bonded that way any melee
+ * weapon counts, since the player may track the bond by hand.
  */
 function isPactWeapon(actor, weapon) {
   if (!weapon) return false;
@@ -43,23 +38,12 @@ function isPactWeapon(actor, weapon) {
   return !bonded && isMeleeWeapon(weapon);
 }
 
-/** The creature hit: the first target saved on the damage roll, else the one targeted now. */
-function struckToken(message) {
-  const saved = (message.system?.targets ?? []).map(target => tokenDocument(target.token)).find(Boolean);
-  if (saved) return saved;
-  const current = [...(game.user.targets ?? [])].map(token => token.document).filter(Boolean);
-  return current.length === 1 ? current[0] : null;
-}
-
 export const eldritchSmite = {
   id: "eldritchSmite",
   rollType: "damage",
   rules: ["modern"],
   oncePerRoll: true,
-
-  enabled() {
-    return on();
-  },
+  enabled: on,
 
   findSource(actor, { message }) {
     if (!isDamageMessage(message) || knownMiss(message)) return null;
@@ -67,13 +51,8 @@ export const eldritchSmite = {
     const feature = featureItem(actor, IDENTIFIER);
     const slot = pactSlot(actor);
     if (!feature || !slot || usedThisTurn(actor, TURN_FLAG)) return null;
-    return {
-      uuid: feature.uuid,
-      name: feature.name,
-      img: feature.img,
-      uses: slot.left,
-      label: game.i18n.format(`${I18N}.EldritchSmite.Use`, { name: escape(feature.name), dice: `${1 + slot.level}d8`, left: slot.left })
-    };
+    const label = game.i18n.format(`${I18N}.EldritchSmite.Use`, { name: escape(feature.name), dice: `${1 + slot.level}d8`, left: slot.left });
+    return sourceOf(feature, label, { uses: slot.left });
   },
 
   async use({ message, rollIndex, actor, source }) {
@@ -86,22 +65,12 @@ export const eldritchSmite = {
       ui.notifications.warn(game.i18n.format(`${I18N}.EldritchSmite.NoSlot`, { name: source.name }));
       return;
     }
-    // Prone straight away on a Huge or smaller target; the marker undoes it
+    // Prone straight away on a Huge or smaller target. Its marker undoes it.
     const target = struckToken(message);
     const prone = !!target?.actor && !sizeAbove(target.actor, "huge");
 
     const roll = await rollExtraDamage(actor, message, rollIndex, `${1 + slot.level}d8`, { type: "force", flavor: source.name });
-    await addRollToMessage(message, roll, {
-      id: this.id,
-      name: source.name,
-      img: source.img,
-      text: `+${roll.total}`,
-      formula: roll.formula,
-      result: roll.total,
-      slot: slot.level,
-      prone,
-      target: target?.name ?? ""
-    });
+    await addRollToMessage(message, roll, rolledEntry(this.id, source, roll, { slot: slot.level, prone, target: target?.name ?? "" }));
 
     // Spent after the roll is saved, so a failure never costs the slot
     const pact = actor.system.spells.pact;
@@ -115,8 +84,7 @@ export const eldritchSmite = {
 
   usedTooltip(entry) {
     if (entry.kind === "prone") {
-      const target = escape(entry.target);
-      return game.i18n.format(`${I18N}.EldritchSmite.${entry.refunded ? "Undone" : "Prone"}`, { target });
+      return game.i18n.format(`${I18N}.EldritchSmite.${entry.refunded ? "Undone" : "Prone"}`, { target: escape(entry.target) });
     }
     const values = { name: escape(entry.name), formula: entry.formula ?? "", result: entry.result ?? "", level: entry.slot ?? "", target: escape(entry.target) };
     const used = game.i18n.format(`${I18N}.EldritchSmite.Used`, values);
@@ -137,19 +105,16 @@ export const eldritchSmite = {
 /*  GM side                                     */
 /* -------------------------------------------- */
 
-/** Knock the target Prone. Only the warlock's owner may ask, for a saved target, Huge or smaller. */
+/** Knock the target Prone for the warlock's owner: a saved target, Huge or smaller. */
 registerSocketHandler("eldritchSmiteProne", async ({ messageId, target }, user) => {
-  const message = typeof messageId === "string" ? game.messages.get(messageId) : null;
-  const actor = message ? ChatMessage.getSpeakerActor(message.speaker) : null;
-  if (!message || !isDamageMessage(message) || !actor?.testUserPermission?.(user, "OWNER")) return false;
+  const found = on() ? ownSpeaker(messageId, user) : null;
+  if (!found || !isDamageMessage(found.message) || !featureItem(found.actor, IDENTIFIER)) return false;
+  const { message } = found;
   const entries = getUsedEntries(message);
   const index = entries.findLastIndex(entry => entry.id === "eldritchSmite" && entry.prone && !entry.proneResult);
   if (index === -1) return false;
-
-  const token = tokenDocument(target) ?? (typeof target === "string" ? await fromUuid(target) : null);
-  if (token?.documentName !== "Token" || !token.actor) return false;
-  const saved = (message.system?.targets ?? []).map(each => each.token).filter(Boolean);
-  if (saved.length && !saved.includes(token.uuid)) return false;
+  const token = await requestedToken(message, target);
+  if (!token) return false;
 
   if (sizeAbove(token.actor, "huge")) {
     await updateUsedEntry(message, index, { proneResult: "tooBig" });
@@ -160,7 +125,7 @@ registerSocketHandler("eldritchSmiteProne", async ({ messageId, target }, user) 
     await updateUsedEntry(message, index, { proneResult: "already" });
     return;
   }
-  // A marker of its own with the Prone icon, which is the undo button. Saved first, so a second request does nothing
+  // A marker of its own with the Prone icon is the undo button. Saved first, so a second request does nothing.
   const used = getUsedEntries(message);
   used[index] = { ...used[index], proneResult: "prone" };
   used.push({
@@ -174,15 +139,15 @@ registerSocketHandler("eldritchSmiteProne", async ({ messageId, target }, user) 
     smiteIndex: index,
     refundable: true
   });
-  await message.update({ [`flags.${MODULE_ID}.used`]: used });
+  await message.update({ [USED]: used });
   await token.actor.toggleStatusEffect("prone", { active: true });
 });
 
 /** The player's undo: take the Prone off again. The damage and the slot stay. */
 registerSocketHandler("eldritchSmiteUndo", async ({ messageId, index }, user) => {
-  const message = typeof messageId === "string" ? game.messages.get(messageId) : null;
-  const actor = message ? ChatMessage.getSpeakerActor(message.speaker) : null;
-  if (!actor?.testUserPermission?.(user, "OWNER")) return false;
+  const found = ownSpeaker(messageId, user);
+  if (!found) return false;
+  const { message } = found;
   const entry = getUsedEntries(message)[index];
   if (entry?.id !== "eldritchSmite" || entry.kind !== "prone" || entry.refunded) return false;
 
@@ -191,15 +156,11 @@ registerSocketHandler("eldritchSmiteUndo", async ({ messageId, index }, user) =>
   const used = getUsedEntries(message);
   used[index] = { ...used[index], refunded: true };
   if (used[entry.smiteIndex]?.id === "eldritchSmite") used[entry.smiteIndex] = { ...used[entry.smiteIndex], proneResult: "undone" };
-  await message.update({ [`flags.${MODULE_ID}.used`]: used });
+  await message.update({ [USED]: used });
 });
 
 /** dnd5e's Prone condition icon. */
 function proneIcon() {
   const status = CONFIG.statusEffects?.find?.(effect => effect.id === "prone");
   return status?.img ?? CONFIG.DND5E?.conditionTypes?.prone?.img ?? "icons/svg/falling.svg";
-}
-
-function escape(text) {
-  return foundry.utils.escapeHTML(String(text ?? ""));
 }

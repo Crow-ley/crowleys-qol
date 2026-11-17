@@ -1,13 +1,15 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { addRollToMessage, getUsedEntries, updateUsedEntry, isDamageMessage, rulesVersion } from "../rolls.js";
-import { askGM, registerSocketHandler } from "../../socket.js";
-import { tokenDocument, speakerToken } from "../distance.js";
-import { rollExtraDamage, attackFor, damageTypeLabel, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
+import { setting, escape } from "../../util.js";
+import { addRollToMessage, getUsedEntries, updateUsedEntry, isDamageMessage, rulesVersion, sourceOf, rolledEntry } from "../rolls.js";
+import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
+import { speakerToken } from "../distance.js";
+import { featureItem } from "../items.js";
+import { rollExtraDamage, attackFor, damageTypeLabel, struckToken, usedThisTurn, markUsedThisTurn, ownTurn } from "../damage-bonus.js";
 import { MARKS } from "../marks.js";
 import { recklessEffect, strengthAttack, skipKeyHeld } from "./reckless-attack.js";
-import { untilYourNextTurn, pushToken } from "./weapon-masteries.js";
+import { untilYourNextTurn, pushToken, pushBack } from "./weapon-masteries.js";
 
-// 0.9.11: Brutal Strike, Advantage given up on a Reckless turn (How and Why 7w).
+// Brutal Strike: Advantage given up on a Reckless turn for extra damage and an effect (How and Why 7w).
 
 const IDENTIFIER = "brutal-strike";
 const IMPROVED = "improved-brutal-strike";
@@ -25,13 +27,7 @@ const BLOWS = [
 ];
 
 function on() {
-  return game.settings.get(MODULE_ID, "brutalStrikeEnabled") && rulesVersion() === "modern";
-}
-
-/** The actor's item with this identifier, skipping dnd5e's cached copies. */
-function featureItem(actor, identifier) {
-  const items = actor?.identifiedItems?.get(identifier) ?? actor?.items?.filter(item => item.system?.identifier === identifier) ?? [];
-  return [...items].find(item => !item.getFlag?.("dnd5e", "cachedFor")) ?? null;
+  return setting("brutalStrikeEnabled") && rulesVersion() === "modern";
 }
 
 function barbarianLevel(actor) {
@@ -45,18 +41,9 @@ function maxBlows(actor) {
 
 /** The class scale value, 1d10 or 2d10. */
 function brutalDice(actor) {
-  const scale = actor?.system?.scale?.barbarian?.[IDENTIFIER];
-  const formula = String(scale?.formula ?? "");
+  const formula = String(actor?.system?.scale?.barbarian?.[IDENTIFIER]?.formula ?? "");
   if (/^\d*d\d+$/.test(formula)) return formula;
   return barbarianLevel(actor) >= 17 ? "2d10" : "1d10";
-}
-
-/** In combat, only on the barbarian's own turn. */
-function ownTurn(actor) {
-  const combat = game.combats?.find(c => c.started && c.combatants?.some(each => each.actor === actor || each.actor?.uuid === actor.uuid));
-  if (!combat) return true;
-  const current = combat.combatant?.actor;
-  return current === actor || current?.uuid === actor.uuid;
 }
 
 /** Options the barbarian has: the Improved two from level 13. */
@@ -66,8 +53,8 @@ function availableBlows(actor) {
 }
 
 /**
- * The attack dialog's chip, off until clicked: gives up every Advantage for Brutal Strike.
- * Offered while Reckless is on or being asked about, once per turn.
+ * The attack dialog's chip, off until clicked: it gives up every Advantage for Brutal Strike.
+ * Offered while Reckless is on or being asked about, on the barbarian's own turn, once per turn.
  */
 export function brutalReasons(actor, activity, ability, mode, reasons) {
   if (!on() || !strengthAttack(activity, ability, mode)) return [];
@@ -81,8 +68,7 @@ export function brutalReasons(actor, activity, ability, mode, reasons) {
 /** Open the dialog for the chip, like Reckless (same client setting). */
 export function asksBrutal(reasons, config) {
   if (!reasons.some(reason => reason.who === "brutal")) return false;
-  if (!game.settings.get(MODULE_ID, "recklessAsk")) return false;
-  return !skipKeyHeld(config);
+  return setting("recklessAsk") && !skipKeyHeld(config);
 }
 
 /** Dialog clicks: Brutal Strike on declares Reckless, Reckless off drops Brutal Strike. */
@@ -95,8 +81,8 @@ export function linkBrutal(reasons, changed) {
 }
 
 /**
- * Did this attack give up its Advantage for Brutal Strike? The chip was on, or the
- * Reckless chip was clicked off; rolled normal, with no Disadvantage.
+ * Did this attack give up its Advantage for Brutal Strike? The chip was on, or the Reckless chip
+ * was clicked off, and it was rolled normal with no Disadvantage.
  */
 export function brutalForgone(roll) {
   const data = roll?.options?.[MODULE_ID];
@@ -115,19 +101,9 @@ function brutalFor(actor, message) {
   const item = featureItem(actor, IDENTIFIER);
   if (!item) return null;
   const attack = attackFor(message)?.roll;
-  if (!attack || !brutalForgone(attack)) return null;
-  // A miss against a known AC
-  if (attack.isFailure === true) return null;
-  if (usedThisTurn(actor, TURN_FLAG)) return null;
-  return item;
-}
-
-/** The creature hit: the first target saved on the damage roll, else the one targeted now. */
-function brutalTarget(message) {
-  const saved = (message.system?.targets ?? []).map(target => tokenDocument(target.token)).find(Boolean);
-  if (saved) return saved;
-  const current = [...(game.user.targets ?? [])].map(token => token.document).filter(Boolean);
-  return current.length === 1 ? current[0] : null;
+  // Not on a miss against a known AC
+  if (!attack || !brutalForgone(attack) || attack.isFailure === true) return null;
+  return usedThisTurn(actor, TURN_FLAG) ? null : item;
 }
 
 function blowName(key) {
@@ -139,20 +115,12 @@ export const brutalStrike = {
   rollType: "damage",
   rules: ["modern"],
   oncePerRoll: true,
-
-  enabled() {
-    return on();
-  },
+  enabled: on,
 
   findSource(actor, { message }) {
     const item = brutalFor(actor, message);
     if (!item) return null;
-    return {
-      uuid: item.uuid,
-      name: item.name,
-      img: item.img,
-      label: game.i18n.format(`${I18N}.Brutal.Use`, { name: escape(item.name), formula: brutalDice(actor), max: maxBlows(actor) })
-    };
+    return sourceOf(item, game.i18n.format(`${I18N}.Brutal.Use`, { name: escape(item.name), formula: brutalDice(actor), max: maxBlows(actor) }));
   },
 
   async use({ message, rollIndex, actor, source }) {
@@ -160,7 +128,7 @@ export const brutalStrike = {
       ui.notifications.warn(game.i18n.format(`${I18N}.Brutal.AlreadyUsed`, { name: source.name }));
       return;
     }
-    const target = brutalTarget(message);
+    const target = struckToken(message);
     if (!target) {
       ui.notifications.warn(game.i18n.format(`${I18N}.Brutal.NeedTarget`, { name: source.name }));
       return;
@@ -169,17 +137,7 @@ export const brutalStrike = {
     if (!blows) return;
 
     const roll = await rollExtraDamage(actor, message, rollIndex, brutalDice(actor), { flavor: source.name });
-    await addRollToMessage(message, roll, {
-      id: this.id,
-      name: source.name,
-      img: source.img,
-      text: `+${roll.total}`,
-      formula: roll.formula,
-      result: roll.total,
-      type: roll.options.type,
-      blows,
-      target: target.name
-    });
+    await addRollToMessage(message, roll, rolledEntry(this.id, source, roll, { type: roll.options.type, blows, target: target.name }));
     await markUsedThisTurn(actor, TURN_FLAG);
     // The GM's browser reads the chosen effects from the entry just saved
     const sent = await askGM("brutalStrike", { messageId: message.id, target: target.uuid });
@@ -217,7 +175,7 @@ function blowList(entry) {
   }).join(", ");
 }
 
-/** Ask which effects to use: one, or two different ones from level 17. */
+/** Ask which effects to use: one, or two different ones from level 17. Null if closed. */
 async function pickBlows(feature, blows, max, target) {
   const { DialogV2 } = foundry.applications.api;
   const rows = blows.map(blow => `<label class="crowleys-qol-strike">
@@ -261,27 +219,20 @@ async function pickBlows(feature, blows, max, target) {
 /*  GM side                                     */
 /* -------------------------------------------- */
 
-/**
- * Carry out the effects saved on the newest unapplied Brutal Strike entry.
- * Only the barbarian's owner may ask, against a creature saved as the roll's target.
- */
+/** Carry out the effects saved on the newest unapplied Brutal Strike entry, for the barbarian's owner. */
 registerSocketHandler("brutalStrike", async ({ messageId, target }, user) => {
-  const message = game.messages.get(messageId);
-  const actor = message ? ChatMessage.getSpeakerActor(message.speaker) : null;
-  if (!actor?.testUserPermission?.(user, "OWNER")) return false;
+  const found = on() ? ownSpeaker(messageId, user) : null;
+  if (!found || !isDamageMessage(found.message) || !featureItem(found.actor, IDENTIFIER)) return false;
+  const { message, actor } = found;
   const entries = getUsedEntries(message);
   const index = entries.findLastIndex(entry => entry.id === "brutalStrike" && !entry.applied);
   if (index === -1) return false;
-  const entry = entries[index];
-
-  const token = tokenDocument(target) ?? await fromUuid(target);
-  if (token?.documentName !== "Token" || !token.actor) return false;
-  const saved = (message.system?.targets ?? []).map(each => each.token).filter(Boolean);
-  if (saved.length && !saved.includes(token.uuid)) return false;
+  const token = await requestedToken(message, target);
+  if (!token) return false;
 
   // Allowed effects only, no repeats, never more than the barbarian's limit
   const allowed = availableBlows(actor).map(blow => blow.key);
-  const blows = [...new Set(entry.blows ?? [])].filter(key => allowed.includes(key)).slice(0, maxBlows(actor));
+  const blows = [...new Set(entries[index].blows ?? [])].filter(key => allowed.includes(key)).slice(0, maxBlows(actor));
   // Marked first, so a second request finds nothing to do
   await updateUsedEntry(message, index, { applied: true, blows });
 
@@ -320,11 +271,11 @@ async function placeBlow(key, actor, holder, message) {
     disabled: false,
     transfer: false,
     ...untilYourNextTurn(actor, "turnStart"),
+    showIcon: CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS,
     _stats: { duplicateSource: source?.uuid ?? null, compendiumSource: null },
     system: { origin: { item: item?.uuid ?? null, activity: activity?.uuid ?? null } },
     flags: { [MODULE_ID]: { brutal: key, brutalFrom: message.id, ...(row ? { mark: row.key } : {}) } }
   });
-  if (CONST.ACTIVE_EFFECT_SHOW_ICON?.ALWAYS !== undefined) data.showIcon = CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS;
 
   // One of each at a time: a new blow starts it over
   const old = holder.effects.filter(effect => effect.getFlag(MODULE_ID, "brutal") === key).map(effect => effect.id);
@@ -332,7 +283,7 @@ async function placeBlow(key, actor, holder, message) {
   return ActiveEffect.implementation.create(data, { parent: holder });
 }
 
-/** The effect an activity applies, like dnd5e's effect tray reads it. */
+/** The effect an activity applies, as dnd5e's effect tray reads it. */
 function activityEffect(activity) {
   const profile = activity?.applicableEffects?.[0] ?? activity?.effects?.[0];
   if (!profile) return null;
@@ -341,16 +292,13 @@ function activityEffect(activity) {
 
 /** The player's undo: push the target back and remove what Brutal Strike placed. The damage stays. */
 registerSocketHandler("brutalUndo", async ({ messageId, index }, user) => {
-  const message = game.messages.get(messageId);
-  const actor = message ? ChatMessage.getSpeakerActor(message.speaker) : null;
-  if (!actor?.testUserPermission?.(user, "OWNER")) return false;
+  const found = ownSpeaker(messageId, user);
+  if (!found) return false;
+  const { message } = found;
   const entry = getUsedEntries(message)[index];
   if (entry?.id !== "brutalStrike" || !entry.applied || entry.refunded) return false;
 
-  if (entry.pushed?.spaces) {
-    const token = await fromUuid(entry.pushed.token);
-    if (token) await token.update({ x: entry.pushed.from.x, y: entry.pushed.from.y, action: "displace" });
-  }
+  if (entry.pushed?.spaces) await pushBack(entry.pushed.token, entry.pushed.from);
   for (const { holder, id } of entry.placed ?? []) {
     const doc = await fromUuid(holder);
     const effect = doc?.effects?.get(id);
@@ -359,7 +307,3 @@ registerSocketHandler("brutalUndo", async ({ messageId, index }, user) => {
   }
   await updateUsedEntry(message, index, { refunded: true });
 });
-
-function escape(text) {
-  return foundry.utils.escapeHTML(String(text ?? ""));
-}

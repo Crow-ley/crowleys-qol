@@ -37,123 +37,48 @@ import { divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher } from "./ro
 import { initDamageDice } from "./roll-mods/damage-dice.js";
 import { piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical, initDamageFeats } from "./roll-mods/modifiers/damage-type-feats.js";
 
-/**
- * Entry point. Foundry loads this file because it is listed under
- * "esmodules" in module.json.
- *
- * "init" runs once, early, before the world data finishes loading.
- * It is the right place to register settings and hook listeners.
- */
+/** Roll modifiers. Buttons appear in this order. */
+const MODIFIERS = [
+  bardicInspiration, tacticalMind,
+  // Rerolls come after the d20 bonuses, so the bonuses can be added first
+  peerlessSkill, precisionAttack, indomitable, heroicInspiration, recklessLate, studiedAttacks,
+  // Masteries come after the bonuses, so a Graze waits until the attack has had its chance to hit
+  nick, graze, topple, cleave, slow, push, sap, vex, repellingBlast,
+  // Savage Attacker and Piercer reroll the weapon's own dice, so they come before the add-ons
+  savageAttacker, piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical,
+  sneakAttack, cunningStrike, brutalStrike, stunningStrike, divineSmite, eldritchSmite, huntersMark, hex,
+  colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, combatOffense,
+  chromaticOrb, multiRay, heatMetal, firearmReload, firearmReloadCard
+];
+
+/** Reactions on someone else's roll, drawn after the roller's own buttons. */
+const REACTIONS = [cuttingWords, shield, parry, combatDefense, lateDeclared];
+
 Hooks.once("init", () => {
-  // Printing the version makes it easy to confirm in the console (F12)
-  // that Foundry loaded the newest files and not a cached copy.
+  // The version in the console (F12) confirms Foundry loaded the newest files
   console.log(`${MODULE_ID} | Initializing Crowley's QoL v${game.modules.get(MODULE_ID)?.version}`);
   registerSettings();
-
-  // Every feature in this module is for dnd5e. If the world uses a
-  // different system, do nothing at all.
   if (game.system.id !== "dnd5e") return;
 
-  // Abilities that change a roll after it lands in chat.
-  // To add a new one, write a file in roll-mods/modifiers/ and register it here.
-  // Buttons appear in this order.
-  registerRollModifier(bardicInspiration);
-  registerRollModifier(tacticalMind);
-  // d20 bonuses and rerolls. Rerolls come last so the bonuses can be added first.
-  registerRollModifier(peerlessSkill);
-  registerRollModifier(precisionAttack);
-  registerRollModifier(indomitable);
-  registerRollModifier(heroicInspiration);
-  // 0.9.10: Reckless Attack after the roll, behind the lateAdvantage setting.
-  registerRollModifier(recklessLate);
-  // 0.9.10: Studied Attacks when the player can't see hit or miss.
-  registerRollModifier(studiedAttacks);
-  // Weapon masteries, after the bonuses so a Graze can wait until the attack
-  // has had its chance to hit.
-  registerRollModifier(nick);
-  registerRollModifier(graze);
-  registerRollModifier(topple);
-  registerRollModifier(cleave);
-  registerRollModifier(slow);
-  registerRollModifier(push);
-  registerRollModifier(sap);
-  registerRollModifier(vex);
-  // 0.9.13: Repelling Blast pushes on a hit with the enchanted cantrip.
-  registerRollModifier(repellingBlast);
-  // Savage Attacker rerolls the weapon's own dice, so it comes before the add-ons.
-  registerRollModifier(savageAttacker);
-  // 0.9.16: Piercer rerolls a die after Savage Attacker's reroll; the others follow.
-  registerRollModifier(piercer);
-  registerRollModifier(piercerCritical);
-  registerRollModifier(crusherPush);
-  registerRollModifier(crusherCritical);
-  registerRollModifier(slasher);
-  registerRollModifier(slasherCritical);
-  registerRollModifier(sneakAttack);
-  registerRollModifier(cunningStrike);
-  // 0.9.11: Brutal Strike on a Reckless hit that gave up Advantage.
-  registerRollModifier(brutalStrike);
-  // 0.9.12: Stunning Strike on a monk's hit.
-  registerRollModifier(stunningStrike);
-  registerRollModifier(divineSmite);
-  // 0.9.13: Eldritch Smite on a pact weapon hit.
-  registerRollModifier(eldritchSmite);
-  registerRollModifier(huntersMark);
-  registerRollModifier(hex);
-  registerRollModifier(colossusSlayer);
-  // 0.9.14: strike dice once per turn on a weapon hit.
-  registerRollModifier(divineStrike);
-  registerRollModifier(primalStrike);
-  registerRollModifier(dreadfulStrikes);
-  registerRollModifier(dreadAmbusher);
-  // 0.9.17: a Valor bard's die added to the holder's hit.
-  registerRollModifier(combatOffense);
-  registerRollModifier(chromaticOrb);
-  registerRollModifier(multiRay);
-  // 0.9.8: the save that puts Heated Metal on the target (marks.js reads it).
-  registerRollModifier(heatMetal);
-  // 0.9.9: reload icon under a firearm's newest attack once it has spent shots.
-  registerRollModifier(firearmReload);
-  // The same on the weapon's own card when it fired without an attack roll (Spread Fire).
-  registerRollModifier(firearmReloadCard);
-  // Reactions on someone else's roll (0.9.0). Drawn after the roller's own
-  // buttons; the GM's browser carries them out (reactions.js).
-  registerReaction(cuttingWords);
-  // 0.9.6: the attacked creature's own reaction, which raises its AC on the attack.
-  registerReaction(shield);
-  // 0.9.17: the monster's Parry and Combat Inspiration's Defense raise AC the same way.
-  registerReaction(parry);
-  registerReaction(combatDefense);
-  // 0.9.9: Protection, Warding Flare and Shadowy Dodge after the roll, behind a setting.
-  registerReaction(lateDeclared);
-  // Advantage and disadvantage chips at the start of each d20 row.
+  MODIFIERS.forEach(registerRollModifier);
+  REACTIONS.forEach(registerReaction);
+  // Advantage and disadvantage chips at the start of each roll row
   registerRowExtra(cardChips);
   initRollModifiers();
-  // The GM's notes and Undo button for masteries used on the wrong result.
   initMasteryNotes();
-  // Heat Metal's save on damage and the "dropped the object" button.
   initHeatMetal();
-  // 0.9.9: using Protection, Warding Flare or Shadowy Dodge places a mark the next attack reads.
   initDeclaredReactions();
-  // 0.9.10: using Steady Aim places its effect.
   initAimedAttacks();
-  // 0.9.12: saves rolled from a posted Stunning Strike card.
   initStunningStrike();
-  // Redraws attack cards when a firearm's loaded shots change.
   initFirearmReload();
-  // Advantage from conditions, Sap and Vex, automatic save failures, AC5E flags.
   initAdvantage();
-  // 0.9.15: dice modifiers from fighting styles, Elemental Adept and Healer.
   initDamageDice();
-  // 0.9.16: Enhanced Critical without a click, behind a setting.
   initDamageFeats();
-  // Token icons on creatures in a paladin's Aura of Protection, placed by the GM's browser.
   initAuraMarker();
-  // Requests from players for things only a GM may do (see socket.js).
-  // After initAdvantage, which registers the last handler.
+  // Last, since initAdvantage registers the final GM handler
   initSocket();
 
-  // One-time fixes to settings saved by older versions.
+  // One-time fixes to settings saved by older versions
   Hooks.once("ready", () => {
     migrateSettings().catch(err => console.error(`${MODULE_ID} | settings update failed`, err));
   });

@@ -1,12 +1,13 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { isDamageMessage, isSavingThrow, addUsedEntry, getUsedEntries, updateUsedEntry, rulesVersion } from "../rolls.js";
-import { askGM, registerSocketHandler } from "../../socket.js";
-import { tokenDocument } from "../distance.js";
-import { weaponOf, knownMiss, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
-import { findLinkedItem, changeSpent } from "../items.js";
+import { setting, escape, guard } from "../../util.js";
+import { isDamageMessage, isSavingThrow, addUsedEntry, getUsedEntries, updateUsedEntry, rulesVersion, sourceOf } from "../rolls.js";
+import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
+import { weaponOf, knownMiss, struckToken, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
+import { featureItem, findLinkedItem, changeSpent } from "../items.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 
-// 0.9.12: Stunning Strike, with the success half the PHB item leaves out (How and Why 7x).
+// Stunning Strike, with the success half the PHB item leaves out (How and Why 7x). Failure: Stunned.
+// Success: half Speed and Advantage on the next attack against the target.
 
 const IDENTIFIER = "stunning-strike";
 /** Actor flag: the turn Stunning Strike was used. */
@@ -15,13 +16,7 @@ const TURN_FLAG = "stunningStrikeTurn";
 const CARD_FLAG = "stunningFrom";
 
 function on() {
-  return game.settings.get(MODULE_ID, "stunningStrikeEnabled") && rulesVersion() === "modern";
-}
-
-/** The actor's item with this identifier, skipping dnd5e's cached copies. */
-function featureItem(actor) {
-  const items = actor?.identifiedItems?.get(IDENTIFIER) ?? actor?.items?.filter(item => item.system?.identifier === IDENTIFIER) ?? [];
-  return [...items].find(item => !item.getFlag?.("dnd5e", "cachedFor")) ?? null;
+  return setting("stunningStrikeEnabled") && rulesVersion() === "modern";
 }
 
 /** The feature's save activity. */
@@ -39,7 +34,7 @@ function focusLeft(item) {
   return Number(item?.system?.uses?.value ?? 0);
 }
 
-/** Unarmed Strike, or a Simple melee or Light Martial melee weapon (2024 Monk weapons). */
+/** 2024 Monk weapons: Unarmed Strike, Simple melee and Light Martial melee. dnd5e has no flag for it. */
 function isMonkWeapon(weapon) {
   if (!weapon) return false;
   if (weapon.identifier === "unarmed-strike" || weapon.system?.identifier === "unarmed-strike") return true;
@@ -48,59 +43,34 @@ function isMonkWeapon(weapon) {
   return type === "martialM" && !!weapon.system?.properties?.has?.("lgt");
 }
 
-/** The creature hit: the first target saved on the damage roll, else the one targeted now. */
-function struckToken(message) {
-  const saved = (message.system?.targets ?? []).map(target => tokenDocument(target.token)).find(Boolean);
-  if (saved) return saved;
-  const current = [...(game.user.targets ?? [])].map(token => token.document).filter(Boolean);
-  return current.length === 1 ? current[0] : null;
-}
-
 export const stunningStrike = {
   id: "stunningStrike",
   rollType: "damage",
   rules: ["modern"],
   oncePerRoll: true,
-
-  enabled() {
-    return on();
-  },
+  enabled: on,
 
   findSource(actor, { message }) {
     if (!isDamageMessage(message) || !isMonkWeapon(weaponOf(message)) || knownMiss(message)) return null;
-    const feature = featureItem(actor);
+    const feature = featureItem(actor, IDENTIFIER);
     if (!feature || !saveActivity(feature) || usedThisTurn(actor, TURN_FLAG)) return null;
-    const focus = focusItem(actor, feature);
-    if (!focus || focusLeft(focus) < 1) return null;
-    return {
-      uuid: feature.uuid,
-      name: feature.name,
-      img: feature.img,
-      uses: focusLeft(focus),
-      label: game.i18n.format(`${I18N}.Stunning.Use`, { name: escape(feature.name), uses: focusLeft(focus) })
-    };
+    const uses = focusLeft(focusItem(actor, feature));
+    if (uses < 1) return null;
+    return sourceOf(feature, game.i18n.format(`${I18N}.Stunning.Use`, { name: escape(feature.name), uses }), { uses });
   },
 
   async use({ message, actor, source }) {
-    const feature = featureItem(actor);
+    const feature = featureItem(actor, IDENTIFIER);
     const activity = saveActivity(feature);
     const focus = focusItem(actor, feature);
     if (!activity || !focus) return;
-    if (usedThisTurn(actor, TURN_FLAG)) {
-      ui.notifications.warn(game.i18n.format(`${I18N}.Stunning.AlreadyUsed`, { name: source.name }));
-      return;
-    }
-    if (focusLeft(focus) < 1) {
-      ui.notifications.warn(game.i18n.format(`${I18N}.Stunning.NoFocus`, { name: source.name }));
-      return;
-    }
+    const warn = key => ui.notifications.warn(game.i18n.format(`${I18N}.Stunning.${key}`, { name: source.name }));
+    if (usedThisTurn(actor, TURN_FLAG)) return warn("AlreadyUsed");
+    if (focusLeft(focus) < 1) return warn("NoFocus");
     const target = struckToken(message);
-    if (!target) {
-      ui.notifications.warn(game.i18n.format(`${I18N}.Stunning.NeedTarget`, { name: source.name }));
-      return;
-    }
+    if (!target) return warn("NeedTarget");
 
-    const auto = game.settings.get(MODULE_ID, "stunningStrikeAutoSaves");
+    const auto = setting("stunningStrikeAutoSaves");
     await addUsedEntry(message, {
       id: this.id,
       name: feature.name,
@@ -138,20 +108,17 @@ function openEntry(message) {
   return getUsedEntries(message).findLastIndex(entry => entry.id === "stunningStrike" && !entry.result);
 }
 
-/** GM rolls the save. Only the monk's owner may ask, against the roll's saved target. */
+/** The GM rolls the save for the monk's owner, against the roll's saved target. */
 registerSocketHandler("stunningStrikeSave", async ({ messageId, target }, user) => {
-  const message = typeof messageId === "string" ? game.messages.get(messageId) : null;
-  const actor = message ? ChatMessage.getSpeakerActor(message.speaker) : null;
-  if (!message || !isDamageMessage(message) || !actor?.testUserPermission?.(user, "OWNER")) return false;
+  const found = on() && setting("stunningStrikeAutoSaves") ? ownSpeaker(messageId, user) : null;
+  if (!found || !isDamageMessage(found.message)) return false;
+  const { message, actor } = found;
   const index = openEntry(message);
   if (index === -1 || getUsedEntries(message)[index].rolling) return false;
-  const activity = saveActivity(featureItem(actor));
+  const activity = saveActivity(featureItem(actor, IDENTIFIER));
   if (!activity) return false;
-
-  const token = tokenDocument(target) ?? (typeof target === "string" ? await fromUuid(target) : null);
-  if (token?.documentName !== "Token" || !token.actor) return false;
-  const saved = (message.system?.targets ?? []).map(each => each.token).filter(Boolean);
-  if (saved.length && !saved.includes(token.uuid)) return false;
+  const token = await requestedToken(message, target);
+  if (!token) return false;
 
   const ability = activity.save.ability?.first?.() ?? [...(activity.save.ability ?? [])][0] ?? "con";
   const dc = activity.save.dc.value;
@@ -166,10 +133,7 @@ registerSocketHandler("stunningStrikeSave", async ({ messageId, target }, user) 
   await updateUsedEntry(message, index, { result });
 });
 
-/**
- * Card mode: a save rolled from our posted card. The active GM applies the
- * outcome, once per creature.
- */
+/** Card mode: a save rolled from our posted card. The active GM applies the outcome, once per creature. */
 async function onSaveMessage(message) {
   if (!game.users.activeGM?.isSelf || !on() || !isSavingThrow(message)) return;
   const card = message.getOriginatingMessage?.();
@@ -197,18 +161,14 @@ async function onSaveMessage(message) {
   if (index !== -1) await updateUsedEntry(damage, index, { result });
 }
 
-/**
- * Failure: Stunned. Success: half Speed and the Advantage mark. Both last
- * until the start of the monk's next turn.
- * @returns {Promise<"stunned"|"slowed">}
- */
+/** Place Stunned on a failure or Slowed on a success, until the start of the monk's next turn. Returns which. */
 async function applyOutcome(activity, target, saved, card) {
   const effects = await activityEffects(activity);
   const stunned = effects.find(effect => effect.statuses?.has("stunned")) ?? null;
   const slowed = effects.find(effect => effect !== stunned) ?? null;
-  if (saved) await placeEffect(activity, target, slowed, "slowed", card);
-  else await placeEffect(activity, target, stunned, "stunned", card);
-  return saved ? "slowed" : "stunned";
+  const kind = saved ? "slowed" : "stunned";
+  await placeEffect(activity, target, saved ? slowed : stunned, kind, card);
+  return kind;
 }
 
 /** The effects the activity applies, read like dnd5e's tray. */
@@ -223,9 +183,7 @@ async function activityEffects(activity) {
 
 /** Copy the PHB effect onto the target, or build a plain one when the item has none. */
 async function placeEffect(activity, target, source, kind, card) {
-  const monk = activity.actor;
-  const name = game.i18n.localize(`${I18N}.Stunning.Effect.${kind}`);
-  const base = source?.toObject() ?? { name, img: activity.item?.img ?? null };
+  const base = source?.toObject() ?? { name: game.i18n.localize(`${I18N}.Stunning.Effect.${kind}`), img: activity.item?.img ?? null };
   delete base._id;
   if (!source) {
     base.system = kind === "stunned"
@@ -237,17 +195,18 @@ async function placeEffect(activity, target, source, kind, card) {
     disabled: false,
     transfer: false,
     origin: activity.uuid,
-    ...untilYourNextTurn(monk, "turnStart"),
+    ...untilYourNextTurn(activity.actor, "turnStart"),
+    showIcon: CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS,
     _stats: { duplicateSource: source?.uuid ?? null, compendiumSource: null },
     system: { origin: { item: activity.item?.uuid ?? null, activity: activity.uuid, message: card?.uuid ?? null } },
+    // The Slowed copy carries the mark that gives Advantage on the next attack
     flags: { [MODULE_ID]: { stunning: kind, ...(kind === "slowed" ? { mark: "stunningStrike" } : {}) } }
   });
-  if (CONST.ACTIVE_EFFECT_SHOW_ICON?.ALWAYS !== undefined) data.showIcon = CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS;
   if (data.system?.changes?.length && ActiveEffect.implementation.forApplication) {
     data.system.changes = await ActiveEffect.implementation.forApplication(data.system.changes, activity, target);
   }
 
-  // A new Stunning Strike starts the old one over; the tray's copy counts too
+  // A new Stunning Strike starts the old one over, and the tray's copy counts too
   const old = target.effects.filter(effect => effect.getFlag(MODULE_ID, "stunning") === kind
     || (source && effect._stats?.duplicateSource === source.uuid)).map(effect => effect.id);
   if (old.length) await target.deleteEmbeddedDocuments("ActiveEffect", old);
@@ -256,11 +215,5 @@ async function placeEffect(activity, target, source, kind, card) {
 
 /** Watch saves rolled from the posted card. Called from main.js during "init". */
 export function initStunningStrike() {
-  Hooks.on("createChatMessage", message => {
-    onSaveMessage(message).catch(err => console.error(`${MODULE_ID} | Stunning Strike: applying the save result failed`, err));
-  });
-}
-
-function escape(text) {
-  return foundry.utils.escapeHTML(String(text ?? ""));
+  Hooks.on("createChatMessage", guard("Stunning Strike: applying the save result", onSaveMessage));
 }

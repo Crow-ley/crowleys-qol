@@ -1,25 +1,16 @@
-/**
- * ITEM HELPERS
- *
- * Several class features spend a use of a different feature: Tactical Mind
- * spends Second Wind, Peerless Skill spends Bardic Inspiration and Precision
- * Attack spends a Superiority Die from Combat Superiority. These two helpers
- * find that other item and change its spent uses.
- */
+// Finding an actor's features and spending their uses.
+
+/** The actor's item with this identifier, skipping the copies dnd5e keeps for an item's Cast activity. */
+export function featureItem(actor, identifier) {
+  for (const item of actor?.identifiedItems?.get(identifier) ?? []) {
+    if (!item.getFlag("dnd5e", "cachedFor")) return item;
+  }
+  return null;
+}
 
 /**
- * Find the item a feature spends uses of.
- *
- * The Player's Handbook features have an activity whose consumption target
- * points at the other item. The target can be an item id, a compendium UUID,
- * or an identifier, so try each. If nothing matches, fall back to looking the
- * item up by its identifier.
- *
- * @param {Actor} actor
- * @param {Item} feature              The feature that spends the uses.
- * @param {string} fallbackIdentifier Identifier of the item to use when the
- *                                    feature doesn't point at one, like "second-wind".
- * @returns {Item|null}
+ * The item a feature spends uses of, like Second Wind for Tactical Mind. The PHB feature's activity
+ * has a consumption target naming it by item id, compendium UUID or identifier.
  */
 export function findLinkedItem(actor, feature, fallbackIdentifier) {
   for (const activity of feature.system.activities ?? []) {
@@ -35,10 +26,7 @@ export function findLinkedItem(actor, feature, fallbackIdentifier) {
   return actor.identifiedItems?.get(fallbackIdentifier)?.first() ?? null;
 }
 
-/**
- * Does `item` carry an active enchantment from a feature with this identifier?
- * dnd5e sets an applied enchantment's `origin` to the enchant activity's uuid (0.9.13).
- */
+/** Does `item` carry an applied enchantment from a feature with this identifier? */
 export function enchantedBy(item, identifier) {
   return !!item?.effects?.some(effect => {
     const applied = effect.isAppliedEnchantment ?? (effect.type === "enchantment" && effect.transfer);
@@ -47,7 +35,7 @@ export function enchantedBy(item, identifier) {
   });
 }
 
-/** The item behind an enchant activity uuid, or the actor's item with that id. */
+/** The item behind an enchantment's origin, which dnd5e sets to the enchant activity's uuid. */
 function enchantmentSource(item, origin) {
   const found = fromUuidSync(origin, { strict: false });
   const source = found?.item ?? (found?.documentName === "Item" ? found : null);

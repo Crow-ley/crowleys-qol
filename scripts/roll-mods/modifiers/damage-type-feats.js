@@ -1,29 +1,22 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { isDamageMessage, isDamage, getRolls, saveRolls, addRollToMessage, addUsedEntry, getUsedEntries, updateUsedEntry } from "../rolls.js";
-import { askGM, registerSocketHandler } from "../../socket.js";
-import { tokenDocument, speakerToken } from "../distance.js";
-import { knownMiss, isAttackDamage, attackFor, usedThisTurn, markUsedThisTurn, currentTurnKey } from "../damage-bonus.js";
+import { setting, escape, guard } from "../../util.js";
+import { isDamageMessage, isDamage, getRolls, saveRolls, addRollToMessage, addUsedEntry, getUsedEntries, updateUsedEntry, sourceOf, rolledEntry } from "../rolls.js";
+import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
+import { speakerToken } from "../distance.js";
+import { featureItem } from "../items.js";
+import { knownMiss, isAttackDamage, attackFor, struckToken, usedThisTurn, markUsedThisTurn, currentTurnKey } from "../damage-bonus.js";
 import { inheritDice } from "../damage-dice.js";
-import { pushToken, untilYourNextTurn } from "./weapon-masteries.js";
+import { pushToken, pushBack, untilYourNextTurn } from "./weapon-masteries.js";
 
-// 0.9.16: Piercer, Crusher and Slasher (How and Why 7zb).
+// Piercer, Crusher and Slasher (How and Why 7zb). Each has a once-per-turn icon under damage of its
+// type and a second icon on a Critical Hit.
 
-/** One row per feat: its damage type, PHB effect and once-per-turn flag. */
+/** One row per feat: its damage type, PHB effect id and once-per-turn flag. */
 const FEATS = {
   piercer: { type: "piercing", setting: "piercerEnabled", turn: "piercerTurn" },
   crusher: { type: "bludgeoning", setting: "crusherEnabled", turn: "crusherTurn", effect: "CTjreObHWTe57h75" },
   slasher: { type: "slashing", setting: "slasherEnabled", turn: "slasherTurn", effect: "JX3Krr0wbWihJ1RP" }
 };
-
-function on(feat) {
-  return game.settings.get(MODULE_ID, FEATS[feat].setting);
-}
-
-/** The actor's item with this identifier, skipping dnd5e's cached copies. */
-function featureItem(actor, identifier) {
-  const items = actor?.identifiedItems?.get(identifier) ?? actor?.items?.filter(item => item.system?.identifier === identifier) ?? [];
-  return [...items].find(item => !item.getFlag?.("dnd5e", "cachedFor")) ?? null;
-}
 
 /** Indexes of this message's damage rolls of one type. */
 function typedRolls(message, type) {
@@ -38,18 +31,10 @@ function isCritical(message, indexes) {
 
 /** The feat item when this damage is an attack hit of its type, else null. */
 function hitWith(actor, message, feat, { critical = false } = {}) {
-  if (!on(feat) || !isDamageMessage(message) || knownMiss(message) || !isAttackDamage(message)) return null;
+  if (!setting(FEATS[feat].setting) || !isDamageMessage(message) || knownMiss(message) || !isAttackDamage(message)) return null;
   const indexes = typedRolls(message, FEATS[feat].type);
   if (!indexes.length || (critical && !isCritical(message, indexes))) return null;
   return featureItem(actor, feat);
-}
-
-/** The creature hit: the first target saved on the damage roll, else the one targeted now. */
-function struckToken(message) {
-  const saved = (message.system?.targets ?? []).map(target => tokenDocument(target.token)).find(Boolean);
-  if (saved) return saved;
-  const current = [...(game.user.targets ?? [])].map(token => token.document).filter(Boolean);
-  return current.length === 1 ? current[0] : null;
 }
 
 function sizeIndex(actor) {
@@ -64,16 +49,11 @@ function canCrush(attacker, target) {
 }
 
 function source(item, key, values = {}) {
-  return {
-    uuid: item.uuid,
-    name: item.name,
-    img: item.img,
-    label: game.i18n.format(`${I18N}.DamageFeats.${key}`, { name: escape(item.name), ...values })
-  };
+  return sourceOf(item, game.i18n.format(`${I18N}.DamageFeats.${key}`, { name: escape(item.name), ...values }));
 }
 
-function needTarget(item) {
-  ui.notifications.warn(game.i18n.format(`${I18N}.DamageFeats.NeedTarget`, { name: item.name }));
+function warnUsed(item) {
+  ui.notifications.warn(game.i18n.format(`${I18N}.DamageFeats.AlreadyUsed`, { name: item.name }));
 }
 
 /** Give back the once-per-turn use, if it was spent this turn. */
@@ -119,10 +99,7 @@ export const piercer = {
 
   /** Reroll one die and keep the new number, whatever it is. */
   async use({ message, actor, source: item }) {
-    if (usedThisTurn(actor, FEATS.piercer.turn)) {
-      ui.notifications.warn(game.i18n.format(`${I18N}.DamageFeats.AlreadyUsed`, { name: item.name }));
-      return;
-    }
+    if (usedThisTurn(actor, FEATS.piercer.turn)) return warnUsed(item);
     const die = worstDie(message);
     if (!die) return;
     const rolls = getRolls(message);
@@ -139,19 +116,13 @@ export const piercer = {
     old.active = false;
     old.rerolled = true;
     term.results.splice(die.resultIndex + 1, 0, { result: value, active: true });
-    // Foundry internal, as in rerollD20
+    // Foundry internals, as in rerollD20
     roll._total = roll.total - die.value + value;
     roll._evaluated = true;
     rolls[die.rollIndex] = roll;
 
     await saveRolls(message, rolls, {
-      id: this.id,
-      name: item.name,
-      img: item.img,
-      text: `${die.value}→${value}`,
-      faces: die.faces,
-      from: die.value,
-      to: value
+      id: this.id, name: item.name, img: item.img, text: `${die.value}→${value}`, faces: die.faces, from: die.value, to: value
     });
     await markUsedThisTurn(actor, FEATS.piercer.turn);
   },
@@ -186,14 +157,7 @@ export const piercerCritical = {
     inheritDice(message, roll);
     await roll.evaluate();
     for (const term of roll.terms) term.options.flavor ??= item.name;
-    await addRollToMessage(message, roll, {
-      id: this.id,
-      name: item.name,
-      img: item.img,
-      text: `+${roll.total}`,
-      formula: roll.formula,
-      result: roll.total
-    });
+    await addRollToMessage(message, roll, rolledEntry(this.id, item, roll));
   },
 
   usedTooltip(entry) {
@@ -211,10 +175,7 @@ function weaponDie(message) {
 /*  Crusher and Slasher                         */
 /* -------------------------------------------- */
 
-/**
- * The four GM-side kinds. `crit` ones need a Critical Hit, `turn` ones are once per turn.
- * mark: the marks.js row the effect carries.
- */
+/** The four GM-side kinds. `crit` needs a Critical Hit, `turn` is once per turn, `mark` is the marks.js row. */
 const KINDS = {
   crusherPush: { feat: "crusher", turn: true },
   crusherCritical: { feat: "crusher", crit: true, mark: "crusher" },
@@ -238,12 +199,12 @@ function gmButton(kind) {
     },
 
     async use({ message, actor, source: item }) {
-      if (turn && usedThisTurn(actor, FEATS[feat].turn)) {
-        ui.notifications.warn(game.i18n.format(`${I18N}.DamageFeats.AlreadyUsed`, { name: item.name }));
+      if (turn && usedThisTurn(actor, FEATS[feat].turn)) return warnUsed(item);
+      const target = struckToken(message);
+      if (!target?.actor) {
+        ui.notifications.warn(game.i18n.format(`${I18N}.DamageFeats.NeedTarget`, { name: item.name }));
         return;
       }
-      const target = struckToken(message);
-      if (!target?.actor) return needTarget(item);
       if (kind === "crusherPush" && !canCrush(actor, target.actor)) {
         ui.notifications.warn(game.i18n.format(`${I18N}.DamageFeats.CrusherPush.TooBig`, { name: item.name, target: target.name }));
         return;
@@ -286,21 +247,18 @@ export const slasherCritical = gmButton("slasherCritical");
 /*  GM side                                     */
 /* -------------------------------------------- */
 
-/** Carry out a Crusher or Slasher button. Only the attacker's owner may ask, for a saved target. */
+/** Carry out a Crusher or Slasher button for the attacker's owner, on a saved target. */
 registerSocketHandler("damageFeat", async ({ kind, messageId, target }, user) => {
   const rule = KINDS[kind];
-  const message = typeof messageId === "string" ? game.messages.get(messageId) : null;
-  const actor = message ? ChatMessage.getSpeakerActor(message.speaker) : null;
-  if (!rule || !actor?.testUserPermission?.(user, "OWNER")) return false;
+  const found = rule ? ownSpeaker(messageId, user) : null;
+  if (!found) return false;
+  const { message, actor } = found;
   const item = hitWith(actor, message, rule.feat, { critical: rule.crit });
   if (!item) return false;
   // Once per hit for each kind, unless undone
   if (getUsedEntries(message).some(entry => entry.id === kind && !entry.refunded)) return false;
-
-  const token = tokenDocument(target) ?? (typeof target === "string" ? await fromUuid(target) : null);
-  if (token?.documentName !== "Token" || !token.actor) return false;
-  const saved = (message.system?.targets ?? []).map(each => each.token).filter(Boolean);
-  if (saved.length && !saved.includes(token.uuid)) return false;
+  const token = await requestedToken(message, target);
+  if (!token) return false;
   const entry = { id: kind, name: item.name, img: item.img, target: token.name };
 
   if (kind === "crusherPush") {
@@ -335,12 +293,12 @@ async function placeFeatEffect(kind, rule, item, actor, holder, message) {
   const base = phb?.toObject() ?? { name: item.name, img: item.img };
   delete base._id;
   const speed = kind === "slasher";
-  if (speed && (!phb || game.settings.get(MODULE_ID, "slasherAllSpeeds"))) {
-    // All speeds, the way Slow does it; -3 on a metric sheet
+  if (speed && (!phb || setting("slasherAllSpeeds"))) {
+    // All speeds, the way Slow does it. -3 on a metric sheet.
     const amount = holder.system.attributes?.movement?.units === "m" ? -3 : -10;
     base.system = { ...(base.system ?? {}), changes: [{ key: "system.attributes.movement.bonus", type: "add", value: String(amount) }] };
   }
-  // The marks change nothing, the roll reads them
+  // The marks change nothing: the roll reads them
   if (!speed) base.system = { ...(base.system ?? {}), changes: [] };
   if (rule.mark) base.name = game.i18n.format(`${I18N}.DamageFeats.CritEffect`, { name: base.name ?? item.name });
 
@@ -349,11 +307,11 @@ async function placeFeatEffect(kind, rule, item, actor, holder, message) {
     transfer: false,
     origin: item.uuid,
     ...untilYourNextTurn(actor, "turnStart"),
+    showIcon: CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS,
     _stats: { duplicateSource: phb?.uuid ?? null, compendiumSource: null },
     system: { origin: { item: item.uuid } },
     flags: { [MODULE_ID]: { damageFeat: kind, damageFeatFrom: message.id, ...(rule.mark ? { mark: rule.mark } : {}) } }
   });
-  if (CONST.ACTIVE_EFFECT_SHOW_ICON?.ALWAYS !== undefined) data.showIcon = CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS;
 
   // A new hit starts it over
   const old = holder.effects.filter(effect => effect.getFlag(MODULE_ID, "damageFeat") === kind).map(effect => effect.id);
@@ -363,16 +321,13 @@ async function placeFeatEffect(kind, rule, item, actor, holder, message) {
 
 /** The player's undo: move the target back, or remove the effect. The damage stays. */
 registerSocketHandler("damageFeatUndo", async ({ messageId, index }, user) => {
-  const message = typeof messageId === "string" ? game.messages.get(messageId) : null;
-  const actor = message ? ChatMessage.getSpeakerActor(message.speaker) : null;
-  if (!actor?.testUserPermission?.(user, "OWNER")) return false;
+  const found = ownSpeaker(messageId, user);
+  if (!found) return false;
+  const { message } = found;
   const entry = getUsedEntries(message)[index];
   if (!KINDS[entry?.id] || !entry.refundable || entry.refunded) return false;
 
-  if (entry.pushed?.spaces) {
-    const token = await fromUuid(entry.pushed.token);
-    if (token) await token.update({ x: entry.pushed.from.x, y: entry.pushed.from.y, action: "displace" });
-  }
+  if (entry.pushed?.spaces) await pushBack(entry.pushed.token, entry.pushed.from);
   if (entry.placed) {
     const holder = await fromUuid(entry.placed.holder);
     const effect = holder?.effects?.get(entry.placed.id);
@@ -390,9 +345,9 @@ const CRITICALS = [piercerCritical, crusherCritical, slasherCritical];
 /** Message and button pairs already started in this browser. */
 const started = new Set();
 
-/** With the setting on, the attacker's own browser clicks the Critical Hit icons itself. */
+/** With damageFeatsAutoCritical on, the attacker's own browser clicks the Critical Hit icons itself. */
 async function autoCritical(message) {
-  if (!game.settings.get(MODULE_ID, "damageFeatsAutoCritical") || !isDamageMessage(message)) return;
+  if (!setting("damageFeatsAutoCritical") || !isDamageMessage(message)) return;
   if (message.author?.id !== game.user.id) return;
   const actor = ChatMessage.getSpeakerActor(message.speaker);
   if (!actor?.isOwner) return;
@@ -402,20 +357,16 @@ async function autoCritical(message) {
     const found = button.findSource(actor, { message });
     if (!found) continue;
     started.add(key);
-    // Fresh copy each time, since the one before changed the message
+    // A fresh copy each time, since the one before changed the message
     await button.use({ message: game.messages.get(message.id) ?? message, actor, source: found });
   }
 }
 
 /** Watch new damage, and RSR's damage added to a card later. Called from main.js during "init". */
 export function initDamageFeats() {
-  const run = message => autoCritical(message).catch(err => console.error(`${MODULE_ID} | Enhanced Critical failed`, err));
+  const run = guard("Enhanced Critical", autoCritical);
   Hooks.on("createChatMessage", run);
   Hooks.on("updateChatMessage", (message, changes) => {
     if ("rolls" in changes || changes.flags?.rsreforged) run(message);
   });
-}
-
-function escape(text) {
-  return foundry.utils.escapeHTML(String(text ?? ""));
 }

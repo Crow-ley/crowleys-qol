@@ -1,18 +1,11 @@
 import { I18N } from "../constants.js";
 
-/**
- * DIE HELPERS
- *
- * Shared tools for working out which die an ability uses.
- */
+// Working out which die an ability uses.
 
-/** Matches a die formula like "d8" or "1d8". */
 const DIE_ONLY = /^\s*(\d*)d(4|6|8|10|12|20)\s*$/i;
-
-/** Finds a die formula inside longer text, like "Roll a d8 and add it". */
 const DIE_IN_TEXT = /\b(\d*d(?:4|6|8|10|12|20))\b/i;
 
-/** Turn "d8" or "1d8" into "1d8". Anything else becomes null. */
+/** "d8" or "1d8" becomes "1d8". Anything else is null. */
 export function normalizeDie(value) {
   if (typeof value !== "string") return null;
   const match = value.match(DIE_ONLY);
@@ -20,7 +13,7 @@ export function normalizeDie(value) {
   return `${match[1] || 1}d${match[2]}`;
 }
 
-/** Look through a flags object (a few levels deep) for a die formula. */
+/** Look through a flags object, a few levels deep, for a die formula. */
 export function searchFlagsForDie(flags, depth = 0) {
   if (!flags || typeof flags !== "object" || depth > 3) return null;
   for (const value of Object.values(flags)) {
@@ -30,24 +23,15 @@ export function searchFlagsForDie(flags, depth = 0) {
   return null;
 }
 
-/** Find something like "d8" written in plain text. */
+/** A die written in plain text, like "Roll a d8 and add it". */
 export function dieFromText(text) {
   if (typeof text !== "string") return null;
   return normalizeDie(text.match(DIE_IN_TEXT)?.[1]);
 }
 
 /**
- * Read a class scale value whose name contains `keyword`, such as the bard's
- * "inspiration" die. dnd5e stores these at actor.system.scale.<class>.<name>.
- *
- * A dice scale value also knows how many dice there are. The Battle Master's
- * "superiority" value is 4d8 at level 3, and a maneuver rolls one of those
- * dice, so pass `single: true` to read just the die ("d8" becomes "1d8").
- *
- * @param {Actor} actor
- * @param {string} keyword
- * @param {object} [options]
- * @param {boolean} [options.single=false]  Ignore the number of dice.
+ * A class scale value whose name contains `keyword` (actor.system.scale.<class>.<name>).
+ * `single` reads one die of a value like the Battle Master's 4d8.
  */
 export function dieFromScale(actor, keyword, { single = false } = {}) {
   const scale = actor?.system?.scale;
@@ -64,12 +48,7 @@ export function dieFromScale(actor, keyword, { single = false } = {}) {
   return null;
 }
 
-/**
- * Last resort: ask the player which die to roll.
- * @param {string} title  Dialog title.
- * @param {string[]} dice Choices, like ["d6", "d8"].
- * @returns {Promise<string|null>} A formula like "1d8", or null if closed.
- */
+/** Last resort: ask the player which die. Returns a formula like "1d8", or null if closed. */
 export async function promptForDie(title, dice = ["d6", "d8", "d10", "d12"]) {
   const { DialogV2 } = foundry.applications.api;
   const choice = await DialogV2.wait({

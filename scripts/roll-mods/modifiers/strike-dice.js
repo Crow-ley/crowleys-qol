@@ -1,24 +1,16 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { isDamageMessage, addRollToMessage } from "../rolls.js";
-import { changeSpent } from "../items.js";
+import { setting } from "../../util.js";
+import { isDamageMessage, addRollToMessage, rolledEntry } from "../rolls.js";
+import { featureItem, changeSpent } from "../items.js";
 import {
   rollExtraDamage, weaponOf, isAttackDamage, knownMiss, damageTargets,
   usedThisTurn, markUsedThisTurn, currentTurnKey
 } from "../damage-bonus.js";
 
-/**
- * STRIKE DICE (2024 rules, 0.9.14)
- *
- * Divine Strike (cleric), Primal Strike (druid), Dreadful Strikes (Fey
- * Wanderer ranger) and Dread Ambusher (Gloom Stalker ranger). Each adds a
- * scale value of dice to a weapon hit, once per turn. The Player's Handbook
- * gives each its own damage activity, which posts a separate card. These
- * buttons put the dice into the hit's own roll instead, so a Critical Hit
- * doubles them, and track once per turn.
- *
- * Dreadful Strikes is once per turn for each target. Dread Ambusher spends a
- * use of its activity.
- */
+// Strike dice (2024, How and Why 7z): Divine Strike, Primal Strike, Dreadful Strikes and Dread
+// Ambusher each add a scale value of dice to a hit once per turn. The PHB posts them as separate
+// cards. These buttons put the dice into the hit's own roll, so a Critical Hit doubles them.
+// Dreadful Strikes is once per turn for each target. Dread Ambusher spends a use of its activity.
 
 const DEFINITIONS = [
   {
@@ -43,7 +35,6 @@ const DEFINITIONS = [
   }
 ];
 
-/** A weapon hit. */
 function weaponHit(message) {
   return !!weaponOf(message);
 }
@@ -51,12 +42,6 @@ function weaponHit(message) {
 /** A weapon or Wild Shape form hit: any attack that isn't a spell. */
 function attackHit(message) {
   return !!weaponOf(message) || (isAttackDamage(message) && message.getAssociatedItem?.()?.type !== "spell");
-}
-
-/** The actor's item with this identifier, skipping dnd5e's cached copies. */
-function featureItem(actor, identifier) {
-  const items = actor?.identifiedItems?.get(identifier) ?? actor?.items?.filter(item => item.system?.identifier === identifier) ?? [];
-  return [...items].find(item => !item.getFlag?.("dnd5e", "cachedFor")) ?? null;
 }
 
 /** The scale value's dice like "1d8", or "" when the actor has none yet. */
@@ -133,24 +118,19 @@ function make(def) {
     rollType: "damage",
     rules: ["modern"],
     oncePerRoll: true,
-
-    enabled() {
-      return game.settings.get(MODULE_ID, def.setting);
-    },
+    enabled: () => setting(def.setting),
 
     findSource(actor, { message }) {
       if (!isDamageMessage(message) || !def.hit(message) || knownMiss(message)) return null;
       const feature = featureItem(actor, def.identifier);
-      if (!feature || !scaleDice(actor, def.scale) || spentThisTurn(def, actor, message)) return null;
-      if (def.spends) {
-        const found = useHolder(feature);
-        if (!(found?.uses?.value > 0)) return null;
-      }
+      const dice = feature ? scaleDice(actor, def.scale) : "";
+      if (!dice || spentThisTurn(def, actor, message)) return null;
+      if (def.spends && !(useHolder(feature)?.uses?.value > 0)) return null;
       return {
         uuid: feature.uuid,
         name: name(),
         img: feature.img,
-        label: game.i18n.format(`${I18N}.StrikeDice.Use`, { name: name(), dice: scaleDice(actor, def.scale) })
+        label: game.i18n.format(`${I18N}.StrikeDice.Use`, { name: name(), dice })
       };
     },
 
@@ -167,20 +147,13 @@ function make(def) {
         return;
       }
       const type = def.types.length > 1 ? await pickType(def, actor, name(), dice) : def.types[0];
-      if (!type) return; // closed or cancelled
+      // Closed or cancelled
+      if (!type) return;
 
       const roll = await rollExtraDamage(actor, message, rollIndex, `@${def.scale}`, { type, flavor: name() });
-      await addRollToMessage(message, roll, {
-        id: this.id,
-        name: name(),
-        img: feature.img,
-        text: `+${roll.total}`,
-        formula: roll.formula,
-        result: roll.total,
-        type
-      });
+      await addRollToMessage(message, roll, rolledEntry(this.id, { name: name(), img: feature.img }, roll, { type }));
 
-      // Spent after the roll is saved, so a failure never costs a use.
+      // Spent after the roll is saved, so a failure never costs a use
       if (holder) await spendUse(holder);
       if (def.perTarget) await markTargets(actor, def.flag, targetIds(message));
       else await markUsedThisTurn(actor, def.flag);

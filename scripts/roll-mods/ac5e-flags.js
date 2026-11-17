@@ -1,41 +1,12 @@
 import { MODULE_ID } from "../constants.js";
+import { setting } from "../util.js";
 import { askGM, registerSocketHandler } from "../socket.js";
 
-/**
- * AC5E FLAGS (0.8.0)
- *
- * DDB Importer writes some of its Active Effects for Automated Conditions 5e
- * (AC5E): a change whose key is a flag like
- *   flags.automated-conditions-5e.attack.disadvantage
- *   flags.automated-conditions-5e.grants.attack.advantage
- * and whose value says when it applies. AC5E runs those values as code. We
- * don't run any code. We read only the plain ones and turn them into reasons
- * for the advantage engine (advantage.js), so a world can work without AC5E.
- *
- * The key is flags.automated-conditions-5e.[grants.]<roll>.<kind>:
- *   roll   attack, save, check (ability checks, skills, tools) or damage.
- *   kind   advantage, disadvantage, bonus or criticalThreshold.
- *   grants On the target: it applies to rolls made against that creature.
- *          Only attack and damage, and only with exactly one target.
- * AC5E also accepts the short prefix flags.ac5e., so we do too.
- *
- * The value is split on ";" like AC5E does. What we accept:
- *   1, true (or nothing)   The condition. Any other condition, like
- *                          "isSpell" or "distance <= 5", means the change is
- *                          skipped, since only code could decide it.
- *   bonus=<formula>        For bonus: plain dice and numbers like -1d4 or
- *                          1d8[radiant], checked with Roll.validate.
- *   set=<number>           For criticalThreshold: a hit is critical on this
- *                          number or higher on the d20.
- *   once                   The effect is used up by the first roll it
- *                          applies to: deleted, or turned off when it comes
- *                          from an item, the same as AC5E does.
- * Any other keyword (optin, oncePerTurn, usesCount=, description=, ...)
- * means the change is skipped.
- *
- * While AC5E itself is active, nothing here runs: AC5E applies these flags
- * already, and a bonus would be added twice.
- */
+// AC5E flags (How and Why 7l): DDB Importer writes effect changes for Automated Conditions 5e, keyed
+//   flags.automated-conditions-5e.[grants.]<attack|save|check|damage>.<advantage|disadvantage|bonus|criticalThreshold>
+// AC5E runs their values as code. We never run code: only plain values become reasons for advantage.js.
+// Accepted, split on ";": a condition of nothing, true or a positive number, bonus=<plain dice formula>,
+// set=<1 to 20> for thresholds, and once. Anything else skips the change. Off while AC5E itself is active.
 
 const AC5E_ID = "automated-conditions-5e";
 const PREFIXES = [`flags.${AC5E_ID}.`, "flags.ac5e."];
@@ -44,14 +15,10 @@ const KINDS = { advantage: "advantage", disadvantage: "disadvantage", bonus: "bo
 
 /** Is the setting on, and AC5E itself not running? */
 export function ac5eFlagsOn() {
-  if (!game.settings.get(MODULE_ID, "ac5eFlags")) return false;
-  return !game.modules.get(AC5E_ID)?.active;
+  return setting("ac5eFlags") && !game.modules.get(AC5E_ID)?.active;
 }
 
-/**
- * Read an AC5E change key.
- * @returns {{ grants: boolean, roll: string, kind: string }|null}
- */
+/** Read an AC5E change key into { grants, roll, kind }, or null. */
 export function parseKey(key) {
   const text = String(key ?? "").trim();
   const prefix = PREFIXES.find(start => text.toLowerCase().startsWith(start));
@@ -65,11 +32,7 @@ export function parseKey(key) {
   return { grants, roll, kind: KINDS[kind] };
 }
 
-/**
- * A plain dice formula, or null. Only digits, d, + - * / ( ) and spaces,
- * plus flavour in square brackets like [radiant]. No @ references, no
- * functions, no words. Roll.validate then checks Foundry can read it.
- */
+/** A plain dice formula, or null: digits, d, + - * / ( ), spaces and [flavour]. No @ references or functions. */
 export function simpleFormula(text) {
   const formula = String(text ?? "").trim().replace(/^\+\s*/, "");
   if (!formula) return null;
@@ -83,11 +46,7 @@ export function simpleFormula(text) {
   return formula;
 }
 
-/**
- * Read an AC5E change value for one kind. Never runs it.
- * @returns {{ once: boolean, formula?: string, threshold?: number }|null}
- *   null when the value has anything we don't understand.
- */
+/** Read an AC5E change value for one kind into { once, formula?, threshold? }. Null for anything not understood. */
 export function parseValue(kind, raw) {
   const parts = String(raw ?? "").split(";").map(part => part.trim()).filter(Boolean);
   if (!parts.length) return null;
@@ -108,8 +67,7 @@ export function parseValue(kind, raw) {
     }
     conditions.push(part.toLowerCase());
   }
-  // The condition: nothing, true or a number other than 0. "0" and "false"
-  // switch the change off, and anything else is code.
+  // "0" and "false" switch the change off, and anything else is code
   if (conditions.length > 1) return null;
   if (conditions.length === 1 && !(conditions[0] === "true" || /^[1-9]\d*$/.test(conditions[0]))) return null;
 
@@ -135,10 +93,7 @@ function changesOf(effect) {
   return Array.isArray(changes) ? changes : [];
 }
 
-/**
- * Every AC5E change on the actor's active effects that we can read.
- * @returns {{ effect: ActiveEffect, key: object, value: object }[]}
- */
+/** Every AC5E change on the actor's active effects that we can read, as { effect, key, value }. */
 function readableChanges(actor) {
   const found = [];
   for (const effect of actor?.appliedEffects ?? []) {
@@ -153,20 +108,10 @@ function readableChanges(actor) {
 }
 
 /**
- * Reasons for one roll from AC5E flags. A reason is
- *   { key: "ac5e", who: "ac5e", kind, mode, source, uuid, grants?, target?,
- *     part?, threshold?, once? }
- *   kind       advantage, disadvantage, bonus or criticalThreshold.
- *   mode       1, -1, or 0 for a bonus or threshold.
- *   source     The effect's name, for the chip. (Not "effect": Sap and Vex
- *              use that for a uuid the attack deletes.)
- *   uuid       The effect's uuid, for "once" and for telling reasons apart.
- *   grants     True when the effect is on the target.
- *   part       A bonus's formula, added to the roll.
- *   threshold  The critical threshold.
- * @param {string} roll            attack, save, check or damage.
- * @param {Actor} actor            The creature rolling.
- * @param {TokenDocument|null} target  The one target, for grants.
+ * Reasons for one roll (attack, save, check or damage) from AC5E flags on the roller, and from
+ * `grants.` flags on the one target of an attack or damage roll. A reason is
+ * { key: "ac5e", who: "ac5e", kind, mode, source, uuid, grants?, target?, part?, threshold?, once? }.
+ * `source` is the effect's name. `effect` is taken: Sap and Vex use it for a uuid the attack deletes.
  */
 export function ac5eReasons(roll, actor, target = null) {
   if (!actor || !ac5eFlagsOn()) return [];
@@ -186,8 +131,7 @@ export function ac5eReasons(roll, actor, target = null) {
     reasons.push(reason);
   };
   for (const change of readableChanges(actor)) add(change, false);
-  // grants.save and grants.check would need to know who called for the
-  // roll, which a plain save or check doesn't say. Left out.
+  // grants.save and grants.check would need to know who called for the roll, so they are left out
   if (target?.actor && target.actor !== actor && (roll === "attack" || roll === "damage")) {
     for (const change of readableChanges(target.actor)) add(change, true);
   }
@@ -198,12 +142,7 @@ export function ac5eReasons(roll, actor, target = null) {
 /*  "once": using the effect up                 */
 /* -------------------------------------------- */
 
-/**
- * Does this effect have an AC5E change with "once" that we read? With
- * `grantsOnly`, only a grants. change counts: those are the only ones a
- * player legitimately asks the GM to use up, since a non-grants effect
- * sits on the roller, who owns it.
- */
+/** Does this effect have a readable "once" change? `grantsOnly` counts only grants. changes. */
 function hasOnce(effect, { grantsOnly = false } = {}) {
   return changesOf(effect).some(change => {
     const key = parseKey(change?.key);
@@ -212,17 +151,13 @@ function hasOnce(effect, { grantsOnly = false } = {}) {
   });
 }
 
-/** Delete the effect, or turn it off when it belongs to an item (like AC5E). */
+/** Delete the effect, or turn it off when it belongs to an item, as AC5E does. */
 async function useUp(effect) {
   if (effect.parent?.documentName === "Item") await effect.update({ disabled: true });
   else await effect.delete();
 }
 
-/**
- * After a roll is configured, use up every "once" effect behind a reason
- * that wasn't clicked off. The roller can change effects on actors they own.
- * Effects on a target they don't own go to the GM's client.
- */
+/** After a roll is configured, use up every "once" effect behind a reason that is still on. */
 export async function consumeOnce(rolls) {
   const uuids = new Set();
   for (const roll of rolls ?? []) {
@@ -241,11 +176,11 @@ export async function consumeOnce(rolls) {
 }
 
 /**
- * GM side of consumeOnce. The request only names effects, so only ones that
- * really carry a "once" grants. change are touched: effects made to be used
- * up by an attack against their holder. Nothing else can be removed this way.
+ * GM side. Only effects with a "once" grants. change are touched: a non-grants effect sits on the
+ * roller, who owns it, so a request for one is bogus.
  */
 async function onGMUseUp(data) {
+  if (!ac5eFlagsOn()) return false;
   for (const uuid of Array.isArray(data?.uuids) ? data.uuids.slice(0, 20) : []) {
     if (typeof uuid !== "string") continue;
     const effect = await fromUuid(uuid);
@@ -254,7 +189,7 @@ async function onGMUseUp(data) {
   }
 }
 
-/** Register the GM socket handler. Called during "init". */
+/** Register the GM handler. Called during "init". */
 export function initAc5eFlags() {
   registerSocketHandler("ac5eOnce", onGMUseUp);
 }

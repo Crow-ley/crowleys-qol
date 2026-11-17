@@ -1,58 +1,39 @@
 import { MODULE_ID } from "../constants.js";
 import { getRolls, isD20 } from "./rolls.js";
+import { tokenDocument, userTargets, oneTarget } from "./distance.js";
 import { inheritDice } from "./damage-dice.js";
 
-/**
- * DAMAGE BONUS HELPERS
- *
- * Shared by every button that adds to a weapon or attack damage roll:
- * Sneak Attack, Cunning Strike, Divine Smite, Hunter's Mark, Hex, Colossus
- * Slayer and Savage Attacker.
- */
+// Shared by every button that adds to a weapon or attack damage roll.
 
 /**
- * Roll extra damage dice, ready to add to the card with addRollToMessage().
- * Not saved here. The roll copies the damage roll's critical state, so dnd5e
- * doubles its dice on a crit with the same rules as the weapon.
- *
- * @param {string} formula            Like "3d6".
- * @param {object} [options]
- * @param {string} [options.type]     Damage type. Defaults to the damage roll's own type.
- * @param {string} [options.flavor]   Label for the dice in the breakdown.
- * @returns {Promise<Roll>}
+ * Roll extra damage dice, ready for addRollToMessage(). The roll copies the damage roll's critical
+ * state, so dnd5e doubles its dice on a crit. `type` defaults to the damage roll's own type.
  */
 export async function rollExtraDamage(actor, message, rollIndex, formula, { type, flavor } = {}) {
   const baseRoll = getRolls(message)[rollIndex];
   type ??= baseRoll.options.type;
 
-  // Bonus crit dice from features like Brutal Critical only belong on the weapon's roll.
+  // Bonus crit dice like Brutal Critical belong on the weapon's roll only
   const critical = foundry.utils.deepClone(baseRoll.options.critical ?? {});
   delete critical.bonusDice;
   delete critical.bonusDamage;
 
-  const DamageRoll = CONFIG.Dice.DamageRoll;
-  const roll = new DamageRoll(formula, actor.getRollData(), {
+  const roll = new CONFIG.Dice.DamageRoll(formula, actor.getRollData(), {
     type,
     types: type ? [type] : [],
     properties: baseRoll.options.properties,
     isCritical: baseRoll.isCritical,
     critical
   });
-  // 0.9.15: Great Weapon Fighting and the like reach these dice too
+  // Great Weapon Fighting and the like reach these dice too
   inheritDice(message, roll);
   await roll.evaluate();
   if (flavor) for (const term of roll.terms) term.options.flavor ??= flavor;
-  // No Dice So Nice call here: addRollToMessage() decides whether DSN shows it.
+  // No Dice So Nice call: addRollToMessage() decides whether it shows
   return roll;
 }
 
-/**
- * The attack this damage roll belongs to, if dnd5e can tell us.
- * On dnd5e 6 the attack and damage are separate messages that share an
- * originating message (the item card). dnd5e's own "roll damage" button
- * uses the newest attack from that card the same way.
- * @returns {{ message: ChatMessage, roll: Roll }|null}
- */
+/** The newest attack from the same item card as this damage roll: { message, roll }, or null. */
 export function attackFor(message) {
   const origin = message.getOriginatingMessage?.();
   if (!origin || origin === message) return null;
@@ -61,7 +42,7 @@ export function attackFor(message) {
   return roll ? { message: attack, roll } : null;
 }
 
-/** Did the attack miss an AC dnd5e knew about? No damage bonus applies then. */
+/** Did the attack miss an AC dnd5e knew about? */
 export function knownMiss(message) {
   return attackFor(message)?.roll.isFailure === true;
 }
@@ -71,13 +52,13 @@ export function isAttackDamage(message) {
   return message.getAssociatedActivity?.()?.type === "attack" || !!attackFor(message);
 }
 
-/** The weapon this message's roll was made with (Unarmed Strike is a weapon in dnd5e), or null. */
+/** The weapon this message's roll was made with, or null. Unarmed Strike is a weapon in dnd5e. */
 export function weaponOf(message) {
   const item = message.getAssociatedItem?.();
   return item?.type === "weapon" ? item : null;
 }
 
-/** "Piercing" for "piercing", or "" when there is no type. */
+/** "Piercing" for "piercing", or "" with no type. */
 export function damageTypeLabel(type) {
   const label = CONFIG.DND5E.damageTypes?.[type]?.label;
   return label ? game.i18n.localize(label) : "";
@@ -91,11 +72,7 @@ export function sizeAbove(actor, size) {
   return mine !== -1 && limit !== -1 && mine > limit;
 }
 
-/**
- * Is this a melee weapon hit? Melee weapon types end in "M" (simpleM,
- * martialM). A thrown melee weapon is a ranged attack, which dnd5e records
- * as the attack mode on the attack message.
- */
+/** A melee weapon hit: a simpleM or martialM weapon or Unarmed Strike, not thrown. */
 export function isMeleeWeaponHit(message) {
   const weapon = weaponOf(message);
   if (!weapon) return false;
@@ -105,20 +82,21 @@ export function isMeleeWeaponHit(message) {
   return type.endsWith("M") || weapon.identifier === "unarmed-strike";
 }
 
-/**
- * The creatures this damage is aimed at: the targets dnd5e saved on the
- * damage roll, or failing that the tokens this user targets now.
- * @returns {Actor[]}
- */
+/** The actors this damage is aimed at: the targets saved on the roll, else this user's targets. */
 export function damageTargets(message) {
   const saved = (message.system?.targets ?? [])
     .map(target => fromUuidSync(target.token ?? "", { strict: false })?.actor ?? fromUuidSync(target.actor ?? "", { strict: false }))
     .filter(Boolean);
   if (saved.length) return saved;
-  return [...(game.user.targets ?? [])].map(token => token.actor).filter(Boolean);
+  return userTargets().map(token => token.actor).filter(Boolean);
 }
 
-/** The spell (or item) with this identifier the actor concentrates on, if any. */
+/** The token hit: the first target saved on the roll, else the one targeted now. */
+export function struckToken(message) {
+  return (message.system?.targets ?? []).map(target => tokenDocument(target.token)).find(Boolean) ?? oneTarget();
+}
+
+/** The spell with this identifier the actor concentrates on, if any. */
 export function concentratingOn(actor, identifier) {
   for (const item of actor.concentration?.items ?? []) {
     if (item.identifier === identifier) return item;
@@ -127,10 +105,8 @@ export function concentratingOn(actor, identifier) {
 }
 
 /**
- * Does this target carry an effect with `status` that this caster put on it
- * with `item`? dnd5e marks effects applied from a concentration spell with
- * flags.dnd5e.dependentOn (the caster's concentration effect) and with
- * system.origin.activity (the activity on the caster's item).
+ * Does this target carry an effect with `status` that this caster put on it with `item`? dnd5e marks
+ * such effects with flags.dnd5e.dependentOn (the concentration effect) and system.origin.activity.
  */
 export function hasEffectFrom(target, status, actor, item) {
   const concentration = new Set([...(actor.concentration?.effects ?? [])].map(effect => effect.uuid));
@@ -143,37 +119,34 @@ export function hasEffectFrom(target, status, actor, item) {
 }
 
 /* -------------------------------------------- */
-/*  Once per turn                               */
+/*  Turns                                       */
 /* -------------------------------------------- */
 
-/**
- * A key for the current turn of a combat this actor is fighting in, or null
- * when they aren't in one. "Once per turn" means anyone's turn, so a
- * reaction attack on an enemy's turn counts separately.
- *
- * Only a started combat with this actor as a combatant counts. Up to 0.3.1
- * any started combat did, so an encounter left running in the tracker (even
- * one not tied to any scene, which Foundry shows everywhere) locked these
- * abilities for characters who weren't in it.
- */
-export function currentTurnKey(actor) {
-  const combat = game.combats?.find(c => c.started && c.combatants?.some(combatant =>
+/** The started combat this actor fights in, or undefined. One left running for others doesn't count. */
+export function combatOf(actor) {
+  return game.combats?.find(c => c.started && c.combatants?.some(combatant =>
     combatant.actor === actor || combatant.actor?.uuid === actor.uuid || combatant.actorId === actor.id));
-  if (!combat) return null;
-  return `${combat.id}.${combat.round}.${combat.turn}`;
 }
 
-/**
- * Has this actor already used the ability saved under `flag` this turn?
- * Always false outside combat.
- * @param {string} flag  Actor flag name under flags.crowleys-qol, like "sneakAttackTurn".
- */
+/** Outside combat always. In combat, only on the actor's own turn. */
+export function ownTurn(actor) {
+  const combat = combatOf(actor);
+  const current = combat?.combatant?.actor;
+  return !combat || current === actor || current?.uuid === actor.uuid;
+}
+
+/** A key for the current turn of the actor's combat, or null outside one. Any creature's turn counts. */
+export function currentTurnKey(actor) {
+  const combat = combatOf(actor);
+  return combat ? `${combat.id}.${combat.round}.${combat.turn}` : null;
+}
+
+/** Has the actor used the ability saved under this actor flag this turn? Always false outside combat. */
 export function usedThisTurn(actor, flag) {
   const key = currentTurnKey(actor);
   return !!key && actor.getFlag(MODULE_ID, flag) === key;
 }
 
-/** Remember that this actor used the ability saved under `flag` this turn. */
 export async function markUsedThisTurn(actor, flag) {
   const key = currentTurnKey(actor);
   if (key) await actor.setFlag(MODULE_ID, flag, key);

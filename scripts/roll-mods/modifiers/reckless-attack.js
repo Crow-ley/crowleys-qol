@@ -1,24 +1,20 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { isAttackMessage, rollModeIntoD20, rulesVersion } from "../rolls.js";
+import { setting, ruleOn, escape } from "../../util.js";
+import { isAttackMessage, rollModeIntoD20, rulesVersion, sourceOf } from "../rolls.js";
+import { featureItem } from "../items.js";
 import { markOf } from "../marks.js";
-import { usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
+import { usedThisTurn, markUsedThisTurn, ownTurn } from "../damage-bonus.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 
-// 0.9.10: Reckless Attack, declared on the first Strength attack of the turn (How and Why 7v).
+// Reckless Attack, declared on the first Strength attack of the turn (How and Why 7v).
 
 const IDENTIFIER = "reckless-attack";
 const ADVANTAGE = 1;
 /** Actor flag: the turn Reckless was last asked about. */
 const TURN_FLAG = "recklessTurn";
 
-function ruleOn() {
-  return new Set(game.settings.get(MODULE_ID, "conditionRules") ?? []).has("reckless");
-}
-
-/** The actor's Reckless Attack item, skipping dnd5e's cached copies. */
 export function recklessItem(actor) {
-  const items = actor?.identifiedItems?.get(IDENTIFIER) ?? actor?.items?.filter(item => item.system?.identifier === IDENTIFIER) ?? [];
-  return [...items].find(item => !item.getFlag?.("dnd5e", "cachedFor")) ?? null;
+  return featureItem(actor, IDENTIFIER);
 }
 
 /** The Reckless effect on the actor, placed by us or turned on by hand. */
@@ -33,30 +29,16 @@ export function strengthAttack(activity, ability, mode) {
   return (activity?.getActionType?.(mode) ?? activity?.actionType) === "mwak";
 }
 
-/** The started combat this actor fights in, or null. */
-function combatOf(actor) {
-  return game.combats?.find(combat => combat.started && combat.combatants?.some(c => c.actor === actor || c.actor?.uuid === actor.uuid)) ?? null;
-}
-
-/** In combat, only on the actor's own turn and once per turn. Outside combat, every time. */
-function canDeclare(actor) {
-  const combat = combatOf(actor);
-  if (!combat) return true;
-  const current = combat.combatant?.actor;
-  if (current !== actor && current?.uuid !== actor.uuid) return false;
-  return !usedThisTurn(actor, TURN_FLAG);
-}
-
 /**
- * The barbarian's own reasons for an attack: Advantage while Reckless is on,
- * or a chip that is off until clicked on the first Strength attack of the turn.
+ * The barbarian's own reasons for an attack: Advantage while Reckless is on, else a chip that is off
+ * until clicked. In combat that chip is offered on their own turn, once per turn.
  */
 export function recklessReasons(actor, activity, ability, mode) {
-  if (!ruleOn() || !strengthAttack(activity, ability, mode)) return [];
+  if (!ruleOn("reckless") || !strengthAttack(activity, ability, mode)) return [];
   const item = recklessItem(actor);
   const effect = recklessEffect(actor);
   if (effect) return [{ key: "reckless", mode: ADVANTAGE, who: "reckless", feature: item?.name ?? effect.name }];
-  if (!item || !canDeclare(actor)) return [];
+  if (!item || !ownTurn(actor) || usedThisTurn(actor, TURN_FLAG)) return [];
   return [{ key: "reckless", mode: ADVANTAGE, who: "reckless", feature: item.name, ask: true, off: true }];
 }
 
@@ -67,36 +49,32 @@ export function skipKeyHeld(config) {
   return !!pressed && !!event && ["skipDialogNormal", "skipDialogAdvantage", "skipDialogDisadvantage"].some(key => pressed(event, key));
 }
 
-/** Does this attack want the dialog opened to ask about Reckless? */
+/** Does this attack want the dialog opened to ask about Reckless? A key held to skip the dialog wins. */
 export function asksReckless(reasons, config) {
   if (!reasons.some(reason => reason.who === "reckless" && reason.ask)) return false;
-  if (!game.settings.get(MODULE_ID, "recklessAsk")) return false;
-  // A key held to skip the dialog wins
-  return !skipKeyHeld(config);
+  return setting("recklessAsk") && !skipKeyHeld(config);
 }
 
 /** Put Reckless on the barbarian until the start of their next turn. */
 export async function placeReckless(actor) {
   const item = recklessItem(actor);
   if (!item || !actor.isOwner || recklessEffect(actor)) return;
-  // The 2024 item carries a "Reckless" effect; the 2014 one has none
+  // The 2024 item carries a "Reckless" effect. The 2014 one has none.
   const source = item.effects.contents[0] ?? null;
-  const { start, duration } = untilYourNextTurn(actor, "turnStart");
   const base = source?.toObject() ?? {
     name: item.name,
     img: item.img,
-    description: game.i18n.format(`${I18N}.Reckless.Effect`, { actor: actor.name, feature: item.name })
+    description: game.i18n.format(`${I18N}.Reckless.Effect`, { actor: escape(actor.name), feature: escape(item.name) })
   };
   const data = foundry.utils.mergeObject(base, {
     disabled: false,
     transfer: false,
-    start,
-    duration,
+    ...untilYourNextTurn(actor, "turnStart"),
+    showIcon: CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS,
     _stats: { duplicateSource: source?.uuid ?? null, compendiumSource: null },
     system: { origin: { item: item.uuid } },
     flags: { [MODULE_ID]: { reckless: true } }
   });
-  if (CONST.ACTIVE_EFFECT_SHOW_ICON?.ALWAYS !== undefined) data.showIcon = CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS;
   await ActiveEffect.implementation.create(data, { parent: actor });
 }
 
@@ -114,23 +92,14 @@ export const recklessLate = {
   rollType: "d20",
   rules: ["modern", "legacy"],
   oncePerRoll: true,
-
-  enabled() {
-    return game.settings.get(MODULE_ID, "lateAdvantage") && ruleOn();
-  },
+  enabled: () => setting("lateAdvantage") && ruleOn("reckless"),
 
   findSource(actor, { message, roll }) {
     if (!isAttackMessage(message) || recklessEffect(actor)) return null;
     const asked = roll?.options?.[MODULE_ID]?.reasons?.some(reason => reason.who === "reckless" && reason.ask && reason.off);
     if (!asked || roll.options?.advantageMode === CONFIG.Dice.D20Roll.ADV_MODE.ADVANTAGE) return null;
     const item = recklessItem(actor);
-    if (!item) return null;
-    return {
-      uuid: item.uuid,
-      name: item.name,
-      img: item.img,
-      label: game.i18n.format(`${I18N}.Reckless.Late`, { name: escape(item.name) })
-    };
+    return item ? sourceOf(item, game.i18n.format(`${I18N}.Reckless.Late`, { name: escape(item.name) })) : null;
   },
 
   async use({ message, rollIndex, actor, source }) {
@@ -144,8 +113,7 @@ export const recklessLate = {
       kept: info.kept,
       cancelled: info.cancelled
     }));
-    if (!info) return;
-    await placeReckless(actor);
+    if (info) await placeReckless(actor);
   },
 
   usedTooltip(entry) {
@@ -153,7 +121,3 @@ export const recklessLate = {
     return game.i18n.format(`${I18N}.Reckless.${entry.cancelled ? "LateUsedCancelled" : "LateUsed"}`, data);
   }
 };
-
-function escape(text) {
-  return foundry.utils.escapeHTML(String(text ?? ""));
-}

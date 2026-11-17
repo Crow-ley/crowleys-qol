@@ -1,29 +1,13 @@
 import { MODULE_ID, I18N } from "./constants.js";
+import { tokenDocument } from "./roll-mods/distance.js";
 
-/**
- * GM QUERIES
- *
- * Some actions change documents a player doesn't own, like rolling an
- * enemy's saving throw and putting a condition on it. Players can't do that
- * themselves, and the module never fakes GM rights. Instead the player's
- * browser asks the active GM's browser to do it, and the GM side checks the
- * request before acting.
- *
- * Since 0.8.1 this uses Foundry's own User#query (v13+). Up to 0.8.0 it was
- * a module socket, where the player's client sent its own user id along and
- * the GM side had to take that on trust. With a query the server stamps the
- * real sender on the request, so `user` in a handler is who it says it is.
- * The GM's answer also comes back, so askGM() knows whether it was done.
- */
+// GM queries: a player's browser asks the active GM's browser to change something the player doesn't own.
+// Foundry's User#query stamps the real sender, so `user` in a handler is verified.
 
-/**
- * Action name to handler(data, user). Handlers still check everything they
- * are sent. A handler that returns false refused the request (0.9.0), and
- * askGM() then returns false too. Returning nothing counts as done.
- */
+/** Action name to handler(data, user). Returning false refuses; returning nothing counts as done. */
 const HANDLERS = new Map();
 
-/** Add a GM-side action. Called while the module's files load, before "init". */
+/** Add a GM-side action. Called while the files load, before "init". */
 export function registerSocketHandler(action, handler) {
   HANDLERS.set(action, handler);
 }
@@ -38,12 +22,7 @@ export function initSocket() {
   }
 }
 
-/**
- * Ask the active GM's browser to run an action, and wait for it. If this
- * user is that GM, it runs right here.
- * @returns {Promise<boolean>}  true once the GM side has done it, false when
- *   no GM is connected or the GM side failed or refused.
- */
+/** Ask the active GM's browser to run an action. True once done, false with no GM or when it failed or refused. */
 export async function askGM(action, data) {
   const gm = game.users.activeGM;
   if (!gm) {
@@ -61,4 +40,28 @@ export async function askGM(action, data) {
     console.error(`${MODULE_ID} | GM action ${action} failed`, err);
     return false;
   }
+}
+
+/* -------------------------------------------- */
+/*  Checks GM handlers share                    */
+/* -------------------------------------------- */
+
+/** The message and its speaker, when `user` owns that actor. Null otherwise. */
+export function ownSpeaker(messageId, user) {
+  const message = typeof messageId === "string" ? game.messages.get(messageId) : null;
+  const actor = message ? ChatMessage.getSpeakerActor(message.speaker) : null;
+  return actor?.testUserPermission(user, "OWNER") ? { message, actor } : null;
+}
+
+/** The token a request names, when it has an actor. */
+export async function tokenFrom(uuid) {
+  const token = typeof uuid === "string" ? tokenDocument(uuid) ?? await fromUuid(uuid) : null;
+  return token?.documentName === "Token" && token.actor ? token : null;
+}
+
+/** That token, when it is one of the roll's saved targets or the roll saved none. */
+export async function requestedToken(message, uuid) {
+  const token = await tokenFrom(uuid);
+  const saved = (message.system?.targets ?? []).map(target => target.token).filter(Boolean);
+  return token && saved.length && !saved.includes(token.uuid) ? null : token;
 }

@@ -1,59 +1,33 @@
-import { MODULE_ID, I18N } from "../../constants.js";
-import { getRolls, rollBonus, addBonusToRoll, updateUsedEntry, isAbilityCheck, rollTarget } from "../rolls.js";
+import { I18N } from "../../constants.js";
+import { setting } from "../../util.js";
+import { getRolls, rollBonus, addBonusToRoll, updateUsedEntry, isAbilityCheck, rollTarget, sourceOf, rolledEntry } from "../rolls.js";
 import { findLinkedItem, changeSpent } from "../items.js";
 
-/**
- * TACTICAL MIND (fighter, 2024 rules)
- *
- * When a fighter fails an ability check (skills and tools count), they can
- * roll 1d10 and add it. This costs a use of Second Wind, but only if the
- * check now succeeds.
- *
- * If the roll has a DC we can tell right away whether it succeeded, and only
- * spend the use when it did. If it has no DC, we spend the use and turn the
- * "used" marker into a refund button the player can click if the GM says
- * the check still failed.
- */
+// Tactical Mind (fighter, 2024): add 1d10 to a failed ability check. It costs a use of Second Wind
+// only when the check then succeeds. With no DC the use is spent and the marker becomes a refund button.
 export const tacticalMind = {
   id: "tacticalMind",
   rules: ["modern"],
   oncePerRoll: true,
+  enabled: () => setting("tacticalMindEnabled"),
 
-  enabled() {
-    return game.settings.get(MODULE_ID, "tacticalMindEnabled");
-  },
-
-  /** The character's Tactical Mind feature, if this roll is a failed check and Second Wind has a use left. */
   findSource(actor, { message, roll }) {
     if (!isAbilityCheck(message)) return null;
-
-    // With a DC we know whether the check failed. A check that already
-    // succeeds has nothing to fix.
+    // A check that already succeeds has nothing to fix
     const dc = rollTarget(roll);
     if (dc !== null && roll.total >= dc) return null;
 
-    // dnd5e gives every item an identifier. The 2024 Player's Handbook feature
-    // uses "tactical-mind", and items without one get it from their name.
     const feature = actor.identifiedItems?.get("tactical-mind")?.first();
     if (!feature) return null;
-    // The Player's Handbook Tactical Mind points at Second Wind, see findLinkedItem().
-    const secondWind = findLinkedItem(actor, feature, "second-wind");
-    const uses = secondWind?.system.uses?.value ?? 0;
+    const uses = findLinkedItem(actor, feature, "second-wind")?.system.uses?.value ?? 0;
     if (uses < 1) return null;
 
     const key = dc === null ? "UseNoDC" : "UseDC";
-    return {
-      uuid: feature.uuid,
-      name: feature.name,
-      img: feature.img,
-      label: game.i18n.format(`${I18N}.TacticalMind.${key}`, { name: feature.name, uses }),
-      uses
-    };
+    return sourceOf(feature, game.i18n.format(`${I18N}.TacticalMind.${key}`, { name: feature.name, uses }), { uses });
   },
 
-  /** Roll 1d10, add it to the check, and spend Second Wind if it should be spent. */
   async use({ message, rollIndex, actor, source: feature }) {
-    // Check again: another client may have spent the last use since the button was drawn.
+    // Another client may have spent the last use since the button was drawn
     const secondWind = findLinkedItem(actor, feature, "second-wind");
     if ((secondWind?.system.uses?.value ?? 0) < 1) {
       ui.notifications.warn(game.i18n.format(`${I18N}.TacticalMind.NoUses`, { name: feature.name }));
@@ -63,26 +37,14 @@ export const tacticalMind = {
     const roll = getRolls(message)[rollIndex];
     const dc = rollTarget(roll);
     const bonus = await rollBonus("1d10", game.i18n.localize(`${I18N}.TacticalMind.Flavor`));
-    const succeeded = dc !== null && roll.total + bonus.total >= dc;
+    // With a DC, spent only on a success, as the rules say
+    const spend = dc === null || roll.total + bonus.total >= dc;
 
-    // No DC: spend it now and let the player refund it.
-    // With a DC: spend it only on a success, as the rules say.
-    const spend = dc === null || succeeded;
+    await addBonusToRoll(message, rollIndex, bonus, rolledEntry(this.id, feature, bonus, {
+      formula: "1d10", itemUuid: secondWind.uuid, spent: spend, refundable: dc === null, refunded: false
+    }));
 
-    await addBonusToRoll(message, rollIndex, bonus, {
-      id: this.id,
-      name: feature.name,
-      img: feature.img,
-      text: `+${bonus.total}`,
-      formula: "1d10",
-      result: bonus.total,
-      itemUuid: secondWind.uuid,
-      spent: spend,
-      refundable: dc === null,
-      refunded: false
-    });
-
-    // Spent after the roll is saved, so a failure never costs a use for nothing.
+    // Spent after the roll is saved, so a failure never costs a use
     if (spend) await changeSpent(secondWind, 1);
     else ui.notifications.info(game.i18n.format(`${I18N}.TacticalMind.StillFailed`, { name: feature.name }));
   },
@@ -91,17 +53,13 @@ export const tacticalMind = {
   async refund({ message, entryIndex, entry }) {
     const secondWind = await fromUuid(entry.itemUuid);
     if (!secondWind) throw new Error(`Second Wind item ${entry.itemUuid} not found`);
-
-    // Mark the card first. If giving the use back then fails, the player
-    // loses one use, which is better than being able to refund twice.
+    // The card is marked first: losing a use is better than refunding twice
     await updateUsedEntry(message, entryIndex, { spent: false, refunded: true });
     await changeSpent(secondWind, -1);
   },
 
   usedTooltip(entry) {
-    let key = "Spent";
-    if (entry.refunded) key = "Refunded";
-    else if (!entry.spent) key = "NotSpent";
+    const key = entry.refunded ? "Refunded" : entry.spent ? "Spent" : "NotSpent";
     return game.i18n.format(`${I18N}.TacticalMind.${key}`, { name: entry.name, result: entry.result });
   },
 

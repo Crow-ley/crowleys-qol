@@ -1,43 +1,33 @@
-import { I18N, MODULE_ID } from "../../constants.js";
+import { I18N } from "../../constants.js";
+import { setting, escape } from "../../util.js";
 import { isAttackMessage, addUsedEntry } from "../rolls.js";
 
-/**
- * FIREARM RELOAD (0.9.9, both rules)
- *
- * A reload icon under the newest attack made with a firearm that has shots
- * spent. Two kinds of weapon count:
- *   - dnd5e's Reload or Firearm property with item uses (the DMG firearms):
- *     the click runs the weapon's own Reload activity, Shift for the bonus
- *     action one. No Reload activity: the uses are refilled directly.
- *   - Steinhardt's Guide Barrel or Artillery weapons, only while that module
- *     is on: the click opens its own reload, or with reloadWithoutAmmo on
- *     empties its emptyBarrels flag without asking for bullets.
- */
+// Firearm reload (both rules, How and Why 7u): a reload icon under the newest attack made with a
+// firearm that has shots spent. Two kinds of weapon count:
+//   - dnd5e's Reload or Firearm property with item uses (the DMG firearms). The click runs the
+//     weapon's own Reload activity, Shift for the bonus action one, or refills the uses directly.
+//   - Steinhardt's Guide Barrel or Artillery weapons, only while that module is on. The click opens
+//     its own reload, or with reloadWithoutAmmo sets its emptyBarrels flag to 0.
 
 const SGEH_ID = "sgeh-monkeydm";
 const IMG = "icons/weapons/ammunition/ammunition-bullets-round.webp";
-// How many recent messages to search for a weapon's newest attack.
+/** How many recent messages to search for a weapon's newest attack. */
 const LOOKBACK = 50;
 
-const safe = value => foundry.utils.escapeHTML(String(value ?? ""));
-
 function enabled() {
-  return game.settings.get(MODULE_ID, "firearmReloadEnabled");
+  return setting("firearmReloadEnabled");
 }
 
-/** Steinhardt's barrel weapons, read only while its module is on (its flags mean nothing otherwise). */
+/** Steinhardt's flags mean nothing while its module is off. */
 function isBarrelWeapon(item) {
   return !!game.modules.get(SGEH_ID)?.active && ["brl", "art"].some(key => item.system.properties?.has(key));
 }
 
-/**
- * Loaded and total shots, or null when the weapon doesn't track them.
- * @returns {{ kind: "uses"|"barrel", loaded: number, max: number }|null}
- */
+/** Loaded and total shots as { kind: "uses"|"barrel", loaded, max }, or null when the weapon doesn't track them. */
 export function shotsOf(item) {
   if (item?.type !== "weapon") return null;
   if (isBarrelWeapon(item)) {
-    // Steinhardt's own defaults when a flag is missing.
+    // Steinhardt's own defaults when a flag is missing
     const max = Number(item.getFlag(SGEH_ID, "barrelCount") ?? 1);
     const empty = Number(item.getFlag(SGEH_ID, "emptyBarrels") ?? 1);
     return { kind: "barrel", loaded: Math.max(0, max - empty), max };
@@ -53,16 +43,13 @@ function itemUuidOf(message) {
   return message.system?.item?.uuid ?? message.getFlag("dnd5e", "item.uuid");
 }
 
-/**
- * Uses without an attack roll, like Spread Fire's save, carry the icon on
- * the activity's own card. Attacks carry it under the attack roll.
- */
+/** An attack, or a use with no attack roll like Spread Fire's save, which carries the icon on its own card. */
 function isShotCard(message) {
   if (isAttackMessage(message)) return true;
   return message.type === "usage" && !!message.system?.activity?.type && message.system.activity.type !== "attack";
 }
 
-/** The newest card that fired this weapon: an attack, or a use with no attack roll. */
+/** The newest card that fired this weapon. */
 function latestShotWith(item) {
   const messages = game.messages.contents;
   const stop = Math.max(0, messages.length - LOOKBACK);
@@ -83,15 +70,10 @@ function byActivation(activities, type) {
   return activities.find(activity => activity.activation?.type === type);
 }
 
-/** Setting reloadWithoutAmmo: barrels refill without taking bullets from the inventory. */
-function freeBarrelReload() {
-  return game.settings.get(MODULE_ID, "reloadWithoutAmmo");
-}
-
 function labelFor(item, shots) {
   const data = { name: item.name, loaded: shots.loaded, max: shots.max };
   if (shots.kind === "barrel") {
-    return game.i18n.format(`${I18N}.FirearmReload.${freeBarrelReload() ? "UseBarrelFree" : "UseBarrel"}`, data);
+    return game.i18n.format(`${I18N}.FirearmReload.${setting("reloadWithoutAmmo") ? "UseBarrelFree" : "UseBarrel"}`, data);
   }
   const activities = reloadActivities(item);
   const action = byActivation(activities, "action");
@@ -117,7 +99,6 @@ export const firearmReload = {
   id: "firearmReload",
   rules: ["modern", "legacy"],
   oncePerRoll: true,
-
   enabled,
 
   findSource(actor, { message }) {
@@ -131,8 +112,8 @@ export const firearmReload = {
       return;
     }
 
-    if (shots.kind === "barrel" && freeBarrelReload()) {
-      // Steinhardt's flag; its loaded ammunition stays as it was.
+    if (shots.kind === "barrel" && setting("reloadWithoutAmmo")) {
+      // Steinhardt's flag. Its loaded ammunition stays as it was.
       await item.setFlag(SGEH_ID, "emptyBarrels", 0);
       await announce(message, item);
     } else if (shots.kind === "barrel") {
@@ -141,7 +122,7 @@ export const firearmReload = {
       const activities = reloadActivities(item);
       const activity = (event?.shiftKey ? byActivation(activities, "bonus") : byActivation(activities, "action"))
         ?? activities[0];
-      // No click event for dnd5e: it would read the wrong card's id from it (see CLAUDE.md, rollFromCard).
+      // No click event for dnd5e: it would read the wrong card's id from it
       if (activity) await activity.use({}, { configure: false });
       else {
         await item.update({ "system.uses.spent": 0 });
@@ -149,16 +130,11 @@ export const firearmReload = {
       }
     }
 
-    // A closed dialog or a refused activity leaves the weapon as it was.
+    // A closed dialog or a refused activity leaves the weapon as it was
     const after = shotsOf(item)?.loaded ?? shots.loaded;
     if (after <= shots.loaded) return;
     await addUsedEntry(message, {
-      id: this.id,
-      name: item.name,
-      img: IMG,
-      text: `${after}/${shots.max}`,
-      loaded: after,
-      max: shots.max
+      id: this.id, name: item.name, img: IMG, text: `${after}/${shots.max}`, loaded: after, max: shots.max
     });
   },
 
@@ -167,7 +143,7 @@ export const firearmReload = {
   }
 };
 
-/** At the bottom of the weapon's own card, for uses with no attack roll (Spread Fire's save). */
+/** At the bottom of the weapon's own card, for uses with no attack roll. */
 export const firearmReloadCard = {
   ...firearmReload,
   id: "firearmReloadCard",
@@ -178,11 +154,7 @@ export const firearmReloadCard = {
   }
 };
 
-/**
- * Steinhardt's own reload, the action behind its "Reload Barrel" card button.
- * It asks for the ammunition, spends bullets and posts its own chat line.
- * @returns {Promise<boolean>} false when it isn't available.
- */
+/** Steinhardt's own reload, the action behind its "Reload Barrel" card button. False when it isn't available. */
 async function barrelReload(message, item, event) {
   const action = dnd5e.dataModels?.chatMessage?.UsageMessageData?.metadata?.actions?.sgehReload;
   const activity = message.getAssociatedActivity?.();
@@ -190,7 +162,7 @@ async function barrelReload(message, item, event) {
     ui.notifications.warn(game.i18n.format(`${I18N}.FirearmReload.NoBarrelReload`, { name: item.name }));
     return false;
   }
-  // dnd5e calls these actions on the usage card's data; it only reads the activity.
+  // dnd5e calls these actions on the usage card's data, and it only reads the activity
   const usage = message.getOriginatingMessage?.();
   const system = usage?.type === "usage" && usage.system?.activity ? usage.system : { activity };
   await action.call(system, event, null);
@@ -204,7 +176,7 @@ async function announce(message, item) {
     speaker: source.speaker,
     whisper: source.whisper,
     blind: source.blind,
-    content: `<p>${game.i18n.format(`${I18N}.FirearmReload.Reloaded`, { name: safe(item.name) })}</p>`
+    content: `<p>${game.i18n.format(`${I18N}.FirearmReload.Reloaded`, { name: escape(item.name) })}</p>`
   });
 }
 
@@ -212,11 +184,7 @@ async function announce(message, item) {
 /*  Keeping the icon on the right card          */
 /* -------------------------------------------- */
 
-/**
- * Shots change after a card is drawn (Steinhardt marks a barrel empty after
- * the attack posts, a reload happens from the sheet), so redraw the cards
- * that show the icon and the weapon's newest attack card.
- */
+/** Shots change after a card is drawn, so redraw the cards that show the icon and the weapon's newest shot. */
 export function initFirearmReload() {
   const pending = new Set();
   const flush = foundry.utils.debounce(() => {
@@ -234,7 +202,7 @@ export function initFirearmReload() {
     if (foundry.utils.hasProperty(changes, "system.uses.spent")
       || foundry.utils.hasProperty(changes, `flags.${SGEH_ID}.emptyBarrels`)) queue(item);
   });
-  // A new shot takes the icon away from the weapon's previous card.
+  // A new shot takes the icon away from the weapon's previous card
   Hooks.on("createChatMessage", message => {
     if (isShotCard(message)) queue(message.getAssociatedItem?.());
   });
@@ -252,12 +220,12 @@ function refreshCards(uuid) {
     if (id) ids.add(id);
   }
   const latest = latestShotWith(item);
-  // An attack shows as a summary row on its activity's card when it has one; a usage card is its own origin.
+  // An attack shows as a summary row on its activity's card. A usage card is its own origin.
   if (latest) ids.add(latest.getOriginatingMessage?.()?.id ?? latest.id);
 
   for (const id of ids) {
     const message = game.messages.get(id);
-    // Only cards already drawn: Foundry would add a missing one to the end of the log.
+    // Only cards already drawn: Foundry would add a missing one to the end of the log
     if (!message || !document.querySelector(`.chat-message[data-message-id="${id}"]`)) continue;
     ui.chat?.updateMessage(message);
   }

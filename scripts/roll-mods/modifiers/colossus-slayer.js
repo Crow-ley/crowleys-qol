@@ -1,20 +1,11 @@
-import { MODULE_ID, I18N } from "../../constants.js";
-import { isDamageMessage, addRollToMessage } from "../rolls.js";
+import { I18N } from "../../constants.js";
+import { setting } from "../../util.js";
+import { isDamageMessage, addRollToMessage, rolledEntry } from "../rolls.js";
 import { rollExtraDamage, weaponOf, knownMiss, damageTargets, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
 
-/**
- * COLOSSUS SLAYER (Hunter ranger, 2024 rules)
- *
- * Once per turn, a weapon hit deals an extra 1d8 if the target is missing
- * any of its hit points. In the Player's Handbook it is one of the two
- * options of the Hunter's Prey feature; the item doesn't record which one
- * the ranger picked, so a Horde Breaker ranger turns this off with its
- * setting.
- *
- * The owner chose to read the target's hit points: the button only shows
- * when a known target is below its maximum. With no target it shows and the
- * player decides.
- */
+// Colossus Slayer (Hunter ranger, 2024): once per turn, 1d8 extra on a weapon hit against a target
+// below its hit point maximum. The Hunter's Prey item doesn't record which option was picked, so a
+// Horde Breaker ranger turns this off. With no target the button shows and the player decides.
 
 const TURN_FLAG = "colossusSlayerTurn";
 
@@ -23,10 +14,7 @@ export const colossusSlayer = {
   rollType: "damage",
   rules: ["modern"],
   oncePerRoll: true,
-
-  enabled() {
-    return game.settings.get(MODULE_ID, "colossusSlayerEnabled");
-  },
+  enabled: () => setting("colossusSlayerEnabled"),
 
   findSource(actor, { message }) {
     if (!isDamageMessage(message) || !weaponOf(message) || knownMiss(message)) return null;
@@ -35,7 +23,6 @@ export const colossusSlayer = {
 
     const targets = damageTargets(message);
     if (targets.length && !targets.some(isHurt)) return null;
-
     return {
       uuid: feature.uuid,
       name: game.i18n.localize(`${I18N}.ColossusSlayer.Name`),
@@ -51,14 +38,7 @@ export const colossusSlayer = {
     }
     const name = game.i18n.localize(`${I18N}.ColossusSlayer.Name`);
     const roll = await rollExtraDamage(actor, message, rollIndex, "1d8", { flavor: name });
-    await addRollToMessage(message, roll, {
-      id: this.id,
-      name,
-      img: feature.img,
-      text: `+${roll.total}`,
-      formula: roll.formula,
-      result: roll.total
-    });
+    await addRollToMessage(message, roll, rolledEntry(this.id, { name, img: feature.img }, roll));
     await markUsedThisTurn(actor, TURN_FLAG);
   },
 

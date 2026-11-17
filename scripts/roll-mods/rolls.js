@@ -1,36 +1,36 @@
 import { MODULE_ID } from "../constants.js";
+import { setting } from "../util.js";
 
-/**
- * ROLL HELPERS
- *
- * Small tools every roll modifier shares: finding a message's rolls,
- * adding a bonus to one of them, and saving the result.
- */
+// Shared by every roll modifier: reading a message's rolls, changing one and saving it.
 
 /** Ready Set Roll Reforged's module id. */
 export const RSR_ID = "rsreforged";
 
-/** Is this one of dnd5e's d20 rolls (attack, save, check, skill, tool)? */
+/** Where a message keeps its list of used modifiers. */
+export const USED = `flags.${MODULE_ID}.used`;
+
 export function isD20(roll) {
   return roll instanceof CONFIG.Dice.D20Roll;
 }
 
-/** Is this one of dnd5e's damage (or healing) rolls? */
+/** Healing rolls are DamageRolls too. */
 export function isDamage(roll) {
   return roll instanceof CONFIG.Dice.DamageRoll;
 }
 
-/**
- * On older RSR card layouts, RSR keeps the real rolls in
- * flags.rsreforged.rolls instead of message.rolls. On dnd5e 6 cards it
- * uses message.rolls like everyone else. This tells the two apart.
- */
+/** A healing or temporary hit point roll. */
+export function isHealing(roll) {
+  const type = roll?.options?.type;
+  return !!type && type in (CONFIG.DND5E.healingTypes ?? {});
+}
+
+/** Older RSR layouts keep the rolls in flags.rsreforged.rolls, not message.rolls. */
 export function usesRsrFlagRolls(message) {
   if (message.rolls?.some(isD20)) return false;
   return Array.isArray(message.flags?.[RSR_ID]?.rolls);
 }
 
-/** Get the message's rolls from wherever they are stored. */
+/** The message's rolls from wherever they are stored. */
 export function getRolls(message) {
   if (!usesRsrFlagRolls(message)) return Array.from(message.rolls ?? []);
   return message.flags[RSR_ID].rolls
@@ -45,68 +45,38 @@ export function getRolls(message) {
     .filter(Boolean);
 }
 
-/**
- * Is this message an ability check? Skill and tool checks count, initiative
- * doesn't (changing it in chat wouldn't change the combat tracker).
- * dnd5e 6 gives check messages the type "check". Older messages kept the
- * roll type in flags.dnd5e.roll.type instead.
- */
+/** Messages from before dnd5e 6 kept the roll type in a flag. */
+function oldType(message) {
+  return message.system?.roll?.type ?? message.flags?.dnd5e?.roll?.type;
+}
+
+/** Skill and tool checks count. Initiative doesn't: the combat tracker keeps its own copy. */
 export function isAbilityCheck(message) {
   if (message.type === "check") return message.system?.type !== "initiative";
-  const type = message.system?.roll?.type ?? message.flags?.dnd5e?.roll?.type;
-  return ["ability", "skill", "tool"].includes(type);
+  return ["ability", "skill", "tool"].includes(oldType(message));
 }
 
-/**
- * Is this message an attack roll? dnd5e 6 gives attack messages the type
- * "attack". Older messages kept the roll type in flags.dnd5e.roll.type.
- */
 export function isAttackMessage(message) {
-  if (message.type === "attack") return true;
-  const type = message.system?.roll?.type ?? message.flags?.dnd5e?.roll?.type;
-  return type === "attack";
+  return message.type === "attack" || oldType(message) === "attack";
 }
 
-/**
- * Is this message a saving throw? Death saves don't count: dnd5e reads their
- * result when it posts the card (hit points, the death save tally), so
- * changing the roll in chat afterwards wouldn't change the outcome.
- * dnd5e 6 gives save messages the type "save". Older messages kept the roll
- * type in flags.dnd5e.roll.type instead.
- */
+/** Death saves don't count: dnd5e reads their result when it posts the card. */
 export function isSavingThrow(message) {
   if (message.type === "save") return message.system?.type !== "death";
-  const type = message.system?.roll?.type ?? message.flags?.dnd5e?.roll?.type;
-  return type === "save";
+  return oldType(message) === "save";
 }
 
-/**
- * Is this message a d20 whose result dnd5e has already acted on? That is
- * initiative (the combat tracker keeps its own copy) and death saves.
- * Rerolling those in chat wouldn't change the outcome.
- */
+/** Initiative and death saves: dnd5e already acted on the result, so a reroll changes nothing. */
 export function isSettledD20(message) {
   if (message.type === "check" && message.system?.type === "initiative") return true;
   return message.type === "save" && message.system?.type === "death";
 }
 
-/**
- * Is this message a damage roll (not healing)?
- * dnd5e 6 gives damage messages the type "damage". Older messages kept the
- * roll type in flags.dnd5e.roll.type instead.
- */
 export function isDamageMessage(message) {
-  if (message.type === "damage") return true;
-  const type = message.system?.roll?.type ?? message.flags?.dnd5e?.roll?.type;
-  return type === "damage";
+  return message.type === "damage" || oldType(message) === "damage";
 }
 
-/**
- * The DC a d20 roll was made against, or null if it has none.
- * dnd5e keeps it in roll.options.target and uses it to colour the total
- * green or red.
- * @returns {number|null}
- */
+/** The DC or AC a d20 roll was made against (roll.options.target), or null. */
 export function rollTarget(roll) {
   const target = roll?.options?.target;
   if (target === undefined || target === null || target === "") return null;
@@ -114,25 +84,38 @@ export function rollTarget(roll) {
   return Number.isFinite(number) ? number : null;
 }
 
-/**
- * Which rules the world uses. dnd5e stores this as its own world setting:
- * "modern" for 2024 and "legacy" for 2014.
- * @returns {"modern"|"legacy"}
- */
+/** dnd5e's rules setting: "modern" for 2024, "legacy" for 2014. */
 export function rulesVersion() {
-  try {
-    return game.settings.get("dnd5e", "rulesVersion") === "legacy" ? "legacy" : "modern";
-  } catch {
-    return "modern";
-  }
+  return setting("rulesVersion", "dnd5e") === "legacy" ? "legacy" : "modern";
 }
 
-/**
- * Roll a formula on its own, label its dice, and show Dice So Nice if active.
- * @param {string} formula  Like "1d8".
- * @param {string} flavor   Label shown next to the dice in the breakdown.
- * @returns {Promise<Roll>}
- */
+/** dnd5e's Attack Roll Visibility: "all", "hideAC" or "none". */
+export function attackVisibility() {
+  return setting("attackRollVisibility", "dnd5e");
+}
+
+/** Can this user see hit or miss on attack cards? dnd5e's own test (AttackMessageData#displayResult). */
+export function resultKnown(user = game.user) {
+  return user.isGM || attackVisibility() !== "none";
+}
+
+/** Does the roll miss this AC? dnd5e's own test (AttackMessageData#evaluatedTargets). */
+export function misses(roll, ac) {
+  if (roll?.isCritical) return false;
+  return roll.total < ac || roll.isFumble === true;
+}
+
+/** A button's source from the document that grants it. */
+export function sourceOf(doc, label, extra = {}) {
+  return { uuid: doc.uuid, name: doc.name, img: doc.img, label, ...extra };
+}
+
+/** What a used marker remembers about dice added to a roll. `source` gives the name and icon. */
+export function rolledEntry(id, source, roll, extra = {}) {
+  return { id, name: source.name, img: source.img, text: `+${roll.total}`, formula: roll.formula, result: roll.total, ...extra };
+}
+
+/** Roll a formula, label its dice and show Dice So Nice. */
 export async function rollBonus(formula, flavor) {
   const roll = await new Roll(formula).evaluate();
   for (const term of roll.terms) term.options.flavor ??= flavor;
@@ -141,74 +124,41 @@ export async function rollBonus(formula, flavor) {
 }
 
 /**
- * Add a rolled bonus onto one roll in a chat message and save it, together
- * with a record of what was used so the card can show it afterwards.
- *
- * @param {ChatMessage} message
- * @param {number} rollIndex  Which roll in the message to change.
- * @param {Roll} bonus        An evaluated roll to add on.
- * @param {object} usedEntry  What to remember, see engine.js "used markers".
+ * `original` with `extra` joined on, the pattern RSR's Add Bonus uses. Keeping the roll's class and
+ * options keeps the DC colouring and crit range. Sets _total and _evaluated by hand (Foundry internals).
  */
-export async function addBonusToRoll(message, rollIndex, bonus, usedEntry) {
-  // Build a new roll: the old roll's pieces + "+" + the bonus.
-  // Using the old roll's own class (D20Roll) and options keeps the
-  // success/failure colouring, advantage info, crit ranges, etc.
-  // This is the same pattern RSR uses for its own "Add Bonus" button.
-  const rolls = getRolls(message);
-  const original = rolls[rollIndex];
-  const RollClass = original.constructor;
-
-  const combined = RollClass.fromTerms([
+function joinRoll(original, operator, extra, total) {
+  const combined = original.constructor.fromTerms([
     ...original.terms.map(term => foundry.utils.deepClone(term)),
-    new foundry.dice.terms.OperatorTerm({ operator: "+" }),
-    ...bonus.terms
+    new foundry.dice.terms.OperatorTerm({ operator }),
+    ...extra.terms
   ]);
   combined.options = foundry.utils.deepClone(original.options);
-  delete combined.options.rsreforgedCriticalBase; // RSR's saved pre-crit copy would drop our bonus
-  combined._total = original.total + bonus.total;
+  // RSR's saved pre-crit copy would undo the change
+  delete combined.options.rsreforgedCriticalBase;
+  combined._total = total;
   combined._evaluated = true;
-  rolls[rollIndex] = combined;
+  return combined;
+}
 
+/** Add an evaluated bonus roll onto one roll of a message and save it with a used entry. */
+export async function addBonusToRoll(message, rollIndex, bonus, usedEntry) {
+  const rolls = getRolls(message);
+  const original = rolls[rollIndex];
+  rolls[rollIndex] = joinRoll(original, "+", bonus, original.total + bonus.total);
   await saveRolls(message, rolls, usedEntry);
 }
 
 /**
- * Take a rolled die off one roll in a chat message and save it, the reverse
- * of addBonusToRoll. Used by Cutting Words (0.9.0). The new roll reads
- * "<old formula> - 1d8" in the breakdown.
- *
- * Touches roll internals like addBonusToRoll: `_total` and `_evaluated` are
- * set by hand, since Roll has no public way to add a term to a finished roll.
- *
- * The saved entry also gets what an undo needs: `rollIndex`, `before` (the
- * roll as it was, as data), `after` and `afterFormula` (its new total and
- * formula, to tell whether anything changed it since) and `removed` (how
- * much the total really dropped, less than the die when `floor` stopped it).
- *
- * @param {ChatMessage} message
- * @param {number} rollIndex  Which roll in the message to change.
- * @param {Roll} die          An evaluated roll to subtract.
- * @param {object} usedEntry  What to remember, see engine.js "used markers".
- * @param {object} [options]
- * @param {number|null} [options.floor]  Lowest the total may go, like 0 for damage.
- * @returns {Promise<object>}  The entry as saved.
+ * Take an evaluated die off one roll and save it. `floor` is the lowest the total may go.
+ * The saved entry gets what an undo needs: rollIndex, before, after, afterFormula and removed.
  */
 export async function subtractFromRoll(message, rollIndex, die, usedEntry, { floor = null } = {}) {
   const rolls = getRolls(message);
   const original = rolls[rollIndex];
-  const RollClass = original.constructor;
-
-  const combined = RollClass.fromTerms([
-    ...original.terms.map(term => foundry.utils.deepClone(term)),
-    new foundry.dice.terms.OperatorTerm({ operator: "-" }),
-    ...die.terms
-  ]);
-  combined.options = foundry.utils.deepClone(original.options);
-  delete combined.options.rsreforgedCriticalBase; // RSR's saved pre-crit copy would bring back the old total
   let total = original.total - die.total;
   if (floor !== null) total = Math.max(floor, total);
-  combined._total = total;
-  combined._evaluated = true;
+  const combined = joinRoll(original, "-", die, total);
   rolls[rollIndex] = combined;
 
   const entry = {
@@ -219,54 +169,19 @@ export async function subtractFromRoll(message, rollIndex, die, usedEntry, { flo
   return entry;
 }
 
-/**
- * Put one roll back the way it was (from its saved data) and change a used
- * entry, in one update. The undo of subtractFromRoll.
- * @param {ChatMessage} message
- * @param {number} rollIndex
- * @param {object} rollData    The roll as data, from roll.toJSON().
- * @param {number} entryIndex  The entry's position in getUsedEntries().
- * @param {object} changes     Merged into that entry, like { refunded: true }.
- */
+/** Put one roll back from its saved data and change a used entry, in one update. */
 export async function restoreRoll(message, rollIndex, rollData, entryIndex, changes) {
   const rolls = getRolls(message);
   rolls[rollIndex] = Roll.fromData(rollData);
   const used = getUsedEntries(message);
   used[entryIndex] = { ...used[entryIndex], ...changes };
-
-  const update = { [`flags.${MODULE_ID}.used`]: used };
-  const serialized = rolls.map(roll => roll.toJSON());
-  if (usesRsrFlagRolls(message)) update[`flags.${RSR_ID}.rolls`] = serialized;
-  else update.rolls = serialized;
-  await message.update(update);
+  await message.update({ ...rollsUpdate(message, rolls), [USED]: used });
 }
 
 /**
- * Replace the d20 of one roll in a chat message with a new d20 and save it.
- * Everything else in the roll stays: modifiers, bonuses added earlier, and
- * the roll's options (the DC, so the card still turns green or red).
- * Used by abilities that reroll instead of adding a bonus, like Indomitable
- * and Heroic Inspiration.
- *
- * The new d20 is rolled the way dnd5e configured the original: a fresh
- * D20Roll built from the original's options, so advantage, disadvantage,
- * Elven Accuracy, Halfling Lucky and Reliable Talent all apply again.
- * That keeps the advantage mode and nothing else from the first roll.
- *
- * Touches roll internals, like addBonusToRoll does: the finished roll's
- * `_total` and `_evaluated` are set by hand because Roll has no public way to
- * swap one term and keep the rest.
- *
- * @param {ChatMessage} message
- * @param {number} rollIndex   Which roll in the message to change.
- * @param {function(object): object} makeEntry
- *        Builds the used entry (see engine.js "used markers") once the new
- *        d20 is known. It gets { previous, result, total }: the old d20, the
- *        new d20 and the new total.
- * @param {object} [options]
- * @param {Roll} [options.bonus]  An evaluated roll to add after rerolling,
- *        like Indomitable's Fighter level.
- * @returns {Promise<{previous: number, result: number, total: number}>}
+ * Replace the d20 of one roll with a new one and save it. The fresh D20Roll is built from the
+ * original's options, so dnd5e applies advantage, Halfling Lucky and Reliable Talent again.
+ * `makeEntry({ previous, result, total })` builds the used entry. `bonus` is added after the reroll.
  */
 export async function rerollD20(message, rollIndex, makeEntry, { bonus = null } = {}) {
   const rolls = getRolls(message);
@@ -276,9 +191,9 @@ export async function rerollD20(message, rollIndex, makeEntry, { bonus = null } 
   if (!isD20(original) || oldDie?.faces !== 20) throw new Error("Not a roll that starts with a d20");
 
   const options = foundry.utils.deepClone(original.options);
-  delete options.rsreforgedCriticalBase; // RSR's saved pre-crit copy would bring back the old d20
+  // RSR's saved pre-crit copy would bring back the old d20
+  delete options.rsreforgedCriticalBase;
 
-  // A fresh d20, configured by dnd5e from the original's options.
   const fresh = new RollClass("1d20", {}, { ...options, configured: false });
   await fresh.evaluate();
   if (game.dice3d) await game.dice3d.showForRoll(fresh, game.user, true);
@@ -291,6 +206,7 @@ export async function rerollD20(message, rollIndex, makeEntry, { bonus = null } 
   const terms = [newDie, ...original.terms.slice(1)];
   if (bonus) terms.push(new foundry.dice.terms.OperatorTerm({ operator: "+" }), ...bonus.terms);
   const combined = RollClass.fromTerms(terms, options);
+  // Foundry internals, as in joinRoll
   combined._total = total;
   combined._evaluated = true;
   rolls[rollIndex] = combined;
@@ -301,14 +217,10 @@ export async function rerollD20(message, rollIndex, makeEntry, { bonus = null } 
 }
 
 /**
- * Add advantage (1) or disadvantage (-1) to a posted d20 roll and save it (0.9.9).
- * A normal roll gets a second d20; with the opposite mode already on, the two cancel and the first d20 stands.
- * Sets `_total` and `_evaluated` by hand, like rerollD20.
- * @param {ChatMessage} message
- * @param {number} rollIndex
- * @param {1|-1} mode
- * @param {function(object): object} makeEntry  Gets { previous, rolled, kept, cancelled }.
- * @returns {Promise<object|null>}  That info, or null when the roll already had this mode.
+ * Add advantage (1) or disadvantage (-1) to a posted d20 roll and save it. A normal roll gets a
+ * second d20. With the opposite mode already on, the two cancel and the first d20 stands.
+ * `makeEntry({ previous, rolled, kept, cancelled })` builds the used entry.
+ * Returns that info, or null when the roll already had this mode.
  */
 export async function rollModeIntoD20(message, rollIndex, mode, makeEntry) {
   const rolls = getRolls(message);
@@ -340,17 +252,15 @@ export async function rollModeIntoD20(message, rollIndex, mode, makeEntry) {
     }
     results.push(...added);
     modifiers.push(mode < 0 ? "dis" : "adv");
-    info.kept = keepNew ? info.rolled : previous;
     newMode = wanted;
   } else {
-    // Advantage and disadvantage cancel: the first d20 rolled stands (the owner's rule)
+    // The two cancel: the first d20 rolled stands (the owner's rule)
     const first = results.find(result => !result.rerolled);
     for (const result of results) {
       if (result.rerolled) continue;
       result.active = result === first;
       result.discarded = result !== first;
     }
-    info.kept = first?.result ?? previous;
     info.cancelled = true;
     newMode = ADV_MODE.NORMAL;
   }
@@ -359,7 +269,7 @@ export async function rollModeIntoD20(message, rollIndex, mode, makeEntry) {
   term.options.advantageMode = newMode;
   const kept = results.filter(result => result.active !== false).reduce((sum, result) => sum + (result.count ?? result.result), 0);
   const options = foundry.utils.deepClone(original.options);
-  delete options.rsreforgedCriticalBase; // RSR's saved copy would bring back the old d20
+  delete options.rsreforgedCriticalBase;
   options.advantageMode = newMode;
   const combined = original.constructor.fromTerms([term, ...original.terms.slice(1)], options);
   combined._total = original.total - previous + kept;
@@ -372,24 +282,13 @@ export async function rollModeIntoD20(message, rollIndex, mode, makeEntry) {
   return info;
 }
 
-/**
- * Add a whole new roll to a chat message and save it, with a record of what
- * was used. Used for extra damage: dnd5e totals every damage roll in the
- * message, and applies each one by its own damage type.
- *
- * @param {ChatMessage} message
- * @param {Roll} roll         An evaluated roll to add.
- * @param {object} usedEntry  What to remember, see engine.js "used markers".
- */
+/** Add a whole new evaluated roll to a message with a used entry. Extra damage is always its own roll. */
 export async function addRollToMessage(message, roll, usedEntry) {
   const rolls = getRolls(message);
   rolls.push(roll);
-  // Dice So Nice 6 animates any roll added to a message's `rolls` by itself,
-  // on every client and with the message's own visibility. Throwing the dice
-  // here as well showed them twice. Older RSR layouts keep rolls in a flag,
-  // which DSN doesn't watch, so those still get our throw.
+  // Dice So Nice animates rolls added to message.rolls by itself. It doesn't watch RSR's flag.
   if (game.dice3d && usesRsrFlagRolls(message)) await game.dice3d.showForRoll(roll, game.user, true);
-  // RSR's DSN hook throws every roll of a quick-roll child again, so skip DSN and throw only this one (0.9.13)
+  // RSR's DSN hook throws every roll of a quick-roll child again, so skip DSN and throw only this one
   const skipDsn = !!game.dice3d && rsrWorkflowChild(message) && !message.getFlag("dice-so-nice", "skip");
   await saveRolls(message, rolls, usedEntry, skipDsn ? { "flags.dice-so-nice.skip": true } : {});
   if (!skipDsn) return;
@@ -407,51 +306,36 @@ function rsrWorkflowChild(message) {
   return flags?.workflowVersion === 2 && !!flags.parentId && !usesRsrFlagRolls(message);
 }
 
-/**
- * Save changed rolls back to wherever the message keeps them, and add an
- * entry to the message's list of used modifiers. One update, so every
- * connected player redraws the card once with both changes.
- */
+/** The update that saves `rolls` wherever the message keeps them. */
+export function rollsUpdate(message, rolls) {
+  const data = rolls.map(roll => roll.toJSON());
+  return usesRsrFlagRolls(message) ? { [`flags.${RSR_ID}.rolls`]: data } : { rolls: data };
+}
+
+/** Save changed rolls and add a used entry in one update, so every client redraws the card once. */
 export async function saveRolls(message, rolls, usedEntry, extra = {}) {
-  const serialized = rolls.map(roll => roll.toJSON());
-  const used = [...getUsedEntries(message), usedEntry];
-
-  const update = { ...extra, [`flags.${MODULE_ID}.used`]: used };
-  if (usesRsrFlagRolls(message)) update[`flags.${RSR_ID}.rolls`] = serialized;
-  else update.rolls = serialized;
-  await message.update(update);
+  await message.update({ ...extra, ...rollsUpdate(message, rolls), [USED]: [...getUsedEntries(message), usedEntry] });
 }
 
-/**
- * Remember that a modifier was used on a message without changing its rolls,
- * for abilities that make new rolls elsewhere (like a Chromatic Orb leap).
- */
+/** Remember a modifier was used without changing the message's rolls. */
 export async function addUsedEntry(message, usedEntry) {
-  const used = [...getUsedEntries(message), usedEntry];
-  await message.update({ [`flags.${MODULE_ID}.used`]: used });
+  await message.update({ [USED]: [...getUsedEntries(message), usedEntry] });
 }
 
-/**
- * Change one entry in the message's list of used modifiers, for example to
- * mark a refund. `index` is the entry's position in getUsedEntries().
- */
+/** Change one used entry. `index` is its position in getUsedEntries(). */
 export async function updateUsedEntry(message, index, changes) {
   const used = getUsedEntries(message);
   if (!used[index]) return;
   used[index] = { ...used[index], ...changes };
-  await message.update({ [`flags.${MODULE_ID}.used`]: used });
+  await message.update({ [USED]: used });
 }
 
-/**
- * Every modifier already used on this message.
- * Messages from version 0.1.0 stored a single "bardicInspiration" flag
- * instead of a list, so read that too and treat it as one entry.
- * @returns {object[]}
- */
+/** Every modifier used on this message. Never reorder it: refund buttons store an entry's index. */
 export function getUsedEntries(message) {
   const used = message.getFlag(MODULE_ID, "used");
   const list = Array.isArray(used) ? [...used] : [];
 
+  // 0.1.0 stored one "bardicInspiration" flag in place of the list
   const legacy = message.getFlag(MODULE_ID, "bardicInspiration");
   if (legacy && !list.some(entry => entry.id === "bardicInspiration")) {
     list.push({

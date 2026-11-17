@@ -1,24 +1,10 @@
 import { MODULE_ID, I18N } from "../constants.js";
+import { setting, escape, guard } from "../util.js";
 import { getRolls, rulesVersion } from "./rolls.js";
 
-/**
- * DAMAGE DICE (0.9.15)
- *
- * Feats that change damage dice before they are rolled. None of them is
- * automated in the PHB items.
- *  - Great Weapon Fighting (2024): 1s and 2s count as 3 on a two-handed melee
- *    weapon attack (Foundry's min3 modifier on every damage die).
- *  - Thrown Weapon Fighting: +2 damage on a ranged attack with a Thrown weapon.
- *  - Elemental Adept: 1s count as 2 on a spell's dice of the chosen type
- *    (min2), and resistance to that type doesn't count when the damage is
- *    applied. The type is asked once and saved on the feat.
- *  - Healer (2024): healing spell dice reroll a 1 once (r1).
- *
- * advantage.js calls damageDiceReasons() from dnd5e.preRollDamageV2, so each
- * feat is a chip in the damage dialog that turns it off for one roll.
- * Thrown Weapon Fighting is a damage part like Potent Spellcasting. The dice
- * modifiers go on the built rolls in dnd5e.postDamageRollConfiguration.
- */
+// Feats that change damage dice before they are rolled (How and Why 7za):
+// Great Weapon Fighting (min3), Thrown Weapon Fighting (+2), Elemental Adept (min2, ignores resistance), Healer (r1).
+// advantage.js calls damageDiceReasons() from dnd5e.preRollDamageV2, so each is a chip in the damage dialog.
 
 /** Damage types Elemental Adept can pick. */
 export const ADEPT_TYPES = ["acid", "cold", "fire", "lightning", "thunder"];
@@ -26,12 +12,8 @@ export const ADEPT_TYPES = ["acid", "cold", "fire", "lightning", "thunder"];
 /** Roll property the preCalculateDamage hook looks for. dnd5e only shows properties it has a label for. */
 export const IGNORE_RESISTANCE = `${MODULE_ID}-ignoreResistance`;
 
-/** Feat items we are already asking about, so one roll doesn't open two dialogs. */
+/** Feat items being asked about, so one roll doesn't open two dialogs. */
 const asking = new Set();
-
-function on(key) {
-  return game.settings.get(MODULE_ID, key);
-}
 
 /** The actor's items with this identifier. */
 function featsOf(actor, identifier) {
@@ -48,10 +30,7 @@ function configTypes(config) {
   return types;
 }
 
-/**
- * Reasons for this damage roll, one per feat that applies.
- * @param {object} config  The damage roll's process config (config.subject is the activity).
- */
+/** Reasons for this damage roll, one per feat that applies. `config.subject` is the activity. */
 export function damageDiceReasons(config) {
   const activity = config.subject;
   const item = activity?.item;
@@ -67,14 +46,14 @@ export function damageDiceReasons(config) {
     // Great Weapon Fighting: melee, held in two hands
     const gwf = featsOf(actor, "great-weapon-fighting")[0];
     const twoHands = mode === "twoHanded" || (!mode && props?.has("two"));
-    if (gwf && on("greatWeaponFightingEnabled") && rulesVersion() === "modern" && action === "mwak"
+    if (gwf && setting("greatWeaponFightingEnabled") && rulesVersion() === "modern" && action === "mwak"
       && twoHands && (props?.has("two") || props?.has("ver"))) {
       reasons.push({ key: "greatWeaponFighting", who: "dice", mode: 0, dice: "min3", feature: gwf.name });
     }
 
     // Thrown Weapon Fighting: a ranged attack with a Thrown weapon
     const twf = featsOf(actor, "thrown-weapon-fighting")[0];
-    if (twf && on("thrownWeaponFightingEnabled") && action === "rwak" && props?.has("thr")) {
+    if (twf && setting("thrownWeaponFightingEnabled") && action === "rwak" && props?.has("thr")) {
       reasons.push({ key: "thrownWeaponFighting", who: "dice", mode: 0, part: "2", bonus: 2, feature: twf.name });
     }
   }
@@ -83,7 +62,7 @@ export function damageDiceReasons(config) {
     const types = configTypes(config);
 
     // Elemental Adept, once per chosen type (the feat is repeatable)
-    if (on("elementalAdeptEnabled")) {
+    if (setting("elementalAdeptEnabled")) {
       for (const feat of featsOf(actor, "elemental-adept")) {
         const type = feat.getFlag(MODULE_ID, "adeptType");
         if (!type) {
@@ -99,7 +78,7 @@ export function damageDiceReasons(config) {
 
     // Healer: healing spells only
     const healer = featsOf(actor, "healer")[0];
-    if (healer && on("healerEnabled") && rulesVersion() === "modern" && types.has("healing")) {
+    if (healer && setting("healerEnabled") && rulesVersion() === "modern" && types.has("healing")) {
       reasons.push({ key: "healer", who: "dice", mode: 0, dice: "r1", damageType: "healing", feature: healer.name });
     }
   }
@@ -112,11 +91,7 @@ function hasModifier(term, dice) {
   return (term.modifiers ?? []).some(mod => mod.replace(/[<>=]*\d+$/, "") === kind);
 }
 
-/**
- * Put the active dice reasons on one built roll, before it is evaluated.
- * @param {Roll} roll        A DamageRoll, not yet evaluated.
- * @param {object[]} reasons  Reasons with `dice`, already filtered to the ones that are on.
- */
+/** Put the active dice reasons on one built DamageRoll, before it is evaluated. */
 export function applyDice(roll, reasons) {
   if (!roll || roll._evaluated) return;
   const Die = foundry.dice.terms.Die;
@@ -138,17 +113,13 @@ export function applyDice(roll, reasons) {
   if (changed) roll.resetFormula();
 }
 
-/** The dice reasons that were on for the rolls of this damage message. */
+/** The dice reasons that were on for these rolls. */
 function activeReasons(rolls) {
   const data = rolls.find(roll => roll.options?.[MODULE_ID]?.reasons)?.options[MODULE_ID];
   return (data?.reasons ?? []).filter(reason => reason.dice && !reason.off);
 }
 
-/**
- * Give extra dice added to a damage card the same treatment (0.9.15): a Divine
- * Smite on a Great Weapon Fighting hit counts 1s and 2s as 3 too. Called by
- * rollExtraDamage() before it evaluates the new roll.
- */
+/** Extra dice added to a damage card get the same treatment. rollExtraDamage() calls this before evaluating. */
 export function inheritDice(message, roll) {
   const props = roll.options.properties;
   if (props?.length) roll.options.properties = props.filter(prop => prop !== IGNORE_RESISTANCE);
@@ -156,13 +127,11 @@ export function inheritDice(message, roll) {
 }
 
 /**
- * dnd5e.preCalculateDamage: resistance to an Elemental Adept type doesn't
- * count. This changes the options of this one calculation, so dnd5e's damage
- * tray shows the resistance as ignored. RSR's apply buttons pass no source
- * message, which is why the roll carries a property instead.
+ * dnd5e.preCalculateDamage: resistance to an Elemental Adept type doesn't count. RSR's apply
+ * buttons pass no source message, which is why the roll carries a property.
  */
 function onPreCalculate(actor, damages, options) {
-  if (!on("elementalAdeptEnabled")) return;
+  if (!setting("elementalAdeptEnabled")) return;
   const marked = prop => prop?.has?.(IGNORE_RESISTANCE) || (Array.isArray(prop) && prop.includes(IGNORE_RESISTANCE));
   const types = damages.filter(damage => marked(damage.properties)).map(damage => damage.type);
   if (!types.length) return;
@@ -182,12 +151,7 @@ function typeLabel(type) {
   return label ? game.i18n.localize(label) : type;
 }
 
-/**
- * Ask which damage type this copy of Elemental Adept is for, and save it.
- * @param {Item} feat
- * @param {object} [options]
- * @param {boolean} [options.warn]  Say that the roll that asked goes without it.
- */
+/** Ask which damage type this copy of Elemental Adept is for, and save it. `warn` says the asking roll goes without. */
 export async function askAdeptType(feat, { warn = false } = {}) {
   if (asking.has(feat.uuid)) return null;
   asking.add(feat.uuid);
@@ -196,7 +160,7 @@ export async function askAdeptType(feat, { warn = false } = {}) {
     const { DialogV2 } = foundry.applications.api;
     const type = await DialogV2.wait({
       window: { title: feat.name, icon: "fa-solid fa-fire" },
-      content: `<p>${game.i18n.format(`${I18N}.DamageDice.AdeptPick`, { feature: foundry.utils.escapeHTML(feat.name) })}</p>`,
+      content: `<p>${game.i18n.format(`${I18N}.DamageDice.AdeptPick`, { feature: escape(feat.name) })}</p>`,
       rejectClose: false,
       buttons: ADEPT_TYPES.map((key, index) => ({ action: key, label: typeLabel(key), default: index === 0, callback: () => key }))
     });
@@ -209,16 +173,16 @@ export async function askAdeptType(feat, { warn = false } = {}) {
 
 /** createItem: ask as soon as the feat is added to a creature. */
 function onCreateItem(item, options, userId) {
-  if (userId !== game.user.id || !on("elementalAdeptEnabled")) return;
+  if (userId !== game.user.id || !setting("elementalAdeptEnabled")) return;
   if (item.identifier !== "elemental-adept" || item.parent?.documentName !== "Actor") return;
   if (item.getFlag(MODULE_ID, "adeptType")) return;
-  askAdeptType(item).catch(err => console.error(`${MODULE_ID} | Elemental Adept type failed`, err));
+  return askAdeptType(item);
 }
 
 /** A damage type dropdown on the feat's Details tab, to change the pick later. */
 function onRenderItemSheet(app, html) {
   const item = app.document ?? app.item;
-  if (item?.identifier !== "elemental-adept" || !on("elementalAdeptEnabled")) return;
+  if (item?.identifier !== "elemental-adept" || !setting("elementalAdeptEnabled")) return;
   const element = html instanceof HTMLElement ? html : app.element;
   const tab = element?.querySelector("section.details.tab, .tab[data-tab='details']");
   if (!tab) return;
@@ -257,29 +221,13 @@ function onRenderItemSheet(app, html) {
   tab.append(set);
 }
 
-/** Start the damage dice hooks. Called from main.js during "init". */
+/** Called from main.js during "init". */
 export function initDamageDice() {
-  Hooks.on("dnd5e.postDamageRollConfiguration", rolls => {
-    try {
-      const reasons = activeReasons(rolls);
-      if (reasons.length) for (const roll of rolls) applyDice(roll, reasons);
-    } catch (err) {
-      console.error(`${MODULE_ID} | damage dice failed`, err);
-    }
-  });
-  Hooks.on("dnd5e.preCalculateDamage", (actor, damages, options) => {
-    try {
-      onPreCalculate(actor, damages, options);
-    } catch (err) {
-      console.error(`${MODULE_ID} | Elemental Adept resistance failed`, err);
-    }
-  });
-  Hooks.on("createItem", onCreateItem);
-  Hooks.on("renderItemSheet5e", (app, html) => {
-    try {
-      onRenderItemSheet(app, html);
-    } catch (err) {
-      console.error(`${MODULE_ID} | Elemental Adept sheet field failed`, err);
-    }
-  });
+  Hooks.on("dnd5e.postDamageRollConfiguration", guard("damage dice", rolls => {
+    const reasons = activeReasons(rolls);
+    if (reasons.length) for (const roll of rolls) applyDice(roll, reasons);
+  }));
+  Hooks.on("dnd5e.preCalculateDamage", guard("Elemental Adept resistance", onPreCalculate));
+  Hooks.on("createItem", guard("Elemental Adept type", onCreateItem));
+  Hooks.on("renderItemSheet5e", guard("Elemental Adept sheet field", onRenderItemSheet));
 }

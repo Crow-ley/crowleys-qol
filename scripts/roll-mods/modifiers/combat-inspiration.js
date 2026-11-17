@@ -1,36 +1,30 @@
-import { MODULE_ID, I18N } from "../../constants.js";
-import { getRolls, getUsedEntries, isAttackMessage, isDamageMessage, rulesVersion, rollBonus, addRollToMessage } from "../rolls.js";
+import { I18N } from "../../constants.js";
+import { setting, escape } from "../../util.js";
+import {
+  getRolls, getUsedEntries, isAttackMessage, isDamageMessage, isHealing, rulesVersion, resultKnown, misses,
+  rollBonus, addRollToMessage
+} from "../rolls.js";
 import { normalizeDie } from "../dice.js";
+import { featureItem } from "../items.js";
 import { reactorsAmongTargets, targetIndexesOf, changeTargetAC, cannotReact } from "../reactions.js";
 import { isAttackDamage, knownMiss, weaponOf } from "../damage-bonus.js";
 import { inspirationEffect, resolveDieFormula, knownDie } from "./bardic-inspiration.js";
-import { attackVisibility, resultKnown, misses } from "./shield.js";
+import { shownChange } from "./shield.js";
 
-/**
- * COMBAT INSPIRATION (College of Valor bard, both rules) (0.9.17)
- *
- * A creature holding a Bardic Inspiration die from a Valor bard can spend it
- * in two more ways. The PHB item is description only.
- *   Defense: a reaction when an attack roll hits it (2014: when one is made
- *            against it). The die is rolled and added to its AC against that
- *            attack. A reaction button under the attack, like Shield; the GM
- *            side rolls the die, raises the saved AC and removes the effect.
- *   Offense: right after hitting with an attack roll (2014: a weapon damage
- *            roll). A button under the holder's own damage adds the die as a
- *            new roll of the hit's damage type, never doubled on a Critical
- *            Hit (the owner's choice), then removes the effect.
- *
- * The bard is found through the effect's origin. When it can't be found the
- * buttons still show (the owner's choice); they hide only when the bard is
- * known and has no Combat Inspiration. No undo for Defense: the die is spent.
- * See How and Why 7zc.
- */
+// Combat Inspiration (Valor bard, both rules; How and Why 7zc): two more ways to spend a held
+// Bardic Inspiration die.
+//   Defense: a reaction on an attack against the holder. The GM side rolls the die, adds it to the
+//            saved AC like Shield and removes the effect. No undo: the die is spent.
+//   Offense: a button under the holder's own damage adds the die as a new roll of the hit's type,
+//            never doubled on a Critical Hit (the owner's choice), then removes the effect.
+// The buttons hide only when the giving bard is known and has no Combat Inspiration.
 
-/** The feature's identifier on the bard. */
 const IDENTIFIER = "combat-inspiration";
 
 /** Dice the GM side accepts from the player when the effect names none. */
 const DICE = ["1d6", "1d8", "1d10", "1d12"];
+
+const NAME = () => game.i18n.localize(`${I18N}.CombatInspiration.Name`);
 
 /* -------------------------------------------- */
 /*  Defense                                     */
@@ -40,10 +34,7 @@ export const combatDefense = {
   id: "combatDefense",
   rollTypes: ["d20"],
   rules: ["modern", "legacy"],
-
-  enabled() {
-    return game.settings.get(MODULE_ID, "combatInspirationEnabled");
-  },
+  enabled: () => setting("combatInspirationEnabled"),
 
   appliesTo(message) {
     return isAttackMessage(message) && (message.system?.targets?.length ?? 0) > 0;
@@ -53,7 +44,7 @@ export const combatDefense = {
     const known = resultKnown(user);
     if (known && roll?.isCritical) return [];
     const sources = [];
-    // The GM gets it on player characters too, as with Shield.
+    // The GM gets it on player characters too, as with Shield
     for (const { actor, indexes } of reactorsAmongTargets(message, user, actor => !!combatDie(actor), { allForGM: true })) {
       if (alreadyDefended(actor, used)) continue;
       const effect = combatDie(actor);
@@ -98,7 +89,7 @@ export const combatDefense = {
     const die = await rollBonus(formula, game.i18n.localize(`${I18N}.CombatInspiration.Flavor`));
     const entry = await changeTargetAC(message, indexes, die.total, {
       id: this.id,
-      name: game.i18n.localize(`${I18N}.CombatInspiration.Name`),
+      name: NAME(),
       img: source.img,
       text: `+${die.total}`,
       rollType: "d20",
@@ -108,17 +99,15 @@ export const combatDefense = {
       result: die.total
     });
     if (!entry) return false;
-    // Spent after the attack is saved, so a failure never costs the die.
+    // Spent after the attack is saved, so a failure never costs the die
     await source.delete();
     return true;
   },
 
   usedTooltip(entry) {
-    const change = entry.acChanges?.[0];
-    const actor = entry.actorUuid ? fromUuidSync(entry.actorUuid, { strict: false }) : null;
-    const showAC = game.user.isGM || !!actor?.isOwner || attackVisibility() === "all";
-    const data = { actor: escape(entry.actorName ?? ""), formula: entry.formula, result: entry.result };
-    if (showAC && change) return game.i18n.format(`${I18N}.CombatInspiration.DefenseUsed`, { ...data, before: change.before, after: change.after });
+    const data = { actor: escape(entry.actorName), formula: entry.formula, result: entry.result };
+    const change = shownChange(entry);
+    if (change) return game.i18n.format(`${I18N}.CombatInspiration.DefenseUsed`, { ...data, before: change.before, after: change.after });
     return game.i18n.format(`${I18N}.CombatInspiration.DefenseUsedNoAC`, data);
   },
 
@@ -127,7 +116,6 @@ export const combatDefense = {
   }
 };
 
-/** Did this creature already use Defense on this attack? */
 function alreadyDefended(actor, used) {
   return used.some(entry => entry.id === combatDefense.id && entry.actorUuid === actor.uuid);
 }
@@ -136,26 +124,28 @@ function alreadyDefended(actor, used) {
 /*  Offense                                     */
 /* -------------------------------------------- */
 
+/** The roll whose damage type the die takes. */
+function typedRoll(message) {
+  return getRolls(message).find(roll => roll.options?.type && !isHealing(roll));
+}
+
 export const combatOffense = {
   id: "combatOffense",
   rollType: "damage",
   rules: ["modern", "legacy"],
   oncePerRoll: true,
-
-  enabled() {
-    return game.settings.get(MODULE_ID, "combatInspirationEnabled");
-  },
+  enabled: () => setting("combatInspirationEnabled"),
 
   findSource(actor, { message }) {
     if (!isDamageMessage(message) || !isAttackDamage(message) || knownMiss(message)) return null;
     // 2014 says a weapon damage roll
     if (rulesVersion() === "legacy" && !weaponOf(message)) return null;
-    if (!getRolls(message).some(roll => roll.options?.type && !isHealing(roll))) return null;
+    if (!typedRoll(message)) return null;
     const effect = combatDie(actor);
     if (!effect) return null;
     return {
       uuid: effect.uuid,
-      name: game.i18n.localize(`${I18N}.CombatInspiration.Name`),
+      name: NAME(),
       img: effect.img,
       label: game.i18n.format(`${I18N}.CombatInspiration.OffenseUse`, { name: escape(effect.name) })
     };
@@ -164,7 +154,7 @@ export const combatOffense = {
   async use({ message, actor, source: effect }) {
     const formula = await resolveDieFormula(effect, actor);
     if (!formula) return;
-    const base = getRolls(message).find(roll => roll.options?.type && !isHealing(roll));
+    const base = typedRoll(message);
     const type = base?.options?.type;
     const flavor = game.i18n.localize(`${I18N}.CombatInspiration.Flavor`);
     // Not a critical roll, so dnd5e never doubles it
@@ -174,14 +164,9 @@ export const combatOffense = {
     await roll.evaluate();
     for (const term of roll.terms) term.options.flavor ??= flavor;
     await addRollToMessage(message, roll, {
-      id: this.id,
-      name: game.i18n.localize(`${I18N}.CombatInspiration.Name`),
-      img: effect.img,
-      text: `+${roll.total}`,
-      formula,
-      result: roll.total
+      id: this.id, name: NAME(), img: effect.img, text: `+${roll.total}`, formula, result: roll.total
     });
-    // The die is spent once the damage is saved.
+    // The die is spent once the damage is saved
     await effect.delete();
   },
 
@@ -194,24 +179,18 @@ export const combatOffense = {
 /*  Shared                                      */
 /* -------------------------------------------- */
 
-/**
- * The holder's Bardic Inspiration effect, when it can be spent this way: the
- * bard who gave it has Combat Inspiration, or the bard can't be found.
- * @returns {ActiveEffect|null}
- */
+/** The holder's Bardic Inspiration effect, when the bard who gave it has Combat Inspiration or can't be found. */
 function combatDie(actor) {
   const effect = inspirationEffect(actor);
   if (!effect || effect.parent !== actor) return null;
   const bard = giverOf(effect);
-  if (bard && !bard.identifiedItems?.get(IDENTIFIER)?.size) return null;
+  if (bard && !featureItem(bard, IDENTIFIER)) return null;
   return effect;
 }
 
 /**
- * The bard who gave the effect. dnd5e's effects tray records the bard's
- * activity in system.origin and the effect it copied in _stats; older
- * effects carry the bard's item in `origin`. Compendium uuids lead nowhere.
- * @returns {Actor|null}
+ * The bard who gave the effect. dnd5e's effects tray records the bard's activity in system.origin,
+ * older effects carry the bard's item in `origin`. Compendium uuids lead nowhere.
  */
 function giverOf(effect) {
   const origin = effect.system?.origin ?? {};
@@ -228,15 +207,4 @@ function giverOf(effect) {
     if (actor?.documentName === "Actor" && actor !== effect.parent) return actor;
   }
   return null;
-}
-
-/** Is this a healing or temporary hit point roll? */
-function isHealing(roll) {
-  const type = roll?.options?.type;
-  return !!type && type in (CONFIG.DND5E.healingTypes ?? {});
-}
-
-/** Names go into labels, which Foundry draws as HTML. */
-function escape(text) {
-  return foundry.utils.escapeHTML(String(text ?? ""));
 }

@@ -1,35 +1,16 @@
-import { MODULE_ID, I18N } from "../../constants.js";
-import { addRollToMessage, addUsedEntry } from "../rolls.js";
+import { I18N } from "../../constants.js";
+import { setting, escape } from "../../util.js";
+import { addRollToMessage, addUsedEntry, rulesVersion, sourceOf } from "../rolls.js";
 import { askGM, registerSocketHandler } from "../../socket.js";
-import { tokenDocument } from "../distance.js";
+import { tokenDocument, userTargets } from "../distance.js";
 import { damageTypeLabel, sizeAbove } from "../damage-bonus.js";
 import { sneakAttackFor, rollSneakDice, usedThisTurn, markSneakAttackUsed } from "./sneak-attack.js";
 
-/**
- * CUNNING STRIKE (rogue, 2024 rules)
- *
- * When a rogue deals Sneak Attack damage they can give up some of its d6s
- * for an effect: one effect from level 5, two from level 11 (Improved
- * Cunning Strike), and more options from level 14 (Devious Strikes).
- *
- * The Player's Handbook items already hold each effect as its own activity:
- * a save activity with the right ability, a DC of 8 + Dex + proficiency, and
- * an Active Effect for the condition. Only the dice cost is missing from the
- * data, so it is listed below.
- *
- * The button sits next to Sneak Attack under a qualifying damage roll.
- * Clicking it asks which effects to use, rolls the smaller Sneak Attack, and
- * then for each effect either posts the activity's own dnd5e card (save
- * button and effect tray for the GM) or, with the "roll saves automatically"
- * setting on, asks the GM's browser to roll the target's save and apply the
- * condition on a failure.
- */
+// Cunning Strike (rogue, 2024): give up Sneak Attack d6s for effects. The PHB items hold each effect
+// as its own activity, found by name. The click asks which, rolls the smaller Sneak Attack, then
+// posts each activity's card or, with cunningStrikeAutoSaves, has the GM roll the saves.
 
-/**
- * Every Cunning Strike effect. `item` is the dnd5e identifier of the feature
- * that grants it, `activity` the activity's name on that item, `cost` the
- * number of Sneak Attack dice it uses up.
- */
+/** `item` is the granting feature's identifier, `activity` the activity's name, `cost` the dice it uses up. */
 const STRIKES = [
   { key: "poison", item: "cunning-strike", activity: "Poison", cost: 1, needsKit: true },
   { key: "trip", item: "cunning-strike", activity: "Trip", cost: 1, maxSize: "lg" },
@@ -44,12 +25,8 @@ export const cunningStrike = {
   rollType: "damage",
   rules: ["modern"],
   oncePerRoll: true,
+  enabled: () => setting("cunningStrikeEnabled"),
 
-  enabled() {
-    return game.settings.get(MODULE_ID, "cunningStrikeEnabled");
-  },
-
-  /** The character's Cunning Strike feature, if Sneak Attack fits this roll and some effect is affordable. */
   findSource(actor, { message }) {
     const sneak = sneakAttackFor(actor, message);
     if (!sneak) return null;
@@ -58,13 +35,7 @@ export const cunningStrike = {
 
     const { number } = parseDice(sneak.formula);
     if (!availableStrikes(actor).some(strike => strike.usable && strike.cost <= number)) return null;
-
-    return {
-      uuid: feature.uuid,
-      name: feature.name,
-      img: feature.img,
-      label: game.i18n.format(`${I18N}.CunningStrike.Use`, { name: feature.name, formula: sneak.formula, max: maxStrikes(actor) })
-    };
+    return sourceOf(feature, game.i18n.format(`${I18N}.CunningStrike.Use`, { name: feature.name, formula: sneak.formula, max: maxStrikes(actor) }));
   },
 
   /** Pick effects, roll the smaller Sneak Attack, then start each effect. */
@@ -77,31 +48,24 @@ export const cunningStrike = {
 
     const { number, faces } = parseDice(sneak.formula);
     const chosen = await pickStrikes(feature, availableStrikes(actor), number, maxStrikes(actor));
-    if (!chosen) return; // closed or cancelled
+    if (!chosen) return;
 
-    // The dice are removed before rolling, as the rules say.
-    const cost = chosen.reduce((total, strike) => total + strike.cost, 0);
-    const left = number - cost;
+    // The dice are removed before rolling, as the rules say
+    const left = number - chosen.reduce((total, strike) => total + strike.cost, 0);
     const names = chosen.map(strike => strike.activityDoc.name);
-    const entry = {
-      id: this.id,
-      name: feature.name,
-      img: feature.img,
-      strikes: names
-    };
+    const entry = { id: this.id, name: feature.name, img: feature.img, strikes: names };
 
     if (left > 0) {
       const roll = await rollSneakDice(actor, message, rollIndex, `${left}d${faces}`);
       Object.assign(entry, { text: `+${roll.total}`, formula: roll.formula, result: roll.total, type: roll.options.type });
       await addRollToMessage(message, roll, entry);
     } else {
-      // Knock Out at level 14 can cost every die: no damage roll, only the effect.
+      // Knock Out can cost every die: no damage roll, only the effect
       Object.assign(entry, { text: names.join(", "), formula: "", result: 0 });
       await addUsedEntry(message, entry);
     }
     await markSneakAttackUsed(actor);
 
-    // "The effect occurs immediately after the attack's damage is dealt."
     for (const strike of chosen) await startStrike(strike, actor, message);
   },
 
@@ -109,11 +73,7 @@ export const cunningStrike = {
     const strikes = (entry.strikes ?? []).join(", ");
     if (!entry.formula) return game.i18n.format(`${I18N}.CunningStrike.UsedNoDamage`, { name: entry.name, strikes });
     return game.i18n.format(`${I18N}.CunningStrike.Used`, {
-      name: entry.name,
-      formula: entry.formula,
-      result: entry.result,
-      type: damageTypeLabel(entry.type),
-      strikes
+      name: entry.name, formula: entry.formula, result: entry.result, type: damageTypeLabel(entry.type), strikes
     });
   }
 };
@@ -129,28 +89,19 @@ function maxStrikes(actor) {
   return actor.identifiedItems?.get("improved-cunning-strike")?.size ? 2 : 1;
 }
 
-/**
- * The effects this actor has, each with its activity and whether it can be
- * used right now (Poison needs a Poisoner's Kit).
- */
+/** The effects this actor has, each with its activity and whether it is usable now (Poison needs a Poisoner's Kit). */
 function availableStrikes(actor) {
   const hasKit = actor.items.some(item => item.type === "tool" && /poisoner/i.test(item.identifier ?? item.name));
   const list = [];
   for (const strike of STRIKES) {
     const item = actor.identifiedItems?.get(strike.item)?.first();
     const activityDoc = item?.system.activities?.find(a => a.name?.toLowerCase() === strike.activity.toLowerCase());
-    if (!activityDoc) continue;
-    const usable = !strike.needsKit || hasKit;
-    list.push({ ...strike, activityDoc, usable });
+    if (activityDoc) list.push({ ...strike, activityDoc, usable: !strike.needsKit || hasKit });
   }
   return list;
 }
 
-/**
- * Ask which effects to use. Choices that cost too much, or would go past the
- * one-or-two limit, are greyed out as boxes are ticked.
- * @returns {Promise<object[]|null>}  The chosen strikes, or null if closed.
- */
+/** Ask which effects to use. Boxes that cost too much or pass the limit grey out. Null if closed. */
 async function pickStrikes(feature, strikes, dice, max) {
   const { DialogV2 } = foundry.applications.api;
   const rows = strikes.map(strike => {
@@ -158,7 +109,7 @@ async function pickStrikes(feature, strikes, dice, max) {
     const reason = strike.usable ? "" : ` (${game.i18n.localize(`${I18N}.CunningStrike.NeedsKit`)})`;
     return `<label class="crowleys-qol-strike">
       <input type="checkbox" name="strike" value="${strike.key}" data-cost="${strike.cost}" ${strike.usable ? "" : "disabled data-locked"}>
-      <span>${foundry.utils.escapeHTML(strike.activityDoc.name)}: ${label}${reason}</span>
+      <span>${escape(strike.activityDoc.name)}: ${label}${reason}</span>
       <span class="crowleys-qol-strike-cost">${strike.cost}d6</span>
     </label>`;
   }).join("");
@@ -199,51 +150,35 @@ async function pickStrikes(feature, strikes, dice, max) {
   });
   if (!Array.isArray(keys)) return null;
 
-  // Checked again here in case the dialog was changed by hand.
+  // Checked again in case the dialog was changed by hand
   const chosen = strikes.filter(strike => strike.usable && keys.includes(strike.key));
   const cost = chosen.reduce((total, strike) => total + strike.cost, 0);
   if (chosen.length > max || cost > dice) return null;
   return chosen;
 }
 
-/**
- * Start one effect. Withdraw (no save) and every effect in the default mode
- * post the activity's own dnd5e card. In automatic mode, effects with a save
- * go to the GM's browser instead, which rolls each target's save and applies
- * the condition on a failure.
- */
+/** Start one effect: the GM rolls the saves in automatic mode, otherwise the activity's own card is posted. */
 async function startStrike(strike, actor, message) {
   const activity = strike.activityDoc;
-  const auto = game.settings.get(MODULE_ID, "cunningStrikeAutoSaves");
-
-  if (auto && activity.type === "save") {
+  if (setting("cunningStrikeAutoSaves") && activity.type === "save") {
     const targets = targetUuids(message);
     if (targets.length) {
       const sent = await askGM("cunningStrikeSave", {
-        actorUuid: actor.uuid,
-        activityUuid: activity.uuid,
-        strike: strike.key,
-        targets
+        actorUuid: actor.uuid, activityUuid: activity.uuid, strike: strike.key, targets
       });
       if (sent) return;
     } else {
       ui.notifications.info(game.i18n.format(`${I18N}.CunningStrike.NoTarget`, { name: activity.name }));
     }
   }
-
-  // Using the activity spends nothing: these have no uses or consumption.
+  // These activities have no uses or consumption, so nothing is spent
   await activity.use({ consume: false }, { configure: false }, {});
 }
 
-/**
- * Who the strike hits: the tokens this user targets now, or the targets
- * dnd5e saved on the damage roll when it was made.
- * @returns {string[]}  Token or actor UUIDs.
- */
+/** Who the strike hits: the tokens this user targets now, else the targets saved on the damage roll. */
 function targetUuids(message) {
-  const current = [...(game.user.targets ?? [])].map(token => token.document?.uuid).filter(Boolean);
+  const current = userTargets().map(token => token.uuid);
   if (current.length) return current;
-  // dnd5e 6 saves targets as { token, actor, name, ac } descriptors; `token` is the token uuid.
   return (message.system?.targets ?? []).map(target => tokenDocument(target.token)?.uuid).filter(Boolean);
 }
 
@@ -251,12 +186,9 @@ function targetUuids(message) {
 /*  GM side of automatic saves                  */
 /* -------------------------------------------- */
 
-/**
- * Runs in the active GM's browser. Nothing in the request is trusted: the
- * GM side checks the user owns the rogue, the activity is that rogue's own
- * Cunning Strike save, and reads the DC and ability from the activity itself.
- */
+/** The user must own the rogue and the activity must be that rogue's own. The DC and ability come from the activity. */
 registerSocketHandler("cunningStrikeSave", async ({ actorUuid, activityUuid, strike, targets }, user) => {
+  if (!setting("cunningStrikeAutoSaves") || !setting("cunningStrikeEnabled") || rulesVersion() !== "modern") return false;
   const actor = await fromUuid(actorUuid);
   if (!actor?.testUserPermission?.(user, "OWNER")) return;
   const activity = await fromUuid(activityUuid);
@@ -273,7 +205,7 @@ registerSocketHandler("cunningStrikeSave", async ({ actorUuid, activityUuid, str
     const target = document?.actor ?? document;
     if (!(target instanceof Actor)) continue;
 
-    // Trip only works on Large or smaller creatures.
+    // Trip only works on Large or smaller creatures
     if (definition.maxSize && sizeAbove(target, definition.maxSize)) {
       ui.notifications.info(game.i18n.format(`${I18N}.CunningStrike.TooBig`, { name: activity.name, target: target.name }));
       continue;
@@ -289,11 +221,7 @@ registerSocketHandler("cunningStrikeSave", async ({ actorUuid, activityUuid, str
   }
 });
 
-/**
- * Copy a strike's Active Effect onto the target, the way dnd5e's own effect
- * tray does: remember where it came from, and switch an earlier copy back
- * on instead of adding a second one.
- */
+/** Copy a strike's effect onto the target as dnd5e's effect tray does, or switch an earlier copy back on. */
 async function applyEffect(effect, target, activity) {
   const existing = target.effects.find(e => e._stats?.duplicateSource === effect.uuid);
   if (existing) {

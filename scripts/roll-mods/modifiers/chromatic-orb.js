@@ -1,59 +1,36 @@
-import { MODULE_ID, I18N } from "../../constants.js";
-import { isDamageMessage, addUsedEntry } from "../rolls.js";
+import { I18N } from "../../constants.js";
+import { setting } from "../../util.js";
+import { isDamageMessage, addUsedEntry, sourceOf } from "../rolls.js";
 import { rollFromCard } from "../card-rolls.js";
 
-/**
- * CHROMATIC ORB LEAP (2024 rules)
- *
- * If two or more of the orb's d8s show the same number, the orb leaps to a
- * different creature within 30 feet: a new attack roll and a new damage
- * roll. It can leap as many times as the slot level it was cast with.
- *
- * The button goes under an orb damage roll that has matching d8s. The
- * player targets the new creature, then clicks. The new attack and damage
- * are linked to the spell's card and spend nothing. dnd5e reuses the damage
- * type picked for the first orb, since it remembers the last type per activity.
- */
+// Chromatic Orb leap (2024): when two or more of the orb's d8s match, it leaps to another creature
+// with a new attack and damage roll, as many times as the slot level. The player targets the new
+// creature, then clicks. dnd5e reuses the damage type picked for the first orb.
 export const chromaticOrb = {
   id: "chromaticOrbLeap",
   rollType: "damage",
   rules: ["modern"],
   oncePerRoll: true,
+  enabled: () => setting("chromaticOrbEnabled"),
 
-  enabled() {
-    return game.settings.get(MODULE_ID, "chromaticOrbEnabled");
-  },
-
-  /** The spell, if this damage roll lets the orb leap and it has leaps left. */
   findSource(actor, { message, roll }) {
     if (!isDamageMessage(message)) return null;
     const item = message.getAssociatedItem?.();
     if (item?.type !== "spell" || item.identifier !== "chromatic-orb") return null;
     if (!hasMatchingDice(roll, 8)) return null;
 
-    const leaps = leapState(message);
-    if (!leaps || leaps.left < 1) return null;
-
-    return {
-      uuid: item.uuid,
-      name: item.name,
-      img: item.img,
-      uses: leaps.left,
-      label: game.i18n.format(`${I18N}.ChromaticOrb.Leap`, { name: item.name, left: leaps.left })
-    };
+    const left = leapsLeft(message);
+    if (!left) return null;
+    return sourceOf(item, game.i18n.format(`${I18N}.ChromaticOrb.Leap`, { name: item.name, left }), { uses: left });
   },
 
-  /** Roll the leap's attack and damage from the spell's card. */
   async use({ message, source: item, event }) {
     const usage = message.getOriginatingMessage?.();
     if (!usage || usage === message) return;
 
-    // Remembered first, so a second click can't make two leaps from one roll.
+    // Remembered first, so a second click can't make two leaps from one roll
     await addUsedEntry(message, {
-      id: this.id,
-      name: item.name,
-      img: item.img,
-      text: game.i18n.localize(`${I18N}.ChromaticOrb.Leaped`)
+      id: this.id, name: item.name, img: item.img, text: game.i18n.localize(`${I18N}.ChromaticOrb.Leaped`)
     });
     await rollFromCard(usage, { event });
   },
@@ -77,19 +54,14 @@ function hasMatchingDice(roll, faces) {
   return false;
 }
 
-/**
- * How many leaps this casting has made and has left. The first attack is
- * the cast itself, so every attack after it on the spell's card is a leap.
- * The most leaps is the level of the slot the spell was cast with.
- * @returns {{ left: number }|null}
- */
-function leapState(message) {
+/** Leaps left: the slot level, less every attack on the spell's card after the first. */
+function leapsLeft(message) {
   const usage = message.getOriginatingMessage?.();
-  if (!usage || usage === message) return null;
+  if (!usage || usage === message) return 0;
   const item = usage.getAssociatedItem?.({ scaled: true });
-  if (!item) return null;
+  if (!item) return 0;
 
   const max = item.getRollData().item.level;
   const attacks = usage.getAssociatedRolls?.("attack")?.length ?? 1;
-  return { left: Math.max(max - Math.max(attacks - 1, 0), 0) };
+  return Math.max(max - Math.max(attacks - 1, 0), 0);
 }

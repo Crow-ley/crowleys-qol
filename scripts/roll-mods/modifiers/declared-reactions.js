@@ -1,13 +1,15 @@
 import { MODULE_ID, I18N } from "../../constants.js";
+import { setting, ruleOn, escape, guard } from "../../util.js";
 import { askGM, registerSocketHandler } from "../../socket.js";
-import { getUsedEntries, isAttackMessage, rollModeIntoD20, rulesVersion } from "../rolls.js";
+import { getUsedEntries, isAttackMessage, rollModeIntoD20, rulesVersion, resultKnown, misses, sourceOf } from "../rolls.js";
 import { rollerOf, reactorsNear, reactorsAmongTargets, nearestToken, inReach, isHostile, cannotReact, targetActor } from "../reactions.js";
-import { tokenDocument } from "../distance.js";
+import { tokenDocument, oneTarget } from "../distance.js";
+import { featureItem, changeSpent } from "../items.js";
 import { markOf, holdsShield } from "../marks.js";
-import { changeSpent } from "../items.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 
-// 0.9.9: Protection, Warding Flare and Shadowy Dodge, declared before the roll (How and Why 7t).
+// Protection, Warding Flare and Shadowy Dodge, declared before the roll (How and Why 7t). Using the
+// feature's own activity places a mark that marks.js reads on the next attack.
 
 /** on: who gets the mark. feet: how close the reactor must be to that creature. */
 const DECLARED = {
@@ -19,31 +21,17 @@ const DECLARED = {
 /** A use card older than this can't place a mark through the GM. */
 const CARD_AGE = 10 * 60 * 1000;
 
-function ruleOn(key) {
-  return new Set(game.settings.get(MODULE_ID, "conditionRules") ?? []).has(key);
-}
-
 /** The DECLARED key for an item, or null. */
 function keyFor(item) {
   const identifier = item?.system?.identifier;
   return Object.keys(DECLARED).find(key => DECLARED[key].identifier === identifier) ?? null;
 }
 
-/** The actor's item for a feature, skipping dnd5e's cached copies. */
-function featureOf(actor, key) {
-  const items = actor?.identifiedItems?.get(DECLARED[key].identifier) ?? [];
-  return [...items].find(item => !item.getFlag?.("dnd5e", "cachedFor")) ?? null;
-}
-
-function usesLeft(item) {
-  const uses = item?.system?.uses;
-  return !uses?.max || uses.value > 0;
-}
-
-/** Can this actor use the feature at all right now? */
+/** The actor's item for the feature when they can use it right now, else null. */
 function ready(actor, key) {
-  const item = featureOf(actor, key);
-  if (!item || cannotReact(actor) || !usesLeft(item)) return null;
+  const item = featureItem(actor, DECLARED[key].identifier);
+  const uses = item?.system?.uses;
+  if (!item || cannotReact(actor) || (uses?.max && !(uses.value > 0))) return null;
   if (key === "protection" && !holdsShield(actor)) return null;
   return item;
 }
@@ -61,29 +49,24 @@ function warn(key, data = {}) {
 /*  Placing the mark                            */
 /* -------------------------------------------- */
 
-/**
- * Put the mark on its holder, lasting until the reactor's next turn.
- * Protection copies the PHB's "Protected" effect; the others get a plain one.
- */
+/** Put the mark on `holder` until the reactor's next turn. Protection copies the PHB's "Protected" effect. */
 async function createMark(key, item, activity, reactor, card, holder) {
   const source = await activity?.effects?.[0]?.getEffect?.() ?? null;
-  const { start, duration } = untilYourNextTurn(reactor, "turnStart");
   const base = source?.toObject() ?? {
     name: item.name,
     img: item.img,
-    description: game.i18n.format(`${I18N}.Declared.Effect.${key}`, { actor: reactor.name, feature: item.name })
+    description: game.i18n.format(`${I18N}.Declared.Effect.${key}`, { actor: escape(reactor.name), feature: escape(item.name) })
   };
   const data = foundry.utils.mergeObject(base, {
     disabled: false,
     transfer: false,
-    start,
-    duration,
+    ...untilYourNextTurn(reactor, "turnStart"),
+    // Shown on the token in and out of combat
+    showIcon: CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS,
     _stats: { duplicateSource: source?.uuid ?? null, compendiumSource: null },
     system: { origin: { activity: activity?.uuid ?? null, message: card?.uuid ?? null } },
     flags: { [MODULE_ID]: { declared: key, by: reactor.uuid } }
   });
-  // Show on the token in and out of combat
-  if (CONST.ACTIVE_EFFECT_SHOW_ICON?.ALWAYS !== undefined) data.showIcon = CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS;
   // A new use replaces this reactor's older mark
   const old = holder.effects.filter(effect => effect.getFlag(MODULE_ID, "declared") === key
     && effect.getFlag(MODULE_ID, "by") === reactor.uuid).map(effect => effect.id);
@@ -91,18 +74,12 @@ async function createMark(key, item, activity, reactor, card, holder) {
   await ActiveEffect.implementation.create(data, { parent: holder });
 }
 
-/** The user's one target, or null. */
-function oneTarget() {
-  const targets = [...(game.user.targets ?? [])].map(token => token.document).filter(Boolean);
-  return targets.length === 1 ? targets[0] : null;
-}
-
-/** dnd5e.preUseActivity: false cancels the use before dnd5e spends anything. */
+/** dnd5e.preUseActivity: returning false cancels the use before dnd5e spends anything. */
 function checkUse(activity, usageConfig) {
   const item = activity?.item;
   const key = keyFor(item);
   if (!key || !ruleOn(key)) return;
-  // Flare's PHB activity places a 30 ft emanation; the mark goes on the target, so skip it (the dialog can still tick it)
+  // Flare's PHB activity places a 30 ft emanation. The mark goes on the target, so skip it.
   if (key === "wardingFlare" && usageConfig?.create && typeof usageConfig.create === "object") usageConfig.create.measuredTemplate = false;
   const spec = DECLARED[key];
   if (spec.on === "self") return;
@@ -131,7 +108,7 @@ async function onUseActivity(activity, config, results) {
   if (!key || !reactor?.isOwner || !ruleOn(key)) return;
   const card = results?.message ?? null;
 
-  // checkUse() already refused a missing target, range or shield before anything was spent
+  // checkUse() already refused a missing target, range or shield
   const holder = DECLARED[key].on === "self" ? reactor : oneTarget();
   if (!holder || holder.actor === reactor) return;
 
@@ -165,7 +142,7 @@ registerSocketHandler("declaredMark", async ({ key, messageId, holder }, user) =
 /*  The GM's hint chips                         */
 /* -------------------------------------------- */
 
-/** One actor per linked token set, with its nearest token to `to`. */
+/** One [actor, nearest token] pair per actor on the scene that passes `test` within `feet` of `to`. */
 function nearbyWith(scene, to, feet, test) {
   const found = new Map();
   for (const token of scene?.tokens ?? []) {
@@ -182,10 +159,8 @@ function offer(key, actor, item, extra = {}) {
 }
 
 /**
- * Grey chips for the GM's attack dialog: a creature that could react, off until clicked.
- * @param {Actor} attacker
- * @param {TokenDocument|null} target   The one target, or null.
- * @param {TokenDocument|null} token    The attacker's token.
+ * Grey chips for the GM's attack dialog: a creature that could react, off until clicked. `target` is
+ * the one targeted token or null, `token` the attacker's.
  */
 export function declaredOffers(attacker, target, token) {
   if (!game.user?.isGM || !attacker || !token) return [];
@@ -235,28 +210,14 @@ export async function spendOffers(reasons) {
 /*  After the roll (setting lateAdvantage)      */
 /* -------------------------------------------- */
 
-function attackVisibility() {
-  try {
-    return game.settings.get("dnd5e", "attackRollVisibility");
-  } catch {
-    return "none";
-  }
-}
-
-/** dnd5e's own hit test (AttackMessageData#evaluatedTargets). */
-function misses(roll, ac) {
-  if (roll?.isCritical) return false;
-  return roll.total < ac || roll.isFumble === true;
-}
-
 /** This user can see that the attack missed every target. */
 function knownMiss(message, roll, user) {
-  if (!user.isGM && attackVisibility() === "none") return false;
+  if (!resultKnown(user)) return false;
   const targets = message.system?.targets ?? [];
   return targets.length > 0 && targets.every(target => Number.isFinite(target?.ac) && misses(roll, target.ac));
 }
 
-/** Target tokens of the attack, with their positions in system.targets. */
+/** The attack's targets as { index, token, actor }. */
 function targetTokens(message) {
   return (message.system?.targets ?? []).map((descriptor, index) => ({ index, token: tokenDocument(descriptor?.token), actor: targetActor(descriptor) }))
     .filter(entry => entry.token && entry.actor);
@@ -271,20 +232,6 @@ function protectedTarget(message, protector) {
   }) ?? null;
 }
 
-function source(item, actor, key) {
-  return {
-    uuid: item.uuid,
-    name: item.name,
-    img: item.img,
-    label: game.i18n.format(`${I18N}.Declared.Late.${key}`, { name: escape(item.name), actor: escape(actor.name) })
-  };
-}
-
-function escape(text) {
-  return foundry.utils.escapeHTML(String(text ?? ""));
-}
-
-/** Is the roll's d20 already rolled with disadvantage? */
 function hasDisadvantage(roll) {
   return roll?.options?.advantageMode === CONFIG.Dice.D20Roll.ADV_MODE.DISADVANTAGE;
 }
@@ -294,10 +241,7 @@ export const lateDeclared = {
   id: "lateDeclared",
   rollTypes: ["d20"],
   rules: ["modern", "legacy"],
-
-  enabled() {
-    return game.settings.get(MODULE_ID, "lateAdvantage");
-  },
+  enabled: () => setting("lateAdvantage"),
 
   appliesTo(message, roll) {
     return isAttackMessage(message) && !hasDisadvantage(roll);
@@ -314,7 +258,8 @@ export const lateDeclared = {
       const item = ready(actor, key);
       if (!item || seen.has(`${actor.uuid}.${key}`)) return;
       seen.add(`${actor.uuid}.${key}`);
-      sources.push({ actor, source: source(item, actor, key) });
+      const label = game.i18n.format(`${I18N}.Declared.Late.${key}`, { name: escape(item.name), actor: escape(actor.name) });
+      sources.push({ actor, source: sourceOf(item, label) });
     };
 
     if (ruleOn("protection")) {
@@ -386,14 +331,6 @@ export const lateDeclared = {
 
 /** Called from main.js during "init". */
 export function initDeclaredReactions() {
-  Hooks.on("dnd5e.preUseActivity", (activity, usageConfig) => {
-    try {
-      return checkUse(activity, usageConfig);
-    } catch (err) {
-      console.error(`${MODULE_ID} | checking a reaction's target failed`, err);
-    }
-  });
-  Hooks.on("dnd5e.postUseActivity", (activity, config, results) => {
-    onUseActivity(activity, config, results).catch(err => console.error(`${MODULE_ID} | placing a reaction's mark failed`, err));
-  });
+  Hooks.on("dnd5e.preUseActivity", guard("checking a reaction's target", checkUse));
+  Hooks.on("dnd5e.postUseActivity", guard("placing a reaction's mark", onUseActivity));
 }

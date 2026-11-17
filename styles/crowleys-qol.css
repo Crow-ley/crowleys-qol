@@ -1,12 +1,8 @@
-/* Crowley's QoL styles.
-   Every class starts with "crowleys-qol-" so it can't clash with
-   Foundry, dnd5e, or another module. */
+/* Every class starts with "crowleys-qol-" so it can't clash with Foundry, dnd5e or another module. */
 
 /* ---------- Roll modifier row under a roll ---------- */
 
-/* The row that holds every button and "used" marker. It sits under the
-   roll, outside dnd5e's own roll button, and wraps onto a second line when
-   there are more icons than fit. */
+/* Sits under the roll, outside dnd5e's own roll button, and wraps when the icons don't fit. */
 .crowleys-qol-mods {
   display: flex;
   flex-wrap: wrap;
@@ -14,8 +10,7 @@
   justify-content: center;
   gap: 6px;
   margin: 4px 0 2px;
-  /* RSR covers some totals with a hover overlay. Keep our row on top and
-     clickable. */
+  /* RSR covers some totals with a hover overlay, so the row stays on top and clickable. */
   position: relative;
   z-index: 3;
   pointer-events: auto !important;
@@ -126,8 +121,7 @@
 
 /* ---------- Reminder icon (nothing to click) ---------- */
 
-/* Like a used marker, but in colour with a dotted ring, so it reads as
-   "something to know" and not "already done". */
+/* In colour with a dotted ring, so it reads as something to know. */
 .crowleys-qol-mod-reminder {
   cursor: help;
 }
@@ -141,8 +135,7 @@
 
 /* ---------- Used marker that can be refunded ---------- */
 
-/* Same look as a used marker plus an undo arrow. It is a <button>, so undo
-   Foundry's default button styles. */
+/* A used marker with an undo arrow. It is a <button>, so Foundry's default button styles are reset. */
 .crowleys-qol-mod-used.crowleys-qol-mod-refund {
   flex: none;
   width: auto;
@@ -173,11 +166,9 @@
   cursor: wait;
 }
 
+/* ---------- Advantage reasons ---------- */
 
-/* ---------- Advantage reasons (0.6.0) ---------- */
-
-/* A chip says why a d20 roll had Advantage (green, arrow up), Disadvantage
-   (red, arrow down), or that a save failed automatically (grey, cross). */
+/* A chip says why a roll had Advantage (green), Disadvantage (red) or failed automatically (grey). */
 .crowleys-qol-chip {
   display: inline-flex;
   align-items: center;
@@ -212,7 +203,7 @@
   background: #4b4a44;
 }
 
-/* 0.7.0: a hit that becomes a Critical Hit, and a target out of range. */
+/* A hit that becomes a Critical Hit, and a target out of range. */
 .crowleys-qol-chip-crit {
   background: #b5651d;
 }
@@ -221,12 +212,12 @@
   background: #6b6a62;
 }
 
-/* 0.8.0: a bonus formula from an AC5E effect, like Bane's -1d4. */
+/* A bonus formula, like Bane's -1d4. */
 .crowleys-qol-chip-bonus {
   background: #2d5f8a;
 }
 
-/* 0.8.5: Frightened ignored inside a paladin's Aura of Courage. */
+/* A reason that changes nothing, like Frightened ignored in an Aura of Courage. */
 .crowleys-qol-chip-ward {
   background: #3f7a4f;
 }
@@ -239,8 +230,7 @@
   gap: 4px;
 }
 
-/* The chips in the roll dialog, above Advantage / Normal / Disadvantage.
-   They are buttons there: a click turns the reason off for this roll. */
+/* The chips in the roll dialog are buttons: a click turns the reason off for this roll. */
 .crowleys-qol-dialog-chips {
   display: flex;
   flex-wrap: wrap;
