@@ -7,7 +7,7 @@ Quality of life features for the D&D 5e system in Foundry VTT. These are the sma
 - Foundry VTT v14
 - dnd5e system 6.0.0 or newer, Tested in 6.0.5
 
-## Current V0.1.0 Features
+## Features
 
 Every button shows up as a round image in a row under the roll in chat, and only for players who own the character. Hover a button to see what it does. A small number on a button is how many uses you have left. After you use one, a faded copy stays on the card with what it added.
 
