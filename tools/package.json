@@ -1,0 +1,12 @@
+{
+  "name": "crowleys-qol-tools",
+  "private": true,
+  "type": "module",
+  "description": "Checks to run before handing changes over. Not part of the module.",
+  "scripts": {
+    "test": "node i18n-check.mjs && node smoke.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "24.1.3"
+  }
+}

@@ -114,6 +114,7 @@ scripts/
       heat-metal.js      save button under Heat Metal damage (0.9.8): posts the PHB "On Damage Save" card or has the GM roll it (settings heatMetalAutoSaves, heatMetalOnDamage for no click), a whispered "It dropped the object" button after a failed save, Heated Metal removed when the caster's concentration ends (flag heatMetalFrom, not dnd5e's dependentOn), so Heated Metal reaches the target
 styles/crowleys-qol.css
 lang/en.json
+tools/               development checks, not shipped: smoke.mjs and i18n-check.mjs, run with `npm test` (see Testing)
 ```
 
 ### Roll modifier engine
@@ -251,7 +252,11 @@ Before building an ability, check it isn't already handled by dnd5e, RSR, Midi Q
 There is no Foundry in this environment. Before handing files over:
 
 - `node --check` every changed JS file and parse every JSON file.
-- Confirm every `${I18N}.…` key used in code exists in `lang/en.json`.
-- If the session can run a browser (Playwright/Chromium), smoke test the engine against a fake chat card with stubbed `game`, `Hooks`, `ChatMessage`, `Roll`, `CONFIG.Dice.D20Roll` and `CONFIG.Dice.DamageRoll` globals.
+- Run `npm test` in `tools/` (once per machine, `npm install` there first: it needs jsdom). It runs two scripts:
+  - `i18n-check.mjs` confirms every `${I18N}.…` key used in code exists in `lang/en.json`.
+  - `smoke.mjs` loads the whole module with stubbed Foundry globals (`game`, `Hooks`, `ChatMessage`, `Roll`, `CONFIG.Dice`), draws and clicks a button on a fake chat card, checks the settings cache, and sends the forged requests the GM handlers must refuse.
+- A new GM handler or a new kind of button gets a case in `tools/smoke.mjs`.
+
+`tools/` is for development only. The release zip lists its folders by name, so it never ships.
 
 Then ask the owner to test in their world on a plain dnd5e card and an RSR card, as both GM and player, before they commit.

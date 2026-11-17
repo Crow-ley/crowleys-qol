@@ -9,3 +9,4 @@ Thumbs.db
 # Build output
 module.zip
 node_modules/
+tools/package-lock.json
