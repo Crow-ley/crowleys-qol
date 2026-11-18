@@ -5,6 +5,7 @@ import { markOf } from "../marks.js";
 import { askGM, registerSocketHandler } from "../../socket.js";
 import { tokenDocument, userTargets } from "../distance.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
+import { profileEffect } from "../items.js";
 
 // Heat Metal (How and Why 7s): posts or GM-rolls the PHB "On Damage Save" that carries Heated Metal.
 
@@ -159,7 +160,7 @@ registerSocketHandler("heatMetalSave", async ({ messageId, activityUuid, targets
     for (const profile of activity.applicableEffects ?? []) {
       // A profile with onSave set also applies on a success. Heated Metal's does not.
       if (!failed && !profile.onSave) continue;
-      const effect = (await profile.getEffect?.()) ?? activity.item.effects.get(profile._id);
+      const effect = await profileEffect(profile, activity.item);
       const applied = effect ? await applyEffect(effect, target, activity, message) : null;
       if (applied && failed) await noteDrop(target, applied, activity);
     }

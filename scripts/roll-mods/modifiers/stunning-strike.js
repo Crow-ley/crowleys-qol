@@ -3,7 +3,7 @@ import { setting, escape, guard } from "../../util.js";
 import { isDamageMessage, isSavingThrow, addUsedEntry, getUsedEntries, updateUsedEntry, rulesVersion, sourceOf } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { weaponOf, knownMiss, struckToken, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
-import { featureItem, findLinkedItem, changeSpent } from "../items.js";
+import { featureItem, findLinkedItem, changeSpent, profileEffect } from "../items.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 
 // Stunning Strike, with the success half the PHB item leaves out (How and Why 7x). Failure: Stunned.
@@ -175,7 +175,7 @@ async function applyOutcome(activity, target, saved, card) {
 async function activityEffects(activity) {
   const list = [];
   for (const profile of activity.applicableEffects ?? activity.effects ?? []) {
-    const effect = (await profile.getEffect?.()) ?? profile.effect ?? activity.item?.effects?.get(profile._id);
+    const effect = await profileEffect(profile, activity.item);
     if (effect) list.push(effect);
   }
   return list;

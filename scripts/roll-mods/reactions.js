@@ -48,7 +48,7 @@ function offeredTo(actor, user) {
 }
 
 /** May this user react with this actor? The GM side's check. */
-export function mayReactWith(actor, user) {
+function mayReactWith(actor, user) {
   return user.isGM || actor.testUserPermission(user, "OWNER");
 }
 

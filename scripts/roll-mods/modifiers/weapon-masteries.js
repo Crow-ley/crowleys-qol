@@ -50,7 +50,7 @@ function masteryName(key) {
  * The mastery this attack used, or null. dnd5e only records one when the attacker has mastered the
  * weapon. With the npcMasteries setting, an NPC's weapon mastery counts too.
  */
-export function masteryOf(actor, message) {
+function masteryOf(actor, message) {
   if (!isAttackMessage(message)) return null;
   const roll = getRolls(message).find(isD20);
   const key = message.system?.mastery ?? roll?.options?.mastery ?? message.flags?.dnd5e?.roll?.mastery;
@@ -134,7 +134,7 @@ function needTarget(key) {
   ui.notifications.warn(game.i18n.format(`${I18N}.Masteries.NeedTarget`, { name: masteryName(key) }));
 }
 
-function feet(distance) {
+export function feet(distance) {
   return game.i18n.format(`${I18N}.Masteries.Push.Feet`, { distance });
 }
 

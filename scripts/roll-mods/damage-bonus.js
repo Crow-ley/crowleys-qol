@@ -123,7 +123,7 @@ export function hasEffectFrom(target, status, actor, item) {
 /* -------------------------------------------- */
 
 /** The started combat this actor fights in, or undefined. One left running for others doesn't count. */
-export function combatOf(actor) {
+function combatOf(actor) {
   return game.combats?.find(c => c.started && c.combatants?.some(combatant =>
     combatant.actor === actor || combatant.actor?.uuid === actor.uuid || combatant.actorId === actor.id));
 }

@@ -96,7 +96,7 @@ export function linkBrutal(reasons, changed) {
  * Did this attack give up its Advantage for Brutal Strike? The chip was on, or the Reckless chip
  * was clicked off, and it was rolled normal with no Disadvantage.
  */
-export function brutalForgone(roll) {
+function brutalForgone(roll) {
   const data = roll?.options?.[MODULE_ID];
   if (!data) return false;
   const reasons = data.reasons ?? [];

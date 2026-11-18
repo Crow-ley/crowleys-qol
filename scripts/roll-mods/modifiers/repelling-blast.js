@@ -5,7 +5,7 @@ import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../
 import { speakerToken } from "../distance.js";
 import { sizeAbove } from "../damage-bonus.js";
 import { featureItem, enchantedBy } from "../items.js";
-import { pushToken, pushBack, pickPushDistance, showFor, attackTargets, activeUse } from "./weapon-masteries.js";
+import { pushToken, pushBack, pickPushDistance, showFor, attackTargets, activeUse, feet } from "./weapon-masteries.js";
 
 // Repelling Blast pushes on a hit with the enchanted cantrip (How and Why 7y).
 
@@ -30,10 +30,6 @@ function repellingFor(actor, message) {
   const feature = featureItem(actor, IDENTIFIER);
   if (!feature || !isRepellingCantrip(actor, message.getAssociatedItem?.())) return null;
   return feature;
-}
-
-function feet(distance) {
-  return game.i18n.format(`${I18N}.Masteries.Push.Feet`, { distance });
 }
 
 export const repellingBlast = {

@@ -53,7 +53,7 @@ export const MARK_RULES = MARKS.map(mark => mark.key)
   .filter(key => ![...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES, ...CRITICAL_RULES].includes(key));
 
 /** Does the next attack use this mark up? Protection lasts a round in 2024 and one attack in 2014. */
-export function usedUpBy(mark) {
+function usedUpBy(mark) {
   return !!mark && (mark.once || (mark.onceLegacy && rulesVersion() === "legacy"));
 }
 

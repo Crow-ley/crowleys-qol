@@ -42,7 +42,7 @@ function missed(roll) {
  * A player who can't see hit or miss. With studiedAutomatic the table accepts that the mark shows
  * a miss, so nobody counts as hidden.
  */
-export function resultsHidden() {
+function resultsHidden() {
   return !resultKnown() && !setting("studiedAutomatic");
 }
 

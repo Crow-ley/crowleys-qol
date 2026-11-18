@@ -31,7 +31,7 @@ export function oneTarget() {
  * Where a token really is. Foundry v14 copies the animated position into the document on every
  * frame of a move, so token.x and token.y are mid-slide. token._source holds the destination.
  */
-export function savedPosition(token) {
+function savedPosition(token) {
   return token?._source ?? token;
 }
 

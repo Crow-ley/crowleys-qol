@@ -6,7 +6,7 @@ import { featureItem } from "./items.js";
 import { ac5eReasons, consumeOnce, initAc5eFlags } from "./ac5e-flags.js";
 import { potentReasons } from "./modifiers/potent-spellcasting.js";
 import { damageDiceReasons } from "./damage-dice.js";
-import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, addMarkReasons, useUpMarks, initMarks } from "./marks.js";
+import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, addMarkReasons, useUpMarks, initMarks, aimedAt } from "./marks.js";
 import { declaredOffers, spendOffers } from "./modifiers/declared-reactions.js";
 import { recklessReasons, asksReckless, onRecklessRoll } from "./modifiers/reckless-attack.js";
 import { onStudiedRoll } from "./modifiers/aimed-attacks.js";
@@ -101,12 +101,6 @@ function masteryEffects(actor, key) {
   return (actor?.effects ?? []).filter(effect => effect.getFlag?.(MODULE_ID, "mastery") === key && effect.active !== false && !effect.disabled);
 }
 
-/** Is `token` the creature this Vex effect was set up against? */
-function vexMatches(effect, token) {
-  const flags = effect.flags?.[MODULE_ID] ?? {};
-  if (!token) return false;
-  return flags.target === token.uuid || (!!flags.targetActor && flags.targetActor === token.actor?.uuid);
-}
 
 /* -------------------------------------------- */
 /*  Distance helpers                            */
@@ -249,7 +243,7 @@ function nearbyFoe(actor, token, activity) {
  * up (effect: a uuid deleted after the attack; consume: "hiding").
  * `target` is the one targeted token or null. `token` is the attacker's, found if not given.
  */
-export function attackReasons(actor, target, ability, { activity = null, mode = null, token = undefined } = {}) {
+function attackReasons(actor, target, ability, { activity = null, mode = null, token = undefined } = {}) {
   const reasons = [];
   const self = (status, mode) => {
     if (ruleOn(ruleKey(status)) && has(actor, status)) reasons.push({ key: ruleKey(status), mode, who: "self", status });
@@ -292,7 +286,7 @@ export function attackReasons(actor, target, ability, { activity = null, mode = 
   }
   if (ticked("masteries", "vex") && target) {
     for (const effect of masteryEffects(actor, "vex")) {
-      if (vexMatches(effect, target)) reasons.push({ key: "vex", mode: ADVANTAGE, who: "mastery", effect: effect.uuid, target: target.name });
+      if (aimedAt(effect, target)) reasons.push({ key: "vex", mode: ADVANTAGE, who: "mastery", effect: effect.uuid, target: target.name });
     }
   }
 
@@ -368,7 +362,7 @@ function distanceReasons(actor, target, activity, mode, token) {
 }
 
 /** The reasons for an ability check. dnd5e already handles Poisoned and Exhaustion. */
-export function checkReasons(actor) {
+function checkReasons(actor) {
   return addMarkReasons(frightenedReasons(actor), actor, null, "check");
 }
 
@@ -497,7 +491,7 @@ function frightenedEffect(actor) {
 }
 
 /** Aura of Protection on a save: one bonus reason for the best aura the roller stands in, or none. */
-export function auraReasons(actor) {
+function auraReasons(actor) {
   if (!setting("auraOfProtection")) return [];
 
   let best = null;
@@ -515,7 +509,7 @@ export function auraReasons(actor) {
 }
 
 /** Strength and Dexterity saves of a Paralyzed, Petrified, Stunned or Unconscious creature fail. */
-export function autoFailFor(actor, ability) {
+function autoFailFor(actor, ability) {
   if (!setting("autoFailSaves")) return null;
   if (!["str", "dex"].includes(ability)) return null;
   const status = AUTO_FAIL.find(status => has(actor, status));
@@ -755,7 +749,7 @@ function onPostConfiguration(rolls) {
  * Turn a hit against a known AC into a Critical Hit by lowering the roll's criticalSuccess threshold
  * to what the d20 rolled. dnd5e and RSR both read it. A miss or a natural 1 is left alone.
  */
-export function forceCrit(roll) {
+function forceCrit(roll) {
   const reason = roll.options?.[MODULE_ID]?.reasons?.find(reason => reason.who === "crit" && !reason.off);
   if (!reason || roll.isCritical || roll.isFumble) return;
   const ac = rollTarget(roll);
@@ -768,7 +762,7 @@ export function forceCrit(roll) {
 }
 
 /** Lower an evaluated save's total to one below its DC. Sets _total, a Foundry internal. */
-export function forceFail(roll) {
+function forceFail(roll) {
   const fail = roll.options?.[MODULE_ID]?.autoFail;
   if (!fail) return;
   fail.rolled = roll.total;

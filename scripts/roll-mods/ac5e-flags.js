@@ -14,12 +14,12 @@ const ROLLS = new Set(["attack", "save", "check", "damage"]);
 const KINDS = { advantage: "advantage", disadvantage: "disadvantage", bonus: "bonus", criticalthreshold: "criticalThreshold" };
 
 /** Is the setting on, and AC5E itself not running? */
-export function ac5eFlagsOn() {
+function ac5eFlagsOn() {
   return setting("ac5eFlags") && !game.modules.get(AC5E_ID)?.active;
 }
 
 /** Read an AC5E change key into { grants, roll, kind }, or null. */
-export function parseKey(key) {
+function parseKey(key) {
   const text = String(key ?? "").trim();
   const prefix = PREFIXES.find(start => text.toLowerCase().startsWith(start));
   if (!prefix) return null;
@@ -33,7 +33,7 @@ export function parseKey(key) {
 }
 
 /** A plain dice formula, or null: digits, d, + - * / ( ), spaces and [flavour]. No @ references or functions. */
-export function simpleFormula(text) {
+function simpleFormula(text) {
   const formula = String(text ?? "").trim().replace(/^\+\s*/, "");
   if (!formula) return null;
   const bare = formula.replace(/\[[a-z\s]*\]/gi, "");
@@ -47,7 +47,7 @@ export function simpleFormula(text) {
 }
 
 /** Read an AC5E change value for one kind into { once, formula?, threshold? }. Null for anything not understood. */
-export function parseValue(kind, raw) {
+function parseValue(kind, raw) {
   const parts = String(raw ?? "").split(";").map(part => part.trim()).filter(Boolean);
   if (!parts.length) return null;
   let once = false;

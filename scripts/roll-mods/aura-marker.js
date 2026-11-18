@@ -55,7 +55,7 @@ function markerEffects(actor) {
 }
 
 /** Which aura a marker is for. 0.9.1 markers had no kind and were all Protection. */
-export function markerKind(effect) {
+function markerKind(effect) {
   return effect.getFlag?.(MODULE_ID, "auraKind") ?? "protection";
 }
 
@@ -69,7 +69,7 @@ function signed(value) {
 /* -------------------------------------------- */
 
 /** The auras this token stands in: the best Protection and the first Courage, each null when it doesn't apply. */
-export function auraFor(token) {
+function auraFor(token) {
   let protection = null;
   if (setting("auraOfProtection")) {
     for (const { paladin, token: source, feature } of aurasAroundToken(token, AURA)) {
@@ -91,7 +91,7 @@ export function auraFor(token) {
  * The markers each actor on this scene should have, as a Map of actor to { protection, courage }.
  * A linked actor with several tokens gets the best among them. No entry means no markers.
  */
-export function wantedMarkers(scene) {
+function wantedMarkers(scene) {
   const wanted = new Map();
   if (!markersOn() || !scene) return wanted;
   // Most scenes have no paladin at all, so check that first
@@ -110,7 +110,7 @@ export function wantedMarkers(scene) {
 }
 
 /** A marker's data. The auraKey flag sums up what it shows, so an unchanged marker isn't written again. */
-export function markerData(kind, aura) {
+function markerData(kind, aura) {
   const Kind = kind === "courage" ? "Courage" : "Protection";
   const bonus = kind === "protection" ? signed(aura.bonus) : "";
   const key = [kind, aura.paladin, aura.feature, bonus, aura.img].join("|");

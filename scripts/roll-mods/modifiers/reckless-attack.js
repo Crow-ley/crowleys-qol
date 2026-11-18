@@ -13,7 +13,7 @@ const ADVANTAGE = 1;
 /** Actor flag: the turn Reckless was last asked about. */
 const TURN_FLAG = "recklessTurn";
 
-export function recklessItem(actor) {
+function recklessItem(actor) {
   return featureItem(actor, IDENTIFIER);
 }
 
@@ -56,7 +56,7 @@ export function asksReckless(reasons, config) {
 }
 
 /** Put Reckless on the barbarian until the start of their next turn. */
-export async function placeReckless(actor) {
+async function placeReckless(actor) {
   const item = recklessItem(actor);
   if (!item || !actor.isOwner || recklessEffect(actor)) return;
   // The 2024 item carries a "Reckless" effect. The 2014 one has none.

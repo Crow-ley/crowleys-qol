@@ -24,7 +24,7 @@ function isBarrelWeapon(item) {
 }
 
 /** Loaded and total shots as { kind: "uses"|"barrel", loaded, max }, or null when the weapon doesn't track them. */
-export function shotsOf(item) {
+function shotsOf(item) {
   if (item?.type !== "weapon") return null;
   if (isBarrelWeapon(item)) {
     // Steinhardt's own defaults when a flag is missing

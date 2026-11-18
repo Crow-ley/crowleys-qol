@@ -7,10 +7,10 @@ import { getRolls, rulesVersion } from "./rolls.js";
 // advantage.js calls damageDiceReasons() from dnd5e.preRollDamageV2, so each is a chip in the damage dialog.
 
 /** Damage types Elemental Adept can pick. */
-export const ADEPT_TYPES = ["acid", "cold", "fire", "lightning", "thunder"];
+const ADEPT_TYPES = ["acid", "cold", "fire", "lightning", "thunder"];
 
 /** Roll property the preCalculateDamage hook looks for. dnd5e only shows properties it has a label for. */
-export const IGNORE_RESISTANCE = `${MODULE_ID}-ignoreResistance`;
+const IGNORE_RESISTANCE = `${MODULE_ID}-ignoreResistance`;
 
 /** Feat items being asked about, so one roll doesn't open two dialogs. */
 const asking = new Set();
@@ -92,7 +92,7 @@ function hasModifier(term, dice) {
 }
 
 /** Put the active dice reasons on one built DamageRoll, before it is evaluated. */
-export function applyDice(roll, reasons) {
+function applyDice(roll, reasons) {
   if (!roll || roll._evaluated) return;
   const Die = foundry.dice.terms.Die;
   let changed = false;
@@ -152,7 +152,7 @@ function typeLabel(type) {
 }
 
 /** Ask which damage type this copy of Elemental Adept is for, and save it. `warn` says the asking roll goes without. */
-export async function askAdeptType(feat, { warn = false } = {}) {
+async function askAdeptType(feat, { warn = false } = {}) {
   if (asking.has(feat.uuid)) return null;
   asking.add(feat.uuid);
   try {
