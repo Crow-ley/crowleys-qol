@@ -18,8 +18,6 @@ Should continue to function on dnd5e 6.0.6. Let me know if any issues come up.
 - Brutal Strike's menu lists each blow's name with a short summary, and shows the full rule on hover and the damage dice at the top.
 - The damage type choice for Divine Strike and Primal Strike, the Push distance, Elemental Adept's type and the "which die" question are now lists with one confirm button, laid out like Divine Smite's.
 - The Advantage and Disadvantage chips under a roll get their own line, with the buttons together below them.
-- Code cleanup. Shared helpers live in one file each, and nothing works differently.
-
 ## 0.9.18
 
 Faster chat cards, and the GM's side checks requests so a player can't forge the data they act on. No new features.
