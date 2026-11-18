@@ -4,6 +4,7 @@ import { addRollToMessage, addUsedEntry, rulesVersion, sourceOf } from "../rolls
 import { askGM, registerSocketHandler } from "../../socket.js";
 import { tokenDocument, userTargets } from "../distance.js";
 import { damageTypeLabel, sizeAbove } from "../damage-bonus.js";
+import { profileEffect } from "../items.js";
 import { sneakAttackFor, rollSneakDice, usedThisTurn, markSneakAttackUsed } from "./sneak-attack.js";
 
 // Cunning Strike (rogue, 2024): give up Sneak Attack d6s for effects. The PHB items hold each effect
@@ -215,7 +216,8 @@ registerSocketHandler("cunningStrikeSave", async ({ actorUuid, activityUuid, str
     const roll = rolls?.[0];
     if (!roll || roll.total >= dc) continue;
     for (const profile of activity.applicableEffects ?? []) {
-      const effect = profile.effect ?? activity.item.effects.get(profile._id);
+      // PHB 3.0.0 points Poison, Trip, Knock Out and Obscure at compendium effects
+      const effect = await profileEffect(profile, activity.item);
       if (effect) await applyEffect(effect, target, activity);
     }
   }
@@ -223,7 +225,9 @@ registerSocketHandler("cunningStrikeSave", async ({ actorUuid, activityUuid, str
 
 /** Copy a strike's effect onto the target as dnd5e's effect tray does, or switch an earlier copy back on. */
 async function applyEffect(effect, target, activity) {
-  const existing = target.effects.find(e => e._stats?.duplicateSource === effect.uuid);
+  // A compendium effect is recorded as compendiumSource, like shield.js does
+  const sourceKey = effect.inCompendium ? "compendiumSource" : "duplicateSource";
+  const existing = target.effects.find(e => e._stats?.[sourceKey] === effect.uuid);
   if (existing) {
     await existing.update({ disabled: false });
     return;
@@ -233,7 +237,7 @@ async function applyEffect(effect, target, activity) {
   data.disabled = false;
   data.transfer = false;
   data.origin = activity.uuid;
-  foundry.utils.setProperty(data, "_stats.duplicateSource", effect.uuid);
+  foundry.utils.setProperty(data, `_stats.${sourceKey}`, effect.uuid);
   foundry.utils.setProperty(data, "system.origin.activity", activity.uuid);
   await ActiveEffect.implementation.create(data, { parent: target });
 }

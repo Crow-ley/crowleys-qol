@@ -44,6 +44,28 @@ function enchantmentSource(item, origin) {
   return id ? item.actor?.items?.get(id) ?? null : null;
 }
 
+/** Is the activity inside its level gate for this actor? Read by hand, since dnd5e 6.0 may lack `isHidden`. */
+export function activityAvailable(activity, actor = activity?.actor) {
+  const visibility = activity?.visibility;
+  const { min = null, max = null } = visibility?.level ?? {};
+  if (min === null && max === null) return true;
+  const id = visibility.identifier;
+  const level = id ? actor?.classes?.[id]?.system?.levels ?? 0 : actor?.system?.details?.level ?? 0;
+  return level >= (min ?? -Infinity) && level <= (max ?? Infinity);
+}
+
+/** The effect an activity's effect profile points at, embedded or in a compendium, or null. */
+export async function profileEffect(profile, item) {
+  if (!profile) return null;
+  if (profile.documentName === "ActiveEffect") return profile;
+  try {
+    if (typeof profile.getEffect === "function") return (await profile.getEffect()) ?? null;
+    return (profile.uuid ? await fromUuid(profile.uuid) : item?.effects?.get(profile._id)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Add `amount` to an item's spent uses, kept between 0 and its max. */
 export async function changeSpent(item, amount) {
   const { spent = 0, max = 0 } = item.system.uses;

@@ -15,7 +15,7 @@ const PFEG_TYPES = ["aberration", "celestial", "elemental", "fey", "fiend", "und
 /**
  * One row per mark, matched by its item identifier, or by the PHB item id when the item is gone.
  * on: "target" (attacks against the bearer) or "self" (the bearer's own rolls).
- * activity: matched by that activity id. flagOnly: matched only by our own `mark` flag.
+ * activities: matched by any of these activity ids. flagOnly: matched only by our own `mark` flag.
  * keep: the roll spends the mark (flag markSpent) and leaves the effect.
  */
 export const MARKS = [
@@ -33,11 +33,11 @@ export const MARKS = [
   { key: "reckless", identifier: "reckless-attack", id: "phbbrbRecklessAt", on: "target", mode: ADVANTAGE },
   { key: "steadyAim", identifier: "steady-aim", id: "phbrgeSteadyAim0", on: "self", mode: ADVANTAGE, once: true, keep: true },
   { key: "studiedAttacks", identifier: "studied-attacks", id: "phbftrStudiedAtt", on: "self", mode: ADVANTAGE, once: true, vsTarget: true },
-  // Both come from one item, so they match by its activity (brutal-strike.js places them)
-  { key: "staggeringBlow", identifier: "improved-brutal-strike", activity: "I30qGlPDcyKwz65H", on: "self", mode: DISADVANTAGE, once: true, savesOnly: true },
-  { key: "sunderingBlow", identifier: "improved-brutal-strike", activity: "UmRlsf4QWW98I4FS", on: "target", mode: 0, bonus: "5", once: true, others: true },
+  // Matched by activity: PHB 2.2.0 ids (Improved Brutal Strike) first, then 3.0.0 (Brutal Strike)
+  { key: "staggeringBlow", identifier: "improved-brutal-strike", activities: ["I30qGlPDcyKwz65H", "vcAdrcmUKQWA68QT"], on: "self", mode: DISADVANTAGE, once: true, savesOnly: true },
+  { key: "sunderingBlow", identifier: "improved-brutal-strike", activities: ["UmRlsf4QWW98I4FS", "MP1qQsApCj19F2M5"], on: "target", mode: 0, bonus: "5", once: true, others: true },
   // flagOnly, so the Stunned effect from the same activity never matches
-  { key: "stunningStrike", identifier: "stunning-strike", activity: "Xto99a8Zt46VLwaR", flagOnly: true, on: "target", mode: ADVANTAGE, once: true, keep: true },
+  { key: "stunningStrike", identifier: "stunning-strike", activities: ["Xto99a8Zt46VLwaR"], flagOnly: true, on: "target", mode: ADVANTAGE, once: true, keep: true },
   // flagOnly, since the PHB Crushed effect sits on the feat's owner
   { key: "crusher", identifier: "crusher", id: "phbftCrusher0000", flagOnly: true, on: "target", mode: ADVANTAGE },
   { key: "slasher", identifier: "slasher", id: "phbftSlasher0000", flagOnly: true, on: "self", mode: DISADVANTAGE }
@@ -90,10 +90,11 @@ export function markOf(effect) {
   const flagged = effect.flags?.[MODULE_ID]?.mark;
   if (flagged) return MARKS.find(mark => mark.key === flagged) ?? null;
   const uuids = sourceUuids(effect);
-  const byActivity = MARKS.find(mark => mark.activity && !mark.flagOnly && uuids.some(uuid => uuid.includes(`Activity.${mark.activity}`)));
+  const byActivity = MARKS.find(mark => mark.activities && !mark.flagOnly
+    && uuids.some(uuid => mark.activities.some(id => uuid.includes(`Activity.${id}`))));
   if (byActivity) return byActivity;
   const identifier = sourceItem(effect)?.system?.identifier;
-  return MARKS.find(mark => !mark.activity && !mark.flagOnly && ((identifier && mark.identifier === identifier)
+  return MARKS.find(mark => !mark.activities && !mark.flagOnly && ((identifier && mark.identifier === identifier)
     || uuids.some(uuid => uuid.includes(`Item.${mark.id}`)))) ?? null;
 }
 

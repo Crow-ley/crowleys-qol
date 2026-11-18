@@ -2,6 +2,7 @@ import { I18N } from "../../constants.js";
 import { setting } from "../../util.js";
 import { isDamageMessage, addRollToMessage, sourceOf, rolledEntry } from "../rolls.js";
 import { dieFromScale } from "../dice.js";
+import { featureItem } from "../items.js";
 import { rollExtraDamage, isAttackDamage, knownMiss, damageTargets, concentratingOn, hasEffectFrom } from "../damage-bonus.js";
 
 // Hunter's Mark and Hex (2024): a die on every attack hit against the creature the spell was cast
@@ -35,7 +36,12 @@ function concentrationDamage({ id, identifier, status, type, setting: key, i18n,
   };
 }
 
-/** The die is the ranger's "mark" scale value when the class has one (Foe Slayer makes it a d10), else 1d6. */
+/** 1d10 with Foe Slayer (its own item in PHB 3.0.0), else the 2.2.0 ranger "mark" scale value, else 1d6. */
+export function huntersMarkDie(actor) {
+  if (featureItem(actor, "foe-slayer")) return "1d10";
+  return dieFromScale(actor, "mark") ?? "1d6";
+}
+
 export const huntersMark = concentrationDamage({
   id: "huntersMark",
   identifier: "hunters-mark",
@@ -43,7 +49,7 @@ export const huntersMark = concentrationDamage({
   type: "force",
   setting: "huntersMarkEnabled",
   i18n: "HuntersMark",
-  die: actor => dieFromScale(actor, "mark") ?? "1d6"
+  die: huntersMarkDie
 });
 
 export const hex = concentrationDamage({

@@ -300,6 +300,141 @@ bard.testUserPermission = () => true;
 const { escape } = await load("scripts/util.js");
 check("escape() neutralises markup in names", escape('<img src=x onerror="1">') === "&lt;img src=x onerror=&quot;1&quot;&gt;");
 
+/* ---------- 6. PHB 2.2.0 and 3.0.0 item data ---------- */
+const { activityAvailable, profileEffect } = await load("scripts/roll-mods/items.js");
+const { strikeInfo } = await load("scripts/roll-mods/modifiers/strike-dice.js");
+const { brutalDice, blowActivity, availableBlows, activityEffect } = await load("scripts/roll-mods/modifiers/brutal-strike.js");
+const { MARKS, markOf } = await load("scripts/roll-mods/marks.js");
+const { huntersMarkDie } = await load("scripts/roll-mods/modifiers/mark-and-hex.js");
+
+let itemCount = 0;
+function makeItem(actor, identifier, { activities = [], effects = [], uses = {} } = {}) {
+  const id = `i${++itemCount}`;
+  const item = flagged({ id, uuid: `${actor.uuid}.Item.${id}`, name: identifier, img: "", actor, flags: {}, system: { identifier, activities, uses } });
+  item.effects = Object.assign([...effects], { get: key => effects.find(e => e._id === key), contents: effects });
+  for (const activity of activities) activity.item = item;
+  actor.identifiedItems.set(identifier, new Set([item]));
+  return item;
+}
+const gate = (min = null, max = null, identifier = "") => ({ level: { min, max }, identifier });
+const damage = (id, number, denomination, extra = {}) => ({ id, type: "damage", damage: { parts: [{ number, denomination, custom: { enabled: false } }] }, ...extra });
+const scaled = (id, formula, extra = {}) => ({ id, type: "damage", damage: { parts: [{ custom: { enabled: true, formula } }] }, ...extra });
+
+// Level gates
+const gated = makeActor("lg", "Gated");
+gated.classes = { cleric: { system: { levels: 7 } } };
+gated.system.details = { level: 7 };
+check("level gate: no visibility.level is always available", activityAvailable({ visibility: { level: {} } }, gated) && activityAvailable({}, gated));
+check("level gate: class level below min is locked, at max is open",
+  !activityAvailable({ visibility: gate(14, null, "cleric") }, gated) && activityAvailable({ visibility: gate(null, 7, "cleric") }, gated));
+check("level gate: no class identifier reads the character level", activityAvailable({ visibility: gate(5) }, gated) && !activityAvailable({ visibility: gate(8) }, gated));
+
+// Divine Strike: 3.0.0 level-gated activities
+const cleric3 = makeActor("c3", "Cleric 3.0.0");
+cleric3.classes = { cleric: { system: { levels: 7 } } };
+makeItem(cleric3, "divine-strike", { activities: [damage("ds1", 1, 8, { visibility: gate() }), damage("ds2", 2, 8, { visibility: gate(14, null, "cleric") })] });
+check("3.0.0 Divine Strike at level 7 rolls 1d8", strikeInfo(cleric3, "divineStrike")?.dice === "1d8", strikeInfo(cleric3, "divineStrike")?.dice);
+cleric3.classes.cleric.system.levels = 14;
+check("3.0.0 Divine Strike at level 14 rolls 2d8", strikeInfo(cleric3, "divineStrike")?.dice === "2d8", strikeInfo(cleric3, "divineStrike")?.dice);
+
+// Divine Strike: 2.2.0 scale value on the class
+const cleric2 = makeActor("c2", "Cleric 2.2.0");
+cleric2.getRollData = () => ({ scale: { cleric: { "divine-strike": { formula: "2d8" } } } });
+makeItem(cleric2, "blessed-strikes-divine-strike", { activities: [scaled("old", "@scale.cleric.divine-strike")] });
+check("2.2.0 Divine Strike reads the class scale value", strikeInfo(cleric2, "divineStrike")?.dice === "2d8", strikeInfo(cleric2, "divineStrike")?.dice);
+
+// Dread Ambusher: 3.0.0 uses on the item, 2.2.0 uses on the activity
+const ranger3 = makeActor("r3", "Ranger 3.0.0");
+ranger3.classes = { ranger: { system: { levels: 11 } } };
+const itemUses = { type: "itemUses", value: "1", target: "" };
+const ambusher3 = makeItem(ranger3, "dread-ambusher", { uses: { value: 2, max: 2, spent: 0 }, activities: [
+  damage("da1", 2, 6, { visibility: gate(null, 10, "ranger"), consumption: { targets: [itemUses] } }),
+  damage("da2", 2, 8, { visibility: gate(11, null, "ranger"), consumption: { targets: [itemUses] } })
+] });
+const info3 = strikeInfo(ranger3, "dreadAmbusher");
+check("3.0.0 Dread Ambusher: 2d8 at level 11, uses from the item", info3?.dice === "2d8" && info3?.holder?.holder === ambusher3 && info3.holder.uses.value === 2, JSON.stringify(info3?.dice));
+
+const ranger2 = makeActor("r2", "Ranger 2.2.0");
+ranger2.getRollData = () => ({ scale: { gloom: { "dreadful-strike": { formula: "2d6" } } } });
+const oldActivity = scaled("old", "@scale.gloom.dreadful-strike", { uses: { max: 3, value: 3, spent: 0 }, consumption: { targets: [{ type: "activityUses", value: "1" }] } });
+makeItem(ranger2, "dread-ambusher", { activities: [oldActivity] });
+const info2 = strikeInfo(ranger2, "dreadAmbusher");
+check("2.2.0 Dread Ambusher: scale dice, uses from the activity", info2?.dice === "2d6" && info2?.holder?.holder === oldActivity, JSON.stringify(info2?.dice));
+
+// Effect profiles: compendium uuid (3.0.0) and embedded id (2.2.0), never the deprecated getter
+const compendiumEffect = { uuid: "Compendium.dnd5e.effects.ActiveEffect.prone", name: "Prone", inCompendium: true };
+docs.set(compendiumEffect.uuid, compendiumEffect);
+const noGetter = profile => Object.defineProperty(profile, "effect", { get() { throw new Error("deprecated profile.effect read"); } });
+const remote = noGetter({ _id: "x", uuid: compendiumEffect.uuid, getEffect: () => fromUuid(compendiumEffect.uuid) });
+const embedded = { _id: "e1", name: "Dazed" };
+const holderItem = { effects: { get: id => (id === "e1" ? embedded : undefined) } };
+check("profileEffect resolves a compendium effect", (await profileEffect(remote, holderItem)) === compendiumEffect);
+check("profileEffect resolves an embedded effect without getEffect", (await profileEffect({ _id: "e1" }, holderItem)) === embedded);
+check("profileEffect gives null for a missing effect", (await profileEffect({ _id: "gone", getEffect: () => undefined }, holderItem)) === null);
+
+// Brutal Strike: blows and dice in both editions
+const sundering = MARKS.find(mark => mark.key === "sunderingBlow");
+const staggering = MARKS.find(mark => mark.key === "staggeringBlow");
+const barb3 = makeActor("b3", "Barbarian 3.0.0");
+barb3.classes = { barbarian: { system: { levels: 13 } } };
+barb3.system.scale = { "brutal-strike": { damage: { formula: "1d10" } } };
+const sundered = { _id: "Q0ou16II1WEcCdyW", name: "Sundered" };
+const brutal3 = makeItem(barb3, "brutal-strike", { effects: [sundered], activities: [
+  { id: "vcAdrcmUKQWA68QT", type: "utility", visibility: gate(13, null, "barbarian"), effects: [] },
+  { id: "MP1qQsApCj19F2M5", type: "utility", visibility: gate(13, null, "barbarian"),
+    effects: [{ _id: "tUyuyTQGmpUqMcFe", getEffect: () => undefined }, { _id: "Q0ou16II1WEcCdyW", getEffect: () => sundered }] }
+] });
+makeItem(barb3, "improved-brutal-strike");
+check("3.0.0 Brutal Strike: Staggering found on the Brutal Strike item", blowActivity(barb3, staggering)?.item === brutal3);
+check("3.0.0 Brutal Strike: Improved blows offered at level 13", availableBlows(barb3).length === 4);
+check("3.0.0 Sundering Blow skips the missing effect", (await activityEffect(blowActivity(barb3, sundering)?.activity)) === sundered);
+check("3.0.0 Brutal Strike dice from the feature's scale value", brutalDice(barb3) === "1d10");
+
+const barb2 = makeActor("b2", "Barbarian 2.2.0");
+barb2.classes = { barbarian: { system: { levels: 17 } } };
+barb2.system.scale = { barbarian: { "brutal-strike": { formula: "2d10" } } };
+makeItem(barb2, "brutal-strike");
+const improved2 = makeItem(barb2, "improved-brutal-strike", { activities: [{ id: "I30qGlPDcyKwz65H", type: "utility", effects: [] }] });
+check("2.2.0 Brutal Strike: Staggering found on the Improved item", blowActivity(barb2, staggering)?.item === improved2);
+check("2.2.0 Brutal Strike dice from the class scale value", brutalDice(barb2) === "2d10");
+const barb5 = makeActor("b5", "Barbarian 5");
+barb5.classes = { barbarian: { system: { levels: 5 } } };
+check("Brutal Strike below level 13 offers two blows", availableBlows(barb5).length === 2);
+
+// marks.js: tray effects from either edition's activity
+const trayEffect = activityId => ({ name: "Sundered", flags: {}, system: { origin: { activity: `Actor.b.Item.i.Activity.${activityId}` } } });
+check("markOf matches 2.2.0 and 3.0.0 Sundering Blow activities",
+  markOf(trayEffect("UmRlsf4QWW98I4FS"))?.key === "sunderingBlow" && markOf(trayEffect("MP1qQsApCj19F2M5"))?.key === "sunderingBlow");
+
+// Hunter's Mark die
+const hunter = makeActor("h1", "Hunter");
+check("Hunter's Mark is 1d6 without Foe Slayer", huntersMarkDie(hunter) === "1d6");
+hunter.system.scale = { ranger: { "hunters-mark": { formula: "1d10", die: "d10" } } };
+check("2.2.0 Hunter's Mark reads the ranger scale value", huntersMarkDie(hunter) === "1d10");
+hunter.system.scale = {};
+makeItem(hunter, "foe-slayer");
+check("3.0.0 Foe Slayer makes Hunter's Mark 1d10", huntersMarkDie(hunter) === "1d10");
+
+// Sneak Attack spends the 3.0.0 item's per-turn use, only in combat
+const { markSneakAttackUsed } = await load("scripts/roll-mods/modifiers/sneak-attack.js");
+const rogueItem = (actor, max) => {
+  const item = makeItem(actor, "sneak-attack", { uses: { max, value: max || 0, spent: 0 } });
+  item.update = async data => { item.system.uses.spent = data["system.uses.spent"]; };
+  return item;
+};
+const rogue3 = makeActor("ro3", "Rogue 3.0.0");
+const sneak3 = rogueItem(rogue3, 1);
+await markSneakAttackUsed(rogue3);
+check("Sneak Attack outside combat leaves the item's use alone", sneak3.system.uses.spent === 0);
+const rogue2 = makeActor("ro2", "Rogue 2.2.0");
+const sneak2 = rogueItem(rogue2, 0);
+game.combats.push({ id: "cb", round: 1, turn: 0, started: true, combatants: [{ actor: rogue3 }, { actor: rogue2 }] });
+await markSneakAttackUsed(rogue3);
+await markSneakAttackUsed(rogue2);
+check("3.0.0 Sneak Attack spends the item's use in combat", sneak3.system.uses.spent === 1);
+check("2.2.0 Sneak Attack item without uses is left alone", sneak2.system.uses.spent === 0);
+game.combats.length = 0;
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

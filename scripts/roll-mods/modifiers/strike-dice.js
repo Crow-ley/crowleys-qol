@@ -1,7 +1,7 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting } from "../../util.js";
 import { isDamageMessage, addRollToMessage, rolledEntry } from "../rolls.js";
-import { featureItem, changeSpent } from "../items.js";
+import { featureItem, changeSpent, activityAvailable } from "../items.js";
 import {
   rollExtraDamage, weaponOf, isAttackDamage, knownMiss, damageTargets,
   usedThisTurn, markUsedThisTurn, currentTurnKey
@@ -10,27 +10,28 @@ import {
 // Strike dice (2024, How and Why 7z): Divine Strike, Primal Strike, Dreadful Strikes and Dread
 // Ambusher each add a scale value of dice to a hit once per turn. The PHB posts them as separate
 // cards. These buttons put the dice into the hit's own roll, so a Critical Hit doubles them.
-// Dreadful Strikes is once per turn for each target. Dread Ambusher spends a use of its activity.
+// Dreadful Strikes is once per turn for each target. Dread Ambusher spends a use.
+// PHB 3.0.0 dropped the scale values for level-gated damage activities; `scale` is the 2.2.0 fallback.
 
 const DEFINITIONS = [
   {
     id: "divineStrike", setting: "divineStrikeEnabled", icon: "fa-cross",
-    identifier: "blessed-strikes-divine-strike", scale: "scale.cleric.divine-strike",
+    identifiers: ["divine-strike", "blessed-strikes-divine-strike"], scale: "scale.cleric.divine-strike",
     types: ["necrotic", "radiant"], flag: "divineStrikeTurn", hit: weaponHit
   },
   {
     id: "primalStrike", setting: "primalStrikeEnabled", icon: "fa-bolt",
-    identifier: "elemental-fury-primal-strike", scale: "scale.druid.elemental-fury",
+    identifiers: ["primal-strike", "elemental-fury-primal-strike"], scale: "scale.druid.elemental-fury",
     types: ["cold", "fire", "lightning", "thunder"], flag: "primalStrikeTurn", hit: attackHit
   },
   {
     id: "dreadfulStrikes", setting: "dreadfulStrikesEnabled", icon: "fa-ghost",
-    identifier: "dreadful-strikes", scale: "scale.fey.dreadful-strike",
+    identifiers: ["dreadful-strikes"], scale: "scale.fey.dreadful-strike",
     types: ["psychic"], flag: "dreadfulStrikesTurn", hit: weaponHit, perTarget: true
   },
   {
     id: "dreadAmbusher", setting: "dreadAmbusherEnabled", icon: "fa-moon",
-    identifier: "dread-ambusher", scale: "scale.gloom.dreadful-strike",
+    identifiers: ["dread-ambusher"], scale: "scale.gloom.dreadful-strike",
     types: ["psychic"], flag: "dreadAmbusherTurn", hit: weaponHit, spends: true
   }
 ];
@@ -51,12 +52,47 @@ function scaleDice(actor, path) {
   return /^\d*d\d+$/.test(formula) ? formula : "";
 }
 
-/** Dread Ambusher's activity and whoever holds its uses (the activity, else the item). */
-function useHolder(feature) {
-  const activity = [...(feature.system.activities ?? [])]
-    .find(each => each.consumption?.targets?.some(target => target.type === "activityUses"));
-  if (!activity) return null;
-  return activity.uses?.max ? { holder: activity, uses: activity.uses } : { holder: feature, uses: feature.system.uses };
+/** Fixed dice like "2d8" from an activity's first damage part, or "". */
+function activityDice(activity) {
+  const part = activity?.damage?.parts?.[0];
+  if (!part) return "";
+  if (part.custom?.enabled) {
+    const formula = String(part.custom.formula ?? "").trim();
+    return /^\d*d\d+$/.test(formula) ? formula : "";
+  }
+  return part.number > 0 && part.denomination > 0 ? `${part.number}d${part.denomination}` : "";
+}
+
+/** The unlocked damage activity with fixed dice and the highest level gate (3.0.0 data), or null. */
+function bestActivity(feature, actor) {
+  let best = null;
+  for (const activity of feature.system.activities ?? []) {
+    if (activity.type !== "damage" || !activityAvailable(activity, actor)) continue;
+    const dice = activityDice(activity);
+    const min = activity.visibility?.level?.min ?? 0;
+    if (dice && (!best || min > best.min)) best = { activity, dice, min };
+  }
+  return best;
+}
+
+/** Whoever holds Dread Ambusher's uses: its activity (2.2.0) or the item (3.0.0's itemUses). */
+function useHolder(feature, chosen) {
+  const consumes = (activity, type) => activity?.consumption?.targets?.some(target => target.type === type
+    && (type !== "itemUses" || !target.target || target.target === feature.id));
+  const activities = [chosen, ...(feature.system.activities ?? [])].filter(Boolean);
+  const activity = activities.find(each => consumes(each, "activityUses"));
+  if (activity) return activity.uses?.max ? { holder: activity, uses: activity.uses } : { holder: feature, uses: feature.system.uses };
+  return activities.some(each => consumes(each, "itemUses")) ? { holder: feature, uses: feature.system.uses } : null;
+}
+
+/** The actor's strike feature, its dice and (Dread Ambusher) its use holder, or null. */
+export function strikeInfo(actor, id) {
+  const def = DEFINITIONS.find(each => each.id === id);
+  const feature = def?.identifiers.map(identifier => featureItem(actor, identifier)).find(Boolean);
+  if (!feature) return null;
+  const best = bestActivity(feature, actor);
+  const dice = best?.dice || scaleDice(actor, def.scale);
+  return { feature, dice, holder: def.spends ? useHolder(feature, best?.activity) : null };
 }
 
 function spendUse({ holder, uses }) {
@@ -122,10 +158,9 @@ function make(def) {
 
     findSource(actor, { message }) {
       if (!isDamageMessage(message) || !def.hit(message) || knownMiss(message)) return null;
-      const feature = featureItem(actor, def.identifier);
-      const dice = feature ? scaleDice(actor, def.scale) : "";
+      const { feature, dice, holder } = strikeInfo(actor, def.id) ?? {};
       if (!dice || spentThisTurn(def, actor, message)) return null;
-      if (def.spends && !(useHolder(feature)?.uses?.value > 0)) return null;
+      if (def.spends && !(holder?.uses?.value > 0)) return null;
       return {
         uuid: feature.uuid,
         name: name(),
@@ -139,9 +174,8 @@ function make(def) {
         ui.notifications.warn(game.i18n.format(`${I18N}.StrikeDice.AlreadyUsed`, { name: name() }));
         return;
       }
-      const dice = scaleDice(actor, def.scale);
+      const { dice, holder } = strikeInfo(actor, def.id) ?? {};
       if (!dice) return;
-      const holder = def.spends ? useHolder(feature) : null;
       if (def.spends && !(holder?.uses?.value > 0)) {
         ui.notifications.warn(game.i18n.format(`${I18N}.StrikeDice.NoUses`, { name: name() }));
         return;
@@ -150,7 +184,7 @@ function make(def) {
       // Closed or cancelled
       if (!type) return;
 
-      const roll = await rollExtraDamage(actor, message, rollIndex, `@${def.scale}`, { type, flavor: name() });
+      const roll = await rollExtraDamage(actor, message, rollIndex, dice, { type, flavor: name() });
       await addRollToMessage(message, roll, rolledEntry(this.id, { name: name(), img: feature.img }, roll, { type }));
 
       // Spent after the roll is saved, so a failure never costs a use

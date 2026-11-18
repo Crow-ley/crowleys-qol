@@ -2,7 +2,8 @@ import { I18N } from "../../constants.js";
 import { setting } from "../../util.js";
 import { isDamageMessage, addRollToMessage, getUsedEntries, sourceOf, rolledEntry } from "../rolls.js";
 import { dieFromScale } from "../dice.js";
-import { rollExtraDamage, attackFor, damageTypeLabel, usedThisTurn as usedThisTurnFor, markUsedThisTurn } from "../damage-bonus.js";
+import { rollExtraDamage, attackFor, damageTypeLabel, usedThisTurn as usedThisTurnFor, markUsedThisTurn, currentTurnKey } from "../damage-bonus.js";
+import { featureItem, changeSpent } from "../items.js";
 
 // Sneak Attack (rogue, both rules): once per turn, extra dice of the weapon's type on a hit with a
 // Finesse or Ranged weapon. Whether an ally stands next to the target is left to the player. The
@@ -83,4 +84,8 @@ export function usedThisTurn(actor) {
 
 export async function markSneakAttackUsed(actor) {
   await markUsedThisTurn(actor, "sneakAttackTurn");
+  // PHB 3.0.0's item has one use a turn; dnd5e only recovers it in combat, so spend it only there
+  const feature = featureItem(actor, "sneak-attack");
+  const uses = feature?.system?.uses;
+  if (currentTurnKey(actor) && uses?.max > 0 && uses.value > 0) await changeSpent(feature, 1);
 }

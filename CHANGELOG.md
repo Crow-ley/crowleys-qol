@@ -1,6 +1,16 @@
 # Changelog
 
-Everything added since 0.8.2, the last version published to the manifest.
+Everything added since 0.8.1, the last version published to the manifest.
+
+## 0.9.19
+
+Works with the Player's Handbook 3.0.0 and dnd5e 6.1, and still works with PHB 2.2.0 and dnd5e 6.0.
+
+- Divine Strike, Primal Strike, Dreadful Strikes and Dread Ambusher buttons show on characters with 3.0.0 features.
+- Cunning Strike's automatic saves apply Poison, Trip, Knock Out and Obscure with the 3.0.0 effects.
+- Brutal Strike's Staggering and Sundering Blows use the 3.0.0 effects.
+- Hunter's Mark rolls a d10 with Foe Slayer.
+- Sneak Attack and Cunning Strike mark the 3.0.0 Sneak Attack item's use as spent for the turn in combat.
 
 ## 0.9.18
 
@@ -96,3 +106,7 @@ No new features. Faster chat cards, and the GM-side requests no longer trust dat
 ## 0.8.3
 
 - Aura of Protection adds the paladin's Charisma modifier to every ally's saves in range.
+
+## 0.8.2
+
+- Fixed the leap button tooltip wording.

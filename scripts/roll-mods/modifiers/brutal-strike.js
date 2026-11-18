@@ -3,7 +3,7 @@ import { setting, escape } from "../../util.js";
 import { addRollToMessage, getUsedEntries, updateUsedEntry, isDamageMessage, rulesVersion, sourceOf, rolledEntry } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { speakerToken } from "../distance.js";
-import { featureItem } from "../items.js";
+import { featureItem, profileEffect } from "../items.js";
 import { rollExtraDamage, attackFor, damageTypeLabel, struckToken, usedThisTurn, markUsedThisTurn, ownTurn } from "../damage-bonus.js";
 import { MARKS } from "../marks.js";
 import { recklessEffect, strengthAttack, skipKeyHeld } from "./reckless-attack.js";
@@ -39,16 +39,28 @@ function maxBlows(actor) {
   return barbarianLevel(actor) >= 17 ? 2 : 1;
 }
 
-/** The class scale value, 1d10 or 2d10. */
-function brutalDice(actor) {
-  const formula = String(actor?.system?.scale?.barbarian?.[IDENTIFIER]?.formula ?? "");
-  if (/^\d*d\d+$/.test(formula)) return formula;
+/** The scale value, 1d10 or 2d10: on the feature in PHB 3.0.0, on the class in 2.2.0. */
+export function brutalDice(actor) {
+  const scale = actor?.system?.scale ?? {};
+  for (const value of [scale[IDENTIFIER]?.damage, scale.barbarian?.[IDENTIFIER]]) {
+    const formula = String(value?.formula ?? "");
+    if (/^\d*d\d+$/.test(formula)) return formula;
+  }
   return barbarianLevel(actor) >= 17 ? "2d10" : "1d10";
 }
 
+/** An Improved blow's activity and its item: Brutal Strike in 3.0.0, Improved Brutal Strike in 2.2.0. */
+export function blowActivity(actor, row) {
+  for (const item of [featureItem(actor, IDENTIFIER), featureItem(actor, IMPROVED)]) {
+    const activity = [...(item?.system?.activities ?? [])].find(each => row.activities.includes(each.id));
+    if (activity) return { item, activity };
+  }
+  return null;
+}
+
 /** Options the barbarian has: the Improved two from level 13. */
-function availableBlows(actor) {
-  const improved = !!featureItem(actor, IMPROVED);
+export function availableBlows(actor) {
+  const improved = barbarianLevel(actor) >= 13 || !!featureItem(actor, IMPROVED);
   return BLOWS.filter(blow => !blow.improved || improved);
 }
 
@@ -257,9 +269,10 @@ registerSocketHandler("brutalStrike", async ({ messageId, target }, user) => {
 async function placeBlow(key, actor, holder, message) {
   const blow = BLOWS.find(each => each.key === key);
   const row = blow?.mark ? MARKS.find(mark => mark.key === blow.mark) : null;
-  const item = featureItem(actor, row ? IMPROVED : IDENTIFIER);
-  const activity = row ? item?.system?.activities?.get?.(row.activity) : null;
-  const source = row ? activityEffect(activity) : item?.effects?.get(HAMSTRUNG_ID) ?? item?.effects?.contents?.[0] ?? null;
+  const found = row ? blowActivity(actor, row) : null;
+  const item = found?.item ?? featureItem(actor, row ? IMPROVED : IDENTIFIER);
+  const activity = found?.activity ?? null;
+  const source = row ? await activityEffect(activity) : item?.effects?.get(HAMSTRUNG_ID) ?? item?.effects?.contents?.[0] ?? null;
 
   const base = source?.toObject() ?? { name: blowName(key), img: item?.img ?? null };
   delete base._id;
@@ -283,11 +296,13 @@ async function placeBlow(key, actor, holder, message) {
   return ActiveEffect.implementation.create(data, { parent: holder });
 }
 
-/** The effect an activity applies, as dnd5e's effect tray reads it. */
-function activityEffect(activity) {
-  const profile = activity?.applicableEffects?.[0] ?? activity?.effects?.[0];
-  if (!profile) return null;
-  return profile.effect ?? (profile.documentName === "ActiveEffect" ? profile : activity.item?.effects?.get(profile._id) ?? null);
+/** The first effect the activity applies that still exists (3.0.0's Sundering Blow lists a missing one). */
+export async function activityEffect(activity) {
+  for (const profile of activity?.applicableEffects ?? activity?.effects ?? []) {
+    const effect = await profileEffect(profile, activity.item);
+    if (effect) return effect;
+  }
+  return null;
 }
 
 /** The player's undo: push the target back and remove what Brutal Strike placed. The damage stays. */
