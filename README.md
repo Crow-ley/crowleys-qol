@@ -5,7 +5,8 @@ Quality of life features for the D&D 5e system in Foundry VTT. These are the sma
 ## Requirements
 
 - Foundry VTT v14
-- dnd5e system 6.0.0 or newer, Tested in 6.0.5
+- dnd5e system 6.0.0 or newer. Tested on dnd5e 6.1.1 with the Player's Handbook 3.0.0.
+- Player's Handbook 2.2.0 and 3.0.0 features both work, on the same character too.
 
 ## Features
 
@@ -145,9 +146,9 @@ Added in version 0.9.13. Warlock invocations, 2024 rules.
 
 Added in version 0.9.14. 2024 rules.
 
-- Divine Strike (cleric), Primal Strike (druid), Dreadful Strikes (Fey Wanderer ranger) and Dread Ambusher (Gloom Stalker ranger) each show a button under a weapon hit. Primal Strike also works on a Wild Shape attack. The click adds the feature's dice to the hit itself, so a Critical Hit doubles them. Divine Strike asks Necrotic or Radiant, and Primal Strike asks Cold, Fire, Lightning or Thunder (the last pick comes first).
+- Divine Strike (cleric), Primal Strike (druid), Dreadful Strikes (Fey Wanderer ranger) and Dread Ambusher (Gloom Stalker ranger) each show a button under a weapon hit. Primal Strike also works on a Wild Shape attack. The click adds the feature's dice to the hit itself, so a Critical Hit doubles them. Divine Strike asks Necrotic or Radiant, and Primal Strike asks Cold, Fire, Lightning or Thunder, with your last pick already selected.
 - Each is once per turn in a combat you are fighting in. Dreadful Strikes is once per turn for each target. Dread Ambusher spends one use of the feature.
-- Potent Spellcasting adds your Wisdom modifier to the damage of cantrips that a Cleric or Druid class granted you. It shows as a chip in the damage dialog, and clicking the chip leaves it out of that roll.
+- Potent Spellcasting adds your Wisdom modifier to the damage of cantrips that a Cleric or Druid class granted you. It shows as a chip in the damage dialog, and clicking the chip leaves it out of that roll. The Player's Handbook 3.0.0 feature adds the modifier itself, so the chip only shows for characters with the 2.2.0 feature.
 - *Divine Strike Button*, *Primal Strike Button*, *Dreadful Strikes Button*, *Dread Ambusher Button* and *Potent Spellcasting*: turn each one on or off.
 
 ### Fighting styles, Elemental Adept and Healer
@@ -215,6 +216,7 @@ When a rogue rolls damage with a Finesse or Ranged weapon, the Sneak Attack imag
 - In combat it only works once per turn, counted only in a combat your character is part of. Out of combat there is no limit.
 - The button doesn't show when the attack had disadvantage or missed the target's AC.
 - The module can't see whether an ally is next to the target, so you decide whether the attack qualifies.
+- The Player's Handbook 3.0.0 Sneak Attack feature tracks its own use per turn. In combat, the button marks that use as spent too.
 
 **Settings**
 
@@ -240,7 +242,7 @@ Paladins with the Divine Smite spell get a button on melee weapon and Unarmed St
 
 ### Hunter's Mark and Hex buttons (2024 rules)
 
-While you concentrate on Hunter's Mark or Hex, a button on your attack damage adds the spell's die: 1d6 Force for Hunter's Mark (bigger with Foe Slayer), 1d6 Necrotic for Hex. If the hit has a target, the button only shows when that target carries your mark or curse.
+While you concentrate on Hunter's Mark or Hex, a button on your attack damage adds the spell's die: 1d6 Force for Hunter's Mark (1d10 with Foe Slayer), 1d6 Necrotic for Hex. If the hit has a target, the button only shows when that target carries your mark or curse.
 
 ### Colossus Slayer button (2024 rules)
 
@@ -278,20 +280,20 @@ When two or more of the orb's d8s show the same number, a leap button shows unde
 
 When a character attacks with a weapon they have mastered, the mastery's icon shows under the attack roll. dnd5e already records which mastery the attack used; these buttons do what it says. Target the creature before you attack, so the module knows who was hit.
 
-- **Graze**: on a miss, deal damage equal to the attack's ability modifier, of the weapon's damage type. The number on the button is the damage. With a modifier of +0 or less Graze deals nothing, so a faded icon says so instead.
-- **Topple**: on a hit, the target makes a Constitution save (DC 8 + ability modifier + proficiency) or falls Prone. The GM's Foundry rolls the save and applies Prone.
-- **Cleave**: on a melee hit, target a second creature within 5 feet of the first and within your reach, then click to attack it. Its damage has no ability modifier (unless the modifier is negative). Once per turn. Shift-click skips the distance check.
-- **Slow**: on a hit, the target's Speed drops by 10 feet until the start of your next turn. A second hit starts it over instead of stacking.
-- **Push**: on a hit, choose 5 or 10 feet and the target (Large or smaller) is pushed one or two spaces straight away from you, on scenes in feet or meters. It stops at walls.
-- **Sap**: on a hit, the target has Disadvantage on its next attack roll before the start of your next turn. The module adds it to that attack and then removes it.
-- **Vex**: on a hit that deals damage, you have Advantage on your next attack roll against that creature before the end of your next turn. The module adds it to that attack and then removes it.
-- **Nick**: a reminder icon. Hover it to read the rule.
+- Graze: on a miss, deal damage equal to the attack's ability modifier, of the weapon's damage type. The number on the button is the damage. With a modifier of +0 or less Graze deals nothing, so a faded icon says so instead.
+- Topple: on a hit, the target makes a Constitution save (DC 8 + ability modifier + proficiency) or falls Prone. The GM's Foundry rolls the save and applies Prone.
+- Cleave: on a melee hit, target a second creature within 5 feet of the first and within your reach, then click to attack it. Its damage has no ability modifier (unless the modifier is negative). Once per turn. Shift-click skips the distance check.
+- Slow: on a hit, the target's Speed drops by 10 feet until the start of your next turn. A second hit starts it over instead of stacking.
+- Push: on a hit, choose 5 or 10 feet and the target (Large or smaller) is pushed one or two spaces straight away from you, on scenes in feet or meters. It stops at walls.
+- Sap: on a hit, the target has Disadvantage on its next attack roll before the start of your next turn. The module adds it to that attack and then removes it.
+- Vex: on a hit that deals damage, you have Advantage on your next attack roll against that creature before the end of your next turn. The module adds it to that attack and then removes it.
+- Nick: a reminder icon. Hover it to read the rule.
 
 Slow, Push, Sap and Vex, and Topple's automatic save, need a GM connected. Push posts a short line in chat once it is applied.
 
-**Changing your mind on Push, Slow, Sap or Vex.** After you use one of them, its faded marker on the attack becomes an undo button. Click it and the GM's Foundry moves the creature back or removes the effect, and the button comes back so you can choose again. The GM also gets a private message with an Undo button every time one is used.
+After you use Push, Slow, Sap or Vex, its faded marker on the attack becomes an undo button. Click it and the GM's Foundry moves the creature back or removes the effect, and the button comes back so you can choose again. The GM also gets a private message with an Undo button every time one is used.
 
-**When players can't see hit or miss.** dnd5e's Attack Roll Visibility setting hides the result from players by default. Buttons that only showed on a hit or a miss would give the result away, so in that case players see every mastery button on every attack. Whatever they click is applied. If the attack's result says it shouldn't have been (Graze on a hit, the others on a miss), the GM gets a private note with an Undo button that takes it back: the pushed creature returns, Slow or Prone comes off, or the Graze damage card or Cleave attack is deleted. When players can see the result, buttons only show when they apply.
+dnd5e's Attack Roll Visibility setting hides hit or miss from players by default. Buttons that only showed on a hit or a miss would give the result away, so in that case players see every mastery button on every attack. Whatever they click is applied. If the attack's result says it shouldn't have been (Graze on a hit, the others on a miss), the GM gets a private note with an Undo button that takes it back: the pushed creature returns, Slow or Prone comes off, or the Graze damage card or Cleave attack is deleted. When players can see the result, buttons only show when they apply.
 
 **Settings**
 
@@ -341,7 +343,16 @@ Distance rules need your token on the same scene as the target. With a linked ch
 
 Advantage and Disadvantage together cancel out, as the rules say. In the roll dialog each reason shows as a small chip above the buttons. Click one to ignore it for that roll, for example when the source of your fear is out of sight. The button you click still decides the roll. In chat, the same reasons show as chips under the roll. Ready Set Roll's quick rolls skip the dialog but still get the reasons.
 
-If your world saved the *Condition Rules* list before 0.7.0, the GM's Foundry ticks the new distance rules once when the world loads, and it does the same for Sharpshooter and Pack Tactics if your list predates 0.9.7, and for the spells if it predates 0.9.8, and for Protection, Warding Flare and Shadowy Dodge if it predates 0.9.9, and for Reckless Attack, Steady Aim and Studied Attacks if it predates 0.9.10, and for Staggering and Sundering Blow if it predates 0.9.11. Untick any you don't want; they stay off.
+When a version adds rules to *Condition Rules*, a world that saved the list earlier gets the new ones ticked once, by the GM's Foundry when the world loads. Untick any you don't want and they stay off. The versions that added rules:
+
+- 0.7.0: the distance rules
+- 0.9.7: Sharpshooter and Pack Tactics
+- 0.9.8: the six spells
+- 0.9.9: Protection, Warding Flare and Shadowy Dodge
+- 0.9.10: Reckless Attack, Steady Aim and Studied Attacks
+- 0.9.11: Staggering and Sundering Blow
+- 0.9.12: Stunning Strike
+- 0.9.16: Crusher and Slasher's critical hit effects
 
 ### Effects from DDB Importer (AC5E flags)
 
@@ -361,7 +372,7 @@ From version 0.9.2 every creature in an Aura of Courage, the paladin included, a
 
 From version 0.9.4 a creature with that effect can't be newly Frightened. A Frightened effect applied to it, from a spell card like Fear or from the token's status menu, is refused, and a chat line says the creature is immune. An effect that does more than frighten keeps the rest. A saving throw against something that frightens on a failure shows an "Immune to Frightened" chip on the card.
 
-From version 0.9.5 that chat line has an **Apply anyway** button, for an ability that gets past the immunity or a refusal that was a mistake. Only the GM and the creature's owners see it. It applies the effect with the Frightened condition after all, and the condition works while that effect lasts even inside the aura.
+From version 0.9.5 that chat line has an "Apply anyway" button, for an ability that gets past the immunity or a refusal that was a mistake. Only the GM and the creature's owners see it. It applies the effect with the Frightened condition after all, and the condition works while that effect lasts even inside the aura.
 
 ### Aura of Protection
 

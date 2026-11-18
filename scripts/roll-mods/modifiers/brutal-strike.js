@@ -145,7 +145,7 @@ export const brutalStrike = {
       ui.notifications.warn(game.i18n.format(`${I18N}.Brutal.NeedTarget`, { name: source.name }));
       return;
     }
-    const blows = await pickBlows(source, availableBlows(actor), maxBlows(actor), target.name);
+    const blows = await pickBlows(source, availableBlows(actor), maxBlows(actor), target.name, brutalDice(actor));
     if (!blows) return;
 
     const roll = await rollExtraDamage(actor, message, rollIndex, brutalDice(actor), { flavor: source.name });
@@ -188,13 +188,15 @@ function blowList(entry) {
 }
 
 /** Ask which effects to use: one, or two different ones from level 17. Null if closed. */
-async function pickBlows(feature, blows, max, target) {
+async function pickBlows(feature, blows, max, target, formula) {
   const { DialogV2 } = foundry.applications.api;
-  const rows = blows.map(blow => `<label class="crowleys-qol-strike">
+  // Like Divine Smite's menu: the name, a short summary on the right, the full rule on hover
+  const rows = blows.map(blow => `<label class="crowleys-qol-strike" data-tooltip="${escape(game.i18n.localize(`${I18N}.Brutal.Blows.${blow.key}.Text`))}">
       <input type="checkbox" name="blow" value="${blow.key}">
-      <span>${escape(blowName(blow.key))}: ${escape(game.i18n.localize(`${I18N}.Brutal.Blows.${blow.key}.Text`))}</span>
+      <span>${escape(blowName(blow.key))}</span>
+      <span class="crowleys-qol-strike-cost">${escape(game.i18n.localize(`${I18N}.Brutal.Blows.${blow.key}.Short`))}</span>
     </label>`).join("");
-  const content = `<p>${escape(game.i18n.format(`${I18N}.Brutal.Pick`, { max, target }))}</p>
+  const content = `<p>${escape(game.i18n.format(`${I18N}.Brutal.Pick`, { max, target, formula }))}</p>
     <div class="crowleys-qol-strikes">${rows}</div>`;
 
   const keys = await DialogV2.wait({

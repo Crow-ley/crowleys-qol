@@ -1,4 +1,5 @@
 import { I18N } from "../constants.js";
+import { pickOption } from "../util.js";
 
 // Working out which die an ability uses.
 
@@ -50,12 +51,12 @@ export function dieFromScale(actor, keyword, { single = false } = {}) {
 
 /** Last resort: ask the player which die. Returns a formula like "1d8", or null if closed. */
 export async function promptForDie(title, dice = ["d6", "d8", "d10", "d12"]) {
-  const { DialogV2 } = foundry.applications.api;
-  const choice = await DialogV2.wait({
-    window: { title },
-    content: `<p>${game.i18n.localize(`${I18N}.RollMods.PromptDie`)}</p>`,
-    buttons: dice.map((die, i) => ({ action: die, label: die, default: i === 0 })),
-    rejectClose: false
+  const choice = await pickOption({
+    title,
+    icon: "fa-dice",
+    intro: game.i18n.localize(`${I18N}.RollMods.PromptDie`),
+    options: dice.map(die => ({ value: die, label: die })),
+    confirm: game.i18n.localize(`${I18N}.RollMods.PromptDieConfirm`)
   });
   return normalizeDie(choice);
 }

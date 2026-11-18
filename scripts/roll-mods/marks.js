@@ -89,6 +89,8 @@ export function markOf(effect) {
   // Marks we place name their row
   const flagged = effect.flags?.[MODULE_ID]?.mark;
   if (flagged) return MARKS.find(mark => mark.key === flagged) ?? null;
+  // The caster's own concentration effect names the spell as its origin, but it isn't the mark
+  if (effect.statuses?.has?.(CONFIG.specialStatusEffects?.CONCENTRATING ?? "concentrating")) return null;
   const uuids = sourceUuids(effect);
   const byActivity = MARKS.find(mark => mark.activities && !mark.flagOnly
     && uuids.some(uuid => mark.activities.some(id => uuid.includes(`Activity.${id}`))));

@@ -223,19 +223,26 @@ registerSocketHandler("cunningStrikeSave", async ({ actorUuid, activityUuid, str
   }
 });
 
+/** A condition with no duration shows on the token like one toggled from the token HUD (PHB 3.0.0's compendium ones don't). */
+export function iconFor(effect) {
+  const { CONDITIONAL, ALWAYS } = CONST.ACTIVE_EFFECT_SHOW_ICON;
+  return effect.statuses?.size && effect.showIcon === CONDITIONAL && !effect.isTemporary ? ALWAYS : effect.showIcon;
+}
+
 /** Copy a strike's effect onto the target as dnd5e's effect tray does, or switch an earlier copy back on. */
 async function applyEffect(effect, target, activity) {
   // A compendium effect is recorded as compendiumSource, like shield.js does
   const sourceKey = effect.inCompendium ? "compendiumSource" : "duplicateSource";
   const existing = target.effects.find(e => e._stats?.[sourceKey] === effect.uuid);
   if (existing) {
-    await existing.update({ disabled: false });
+    await existing.update({ disabled: false, showIcon: iconFor(effect) });
     return;
   }
   const data = effect.toObject();
   delete data._id;
   data.disabled = false;
   data.transfer = false;
+  data.showIcon = iconFor(effect);
   data.origin = activity.uuid;
   foundry.utils.setProperty(data, `_stats.${sourceKey}`, effect.uuid);
   foundry.utils.setProperty(data, "system.origin.activity", activity.uuid);

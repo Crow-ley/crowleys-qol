@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting, ticked, escape, guard, onPageClick } from "../../util.js";
+import { setting, ticked, escape, guard, onPageClick, pickOption } from "../../util.js";
 import { getRolls, isD20, isAttackMessage, rollTarget, rulesVersion, resultKnown, addUsedEntry, getUsedEntries, updateUsedEntry } from "../rolls.js";
 import { rollFromCard } from "../card-rolls.js";
 import { usedThisTurn, markUsedThisTurn, weaponOf, damageTypeLabel, sizeAbove } from "../damage-bonus.js";
@@ -140,17 +140,14 @@ export function feet(distance) {
 
 /** Ask how far to push: 5 or 10 feet, as the rule is written whatever units the scene uses. Null if closed. */
 export async function pickPushDistance(title, icon, target) {
-  const { DialogV2 } = foundry.applications.api;
-  const distance = await DialogV2.wait({
-    window: { title, icon },
-    content: `<p>${escape(game.i18n.format(`${I18N}.Masteries.Push.Pick`, { target }))}</p>`,
-    rejectClose: false,
-    buttons: [
-      { action: "near", label: feet(5), callback: () => 5 },
-      { action: "far", label: feet(10), default: true, callback: () => 10 }
-    ]
+  return pickOption({
+    title,
+    icon: icon.replace(/^fa-solid\s+/, ""),
+    intro: escape(game.i18n.format(`${I18N}.Masteries.Push.Pick`, { target })),
+    options: [5, 10].map(distance => ({ value: distance, label: feet(distance) })),
+    initial: 10,
+    confirm: game.i18n.localize(`${I18N}.Masteries.Push.Confirm`)
   });
-  return distance || null;
 }
 
 /* -------------------------------------------- */

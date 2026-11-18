@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape, pickOption } from "../../util.js";
 import { isDamageMessage, addRollToMessage, rolledEntry } from "../rolls.js";
 import { featureItem, changeSpent, activityAvailable } from "../items.js";
 import {
@@ -12,26 +12,31 @@ import {
 // cards. These buttons put the dice into the hit's own roll, so a Critical Hit doubles them.
 // Dreadful Strikes is once per turn for each target. Dread Ambusher spends a use.
 // PHB 3.0.0 dropped the scale values for level-gated damage activities; `scale` is the 2.2.0 fallback.
+// `byLevel` is the rule's dice by class level, for a 2.2.0 feature next to a 3.0.0 class or subclass.
 
 const DEFINITIONS = [
   {
     id: "divineStrike", setting: "divineStrikeEnabled", icon: "fa-cross",
     identifiers: ["divine-strike", "blessed-strikes-divine-strike"], scale: "scale.cleric.divine-strike",
+    byLevel: { class: "cleric", steps: [[1, "1d8"], [14, "2d8"]] },
     types: ["necrotic", "radiant"], flag: "divineStrikeTurn", hit: weaponHit
   },
   {
     id: "primalStrike", setting: "primalStrikeEnabled", icon: "fa-bolt",
     identifiers: ["primal-strike", "elemental-fury-primal-strike"], scale: "scale.druid.elemental-fury",
+    byLevel: { class: "druid", steps: [[1, "1d8"], [15, "2d8"]] },
     types: ["cold", "fire", "lightning", "thunder"], flag: "primalStrikeTurn", hit: attackHit
   },
   {
     id: "dreadfulStrikes", setting: "dreadfulStrikesEnabled", icon: "fa-ghost",
     identifiers: ["dreadful-strikes"], scale: "scale.fey.dreadful-strike",
+    byLevel: { class: "ranger", steps: [[1, "1d4"], [11, "1d6"]] },
     types: ["psychic"], flag: "dreadfulStrikesTurn", hit: weaponHit, perTarget: true
   },
   {
     id: "dreadAmbusher", setting: "dreadAmbusherEnabled", icon: "fa-moon",
     identifiers: ["dread-ambusher"], scale: "scale.gloom.dreadful-strike",
+    byLevel: { class: "ranger", steps: [[1, "2d6"], [11, "2d8"]] },
     types: ["psychic"], flag: "dreadAmbusherTurn", hit: weaponHit, spends: true
   }
 ];
@@ -50,6 +55,12 @@ function scaleDice(actor, path) {
   const value = foundry.utils.getProperty(actor.getRollData(), path);
   const formula = String(value?.formula ?? value ?? "");
   return /^\d*d\d+$/.test(formula) ? formula : "";
+}
+
+/** The rule's dice for the actor's level in the class, or "" without the class. */
+function levelDice(actor, { class: cls, steps }) {
+  const level = actor.classes?.[cls]?.system?.levels ?? 0;
+  return steps.filter(([min]) => level >= min).at(-1)?.[1] ?? "";
 }
 
 /** Fixed dice like "2d8" from an activity's first damage part, or "". */
@@ -91,7 +102,7 @@ export function strikeInfo(actor, id) {
   const feature = def?.identifiers.map(identifier => featureItem(actor, identifier)).find(Boolean);
   if (!feature) return null;
   const best = bestActivity(feature, actor);
-  const dice = best?.dice || scaleDice(actor, def.scale);
+  const dice = best?.dice || scaleDice(actor, def.scale) || levelDice(actor, def.byLevel);
   return { feature, dice, holder: def.spends ? useHolder(feature, best?.activity) : null };
 }
 
@@ -124,24 +135,16 @@ function spentThisTurn(def, actor, message) {
   return usedThisTurn(actor, def.flag);
 }
 
-/** Ask which damage type, with the last pick first. Returns the type, or null. */
+/** Ask which damage type, with the last pick selected. Returns the type, or null. */
 async function pickType(def, actor, name, dice) {
   const last = actor.getFlag(MODULE_ID, `${def.id}Type`);
-  const types = [...def.types].sort((a, b) => (b === last) - (a === last));
-  const { DialogV2 } = foundry.applications.api;
-  const type = await DialogV2.wait({
-    window: { title: name, icon: `fa-solid ${def.icon}` },
-    content: `<p>${game.i18n.format(`${I18N}.StrikeDice.Pick`, { name, dice })}</p>`,
-    rejectClose: false,
-    buttons: [
-      ...types.map((key, index) => ({
-        action: key,
-        label: game.i18n.localize(CONFIG.DND5E.damageTypes?.[key]?.label ?? key),
-        default: index === 0,
-        callback: () => key
-      })),
-      { action: "cancel", label: game.i18n.localize(`${I18N}.CunningStrike.Cancel`), callback: () => null }
-    ]
+  const type = await pickOption({
+    title: name,
+    icon: def.icon,
+    intro: escape(game.i18n.format(`${I18N}.StrikeDice.Pick`, { name, dice })),
+    options: def.types.map(key => ({ value: key, label: game.i18n.localize(CONFIG.DND5E.damageTypes?.[key]?.label ?? key), detail: dice })),
+    initial: def.types.includes(last) ? last : def.types[0],
+    confirm: game.i18n.localize(`${I18N}.StrikeDice.Confirm`)
   });
   if (type) await actor.setFlag(MODULE_ID, `${def.id}Type`, type);
   return type;

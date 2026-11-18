@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../constants.js";
-import { setting, escape, guard } from "../util.js";
+import { setting, escape, guard, pickOption } from "../util.js";
 import { getRolls, rulesVersion } from "./rolls.js";
 
 // Feats that change damage dice before they are rolled (How and Why 7za):
@@ -157,12 +157,12 @@ async function askAdeptType(feat, { warn = false } = {}) {
   asking.add(feat.uuid);
   try {
     if (warn) ui.notifications.info(game.i18n.format(`${I18N}.DamageDice.AdeptLater`, { feature: feat.name }));
-    const { DialogV2 } = foundry.applications.api;
-    const type = await DialogV2.wait({
-      window: { title: feat.name, icon: "fa-solid fa-fire" },
-      content: `<p>${game.i18n.format(`${I18N}.DamageDice.AdeptPick`, { feature: escape(feat.name) })}</p>`,
-      rejectClose: false,
-      buttons: ADEPT_TYPES.map((key, index) => ({ action: key, label: typeLabel(key), default: index === 0, callback: () => key }))
+    const type = await pickOption({
+      title: feat.name,
+      icon: "fa-fire",
+      intro: game.i18n.format(`${I18N}.DamageDice.AdeptPick`, { feature: escape(feat.name) }),
+      options: ADEPT_TYPES.map(key => ({ value: key, label: typeLabel(key) })),
+      confirm: game.i18n.localize(`${I18N}.DamageDice.AdeptConfirm`)
     });
     if (ADEPT_TYPES.includes(type)) await feat.setFlag(MODULE_ID, "adeptType", type);
     return type ?? null;

@@ -20,7 +20,8 @@
         "id": "dnd5e",
         "type": "system",
         "compatibility": {
-          "minimum": "6.0.0"
+          "minimum": "6.0.0",
+          "verified": "6.1.1"
         }
       }
     ]
@@ -40,6 +41,6 @@
   ],
   "url": "https://burnbininn.live/modules.html",
   "manifest": "https://burnbininn.live/modules/crowleys-qol/module.json",
-  "download": "https://burnbininn.live/modules/crowleys-qol/crowleys-qol-0.9.18.zip",
+  "download": "https://burnbininn.live/modules/crowleys-qol/crowleys-qol-0.9.19.zip",
   "bugs": "https://discord.gg/HXHdzXR6mC"
 }

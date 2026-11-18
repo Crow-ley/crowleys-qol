@@ -4,17 +4,25 @@ Everything added since 0.8.1, the last version published to the manifest.
 
 ## 0.9.19
 
-Works with the Player's Handbook 3.0.0 and dnd5e 6.1, and still works with PHB 2.2.0 and dnd5e 6.0.
+Works with the Player's Handbook 3.0.0 and dnd5e 6.1. Tested on dnd5e 6.1.1. Characters with PHB 2.2.0 features, or a mix of 2.2.0 and 3.0.0 features, still work.
 
-- Divine Strike, Primal Strike, Dreadful Strikes and Dread Ambusher buttons show on characters with 3.0.0 features.
-- Cunning Strike's automatic saves apply Poison, Trip, Knock Out and Obscure with the 3.0.0 effects.
+Should continue to function on dnd5e 6.0.6. Let me know if any issues come up.
+
+- Divine Strike, Primal Strike, Dreadful Strikes and Dread Ambusher buttons show on characters with 3.0.0 features, and on characters that mix an older feature with a 3.0.0 class or subclass.
+- Cunning Strike's automatic saves apply Poison, Trip, Knock Out and Obscure with the 3.0.0 effects, and the condition's icon shows on the token.
 - Brutal Strike's Staggering and Sundering Blows use the 3.0.0 effects.
 - Hunter's Mark rolls a d10 with Foe Slayer.
+- Fixed a caster of Heat Metal, Faerie Fire, Shining Smite or Protection from Evil and Good getting that spell's Advantage or Disadvantage chip on their own rolls. Their concentration effect was read as the spell's mark.
 - Sneak Attack and Cunning Strike mark the 3.0.0 Sneak Attack item's use as spent for the turn in combat.
+- PHB 3.0.0's Potent Spellcasting adds the Wisdom modifier to cantrip damage itself, so the module's chip now only shows for characters with the 2.2.0 feature.
+- Brutal Strike's menu lists each blow's name with a short summary, and shows the full rule on hover and the damage dice at the top.
+- The damage type choice for Divine Strike and Primal Strike, the Push distance, Elemental Adept's type and the "which die" question are now lists with one confirm button, laid out like Divine Smite's.
+- The Advantage and Disadvantage chips under a roll get their own line, with the buttons together below them.
+- Code cleanup. Shared helpers live in one file each, and nothing works differently.
 
 ## 0.9.18
 
-No new features. Faster chat cards, and the GM-side requests no longer trust data a player could forge.
+Faster chat cards, and the GM's side checks requests so a player can't forge the data they act on. No new features.
 
 ## 0.9.17
 

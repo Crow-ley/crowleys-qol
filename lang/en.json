@@ -274,7 +274,11 @@
     },
     "RollMods": {
       "Error": "Crowley's QoL could not apply {name}. Check the console (F12) for details.",
-      "PromptDie": "Which die should be rolled?"
+      "PromptDie": "Which die should be rolled?",
+      "PromptDieConfirm": "Roll"
+    },
+    "Picker": {
+      "Cancel": "Cancel"
     },
     "BardicInspiration": {
       "Use": "Use {name}: roll the die and add it to this total",
@@ -507,6 +511,7 @@
         "Pick": "How far should {target} be pushed?",
         "Used": "{name}: pushed {target} {distance}.",
         "Feet": "{distance} ft",
+        "Confirm": "Push",
         "TooBig": "{name}: {target} is larger than Large, so it can't be pushed.",
         "Applied": "{name}: {actor} pushed {target} {distance}.",
         "Blocked": "{name}: a wall stops {target} from being pushed.",
@@ -642,14 +647,14 @@
       "UndoRequest": "{name} on {target}: {blows}. Click to undo the effects (the damage stays).",
       "Pushed": "pushed {distance} ft",
       "Blocked": "blocked by a wall",
-      "Pick": "Pick {max} effect(s) for {target}:",
+      "Pick": "Adds {formula}. Pick {max} effect(s) for {target}:",
       "Confirm": "Strike",
       "Cancel": "Cancel",
       "Blows": {
-        "forceful": { "Name": "Forceful Blow", "Text": "push it 15 feet straight away from you. You can then move up to half your Speed toward it without provoking Opportunity Attacks." },
-        "hamstring": { "Name": "Hamstring Blow", "Text": "its Speed drops by 15 feet until the start of your next turn." },
-        "staggering": { "Name": "Staggering Blow", "Text": "Disadvantage on its next saving throw, and it can't make Opportunity Attacks, until the start of your next turn." },
-        "sundering": { "Name": "Sundering Blow", "Text": "before the start of your next turn, the next attack roll against it by another creature gets +5." }
+        "forceful": { "Name": "Forceful Blow", "Short": "Push 15 ft", "Text": "push it 15 feet straight away from you. You can then move up to half your Speed toward it without provoking Opportunity Attacks." },
+        "hamstring": { "Name": "Hamstring Blow", "Short": "Speed -15 ft", "Text": "its Speed drops by 15 feet until the start of your next turn." },
+        "staggering": { "Name": "Staggering Blow", "Short": "Disadvantage on next save", "Text": "Disadvantage on its next saving throw, and it can't make Opportunity Attacks, until the start of your next turn." },
+        "sundering": { "Name": "Sundering Blow", "Short": "+5 to the next attack", "Text": "before the start of your next turn, the next attack roll against it by another creature gets +5." }
       }
     },
     "Stunning": {
@@ -676,6 +681,7 @@
       "AlreadyUsed": "{name} was already used this turn.",
       "NoUses": "{name} has no uses left.",
       "Pick": "Choose the damage type for {name} ({dice}).",
+      "Confirm": "Add damage",
       "divineStrike": { "Name": "Divine Strike" },
       "primalStrike": { "Name": "Primal Strike" },
       "dreadfulStrikes": { "Name": "Dreadful Strikes" },
@@ -699,6 +705,7 @@
         "Why": "{feature}: a 1 on a healing die is rolled again once, and the new roll stands. Click to leave it out of this roll."
       },
       "AdeptPick": "Which damage type did you choose for {feature}?",
+      "AdeptConfirm": "Save",
       "AdeptLater": "{feature} has no damage type yet, so this roll goes without it. Pick one in the dialog.",
       "AdeptLegend": "Crowley's QoL",
       "AdeptLabel": "Elemental Adept damage type",

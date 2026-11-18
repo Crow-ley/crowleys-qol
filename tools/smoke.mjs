@@ -75,7 +75,7 @@ D20Roll.ADV_MODE = { NORMAL: 0, ADVANTAGE: 1, DISADVANTAGE: -1 };
 class DamageRoll extends Roll {}
 globalThis.Roll = Roll;
 globalThis.Actor = class {};
-globalThis.CONST = { TOKEN_DISPOSITIONS: { FRIENDLY: 1, HOSTILE: -1, NEUTRAL: 0 }, ACTIVE_EFFECT_SHOW_ICON: { ALWAYS: 2 }, GRID_TYPES: { SQUARE: 1 } };
+globalThis.CONST = { TOKEN_DISPOSITIONS: { FRIENDLY: 1, HOSTILE: -1, NEUTRAL: 0 }, ACTIVE_EFFECT_SHOW_ICON: { NONE: 0, CONDITIONAL: 1, ALWAYS: 2 }, GRID_TYPES: { SQUARE: 1 } };
 globalThis.CONFIG = {
   Dice: { D20Roll, DamageRoll }, queries: {}, statusEffects: [], specialStatusEffects: { CONCENTRATING: "concentrating" },
   DND5E: { conditionTypes: {}, statusEffects: {}, conditionEffects: {}, abilities: {}, weaponMasteries: {}, damageTypes: {}, healingTypes: { healing: {}, temphp: {} }, actorSizes: { tiny: {}, sm: {}, med: {}, lg: {}, huge: {}, grg: {} }, movementUnits: { ft: {} }, creatureTypes: {} }
@@ -300,6 +300,27 @@ bard.testUserPermission = () => true;
 const { escape } = await load("scripts/util.js");
 check("escape() neutralises markup in names", escape('<img src=x onerror="1">') === "&lt;img src=x onerror=&quot;1&quot;&gt;");
 
+// pickOption(): Divine Smite style rows; the confirm button reads the ticked row, Cancel gives null
+const { pickOption } = await load("scripts/util.js");
+const api = foundry.applications.api;
+const realWait = api.DialogV2.wait;
+let picker = null;
+const answer = pickValue => async config => {
+  picker = config;
+  const form = dom.window.document.createElement("form");
+  form.innerHTML = config.content;
+  if (pickValue === "cancel") return "cancel";
+  form.querySelector(`input[name="pick"][value="${pickValue}"]`).checked = true;
+  return config.buttons[0].callback(null, { form });
+};
+const pushRows = { title: "Push", icon: "fa-hand", options: [{ value: 5, label: "5 ft" }, { value: 10, label: '<b>10</b> ft', detail: "2 spaces" }], initial: 10, confirm: "Push" };
+api.DialogV2.wait = answer("5");
+check("pickOption returns the ticked row's value with its own type", (await pickOption(pushRows)) === 5);
+check("pickOption ticks the initial row and escapes labels", /value="10" checked/.test(picker.content) && picker.content.includes("&lt;b&gt;10&lt;/b&gt; ft") && picker.content.includes("2 spaces"));
+api.DialogV2.wait = answer("cancel");
+check("pickOption gives null on Cancel", (await pickOption(pushRows)) === null);
+api.DialogV2.wait = realWait;
+
 /* ---------- 6. PHB 2.2.0 and 3.0.0 item data ---------- */
 const { activityAvailable, profileEffect } = await load("scripts/roll-mods/items.js");
 const { strikeInfo } = await load("scripts/roll-mods/modifiers/strike-dice.js");
@@ -361,6 +382,17 @@ makeItem(ranger2, "dread-ambusher", { activities: [oldActivity] });
 const info2 = strikeInfo(ranger2, "dreadAmbusher");
 check("2.2.0 Dread Ambusher: scale dice, uses from the activity", info2?.dice === "2d6" && info2?.holder?.holder === oldActivity, JSON.stringify(info2?.dice));
 
+// A 2.2.0 Dread Ambusher next to a 3.0.0 subclass: the scale value is gone, so the rule's dice by level
+const rangerMixed = makeActor("rm", "Ranger mixed");
+rangerMixed.classes = { ranger: { system: { levels: 11 } } };
+rangerMixed.getRollData = () => ({ scale: { ranger: {} } });
+const mixedActivity = scaled("old", "@scale.gloom.dreadful-strike", { uses: { max: 3, value: 3, spent: 0 }, consumption: { targets: [{ type: "activityUses", value: "1" }] } });
+makeItem(rangerMixed, "dread-ambusher", { activities: [mixedActivity] });
+const infoMixed = strikeInfo(rangerMixed, "dreadAmbusher");
+check("mixed Dread Ambusher: 2d8 by ranger level, uses from the activity", infoMixed?.dice === "2d8" && infoMixed?.holder?.holder === mixedActivity, JSON.stringify(infoMixed?.dice));
+rangerMixed.classes = {};
+check("strike dice need the class for the level fallback", strikeInfo(rangerMixed, "dreadAmbusher")?.dice === "", JSON.stringify(strikeInfo(rangerMixed, "dreadAmbusher")?.dice));
+
 // Effect profiles: compendium uuid (3.0.0) and embedded id (2.2.0), never the deprecated getter
 const compendiumEffect = { uuid: "Compendium.dnd5e.effects.ActiveEffect.prone", name: "Prone", inCompendium: true };
 docs.set(compendiumEffect.uuid, compendiumEffect);
@@ -371,6 +403,12 @@ const holderItem = { effects: { get: id => (id === "e1" ? embedded : undefined) 
 check("profileEffect resolves a compendium effect", (await profileEffect(remote, holderItem)) === compendiumEffect);
 check("profileEffect resolves an embedded effect without getEffect", (await profileEffect({ _id: "e1" }, holderItem)) === embedded);
 check("profileEffect gives null for a missing effect", (await profileEffect({ _id: "gone", getEffect: () => undefined }, holderItem)) === null);
+
+// Cunning Strike: 3.0.0's compendium conditions are "conditional" with no duration, so Foundry hides them
+const { iconFor } = await load("scripts/roll-mods/modifiers/cunning-strike.js");
+check("a condition with no duration shows on the token", iconFor({ statuses: new Set(["prone"]), showIcon: 1, isTemporary: false }) === 2);
+check("a timed condition keeps its own icon setting", iconFor({ statuses: new Set(["prone"]), showIcon: 1, isTemporary: true }) === 1);
+check("an effect with no condition keeps its own icon setting", iconFor({ statuses: new Set(), showIcon: 1, isTemporary: false }) === 1);
 
 // Brutal Strike: blows and dice in both editions
 const sundering = MARKS.find(mark => mark.key === "sunderingBlow");
@@ -405,6 +443,11 @@ check("Brutal Strike below level 13 offers two blows", availableBlows(barb5).len
 const trayEffect = activityId => ({ name: "Sundered", flags: {}, system: { origin: { activity: `Actor.b.Item.i.Activity.${activityId}` } } });
 check("markOf matches 2.2.0 and 3.0.0 Sundering Blow activities",
   markOf(trayEffect("UmRlsf4QWW98I4FS"))?.key === "sunderingBlow" && markOf(trayEffect("MP1qQsApCj19F2M5"))?.key === "sunderingBlow");
+
+// The caster's concentration effect names the spell as origin, but isn't the spell's mark
+const heatOrigin = "Actor.c.Item.phbsplHeatMetal0";
+check("an effect from Heat Metal is its mark", markOf({ name: "Heated Metal", flags: {}, statuses: new Set(), origin: heatOrigin })?.key === "heatMetal");
+check("the caster's Heat Metal concentration is no mark", markOf({ name: "Concentrating: Heat Metal", flags: {}, statuses: new Set(["concentrating"]), origin: heatOrigin }) === null);
 
 // Hunter's Mark die
 const hunter = makeActor("h1", "Hunter");

@@ -222,12 +222,13 @@
   background: #3f7a4f;
 }
 
-/* The chips on a chat card, at the start of the roll's row. */
+/* The chips on a chat card get their own line at the top of the roll's row, so buttons sit below them. */
 .crowleys-qol-card-chips {
   display: inline-flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 4px;
+  flex-basis: 100%;
 }
 
 /* The chips in the roll dialog are buttons: a click turns the reason off for this roll. */
