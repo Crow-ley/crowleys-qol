@@ -29,10 +29,19 @@ Result: no module bugs found. No module code changed, so there is no new smoke c
 
 ## Not checked
 
-- Stunning Strike with a successful save (Slowed and the mark).
-- Brutal Strike's Staggering Blow and Sundering Blow.
 - Settings menu button clicks through the form (Reset Defaults, the file picker for Import).
 - The light pass over older features beyond the above (Great Weapon Fighting shows; the rest were not rerun).
+
+## Gaps checked on 2026-11-19 (second run)
+
+| Feature | What was checked |
+|---|---|
+| Stunning Strike, successful save | With the wolf's Constitution save bonus raised by 20 on a scratch token, the success applied Slowed with the `stunningStrike` mark (Speed 40 to 20). The next attack against it had a `stunningStrike` Advantage reason. |
+| Stunning Strike, repeat saves | Rolling more saves from the same card after a first failure changed nothing. A later success did not replace Stunned with Slowed. This looks like the intended once-per-card handling. |
+| Staggering Blow | Placed the Staggered mark. The target's next save had Disadvantage (`staggeringBlow:-1`) and the mark was removed. |
+| Sundering Blow | Placed the Sundered mark. An attack by another creature (Syrena) got the +5 part, and the mark was removed. |
+
+Cleaned up the same way: scratch scene and tokens deleted, the 26 chat messages deleted, Marigold's Monk's Focus spent count, flags and effects put back. The Gamemaster window had no scene open afterwards, so Marigold's "In Aura of ..." marker effects were not recreated until that window opens `Scene (2)`.
 
 ## Things to know
 
