@@ -8,6 +8,12 @@ Everything added since 0.8.1, the last version published to the manifest.
 - The cast card's save button and damage use those creatures, instead of whoever was targeted before the cast. Targets you add or drop afterwards are added to the card too, until you use another ability or the turn ends.
 - Can be turned off in the settings.
 
+### Settings menu
+
+- The settings moved into their own window, opened from the module's *Open Settings* button in Configure Settings. Each class and each kind of feature has a tab, and a search box finds a setting by name. Your saved choices are kept.
+- *Ask About Reckless Attack* stays in Foundry's own list, since each player sets it for themselves.
+- *Export* saves the world's settings to a file, and *Import* loads that file into another world. Anything in the file the module doesn't recognise is listed and skipped. Only a GM can import.
+
 ## 0.11.0
 
 ### Initiative groups

@@ -312,6 +312,40 @@
         "Hint": "When hit or miss is hidden from players, Studied Attacks misses are marked automatically instead of waiting for a button click."
       }
     },
+    "SettingsMenu": {
+      "Name": "Handy Haversack Settings",
+      "Label": "Open Settings",
+      "Hint": "Every feature's settings, grouped by class and feature, with export to and import from a file.",
+      "Title": "Handy Haversack Settings",
+      "Export": "Export",
+      "Import": "Import",
+      "ImportTitle": "Import Settings",
+      "ImportConfirm": "Replace {count} settings in this world with the values in this file?",
+      "ImportSkipped": "{count} entries in the file will be skipped:",
+      "SkipUnknown": "not a setting of this module",
+      "SkipBadValue": "value doesn't fit the setting",
+      "SkipMore": "and {count} more",
+      "ImportDone": "Imported {count} settings.",
+      "ImportNotOurs": "That file isn't a Handy Haversack settings export.",
+      "ImportGMOnly": "Only a GM can import world settings.",
+      "Groups": {
+        "barbarian": "Barbarian",
+        "bard": "Bard",
+        "clericDruid": "Cleric and Druid",
+        "fighter": "Fighter",
+        "monk": "Monk",
+        "paladin": "Paladin",
+        "ranger": "Ranger",
+        "rogue": "Rogue",
+        "warlock": "Warlock",
+        "spells": "Spells",
+        "feats": "Feats",
+        "weapons": "Weapons",
+        "advantage": "Advantage and Conditions",
+        "areas": "Areas and Turn Prompts",
+        "combat": "Combat"
+      }
+    },
     "RollMods": {
       "Error": "Handy Haversack could not apply {name}. Check the console (F12) for details.",
       "PromptDie": "Which die should be rolled?",

@@ -4,10 +4,37 @@ import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES } from "./roll-mods/advanta
 import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES } from "./roll-mods/marks.js";
 import { TURN_PROMPTS } from "./roll-mods/turn-prompts.js";
 import { DROP_PROMPTS } from "./roll-mods/damage-prompts.js";
+import { registerSettingsMenu } from "./settings-menu.js";
 
 const MASTERIES = ["graze", "topple", "cleave", "slow", "push", "sap", "vex", "nick"];
 
-/** Register every setting, in the order the settings menu shows them. Called from "init". */
+/** The settings menu's tabs, in order. Every world setting from register() sits in exactly one. */
+export const GROUPS = [
+  { id: "barbarian", keys: ["brutalStrikeEnabled"] },
+  { id: "bard", keys: ["bardicEnabled", "bardicEffectNames", "peerlessSkillEnabled", "cuttingWordsEnabled", "combatInspirationEnabled"] },
+  { id: "clericDruid", keys: ["divineStrikeEnabled", "primalStrikeEnabled", "potentSpellcastingEnabled"] },
+  { id: "fighter", keys: ["tacticalMindEnabled", "indomitableEnabled", "precisionAttackEnabled"] },
+  { id: "monk", keys: ["stunningStrikeEnabled", "stunningStrikeAutoSaves"] },
+  { id: "paladin", keys: ["divineSmiteEnabled", "auraOfProtection", "auraOfCourage", "auraMarker"] },
+  { id: "ranger", keys: ["huntersMarkEnabled", "colossusSlayerEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled"] },
+  { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic"] },
+  { id: "warlock", keys: ["hexEnabled", "eldritchSmiteEnabled", "repellingBlastEnabled"] },
+  { id: "spells", keys: ["multiRayEnabled", "chromaticOrbEnabled", "shieldEnabled", "heatMetalAutoSaves", "heatMetalOnDamage"] },
+  {
+    id: "feats",
+    keys: [
+      "savageAttackerEnabled", "heroicInspirationEnabled", "greatWeaponFightingEnabled", "thrownWeaponFightingEnabled",
+      "elementalAdeptEnabled", "healerEnabled", "piercerEnabled", "crusherEnabled", "slasherEnabled",
+      "damageFeatsAutoCritical", "slasherAllSpeeds"
+    ]
+  },
+  { id: "weapons", keys: ["masteries", "masteryAutoSaves", "npcMasteries", "firearmReloadEnabled", "reloadWithoutAmmo"] },
+  { id: "advantage", keys: ["conditionRules", "lateAdvantage", "autoFailSaves", "autoThrown", "advantageCardChips", "ac5eFlags"] },
+  { id: "areas", keys: ["turnPrompts", "turnPromptsAutoSaves", "selfEmanationsEnabled", "areaTargetsEnabled", "concentrationRegions"] },
+  { id: "combat", keys: ["initiativeGroupsEnabled", "dropPrompts", "parryEnabled"] }
+];
+
+/** Register every setting. Called from "init". */
 export function registerSettings() {
   toggles(["bardicEnabled"]);
   register("bardicEffectNames", { type: String, default: "Bardic Inspiration, Inspired" });
@@ -42,8 +69,8 @@ export function registerSettings() {
   toggles(["npcMasteries"], false);
   choices("conditionRules", CONDITION_RULES, key => `${I18N}.Settings.ConditionRules.${key.capitalize()}`);
   toggles(["lateAdvantage", "studiedAutomatic"], false);
-  // Each player chooses whether the attack dialog opens to ask about Reckless
-  register("recklessAsk", { scope: "client", type: Boolean, default: true });
+  // Each player chooses whether the attack dialog opens to ask about Reckless. The only one in Foundry's own list
+  register("recklessAsk", { scope: "client", config: true, type: Boolean, default: true });
   toggles([
     "autoFailSaves", "autoThrown", "advantageCardChips", "ac5eFlags", "auraOfProtection", "auraMarker", "auraOfCourage"
   ]);
@@ -54,16 +81,17 @@ export function registerSettings() {
   }
   // dnd5e's settings are cached too (util.js), and those have no onChange of ours
   for (const hook of ["createSetting", "updateSetting", "deleteSetting"]) Hooks.on(hook, forgetSettings);
+  registerSettingsMenu();
 }
 
-/** A world setting shown in the menu. Its language keys are Settings.<Key>.Name and .Hint. */
+/** A world setting shown in our menu (settings-menu.js). Its language keys are Settings.<Key>.Name and .Hint. */
 function register(key, data) {
   const Key = key[0].toUpperCase() + key.slice(1);
   game.settings.register(MODULE_ID, key, {
     name: `${I18N}.Settings.${Key}.Name`,
     hint: `${I18N}.Settings.${Key}.Hint`,
     scope: "world",
-    config: true,
+    config: false,
     onChange: forgetSettings,
     ...data
   });
@@ -83,7 +111,7 @@ function choices(key, keys, label) {
 }
 
 /** Choices added after release. migrateSettings() ticks each batch once in older worlds. */
-const ADDED_CHOICES = [
+export const ADDED_CHOICES = [
   { flag: "sapVexAdded", setting: "masteries", keys: ["sap", "vex"] },
   { flag: "distanceRulesAdded", setting: "conditionRules", keys: DISTANCE_RULES },
   { flag: "featRulesAdded", setting: "conditionRules", keys: FEAT_RULES },

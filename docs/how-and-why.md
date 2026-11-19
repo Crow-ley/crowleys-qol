@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 1.0.0 (settings menu) | Grouped settings menu with export and import. New `scripts/settings-menu.js`: `registerSettingsMenu()` (called at the end of `registerSettings()`) registers the menu `settingsMenu` (GM only, `restricted: true`). Its window subclasses core's `CategoryBrowser`, the class behind Foundry's own Configure Settings window, and reuses core's `templates/settings/config-category.hbs`, so every row is drawn by core's `formGroup` helper. `settingEntry()` builds each row's field the way core's `SettingsConfig` does. Tabs come from `GROUPS` in `settings.js` (15 groups, in order), and `register()` now sets `config: false`, so only the client setting `recklessAsk` stays in Foundry's list. Save goes through `game.settings.set()` for each changed value, so `onChange` still empties the cache. Reset fills the form with defaults; nothing is saved until Save. Export (`exportData()`) writes the saved world settings plus the `ADDED_CHOICES` flags to `crowleys-qol-settings-<world>.json`. Import (`readImport()`, `applyImport()`): GM only, the file must have `kind: "crowleys-qol-settings"`, only keys in `GROUPS` are taken, a Boolean must be a boolean, a String a string of 1000 characters or fewer, a multi-select an array whose every entry is one of the setting's choices (duplicates dropped). Anything else is skipped and listed in the confirm dialog before anything is saved. A batch of `ADDED_CHOICES` whose flag isn't true in the file is ticked in the imported list. Keys `SettingsMenu.*`. CSS `crowleys-qol-settings`, `crowleys-qol-settings-footer`. 11 new smoke checks. See section 7zl. | The owner asked for the settings to be grouped and shareable before the 1.0.0 release. 67 settings in one flat list were hard to find. Owner's choices (2026-11-18): groups by class then by kind of feature, side tabs, only the player setting left in Foundry's list, export of world settings only. |
 | unreleased (after 1.0.0, code review) | Performance, security and cleanup review of the code added since the 0.9.18 pass, then a comment pass over every script. Security: `concentration-regions.js` only deletes regions for an item whose uuid sits under the concentrating actor's uuid, and area targeting's new `seen()` also checks `token.hidden` for players, since the drawn `token.object.visible` can lag a canvas refresh (found in the Foundry check: right after a reload, with the browser pane hidden, a player's Spirit Guardians targeted a hidden Wolf). New shared helpers: `describeTargets()` in `distance.js` (replaces three copies of the target descriptor in turn prompts, 0 HP prompts and area targeting, and uses dnd5e's own `TargetsField.getDescriptors()` when it is exported), `freeUse()` in `card-rolls.js` (three copies of the spend-nothing usage), and in `turn-prompts.js` `recipients()`, `pressPrompt()`, `openPrompt()`, `mayPress()` and `runOnce()`, which `damage-prompts.js` now uses instead of its own copies. `movedForward()` is shared from `initiative-groups.js`, and Death Burst and Relentless Rage find their save activity with `promptActivity()`. `tokensInside()`, `dropFeatures()`, `groupOf()`, `tidy()` and `drawTracker()` lost an `export` nothing used. Every comment of two lines or more became one line or was removed, and one-line comments that only repeated a name were removed: comment lines went from 1,460 to 1,060 and the scripts from 10,717 lines to 10,285. Two new smoke checks. No version bump, since nothing a player sees changed. | The owner asked for a review of performance, optimization and security, then a cleanup of bloat and long comments. A concentration effect's flags are the actor owner's to edit, so a player could write another creature's item uuid on their own concentration effect and delete it; the GM's browser then removed that creature's regions when they had no origin token (`placedFor()` lets those through). The new smoke check fails without the fix. Performance: nothing worth changing. Turn and drop prompts run once per event, area targeting writes the card once per burst, and the initiative sort wrapper reads cached settings. The longer explanations the comments held are in the sections of this doc. |
 | 1.0.0 | Area targeting. New `roll-mods/area-targets.js`: a `dnd5e.postCreateMeasuredTemplate` hook (`onAreaPlaced()`), which fires only on the browser that placed the area, for dnd5e's placement and for ours in `self-emanations.js`. `tokensInside()` tests every token on the region's scene with core's `TokenDocument#testInsideRegion()` and keeps those with an actor that the user can see (`token.object.visible`) and that aren't defeated (`CONFIG.specialStatusEffects.DEFEATED`). The activity's `target.affects` decides who counts: `self`, `object` and `space` target nothing; `enemy`, or `choice` ticked, keeps only tokens hostile to the caster (`isHostile()` from `reactions.js`); `ally` and `willing` keep the caster's disposition; anything else keeps every creature. A Self range area leaves the caster out. The caster's token is `activity.getUsageToken()`, else the region's `flags.dnd5e.origin`, else the actor's prototype token disposition. `canvas.tokens.setTargets()` replaces the user's targets, then `recordOnCard()` writes the same tokens as dnd5e target descriptors into `system.targets` of this user's newest cast card for the activity. That card then follows the user's later target changes (`targetToken` for this user, one write per 100 ms burst, through `onTargetChange()`), until the user posts another `usage` card, `combatTurnChange` fires or the card is deleted. Setting `areaTargetsEnabled` (on). Key `Settings.AreaTargetsEnabled`. 16 new smoke checks. See section 7zk. | The owner asked for the creatures inside a placed area to be targeted, hostile ones only when the caster picks who is affected. dnd5e 6 places area spells as regions and targets nobody, and its cast card is posted before the area is placed, so the save tray and the save card's damage button kept the targets from before the cast. Roadmap entry 22, made 1.0.0 by the owner's choice (2026-11-18). |
 | 0.11.0 (owner's request after testing) | A pen button after an initiative group's name on its tracker row (`crowleys-qol-group-rename`, the name and button wrapped in `crowleys-qol-group-title`) opens `DialogV2.prompt()` with the name and saves the trimmed new one with `group.update()`. Each member's roll from before it joined is saved on the combatant as flag `ownInitiative` (`{ value, late }`, kept when it moves between groups; `late` when it joined after combat started and took the group's value). Averages use those rolls, leaving a group (or being the last one in it) gives the roll back and clears the flag, and `reaverage()` averages the members left from their own rolls, skipping `late` ones. 5 new smoke checks. See section 7zi. | The owner's test: a group named "Player Character Group" couldn't be renamed, and a creature taken out of a group kept the averaged number instead of its own roll. |
@@ -47,6 +48,63 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zl. Settings menu, export and import (1.0.0)
+
+Built on 2026-11-18 against Foundry v14 build 369.
+
+### What was missing
+
+Every setting was registered with `config: true`, so Foundry's Configure Settings window listed all 67 in one column in registration order. Finding the Monk's setting meant scrolling past the Bard's. A table that runs several worlds had to tick everything again in each one.
+
+### The window
+
+`game.settings.registerMenu()` adds a button to Foundry's settings list that opens an application of ours. `restricted: true` hides it from anyone without the Modify Configuration Settings permission, which by default means GMs and assistants.
+
+The application extends `foundry.applications.api.CategoryBrowser`. Core's own Configure Settings window extends the same class: a search box and a column of tabs on the left, one tab's rows on the right, and a footer. We give it:
+
+- `_prepareCategoryData()`: one category per entry in `GROUPS` (`settings.js`), labelled `SettingsMenu.Groups.<id>`.
+- `_sortCategories()` returning 0, so the tabs keep the order of `GROUPS` instead of the alphabetical order the base class uses.
+- Core's own row template, `templates/settings/config-category.hbs`. Each row is drawn by core's `formGroup` helper from a DataField, so checkboxes, the text field and the multi-select checkbox lists look and behave like the rest of Foundry. `settingEntry()` picks the field the same way core's `SettingsConfig._prepareCategoryData()` does: the setting's own DataField for the multi-selects, a `BooleanField` for toggles, a `StringField` for the effect names.
+- Core's Reset button template as the sidebar footer, with Export and Import buttons added in `_onRender()`. Buttons with `data-action` are handled by ApplicationV2's own click listener.
+
+The search box comes with `CategoryBrowser` and filters rows by name and hint.
+
+### Saving
+
+The form handler (`saveForm()`) goes through the submitted values, keeps only our keys, skips values that didn't change and calls `game.settings.set()` for the rest. That runs each setting's `onChange` (`forgetSettings`), so the cache behind `setting()` in `util.js` empties as before. Keys, stored values and world scope are unchanged; only `config` went from true to false. Hidden settings still save and load normally. Core just doesn't draw them.
+
+`recklessAsk` is a client setting each player chooses for themselves. Players can't open a GM-only menu, so it stays in Foundry's list with `config: true`.
+
+### Export
+
+`exportData()` reads every setting in `GROUPS` and turns multi-selects (Sets) into arrays. It adds the migration flags from `ADDED_CHOICES` and the module version. `foundry.utils.saveDataToFile()` downloads it. Client settings are left out, by the owner's choice. Export writes the saved values, so unsaved changes in the form aren't in the file.
+
+### Import
+
+The file comes from outside, so `readImport()` trusts nothing in it:
+
+- The file must be an object with `kind: "crowleys-qol-settings"` and a `settings` object, or nothing happens and the GM is told it isn't one of ours.
+- Only keys in `GROUPS` are taken. Anything else (a client setting, a migration flag, a typo, `__proto__`) is skipped as unknown.
+- A toggle needs a real boolean (`"yes"` is refused), the effect names a string of 1000 characters or fewer, a multi-select an array whose entries are all among that setting's choices. One bad entry refuses that whole setting, so a half-applied list never happens. Duplicate entries are dropped.
+- Unknown flag names in `flags` are listed as skipped too.
+
+The GM then sees how many settings will be replaced and every skipped key with its reason (escaped, at most 20 listed), and confirms. `applyImport()` checks `game.user.isGM` again and saves each value through `game.settings.set()`.
+
+The migration flags: `migrateSettings()` ticks each batch of rules added after release once per world. Importing a file saved before a batch existed would otherwise leave that batch unticked for good, since this world's flag is already set. So for each batch whose flag the file doesn't have as true, the batch's choices are added to the imported list, as the migration would have done. Files from 1.0.0 have every current flag set, so this only matters for batches added later.
+
+### Limits
+
+- Import saves the values right after the confirm. It doesn't fill the form for review first.
+- A setting added in a later version and missing from the file keeps this world's value.
+
+### Settings
+
+None of its own.
+
+### How it was checked
+
+`tools/smoke.mjs` section 1b: every world setting sits in exactly one group, every group has a label, only `recklessAsk` stays in Foundry's list, the menu is GM only; export holds every setting and flag; import refuses files that aren't ours, takes valid values, and skips and reports unknown keys (`__proto__` included, with no prototype pollution), a client setting, a string where a boolean belongs and a made-up mastery; an old file gets newer rule batches; a player's import changes nothing; a GM's import saves and empties the cache.
 
 ## 7zk. Area targeting (1.0.0)
 

@@ -18,6 +18,12 @@ Quality of life features for the D&D 5e system in Foundry VTT. These are the sma
 
 Every button shows up as a round image in a row under the roll in chat, and only for players who own the character. Hover a button to see what it does. A small number on a button is how many uses you have left. After you use one, a faded copy stays on the card with what it added.
 
+### Settings menu
+
+Every feature can be turned on or off. In Configure Settings, the module's *Open Settings* button (GM only) opens a window with a tab per class (Barbarian to Warlock) and per kind of feature (Spells, Feats, Weapons, Advantage and Conditions, Areas and Turn Prompts, Combat). The search box finds a setting by name. *Ask About Reckless Attack* is each player's own setting, so it stays in Foundry's list where players can reach it.
+
+*Export* saves this world's settings to a JSON file, and *Import* loads one into another world. Import shows what it will change and lists anything in the file it doesn't recognise, which it skips. Only a GM can import. Added in version 1.0.0.
+
 ### Bardic Inspiration button
 
 When a player makes a d20 roll (attack, save, ability check, skill, tool) and their character has a Bardic Inspiration effect, the effect's image shows up under the roll in chat. Click it and the module:

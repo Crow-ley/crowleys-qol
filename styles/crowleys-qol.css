@@ -280,3 +280,13 @@ button.crowleys-qol-chip:focus-visible {
   flex: none;
   font-size: var(--font-size-12, 12px);
 }
+
+/* Settings menu: Reset, Export and Import share the sidebar footer */
+.crowleys-qol-settings .crowleys-qol-settings-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+}
+.crowleys-qol-settings .crowleys-qol-settings-footer .reset-defaults {
+  grid-column: 1 / -1;
+}

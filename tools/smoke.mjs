@@ -49,9 +49,12 @@ globalThis.foundry = {
     getProperty, setProperty,
     hasProperty: (obj, path) => getProperty(obj, path) !== undefined
   },
-  data: { fields: { SetField: class { constructor(e) { this.element = e; } }, StringField: class { constructor(o) { Object.assign(this, o); } } } },
+  data: { fields: (() => {
+    class DataField { constructor(o = {}) { Object.assign(this, o); } }
+    return { DataField, SetField: class extends DataField { constructor(e) { super(); this.element = e; } }, StringField: class extends DataField {}, BooleanField: class extends DataField {} };
+  })() },
   dice: { terms: { OperatorTerm: class extends Term {}, Die: class extends Term {} } },
-  applications: { api: { DialogV2: { wait: async () => null } } }
+  applications: { api: { DialogV2: { wait: async () => null }, CategoryBrowser: class {} } }
 };
 
 // Every die rolls a 4
@@ -94,8 +97,12 @@ globalThis.Hooks = {
 const registry = new Map();
 const store = new Map();
 let getCalls = 0;
+const menus = new Map();
 const settingsApi = {
-  register(ns, key, data) { registry.set(`${ns}.${key}`, data); },
+  settings: registry,
+  menus,
+  register(ns, key, data) { registry.set(`${ns}.${key}`, { ...data, namespace: ns, key }); },
+  registerMenu(ns, key, data) { menus.set(`${ns}.${key}`, data); },
   get(ns, key) {
     getCalls++;
     const id = `${ns}.${key}`;
@@ -193,15 +200,84 @@ check("module.json has a version", /^\d+\.\d+\.\d+$/.test(manifest.version), man
 
 const missing = [];
 for (const [id, data] of registry) {
-  if (!id.startsWith(MODULE_ID) || data.config === false) continue;
+  if (!id.startsWith(MODULE_ID) || !data.name) continue;
   for (const key of [data.name, data.hint]) if (!key || getProperty(lang, key) === undefined) missing.push(`${id}: ${key}`);
 }
-const shown = [...registry].filter(([id, data]) => id.startsWith(MODULE_ID) && data.config !== false);
-check(`settings registered with language keys (${shown.length} shown)`, missing.length === 0, missing.join(", "));
+const shown = [...registry].filter(([id, data]) => id.startsWith(MODULE_ID) && data.name);
+check(`settings registered with language keys (${shown.length} named)`, missing.length === 0, missing.join(", "));
 check("recklessAsk is a client setting", registry.get(`${MODULE_ID}.recklessAsk`)?.scope === "client");
 check("masteries default lists all eight", registry.get(`${MODULE_ID}.masteries`)?.default.length === 8);
 const queries = Object.keys(CONFIG.queries).map(k => k.slice(MODULE_ID.length + 1)).sort();
 check(`GM queries registered (${queries.length})`, queries.length >= 20 && queries.includes("masteryUndo") && queries.includes("reaction"), queries.join(","));
+
+/* ---------- 1b. settings menu, export and import ---------- */
+{
+  const menuMod = await load("scripts/settings-menu.js");
+  const { GROUPS } = await load("scripts/settings.js");
+  const keys = menuMod.menuKeys();
+  const named = [...registry].filter(([id, data]) => id.startsWith(MODULE_ID) && data.name && data.scope === "world").map(([id]) => id.slice(MODULE_ID.length + 1));
+  const extra = named.filter(key => keys.filter(k => k === key).length !== 1);
+  check("every world setting sits in exactly one menu group", extra.length === 0 && keys.length === named.length, extra.join(", "));
+  const unlabelled = GROUPS.filter(group => !game.i18n.has(`CROWLEYS_QOL.SettingsMenu.Groups.${group.id}`));
+  check("every menu group has a label", unlabelled.length === 0, unlabelled.map(g => g.id).join(", "));
+  const listed = [...registry].filter(([id, data]) => id.startsWith(MODULE_ID) && data.config).map(([id]) => id);
+  check("only recklessAsk stays in Foundry's own list", listed.join() === `${MODULE_ID}.recklessAsk`, listed.join());
+  check("settings menu registered, GM only", menus.get(`${MODULE_ID}.settingsMenu`)?.restricted === true);
+
+  const saved = new Map(store);
+  const exported = menuMod.exportData();
+  check("export holds every menu setting and every migration flag",
+    exported.kind === "crowleys-qol-settings" && Object.keys(exported.settings).length === keys.length
+      && Array.isArray(exported.settings.masteries) && Object.values(exported.flags).length >= 9);
+
+  check("import refuses a file that isn't ours", menuMod.readImport(null) === null && menuMod.readImport([]) === null
+    && menuMod.readImport({ settings: {} }) === null && menuMod.readImport({ kind: "crowleys-qol-settings", settings: [] }) === null);
+
+  const file = JSON.parse(JSON.stringify(exported));
+  Object.assign(file.settings, {
+    bardicEnabled: false,
+    sneakAttackEnabled: "yes",
+    bardicEffectNames: "Inspired",
+    masteries: ["graze", "explode"],
+    dropPrompts: ["deathBurst", "deathBurst"],
+    recklessAsk: false,
+    distanceRulesAdded: false,
+    notASetting: true,
+    ["__proto__"]: { isGM: true }
+  });
+  file.settings = JSON.parse(JSON.stringify(file.settings).replace('"notASetting"', '"__proto__":{"polluted":true},"notASetting"'));
+  file.flags.madeUpFlag = true;
+  const result = menuMod.readImport(file);
+  const applied = Object.fromEntries(result.apply);
+  const skippedKeys = result.skipped.map(s => `${s.key}:${s.reason}`).sort();
+  check("import takes valid values", applied.bardicEnabled === false && applied.bardicEffectNames === "Inspired"
+    && applied.dropPrompts.join() === "deathBurst", JSON.stringify(applied.dropPrompts));
+  check("import skips and reports unknown keys and bad values",
+    ["__proto__:Unknown", "distanceRulesAdded:Unknown", "madeUpFlag:Unknown", "masteries:BadValue", "notASetting:Unknown", "recklessAsk:Unknown", "sneakAttackEnabled:BadValue"]
+      .every(k => skippedKeys.includes(k)) && !("sneakAttackEnabled" in applied) && !("masteries" in applied) && !("recklessAsk" in applied) && !({}).polluted,
+    skippedKeys.join(", "));
+
+  const old = { kind: "crowleys-qol-settings", settings: { conditionRules: ["blinded"] }, flags: { sapVexAdded: true } };
+  const oldRules = Object.fromEntries(menuMod.readImport(old).apply).conditionRules;
+  check("a file from before newer rule batches gets them ticked", oldRules.includes("blinded") && oldRules.length > 5, oldRules.join());
+
+  game.user = player;
+  const before = store.get(`${MODULE_ID}.bardicEnabled`);
+  const playerCount = await menuMod.applyImport(result);
+  game.user = gm;
+  check("a player can't import world settings", playerCount === 0 && store.get(`${MODULE_ID}.bardicEnabled`) === before);
+
+  const { setting } = await load("scripts/util.js");
+  setting("bardicEnabled");
+  const count = await menuMod.applyImport(result);
+  check("a GM import saves the values and empties the settings cache", count === result.apply.length && setting("bardicEnabled") === false
+    && setting("bardicEffectNames") === "Inspired");
+  store.clear();
+  for (const [k, v] of saved) store.set(k, v);
+  await game.settings.set(MODULE_ID, "bardicEnabled", saved.has(`${MODULE_ID}.bardicEnabled`) ? saved.get(`${MODULE_ID}.bardicEnabled`) : true);
+  store.clear();
+  for (const [k, v] of saved) store.set(k, v);
+}
 
 /* ---------- 2. the engine draws and uses a button ---------- */
 const bard = makeActor("a1", "Mira");
