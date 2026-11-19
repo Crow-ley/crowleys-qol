@@ -1186,6 +1186,18 @@ placeArea(areaActivity({ type: "creature" }));
 check("with the setting off, nothing is targeted", targeted === null);
 await game.settings.set(MODULE_ID, "areaTargetsEnabled", true);
 
+// A hidden token whose drawn flag lags the canvas refresh
+const stale = areaToken("stale", -1);
+stale.hidden = true;
+placeArea(areaActivity({ type: "enemy" }));
+const gmSees = targeted.includes("stale");
+game.user = player;
+placeArea(areaActivity({ type: "enemy" }));
+game.user = gm;
+check("a hidden token is targeted for a GM, never for a player, even before the canvas refreshes",
+  gmSees && !targeted.includes("stale"), JSON.stringify(targeted));
+targetScene.tokens.splice(targetScene.tokens.indexOf(stale), 1);
+
 // The card follows later target changes until the next activity card or turn
 const realTimeout = globalThis.setTimeout, realClear = globalThis.clearTimeout;
 let timers = [];

@@ -58,7 +58,7 @@ function tokensInside(activity, regions) {
   const found = new Map();
   for (const region of regions) {
     for (const token of region.parent.tokens) {
-      if (found.has(token.id) || !token.actor || !token.object?.visible) continue;
+      if (found.has(token.id) || !token.actor || !seen(token)) continue;
       if (defeated && token.actor.statuses?.has(defeated)) continue;
       if (caster && token.id === caster.id && (skipCaster || enemies)) continue;
       if (enemies && !isHostile(token, caster)) continue;
@@ -68,6 +68,11 @@ function tokensInside(activity, regions) {
     }
   }
   return [...found.values()];
+}
+
+// The drawn flag can lag a canvas refresh, so the hidden rule is checked as well
+function seen(token) {
+  return !!token.object?.visible && (!token.hidden || game.user.isGM);
 }
 
 function casterToken(activity, region) {
