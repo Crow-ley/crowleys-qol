@@ -32,7 +32,7 @@ export function registerSettings() {
   toggles(["reloadWithoutAmmo"], false);
   choices("turnPrompts", TURN_PROMPTS, key => `${I18N}.Settings.TurnPrompts.${key.capitalize()}`);
   toggles(["turnPromptsAutoSaves"], false);
-  toggles(["selfEmanationsEnabled", "concentrationRegions"]);
+  toggles(["selfEmanationsEnabled", "concentrationRegions", "initiativeGroupsEnabled"]);
 
   // Labels are dnd5e's own mastery names
   choices("masteries", MASTERIES, key => `DND5E.WEAPON.Mastery.${key.capitalize()}`);

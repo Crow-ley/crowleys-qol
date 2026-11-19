@@ -2,6 +2,16 @@
 
 Everything added since 0.8.1, the last version published to the manifest.
 
+## 0.11.0
+
+- Initiative groups. In the combat tracker the GM marks combatants with the new tag icon on each row and groups them with the new button next to Roll All, or adds them to an existing group with the button beside it. Groups can mix any creatures, and you can have as many as you like.
+- A group rolls initiative once. Grouping creatures that already rolled averages their rolls, and a creature joining once combat has started takes the group's value.
+- Taking a creature out of a group gives it back its own roll, and the rest of the group is averaged again.
+- Rename a group with the pen button next to its name in the tracker.
+- A group takes one turn together: Next Turn moves past the whole group.
+- Turn prompts cover the whole group at once: one prompt names every member in the area, and one save card targets them all.
+- Can be turned off in the settings.
+
 ## 0.10.2
 
 - When a caster stops concentrating, the areas placed for that spell, such as Moonbeam and Spirit Guardians, are removed from every scene. Can be turned off in the settings.

@@ -6,6 +6,8 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 0.11.0 (owner's request after testing) | A pen button after an initiative group's name on its tracker row (`crowleys-qol-group-rename`, the name and button wrapped in `crowleys-qol-group-title`) opens `DialogV2.prompt()` with the name and saves the trimmed new one with `group.update()`. Each member's roll from before it joined is saved on the combatant as flag `ownInitiative` (`{ value, late }`, kept when it moves between groups; `late` when it joined after combat started and took the group's value). Averages use those rolls, leaving a group (or being the last one in it) gives the roll back and clears the flag, and `reaverage()` averages the members left from their own rolls, skipping `late` ones. 5 new smoke checks. See section 7zi. | The owner's test: a group named "Player Character Group" couldn't be renamed, and a creature taken out of a group kept the averaged number instead of its own roll. |
+| 0.11.0 | Initiative groups. New `roll-mods/initiative-groups.js`. On `renderCombatTracker` (GM only, after dnd5e's `renderGroups()`), `drawTracker()` adds a Mark button (`fa-tag`, `crowleys-qol-group-mark`) to each row's `.combatant-controls`, which becomes Leave (`fa-object-ungroup`) on a grouped row, and Create (`fa-object-group`) and Add (`fa-layer-group`) next to Roll All and Roll NPCs. Marks are a `Map` of combat id to combatant ids in this browser only. `createGroup()` makes a `CombatantGroup` with flag `crowleys-qol.group` and sets each member's `group` and `initiative` to `averaged()` (whole numbers averaged and rounded to the nearest, plus the highest Dex tiebreaker decimal when dnd5e's `initiativeDexTiebreaker` is on). `addToGroup()` asks which group with `pickOption()`; after combat starts a newcomer takes the group's value, before it all members are averaged again. `leaveGroup()` keeps the value, and `tidy()` dissolves any group left with fewer than two members (also on `deleteCombatant`, active GM). `skipGroup()` on the `combatTurn` and `combatRound` hooks moves the turn past the rest of a group, or back to its first member. `wrapSort()` wraps `_sortCombatants` on `CONFIG.Combat.documentClass` so tied groups stay together. `expireGroupEffects()` on `combatTurnChange` ends group mates' turn start and turn end effects. `turnMembers()` and `sharesTurn()` are exported: turn prompts post one prompt per spell and caster for the whole group (flag `targets`, plural texts `*Group`, one save card targeting all, each member's save with automatic saves), and `ownTurn()` in `damage-bonus.js` counts group mates. Setting `initiativeGroupsEnabled` (on). Keys `Settings.InitiativeGroupsEnabled`, `InitiativeGroups.*`, `TurnPrompts.Text.InAreaStartGroup`, `.InAreaEndGroup`, `.WallOfFireGroup`, `.SearedGroup`. 33 new smoke checks. See section 7zi. | The owner runs groups of the same monster on one turn and asked for hand-made groups of any creatures, with turn prompts acting on the whole group at once. Foundry v14 has `CombatantGroup` documents and dnd5e already rolls once for a group and folds it into one tracker row, but nothing creates a group and every member still takes its own turn. Owner's choices (2026-11-17): the tracker buttons, version 0.11.0, rounding to the nearest whole number, late joiners take the group's value. |
 | Rename (title only, no version bump) | The display title changed from "Crowley's QoL" to "Handy Haversack of Creature Comforts". Changed: `title` and `description` in `module.json`, the console line in `scripts/main.js` (`Initializing Handy Haversack v<version>`), the module's name inside player-facing text in `lang/en.json`, the README heading plus three short lines (subtitle, id note, unofficial note), and the titles in `CLAUDE.md` and this doc. The module id `crowleys-qol`, every setting key, flag, CSS class and language key are unchanged. Older rows below keep the old name. | The module grew past quality of life, and the new name reads like a bag of small useful things. "Creature Comforts" is a pun on the usual phrase for quality of life, and creatures in 5e include player characters. "dnd5e" was left out of the title because the description, tags and README subtitle carry it, and because "X of Y" matches how 5e names items (Bag of Holding, Decanter of Endless Water). The id stays on purpose: changing it would lose saved settings and flags in installed worlds and force a reinstall. |
 | 0.10.2 | Spell areas go when concentration ends. New `roll-mods/concentration-regions.js`: a `deleteActiveEffect` hook (`onDeleteEffect()`) on the active GM's browser only. For a deleted effect with the concentrating status it reads the item's uuid with the new `concentrationItemUuid()` in `items.js` (`flags.dnd5e.item.uuid`, else the uuid of the actor's item with `flags.dnd5e.item.id`), stops when another concentration effect on the actor is for the same item, then deletes from every scene (`game.scenes`) the regions whose `flags.dnd5e.item` is that uuid and whose `flags.dnd5e.origin` token, when it still exists, belongs to that actor (`placedFor()`). `items.js` also gets `concentrationItem()`, which `concentratingOn()` in `turn-prompts.js` now uses instead of its own copy of the lookup. Setting `concentrationRegions` (on). Key `Settings.ConcentrationRegions`. 9 new smoke checks. See section 7zh. | The owner asked for Moonbeam and Spirit Guardians to go away when concentration breaks. dnd5e 6 deletes an effect's dependents but can't link a Region to concentration, so nothing removed the area. |
 | 0.10.1 (owner's request) | Every `Settings.*.Hint` in `lang/en.json` cut to one or two lines (144 characters at most, reworded a second time to vary the openings and drop repeats). The Condition Rules tick labels are now just the rule's name, with an edition mark or a short clarifier where two rules would otherwise read the same. The rule detail that used to sit in the hints (when a button is hidden, what the GM side does, how effects interact) is in the sections of this doc for each feature. No code changed. | The owner found the settings menu unreadable, with hints up to 645 characters. A hint says what the setting does and what it needs (a GM connected, a rules edition). |
@@ -42,6 +44,79 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zi. Initiative groups (0.11.0)
+
+Built on 2026-11-18 against dnd5e 6.0.6 source and Foundry v14 build 369.
+
+### What was missing
+
+The owner runs mobs where every creature of a kind acts on the same turn. Foundry v14 has a `CombatantGroup` document embedded in each Combat (`client/documents/combatant-group.mjs`), and a Combatant has a `group` field. Nothing in core or dnd5e creates one, and core's turn order has no idea of groups: every combatant is still a turn of its own.
+
+### What dnd5e already does with a group
+
+- `Combatant5e#getInitiativeGroupingKey()` returns the group's id, so `Combat5e#rollInitiative()` rolls once per group and copies the result to the other members. `rollAll()` and `rollNPC()` roll only for `group.activeCombatant`.
+- `Combatant5e._onUpdateOperation()` copies a member's new initiative onto its group, and core's `Combatant#_prepareGroup()` gives every member the group's initiative when it has one. So the group's value is the one that counts.
+- `Combatant5e#getGroupingKey()` also returns the group's id, so `CombatTracker5e#renderGroups()` folds the members into one collapsible row named after the first creature.
+
+dnd5e's own "Roll Once per Creature" and "Group Combatants" settings only cover copies of one creature (`Token5e#getGroupingKey()`: same base actor and disposition), and those copies still take separate turns.
+
+So the module uses real `CombatantGroup` documents and adds the rest. Each group it makes carries the flag `crowleys-qol.group`, and only those groups get the turn skipping, sorting and tracker changes, so a group another module makes is left alone.
+
+### The tracker
+
+The owner chose the layout (2026-11-17). A tag icon sits after Hide, Defeated and Ping on each row. It marks or unmarks the row in this browser only, nothing saved. On a row already in a group the same spot shows the ungroup icon, which takes it out. Next to Roll All and Roll NPCs, Create puts every marked combatant into a new group, and Add asks which group with the same menu as Divine Smite's (`pickOption()`). Doing Create again with other marks makes another group. Buttons are drawn on `renderCombatTracker` for GMs only, and the clicks go through `onPageClick()`, which stops the click before the tracker's own `activateCombatant` action sees it.
+
+A group of creatures with one name gets dnd5e's "{name} Group"; a mixed one gets "Group 1", "Group 2" and so on. On our groups' folded row the name is ours, with a pen button after it that asks for a new one (added after the owner's first test), and while it's the group's turn every member row is lit and the "1 of 3" count becomes the plain count, since the whole group is acting.
+
+### Initiative
+
+- Grouped before anyone rolled: the group has no value, and dnd5e rolls once for it.
+- Grouped after rolling: the members' values are averaged. Each value's whole number is averaged and rounded to the nearest (14.5 becomes 15). With dnd5e's Dex tiebreaker on, the group keeps the highest member's decimal so ties with others still break.
+- Joining after combat started: the newcomer takes the group's value, so the group keeps its place in the order. Before combat starts, joining averages everyone again.
+- Leaving gives the creature back its own roll, and the members left are averaged again from theirs (the owner's choice after testing). A group left with one member is dissolved, and that member gets its own roll back too, also when a combatant is deleted. A creature that never rolled alone (the group rolled once) keeps the group's value.
+
+Each member's roll from before it joined is saved on the combatant as the flag `ownInitiative`, `{ value, late }`. Averages always use these, never the averaged values, so averaging twice doesn't weight a group. Moving to another group keeps the saved roll. `late` marks a creature that joined after combat started and took the group's value; it isn't counted when the group is averaged again, so it can't move the group. Groups made before the flag existed fall back to the current values.
+
+Members are updated with the group's value as well as the group itself, because dnd5e copies a member's updated initiative onto its group. Sending the same value both ways means the order of those updates doesn't matter.
+
+### Keeping members together
+
+dnd5e's `_sortCombatants()` breaks a tie by base actor name and then name, so a goblin, a wolf and an ogre in one group with the same initiative could be split by another creature on that number. There is no hook for the sort, so `wrapSort()` replaces the method on `CONFIG.Combat.documentClass.prototype` with a wrapper that calls dnd5e's own one. When two tied combatants are in different groups (or one is alone), it compares the two groups' leaders (`activeCombatant`) instead, so a whole group sorts as one unit. Members within a group keep dnd5e's order. This is the only place the module wraps a method.
+
+### One turn per group
+
+Core's `nextTurn()` and `previousTurn()` build `{ round, turn }`, call the `combatTurn` hook with it, then save it; `nextRound()` and `previousRound()` do the same with `combatRound`. `skipGroup()` changes that data in place:
+
+- Next Turn from a group member moves to the first combatant after the group (Skip Defeated still applies). Past the end it starts the next round. The world time advance is recomputed with `getTimeDelta()`.
+- Previous Turn or Previous Round landing inside a group moves to its first member.
+
+The hook runs on whichever client pressed the button, so a player ending their pet's turn skips the group too.
+
+### Effects that end on a member's turn
+
+Core still runs each skipped member's turn start and turn end events, but `ActiveEffect#isExpiryEvent()` only ends a "turn start" effect when its combatant is the current one, and a "turn end" effect when its combatant was the previous one. Skipped members are neither, so a Slow placed by the group's second goblin would never end. `expireGroupEffects()` runs on `combatTurnChange` on the active GM: when a group's turn starts it ends the other members' "turn start" effects whose duration has run out, and when it ends it does the same for "turn end" effects. The member core already handled is skipped. It follows `CONFIG.ActiveEffect.expiryAction` ("update" sets `duration.expired`, "delete" deletes).
+
+### Turn prompts
+
+`onTurnChange()` in `turn-prompts.js` asks `turnMembers()` for everyone acting on the turn that ended and the one that started. `promptsFor()` runs `findSources()` for each member and merges the results by spell item and cast level, so Moonbeam over three goblins is one prompt naming all three. The prompt saves `targets` (and `target`, the first, as 0.10.0 did). Pressing it posts one save card with every member as a target, or one damage roll for all of them; with automatic saves the GM's browser rolls each member's save. Features each creature has (Regeneration, Heroic Warrior) stay one per creature, since they're different items. Players get the prompt only when none of its creatures is hidden.
+
+`ownTurn()` in `damage-bonus.js` also counts a group mate as on its own turn.
+
+### Limits
+
+- Core still fires each skipped member's own turn events at the moment the group's turn ends, so dnd5e's turn messages and use recovery for members after the first, and region turn behaviours on their tokens, happen then.
+- Only the first member gets Foundry's turn marker on its token.
+- Combat Tracker Dock and other tracker replacements don't get the buttons; the sidebar tracker does.
+- Marks live in the GM's browser and are cleared by a reload.
+
+### Settings
+
+`initiativeGroupsEnabled`, on. With it off no buttons are drawn and every combatant takes its own turn again; groups already made still roll once and fold in the tracker, which is dnd5e's own behaviour.
+
+### How it was checked
+
+`tools/smoke.mjs` section 10: averaging and the tiebreaker decimal; Next Turn, Previous Turn, Previous Round, a wrapped round, Skip Defeated, another module's group and the setting off; group mates' effects ending; `ownTurn()`; a tied mixed group staying together; creating, joining before and after combat starts, leaving with the own roll given back, moving between groups, re-averaging the ones left (10, 14 and 18 grouped, the 18 leaves: it gets 18 back and the others become 12) and dissolving; the tracker buttons, marks, Create, Add with its menu, Leave, renaming and no buttons for players; one Moonbeam prompt for two goblins, one save card with both targets and a save each. 147 checks pass. Untested in Foundry when built.
 
 ## 7zh. Spell areas go when concentration ends (0.10.2)
 

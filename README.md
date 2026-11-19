@@ -222,6 +222,21 @@ Added in version 0.10.1. Spirit Guardians and other spells with a range of Self 
 
 - *Place Self Emanations on the Caster*: on by default.
 
+### Initiative groups
+
+Added in version 0.11.0. For running a mob of creatures that all act on one turn. The GM gets a tag icon on each row of the combat tracker, after the Hide, Defeated and Ping icons, and two buttons next to Roll All and Roll NPCs.
+
+- Click the tag on each creature you want together, then click Group the Marked Combatants. Mark another set and click it again for a second group, and so on. A group can mix any creatures: an enemy type, NPCs, pets.
+- To add creatures to a group that already exists, for example when reinforcements arrive, mark them and click Add the Marked Combatants to a Group. A small menu asks which group.
+- On a creature already in a group, the same icon shows an ungroup symbol and takes it out of the group.
+- Click the pen next to a group's name to rename it.
+
+Grouped before initiative is rolled, the group rolls once. Grouped after, the members' rolls are averaged and rounded to the nearest whole number. A creature that joins once combat has started takes the group's initiative, so the group keeps its place. A creature taken out of a group gets its own roll back, and the rest of the group is averaged again. The group takes one turn together: Next Turn moves past all of it. Turn prompts cover the whole group at once, with one prompt naming every member in the area and one save card for them all.
+
+**Settings**
+
+- *Initiative Groups*: on by default.
+
 ### Precision Attack button (2024 rules)
 
 When a Battle Master misses with an attack roll and has a Superiority Die left, the Precision Attack image shows up under the roll. Click it and the module rolls one Superiority Die (the size comes from your fighter level), adds it to the attack, and spends the die. As in the rules, the die is spent even if the attack still misses.

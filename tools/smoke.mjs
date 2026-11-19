@@ -735,6 +735,273 @@ check("a client that isn't the active GM deletes nothing", removed.length === 0)
 game.users.activeGM = gm;
 game.scenes = savedScenes;
 
+/* ---------- 10. initiative groups (0.11.0) ---------- */
+const groupsApi = await load("scripts/roll-mods/initiative-groups.js");
+const { ownTurn } = await load("scripts/roll-mods/damage-bonus.js");
+check("initiativeGroupsEnabled is on by default", registry.get(`${MODULE_ID}.initiativeGroupsEnabled`)?.default === true);
+registry.set("dnd5e.initiativeDexTiebreaker", { default: false });
+check("averaged initiative rounds to the nearest whole number and skips unrolled members",
+  groupsApi.averaged([12, 15, null]) === 14 && groupsApi.averaged([12, 15, 16]) === 14 && groupsApi.averaged([null]) === null);
+await game.settings.set("dnd5e", "initiativeDexTiebreaker", true);
+check("with dnd5e's Dex tiebreaker on, the highest member's decimal is kept", groupsApi.averaged([14.12, 15.03]) === 15.12);
+await game.settings.set("dnd5e", "initiativeDexTiebreaker", false);
+
+// A combat the way core and dnd5e prepare it: members point at their group and carry its initiative
+function groupCombat(started = true) {
+  const groups = [];
+  const all = [];
+  const fight = {
+    id: `gc${Math.random()}`, started, round: 1, turn: 0, settings: {}, groups, turns: all,
+    combatants: Object.assign(all, { get: id => all.find(each => each.id === id) }),
+    calls: [],
+    async createEmbeddedDocuments(type, data) {
+      this.calls.push({ type, data });
+      return data.map(each => {
+        const made = { id: `g${groups.length + 1}`, members: new Set(), ...each, async update(change) { Object.assign(this, change); } };
+        groups.push(made);
+        return made;
+      });
+    },
+    async updateEmbeddedDocuments(type, updates) {
+      this.calls.push({ type, updates });
+      for (const change of updates) {
+        const member = all.find(each => each.id === change._id);
+        if ("group" in change) member.group = groups.find(each => each.id === change.group) ?? null;
+        if ("initiative" in change) member.initiative = change.initiative;
+        for (const [key, value] of Object.entries(change)) if (key.startsWith("flags.")) setProperty(member, key, value);
+      }
+    },
+    async deleteEmbeddedDocuments(type, ids) {
+      this.calls.push({ type, ids });
+      for (const id of ids) groups.splice(groups.findIndex(each => each.id === id), 1);
+    }
+  };
+  fight.add = (id, name, initiative = null, group = null) => {
+    const member = { id, name, initiative, group, flags: {}, isDefeated: false, actor: makeActor(`act-${id}`, name), token: null };
+    all.push(member);
+    return member;
+  };
+  return fight;
+}
+const ours = (id, extra = {}) => ({ id, name: id, initiative: 15, flags: { [MODULE_ID]: { group: true } }, ...extra });
+
+// One turn per group
+const turnFight = groupCombat();
+const g1 = ours("g1");
+const g2 = ours("g2");
+turnFight.add("a", "A", 15, g1);
+turnFight.add("b", "B", 15, g1);
+turnFight.add("x", "X", 12);
+turnFight.add("d", "D", 9, g2);
+turnFight.add("e", "E", 9, g2);
+const step = (turn, data, direction = 1, isTurn = true) => {
+  turnFight.turn = turn;
+  const update = { round: 1, ...data };
+  groupsApi.skipGroup(turnFight, update, { direction }, isTurn);
+  return update;
+};
+check("Next Turn on a group skips its other members", step(0, { turn: 1 }).turn === 2);
+check("Next Turn into a group lands on its first member", step(2, { turn: 3 }).turn === 3);
+const wrapped = step(3, { turn: 4 });
+check("Next Turn on the last group starts the next round", wrapped.turn === 0 && wrapped.round === 2);
+check("Previous Turn into a group goes back to its first member", step(2, { turn: 1 }, -1).turn === 0);
+check("Previous Round into a group at the end goes to its first member", step(0, { turn: 4 }, -1, false).turn === 3);
+turnFight.settings.skipDefeated = true;
+turnFight.turns[2].isDefeated = true;
+check("Skip Defeated still applies after a group", step(0, { turn: 1 }).turn === 3);
+turnFight.turns[2].isDefeated = false;
+turnFight.settings.skipDefeated = false;
+const foreign = { id: "gf", flags: {} };
+turnFight.turns[0].group = foreign;
+turnFight.turns[1].group = foreign;
+check("a group another module made is left alone", step(0, { turn: 1 }).turn === 1);
+turnFight.turns[0].group = g1;
+turnFight.turns[1].group = g1;
+await game.settings.set(MODULE_ID, "initiativeGroupsEnabled", false);
+check("with the setting off, every combatant keeps its own turn", step(0, { turn: 1 }).turn === 1);
+await game.settings.set(MODULE_ID, "initiativeGroupsEnabled", true);
+
+// Effects that end on a group mate's turn: core only checks the current combatant, so the GM ends them
+CONFIG.ActiveEffect = { expiryAction: "delete" };
+const timed = (combatantId, expiry, remaining) => ({ start: { combat: turnFight.id, combatant: combatantId }, duration: { expiry, remaining },
+  updateDuration() { return { remaining }; }, deleted: false, async delete() { this.deleted = true; } });
+const mateStart = timed("b", "turnStart", 0);
+const mateRunning = timed("b", "turnStart", 2);
+const leaderStart = timed("a", "turnStart", 0);
+const mateEnd = timed("e", "turnEnd", 0);
+turnFight.turns[1].actor.effects = [mateStart, mateRunning];
+turnFight.turns[0].actor.effects = [leaderStart];
+turnFight.turns[4].actor.effects = [mateEnd];
+turnFight.turn = 0;
+turnFight.combatant = turnFight.turns[0];
+turnFight.round = 2;
+Hooks.callAll("combatTurnChange", turnFight, { round: 1, turn: 3, combatantId: "d" }, { round: 2, turn: 0, combatantId: "a" });
+await tick();
+check("a group mate's turn start effect ends when the group's turn starts, a running one stays",
+  mateStart.deleted && !mateRunning.deleted && !leaderStart.deleted);
+check("a group mate's turn end effect ends when the group's turn ends", mateEnd.deleted);
+turnFight.round = 1;
+
+// Group mates count as on their own turn for once-per-turn features
+turnFight.turn = 0;
+turnFight.combatant = turnFight.turns[0];
+game.combats.push(turnFight);
+check("a group mate is on its own turn, a creature outside the group is not",
+  ownTurn(turnFight.turns[1].actor) === true && ownTurn(turnFight.turns[2].actor) === false);
+game.combats.length = 0;
+
+// Ties: dnd5e sorts by name, which would split a mixed group
+CONFIG.Combat = { documentClass: class { _sortCombatants(a, b) { return (b.initiative - a.initiative) || a.name.localeCompare(b.name); } } };
+groupsApi.wrapSort();
+const tied = ours("gt");
+const unit = (id, name, group) => ({ id, name, initiative: 15, group });
+const zed = unit("z", "Zed", tied);
+const bob = unit("bb", "Bob", tied);
+tied.activeCombatant = bob;
+const order = [zed, unit("m", "Mmm"), bob, unit("aa", "Aaa")].sort(CONFIG.Combat.documentClass.prototype._sortCombatants).map(each => each.name);
+check("a tied group stays together, placed by its leader", order.join(",") === "Aaa,Bob,Zed,Mmm", order.join(","));
+
+// Making and changing groups
+const makeFight = groupCombat(false);
+const [ma, mb, mc] = [makeFight.add("ma", "Orc", 12), makeFight.add("mb", "Wolf", 15), makeFight.add("mc", "Pet")];
+const made = await groupsApi.createGroup(makeFight, [ma, mb, mc]);
+check("Create group averages the rolls it has onto every member",
+  made?.name === "Group 1" && made.initiative === 14 && [ma, mb, mc].every(each => each.group === made && each.initiative === 14), JSON.stringify(made));
+const late = makeFight.add("md", "Late Wolf", 20);
+await groupsApi.addToGroup(makeFight, [late], made);
+check("before combat starts, joining averages again", made.initiative === 16 && late.initiative === 16 && ma.initiative === 16);
+makeFight.started = true;
+const later = makeFight.add("me", "Later Wolf", 3);
+await groupsApi.addToGroup(makeFight, [later], made);
+check("after combat starts, a newcomer takes the group's value", made.initiative === 16 && later.initiative === 16);
+await groupsApi.leaveGroup(makeFight, [later]);
+check("leaving a group gives back the combatant's own roll", later.group === null && later.initiative === 3 && made.initiative === 16);
+const pair = await groupsApi.createGroup(makeFight, [ma, mb]);
+check("a member can move to a new group with its own roll, which gets the next free name",
+  pair?.name === "Group 2" && ma.group === pair && pair.initiative === 14 && made.initiative === 20, `${pair?.initiative} ${made.initiative}`);
+await groupsApi.leaveGroup(makeFight, [mb]);
+check("a group left with one member is deleted, and the member goes back to its own turn",
+  ma.group === null && ma.initiative === 12 && mb.initiative === 15 && !makeFight.groups.includes(pair) && makeFight.groups.includes(made));
+const rolledFight = groupCombat(true);
+const rolled = [rolledFight.add("r1", "Ogre", 10), rolledFight.add("r2", "Troll", 14), rolledFight.add("r3", "Hag", 18)];
+const trio = await groupsApi.createGroup(rolledFight, rolled);
+await groupsApi.leaveGroup(rolledFight, [rolled[2]]);
+check("ungrouping one of three gives it back its roll and averages the other two again",
+  trio.initiative === 12 && rolled[2].initiative === 18 && rolled[2].group === null && rolled[0].initiative === 12 && rolled[1].initiative === 12,
+  `${trio.initiative} ${rolled.map(r => r.initiative)}`);
+
+// The tracker: Mark, Create and Add for the GM only
+const trackerFight = groupCombat(false);
+const [ta, tb] = [trackerFight.add("ta", "Bandit", 10), trackerFight.add("tb", "Bandit Captain", 14)];
+trackerFight.add("tc", "Guard", 8, null);
+function trackerHtml() {
+  const root = document.createElement("section");
+  root.innerHTML = `<div class="encounter-controls"><div class="control-buttons left flexrow"></div></div>
+    <ol class="combat-tracker">${trackerFight.turns.map(each => `<li class="combatant" data-combatant-id="${each.id}">
+      <div class="combatant-controls"><div class="token-effects"></div></div></li>`).join("")}
+    ${trackerFight.groups.map(group => `<li class="combatant combatant-group" data-group-key="${group.id}">
+      <div class="group-header"><div class="token-name"><strong class="name">dnd5e's name</strong></div></div></li>`).join("")}</ol>`;
+  document.body.append(root);
+  return root;
+}
+const trackerApp = { viewed: trackerFight };
+let redraws = 0;
+ui.combat = { viewed: trackerFight, render() { redraws++; } };
+let trackerRoot = trackerHtml();
+Hooks.callAll("renderCombatTracker", trackerApp, trackerRoot);
+check("the tracker gets a Mark button on each row and Create and Add next to Roll All",
+  trackerRoot.querySelectorAll(".crowleys-qol-group-mark").length === 3
+  && trackerRoot.querySelector(".control-buttons .crowleys-qol-group-create") && trackerRoot.querySelector(".control-buttons .crowleys-qol-group-add"));
+Hooks.callAll("renderCombatTracker", trackerApp, trackerRoot);
+check("drawing the tracker twice adds nothing twice", trackerRoot.querySelectorAll(".crowleys-qol-group-mark").length === 3);
+const rowMark = id => trackerRoot.querySelector(`[data-combatant-id="${id}"] .crowleys-qol-group-mark`);
+click(rowMark("ta"));
+click(trackerRoot.querySelector(".crowleys-qol-group-create"));
+await tick();
+check("Create with one marked combatant warns and makes nothing", trackerFight.groups.length === 0 && notes.some(([, m]) => m.includes("at least two")));
+click(rowMark("tb"));
+trackerRoot.remove();
+trackerRoot = trackerHtml();
+Hooks.callAll("renderCombatTracker", trackerApp, trackerRoot);
+check("marked rows show the Mark button lit", rowMark("ta").classList.contains("active") && rowMark("tb").classList.contains("active") && !rowMark("tc").classList.contains("active"));
+click(trackerRoot.querySelector(".crowleys-qol-group-create"));
+await tick();
+check("Create groups the marked combatants", trackerFight.groups.length === 1 && ta.group === trackerFight.groups[0] && tb.group === ta.group && ta.initiative === 12);
+trackerRoot.remove();
+trackerRoot = trackerHtml();
+Hooks.callAll("renderCombatTracker", trackerApp, trackerRoot);
+check("a grouped row's button takes it out of the group", rowMark("ta").classList.contains("fa-object-ungroup") && rowMark("tc").classList.contains("fa-tag"));
+const groupHeader = trackerRoot.querySelector(".combatant-group .group-header");
+check("our group's row shows its own name with a rename button",
+  groupHeader?.querySelector(".crowleys-qol-group-title .name")?.textContent === "Group 1" && groupHeader.querySelector(".crowleys-qol-group-rename"));
+Hooks.callAll("renderCombatTracker", trackerApp, trackerRoot);
+check("drawing again adds no second rename button", trackerRoot.querySelectorAll(".crowleys-qol-group-rename").length === 1);
+let promptContent = "";
+foundry.applications.api.DialogV2.prompt = async ({ content }) => { promptContent = content; return "  Bandits  "; };
+click(groupHeader.querySelector(".crowleys-qol-group-rename"));
+await tick();
+check("rename asks with the current name and saves the new one", trackerFight.groups[0].name === "Bandits" && promptContent.includes('value="Group 1"'), promptContent);
+foundry.applications.api.DialogV2.prompt = async () => null;
+click(groupHeader.querySelector(".crowleys-qol-group-rename"));
+await tick();
+check("closing the rename box keeps the name", trackerFight.groups[0].name === "Bandits");
+click(rowMark("tc"));
+foundry.applications.api.DialogV2.wait = async () => trackerFight.groups[0].id;
+click(trackerRoot.querySelector(".crowleys-qol-group-add"));
+await tick();
+check("Add asks which group and adds the marked combatants", trackerFight.turns[2].group === trackerFight.groups[0]);
+foundry.applications.api.DialogV2.wait = async () => null;
+click(rowMark("ta"));
+await tick();
+check("clicking a member's button takes it out of the group", ta.group === null && tb.group === trackerFight.groups[0]);
+trackerRoot.remove();
+game.user = player;
+trackerRoot = trackerHtml();
+Hooks.callAll("renderCombatTracker", trackerApp, trackerRoot);
+check("players get no group buttons", !trackerRoot.querySelector(".crowleys-qol-group-mark") && !trackerRoot.querySelector(".crowleys-qol-group-create"));
+game.user = gm;
+trackerRoot.remove();
+ui.combat = undefined;
+
+// Turn prompts cover the whole group with one prompt
+const goblin2 = makeActor("gb2", "Goblin Two");
+const goblin2Token = sceneToken("tgb2", goblin2, 100, 100, -1);
+moonRegion.tokens.add(goblin2Token);
+concentrate(druid, moonbeam, 1);
+const pack = ours("gp");
+const packFight = {
+  id: "cbg", started: true, round: 1, turn: 2,
+  combatants: new Map([
+    ["p1", { id: "p1", token: goblinToken, actor: goblin, group: pack }],
+    ["p2", { id: "p2", token: goblin2Token, actor: goblin2, group: pack }],
+    ["pa", { id: "pa", token: allyToken, actor: ally }]
+  ])
+};
+packFight.turns = [...packFight.combatants.values()];
+packFight.combatant = packFight.combatants.get("pa");
+const promptsBefore = promptCount();
+Hooks.callAll("combatTurnChange", packFight, { round: 1, turn: 0, combatantId: "p1" }, { round: 1, turn: 2, combatantId: "pa" });
+await tick();
+recordCreated();
+const packPrompts = created.filter(data => data.flags?.[MODULE_ID]?.turnPrompt?.combat === "cbg" && data.flags[MODULE_ID].turnPrompt.key === "moonbeam");
+const packData = packPrompts[0]?.flags[MODULE_ID].turnPrompt;
+check("a group ending its turn in Moonbeam gets one prompt naming every member",
+  promptCount() > promptsBefore && packPrompts.length === 1 && packData.targets.length === 2
+  && packPrompts[0].content.includes("Goblin, Goblin Two end their turn in Druid"), packPrompts[0]?.content);
+const packMessage = [...messages.values()].find(m => m.flags?.[MODULE_ID]?.turnPrompt?.combat === "cbg" && m.flags[MODULE_ID].turnPrompt.key === "moonbeam");
+await game.settings.set(MODULE_ID, "turnPromptsAutoSaves", true);
+saves.length = 0;
+goblin2.rollSavingThrow = async (config, dialog, message) => { saves.push({ config, message, who: "two" }); return []; };
+delete usageCard.flags.rsreforged;
+const callsBefore = useCalls.length;
+await ask("turnPrompt", { messageId: packMessage.id });
+const packCall = useCalls[callsBefore];
+check("pressing it posts one save card targeting the whole group",
+  packCall?.message.data.system.targets.map(t => t.token).join(",") === `${goblinToken.uuid},${goblin2Token.uuid}`);
+check("automatic saves roll a save for each member", saves.length === 2 && saves.some(s => s.who === "two"));
+await game.settings.set(MODULE_ID, "turnPromptsAutoSaves", false);
+druid.concentration = { effects: new Set() };
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

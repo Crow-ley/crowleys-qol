@@ -277,7 +277,17 @@ Fits: the 0.10.0 prompt system, triggered from `dnd5e.applyDamage`.
 
 Files: `turn-prompts.js` (or a sibling `damage-prompts.js`).
 
-### 0.11.0 Battle Master maneuvers
+### 0.11.0 Initiative groups
+
+Added 2026-11-17 at the owner's request, built 2026-11-18 (How and Why 7zi). Battle Master moved to 0.12.0 and area targeting to 0.12.1.
+
+The owner runs mobs on one turn. The GM marks combatants with a tag icon on each tracker row and groups them with Create and Add buttons next to Roll All. Built on Foundry's `CombatantGroup` documents, which dnd5e already rolls once for and folds into one tracker row. We add the buttons, averaging, one turn per group (the `combatTurn` hook), keeping tied groups together (`_sortCombatants` wrapped), group mates' effect expiry, and turn prompts that cover the whole group. Owner's choices (2026-11-17): version 0.11.0, the average rounded to the nearest whole number with the highest Dex tiebreaker decimal kept, late joiners after combat starts take the group's value.
+
+Files: new `roll-mods/initiative-groups.js`, `turn-prompts.js`, `damage-bonus.js`.
+
+### 0.12.0 Battle Master maneuvers
+
+Planned as 0.11.0; 0.11.0 went to initiative groups (2026-11-17).
 
 **Model: Opus 5.5, high.** A large batch on the Cunning Strike picker, so a minor version.
 
@@ -291,7 +301,9 @@ Fits: the Cunning Strike picker with GM saves, `precision-attack.js`, `marks.js`
 
 Files: new `modifiers/maneuvers.js`, `marks.js`.
 
-### 0.11.1 Target creatures in a placed area
+### 0.12.1 Target creatures in a placed area
+
+Planned as 0.11.1; moved up one with Battle Master (2026-11-17).
 
 **Model: Opus 5.5, medium.** Added 2026-11-11 at the owner's request. It can move up the list if the owner wants it sooner.
 

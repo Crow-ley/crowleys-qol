@@ -284,6 +284,10 @@
         "Name": "Remove Spell Areas When Concentration Ends",
         "Hint": "Deletes the areas dnd5e placed for a spell, like Moonbeam or Spirit Guardians, when its caster stops concentrating on it."
       },
+      "InitiativeGroupsEnabled": {
+        "Name": "Initiative Groups",
+        "Hint": "Adds Mark, Create Group and Add to Group buttons to the combat tracker. A group rolls initiative once, averages rolls it already has, and takes one turn together. Turn prompts cover the whole group."
+      },
       "LateAdvantage": {
         "Name": "Allow Advantage and Disadvantage After the Roll",
         "Hint": "For tables that allow late reactions. Adds after-the-roll buttons for Protection, Warding Flare, Shadowy Dodge and Reckless Attack."
@@ -809,8 +813,12 @@
       "Text": {
         "InAreaStart": "{target} starts its turn in {caster}'s {spell}.",
         "InAreaEnd": "{target} ends its turn in {caster}'s {spell}.",
+        "InAreaStartGroup": "{targets} start their turn in {caster}'s {spell}.",
+        "InAreaEndGroup": "{targets} end their turn in {caster}'s {spell}.",
         "WallOfFire": "{target} ends its turn in or within 10 feet of {caster}'s {spell}. Only the side {caster} chose deals damage.",
+        "WallOfFireGroup": "{targets} end their turn in or within 10 feet of {caster}'s {spell}. Only the side {caster} chose deals damage.",
         "Seared": "{target} starts its turn burning from {caster}'s {spell}. It takes the fire damage, then makes the Constitution save to end it.",
+        "SearedGroup": "{targets} start their turn burning from {caster}'s {spell}. Each takes the fire damage, then makes the Constitution save to end it.",
         "Reheat": "{caster} is still concentrating on {spell}. As a Bonus Action it can deal the damage to {target} again.",
         "Regeneration": "{caster} starts its turn with at least 1 Hit Point. {spell} heals it unless damage it took stops that.",
         "HeroicWarrior": "Heroic Warrior: {caster} starts its turn with Heroic Inspiration."
@@ -824,6 +832,23 @@
       "NoTarget": "the target",
       "Done": "Run by {user}.",
       "Refused": "That prompt was already used, its setting is off, or you can't run it."
+    },
+    "InitiativeGroups": {
+      "Mark": "Mark for a group",
+      "Unmark": "Unmark",
+      "Leave": "Take out of its group",
+      "Create": "Group the marked combatants",
+      "Add": "Add the marked combatants to a group",
+      "Name": "Group {number}",
+      "NeedTwo": "Mark at least two combatants first, with the tag icon on their rows.",
+      "NeedOne": "Mark a combatant first, with the tag icon on its row.",
+      "NoGroups": "There is no group yet. Mark combatants and group them first.",
+      "PickTitle": "Add to Group",
+      "PickConfirm": "Add",
+      "Members": "{count} in it",
+      "Rename": "Rename this group",
+      "RenameTitle": "Rename Group",
+      "RenameConfirm": "Rename"
     }
   }
 }

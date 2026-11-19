@@ -261,3 +261,22 @@ button.crowleys-qol-chip:focus-visible {
   opacity: 0.45;
   text-decoration: line-through;
 }
+
+/* An initiative group's name with its rename button on the same line. */
+.crowleys-qol-group-title {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.crowleys-qol-group-title .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crowleys-qol-group-title .crowleys-qol-group-rename {
+  flex: none;
+  font-size: var(--font-size-12, 12px);
+}

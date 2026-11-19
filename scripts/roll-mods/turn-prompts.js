@@ -6,8 +6,10 @@ import { tokenDocument, tokenCenter, withinFeet, toFeet } from "./distance.js";
 import { featureItem, concentrationItem } from "./items.js";
 import { sourceItem } from "./marks.js";
 import { rollFromCard, useQuietly } from "./card-rolls.js";
+import { turnMembers } from "./initiative-groups.js";
 
-// Turn prompts (How and Why 7zf): when a turn starts or ends, the active GM whispers a button that runs one activity for one creature.
+// Turn prompts (How and Why 7zf): when a turn starts or ends, the active GM whispers a button that runs one activity
+// for the creatures of that turn (one, or a whole initiative group since 0.11.0).
 
 const BUTTON = "crowleys-qol-turn-prompt";
 const HEAT_REHEAT = "YPEmwJHX7g68307N";
@@ -57,21 +59,28 @@ function movedForward(previous, current) {
 async function onTurnChange(combat, previous, current) {
   if (!game.users.activeGM?.isSelf || !combat?.started || !movedForward(previous, current)) return;
   const ended = previous.round >= 1 ? combat.combatants.get(previous.combatantId) : null;
-  if (ended) await promptsFor(combat, ended, "turnEnd", previous);
-  if (combat.combatant) await promptsFor(combat, combat.combatant, "turnStart", current);
+  // A whole initiative group starts and ends its turn together (0.11.0)
+  if (ended) await promptsFor(combat, turnMembers(combat, ended), "turnEnd", previous);
+  if (combat.combatant) await promptsFor(combat, turnMembers(combat, combat.combatant), "turnStart", current);
 }
 
-async function promptsFor(combat, combatant, timing, at) {
-  const token = combatant.token;
-  const actor = combatant.actor;
-  if (!token || !actor || combatant.isDefeated || actor.statuses?.has("dead")) return;
+/** One prompt per spell and caster, listing every creature of the turn it reaches. */
+async function promptsFor(combat, combatants, timing, at) {
+  const live = combatants.filter(each => each.token && each.actor && !each.isDefeated && !each.actor.statuses?.has("dead"));
   for (const row of ROWS) {
     if (!ticked("turnPrompts", row.key) || row.when[rulesVersion()] !== timing) continue;
-    for (const found of findSources(row, token, actor)) {
-      await postPrompt(row, found, { combat, at, timing });
+    const merged = new Map();
+    for (const each of live) {
+      for (const found of findSources(row, each.token, each.actor)) {
+        const key = `${found.item.uuid}|${found.scaling ?? 0}`;
+        const entry = merged.get(key);
+        if (!entry) merged.set(key, { ...found, targets: found.target ? [found.target] : [] });
+        else if (found.target && !entry.targets.includes(found.target)) entry.targets.push(found.target);
+      }
     }
+    for (const found of merged.values()) await postPrompt(row, found, { combat, at, timing });
   }
-  if (timing === "turnStart") await heroicWarrior(actor);
+  if (timing === "turnStart") for (const each of live) await heroicWarrior(each.actor);
 }
 
 /** Each caster whose spell or feature reaches this creature now, as { caster, item, scaling, target }. */
@@ -232,39 +241,53 @@ export function promptActivity(item, use) {
 /*  The prompt                                  */
 /* -------------------------------------------- */
 
-/** GMs, plus the caster's players unless the creature's token is hidden from them. */
-function recipients(caster, target) {
-  const users = game.users.filter(user => user.isGM || (!target?.hidden && caster.testUserPermission(user, "OWNER")));
+/** GMs, plus the caster's players unless one of the creatures' tokens is hidden from them. */
+function recipients(caster, targets) {
+  const hidden = targets.some(target => target?.hidden);
+  const users = game.users.filter(user => user.isGM || (!hidden && caster.testUserPermission(user, "OWNER")));
   return users.map(user => user.id);
+}
+
+/** A prompt's creatures. 0.10.0 prompts saved one as `target`. */
+function targetUuids(data) {
+  return data.targets ?? (data.target ? [data.target] : []);
 }
 
 /** Has this prompt already gone out for this turn? */
 function alreadyPosted(data) {
   const recent = game.messages?.contents?.slice(-100) ?? [];
+  const targets = targetUuids(data).join(",");
   return recent.some(message => {
     const old = message.flags?.[MODULE_ID]?.turnPrompt;
     return old && message.author?.isGM && old.combat === data.combat && old.round === data.round && old.turn === data.turn
-      && old.timing === data.timing && old.activity === data.activity && old.target === data.target;
+      && old.timing === data.timing && old.activity === data.activity && targetUuids(old).join(",") === targets;
   });
 }
 
-async function postPrompt(row, { caster, item, scaling, target }, { combat, at, timing }) {
+function listOf(names) {
+  return game.i18n.getListFormatter?.().format(names) ?? names.join(", ");
+}
+
+async function postPrompt(row, { caster, item, scaling, targets }, { combat, at, timing }) {
   const activity = promptActivity(item, row.use);
   if (!activity) return;
+  const uuids = targets.map(target => target.uuid);
   const data = {
-    key: row.key, use: row.use, activity: activity.uuid, scaling: scaling || 0, target: target?.uuid ?? null,
+    key: row.key, use: row.use, activity: activity.uuid, scaling: scaling || 0, target: uuids[0] ?? null, targets: uuids,
     combat: combat.id, round: at.round, turn: at.turn, timing
   };
   if (alreadyPosted(data)) return;
 
-  const textKey = row.text === "InArea" ? `InArea${timing === "turnStart" ? "Start" : "End"}` : row.text;
-  data.text = game.i18n.format(`${I18N}.TurnPrompts.Text.${textKey}`, {
-    target: target?.name ?? game.i18n.localize(`${I18N}.TurnPrompts.NoTarget`), caster: caster.name, spell: item.name
+  const baseKey = row.text === "InArea" ? `InArea${timing === "turnStart" ? "Start" : "End"}` : row.text;
+  const plural = targets.length > 1 && game.i18n.has(`${I18N}.TurnPrompts.Text.${baseKey}Group`);
+  const names = targets.length ? listOf(targets.map(target => target.name)) : game.i18n.localize(`${I18N}.TurnPrompts.NoTarget`);
+  data.text = game.i18n.format(`${I18N}.TurnPrompts.Text.${baseKey}${plural ? "Group" : ""}`, {
+    target: names, targets: names, caster: caster.name, spell: item.name
   });
   const label = game.i18n.localize(`${I18N}.TurnPrompts.Button.${row.use.capitalize()}`);
   await ChatMessage.implementation.create({
     speaker: ChatMessage.getSpeaker({ actor: caster }),
-    whisper: recipients(caster, target),
+    whisper: recipients(caster, targets),
     content: `<p>${escape(data.text)}</p><button type="button" class="${BUTTON}"><i class="fa-solid fa-hourglass-half"></i> ${escape(label)}</button>`,
     flags: { [MODULE_ID]: { turnPrompt: data } }
   });
@@ -278,7 +301,7 @@ async function heroicWarrior(actor) {
   const text = game.i18n.format(`${I18N}.TurnPrompts.Text.HeroicWarrior`, { caster: actor.name });
   await ChatMessage.implementation.create({
     speaker: ChatMessage.getSpeaker({ actor }),
-    whisper: recipients(actor, null),
+    whisper: recipients(actor, []),
     content: `<p>${escape(text)}</p>`
   });
 }
@@ -335,10 +358,11 @@ function describe(token) {
 }
 
 async function runPrompt(data, activity) {
-  const target = data.target ? await tokenFrom(data.target) : null;
-  const targets = target ? [describe(target)] : [];
+  const uuids = targetUuids(data).filter(uuid => typeof uuid === "string");
+  const tokens = (await Promise.all(uuids.map(tokenFrom))).filter(Boolean);
+  const targets = tokens.map(describe);
   const scaling = Number.isFinite(data.scaling) && data.scaling > 0 ? data.scaling : 0;
-  if (data.use === "save" && activity.type === "save") return postSave(activity, scaling, targets, target);
+  if (data.use === "save" && activity.type === "save") return postSave(activity, scaling, targets, tokens);
 
   // Damage or healing alone needs no card
   const scaled = scaling ? activity.item.scaledClone(scaling).system.activities.get(activity.id) : activity;
@@ -346,8 +370,8 @@ async function runPrompt(data, activity) {
   return !!rolls?.length;
 }
 
-/** Post the save card for the creature, spending nothing. With the setting on, also roll its save and the damage. */
-async function postSave(activity, scaling, targets, target) {
+/** Post one save card for the creatures, spending nothing. With the setting on, also roll each save and the damage. */
+async function postSave(activity, scaling, targets, tokens) {
   const item = activity.item;
   const usage = { consume: false, create: { measuredTemplate: false }, concentration: { begin: false } };
   // The slot level is how dnd5e works out the scaling. Nothing is spent with consume off.
@@ -356,16 +380,19 @@ async function postSave(activity, scaling, targets, target) {
   const results = await useQuietly(activity, usage, { data: { system } });
   const card = results?.message;
   if (!card) return false;
-  if (!setting("turnPromptsAutoSaves") || !target?.actor) return true;
+  const savers = tokens.filter(token => token.actor);
+  if (!setting("turnPromptsAutoSaves") || !savers.length) return true;
 
   const scaled = card.getAssociatedActivity?.({ scaled: true }) ?? activity;
   const ability = scaled.save?.ability?.first?.() ?? [...(scaled.save?.ability ?? [])][0];
   const dc = scaled.save?.dc?.value;
   if (ability && Number.isFinite(dc)) {
-    // origin links the save to the card, so the damage tray halves damage on a success
-    await target.actor.rollSavingThrow({ ability, target: dc }, { configure: false }, {
-      data: { speaker: ChatMessage.getSpeaker({ actor: target.actor, token: target }), system: { ...(scaled.messageSources ?? {}), origin: card.id } }
-    });
+    // origin links each save to the card, so the damage tray halves damage on a success
+    for (const token of savers) {
+      await token.actor.rollSavingThrow({ ability, target: dc }, { configure: false }, {
+        data: { speaker: ChatMessage.getSpeaker({ actor: token.actor, token }), system: { ...(scaled.messageSources ?? {}), origin: card.id } }
+      });
+    }
   }
   // RSR's quick roll rolls the card's damage itself
   if (scaled.damage?.parts?.length && !card.getFlag?.("rsreforged", "quickRoll")) await rollFromCard(card, { targets });

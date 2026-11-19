@@ -1,0 +1,496 @@
+import { MODULE_ID, I18N } from "../constants.js";
+import { setting, escape, guard, onPageClick, pickOption } from "../util.js";
+
+// Initiative groups (How and Why 7zi): the GM marks combatants in the tracker and groups them.
+// A group rolls once, averages rolls it already has, and takes one turn.
+
+const MARK = "crowleys-qol-group-mark";
+const CREATE = "crowleys-qol-group-create";
+const ADD = "crowleys-qol-group-add";
+const RENAME = "crowleys-qol-group-rename";
+const WRAPPED = Symbol("crowleys-qol.sortCombatants");
+
+/** Marked combatant ids per combat. This browser only, so nothing is saved. */
+const marks = new Map();
+
+/** Called from main.js during "init", after dnd5e set CONFIG.Combat. */
+export function initInitiativeGroups() {
+  wrapSort();
+  Hooks.on("combatTurn", guard("initiative group turn", (combat, data, options) => skipGroup(combat, data, options, true)));
+  Hooks.on("combatRound", guard("initiative group round", (combat, data, options) => skipGroup(combat, data, options, false)));
+  Hooks.on("combatTurnChange", guard("initiative group effects", expireGroupEffects));
+  Hooks.on("renderCombatTracker", guard("initiative group tracker", drawTracker));
+  Hooks.on("deleteCombatant", guard("initiative group tidy", combatant => {
+    if (game.users.activeGM?.isSelf) return tidy(combatant.parent);
+  }));
+  onPageClick(`.${MARK}`, guard("initiative group mark", onMark));
+  onPageClick(`.${CREATE}`, guard("initiative group create", onCreate));
+  onPageClick(`.${ADD}`, guard("initiative group add", onAdd));
+  onPageClick(`.${RENAME}`, guard("initiative group rename", onRename));
+}
+
+/* -------------------------------------------- */
+/*  Which groups are ours                       */
+/* -------------------------------------------- */
+
+const on = () => !!setting("initiativeGroupsEnabled");
+
+function isOurs(group) {
+  return !!group?.flags?.[MODULE_ID]?.group;
+}
+
+/** The combatant's group, when it is one this module made and the setting is on. */
+export function groupOf(combatant) {
+  const group = combatant?.group;
+  return on() && isOurs(group) ? group : null;
+}
+
+function combatantsOf(combat) {
+  return combat?.combatants?.contents ?? [...(combat?.combatants?.values?.() ?? [])];
+}
+
+function membersOf(combat, group) {
+  return combatantsOf(combat).filter(combatant => combatant.group?.id === group.id);
+}
+
+/** Everyone who acts on this combatant's turn: its whole group, or just itself. */
+export function turnMembers(combat, combatant) {
+  const group = groupOf(combatant);
+  if (!group) return combatant ? [combatant] : [];
+  const members = membersOf(combat, group);
+  const order = combat.turns ?? [];
+  return members.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+}
+
+/** Is it this actor's group's turn? damage-bonus.js asks, so group mates count as on their own turn. */
+export function sharesTurn(combat, actor) {
+  const current = combat?.combatant;
+  if (!actor || !groupOf(current)) return false;
+  return turnMembers(combat, current).some(each => each.actor === actor || (each.actor?.uuid && each.actor.uuid === actor.uuid));
+}
+
+/* -------------------------------------------- */
+/*  Initiative                                  */
+/* -------------------------------------------- */
+
+/**
+ * The average of the rolled values, rounded to the nearest whole number (the owner's choice).
+ * With dnd5e's Dex tiebreaker on, the highest member's decimal is kept so ties still break.
+ */
+export function averaged(values) {
+  const rolled = values.filter(Number.isFinite);
+  if (!rolled.length) return null;
+  const wholes = rolled.map(Math.floor);
+  const mean = Math.round(wholes.reduce((sum, value) => sum + value, 0) / wholes.length);
+  if (!setting("initiativeDexTiebreaker", "dnd5e")) return mean;
+  const fraction = Math.max(...rolled.map(value => value - Math.floor(value)));
+  return Math.round((mean + fraction) * 100) / 100;
+}
+
+/**
+ * dnd5e breaks initiative ties by creature name, which can split a mixed group. Ties between
+ * different groups (or a group and a lone creature) compare the group leaders instead.
+ * There is no hook for this, so the method is wrapped (How and Why 7zi).
+ */
+export function wrapSort() {
+  const prototype = CONFIG.Combat?.documentClass?.prototype;
+  const original = prototype?._sortCombatants;
+  if (typeof original !== "function" || original[WRAPPED]) return;
+  const sort = function(a, b) {
+    const groupA = groupOf(a);
+    const groupB = groupOf(b);
+    if ((groupA || groupB) && groupA !== groupB && a.initiative === b.initiative) {
+      const leaderA = groupA?.activeCombatant ?? a;
+      const leaderB = groupB?.activeCombatant ?? b;
+      return original.call(this, leaderA, leaderB) || String(groupA?.id ?? a.id).localeCompare(String(groupB?.id ?? b.id));
+    }
+    return original.call(this, a, b);
+  };
+  sort[WRAPPED] = true;
+  prototype._sortCombatants = sort;
+}
+
+/* -------------------------------------------- */
+/*  One turn per group                          */
+/* -------------------------------------------- */
+
+/**
+ * Core's nextTurn and previousTurn pass their update through these hooks before saving it, so
+ * moving the turn number here skips the rest of the group. Runs on whichever client pressed the button.
+ */
+export function skipGroup(combat, data, options, isTurn) {
+  if (!on() || !data || typeof data.turn !== "number") return;
+  const turns = combat.turns ?? [];
+  const backwards = (options?.direction ?? 1) < 0;
+  if (backwards) {
+    const start = firstOfRun(turns, data.turn);
+    if (start !== data.turn) setTurn(combat, data, options, data.round ?? combat.round, start);
+    return;
+  }
+  // A new round already starts at the top
+  if (!isTurn) return;
+  const group = groupOf(turns[combat.turn]);
+  if (!group || groupOf(turns[data.turn]) !== group) return;
+  let next = alive(combat, lastOfRun(turns, combat.turn) + 1);
+  let round = combat.round;
+  if (next >= turns.length) {
+    round += 1;
+    next = alive(combat, 0);
+    if (next >= turns.length) next = 0;
+  }
+  setTurn(combat, data, options, round, next);
+}
+
+function firstOfRun(turns, index) {
+  const group = groupOf(turns[index]);
+  if (!group) return index;
+  while (index > 0 && groupOf(turns[index - 1]) === group) index--;
+  return index;
+}
+
+function lastOfRun(turns, index) {
+  const group = groupOf(turns[index]);
+  while (index + 1 < turns.length && groupOf(turns[index + 1]) === group) index++;
+  return index;
+}
+
+/** Core's Skip Defeated setting, applied from this index on. */
+function alive(combat, index) {
+  const turns = combat.turns ?? [];
+  if (!combat.settings?.skipDefeated) return index;
+  while (index < turns.length && turns[index].isDefeated) index++;
+  return index;
+}
+
+function setTurn(combat, data, options, round, turn) {
+  data.round = round;
+  data.turn = turn;
+  if (options && typeof combat.getTimeDelta === "function") {
+    options.worldTime = { delta: combat.getTimeDelta(combat.round, combat.turn, round, turn) };
+  }
+}
+
+/* -------------------------------------------- */
+/*  Effects that end on a member's turn         */
+/* -------------------------------------------- */
+
+/**
+ * Core only ends a "turn start" effect when its combatant is the current one, and a "turn end"
+ * effect when its combatant was the previous one. Group mates are skipped, so the active GM ends theirs.
+ */
+async function expireGroupEffects(combat, previous, current) {
+  if (!game.users.activeGM?.isSelf || !combat?.started || !on() || !forward(previous, current)) return;
+  const ended = previous.round >= 1 ? combat.combatants.get(previous.combatantId) : null;
+  if (groupOf(ended)) {
+    for (const member of turnMembers(combat, ended)) if (member !== ended) await expire(combat, member, "turnEnd");
+  }
+  const started = combat.combatant;
+  if (groupOf(started)) {
+    for (const member of turnMembers(combat, started)) if (member !== started) await expire(combat, member, "turnStart");
+  }
+}
+
+function forward(previous, current) {
+  if (!previous || !current) return false;
+  return current.round > previous.round || (current.round === previous.round && current.turn > previous.turn);
+}
+
+/** The combatant an effect's timing follows, worked out the way core does. */
+function effectCombatant(combat, effect) {
+  const start = effect.start ?? {};
+  const startCombat = start.combat?.id ?? start.combat;
+  if (startCombat === combat.id) return combat.combatants.get(start.combatant?.id ?? start.combatant) ?? null;
+  return combat.getCombatantsByActor?.(effect.actor ?? "")?.[0] ?? null;
+}
+
+async function expire(combat, combatant, event) {
+  for (const effect of combatant.actor?.effects ?? []) {
+    const duration = effect.duration ?? {};
+    if (duration.expiry !== event || duration.expired) continue;
+    if (effectCombatant(combat, effect) !== combatant) continue;
+    const remaining = effect.updateDuration?.()?.remaining ?? duration.remaining;
+    if (!(remaining <= 0)) continue;
+    const action = CONFIG.ActiveEffect?.expiryAction;
+    if (action === "delete") await effect.delete();
+    else if (action === "update") await effect.update({ "duration.expired": true });
+  }
+}
+
+/* -------------------------------------------- */
+/*  Changing groups                             */
+/* -------------------------------------------- */
+
+function groupName(combat, members) {
+  const names = members.map(member => member.token?.name ?? member.name);
+  if (names.length && names.every(name => name === names[0])) return game.i18n.format("DND5E.COMBAT.Group.Title", { name: names[0] });
+  const taken = new Set((combat.groups ?? []).map(group => group.name));
+  let number = 1;
+  while (taken.has(game.i18n.format(`${I18N}.InitiativeGroups.Name`, { number }))) number++;
+  return game.i18n.format(`${I18N}.InitiativeGroups.Name`, { number });
+}
+
+/**
+ * The roll a member had before joining, saved on the combatant as { value, late }. `late` marks one
+ * that joined after combat started and took the group's value, so it isn't counted in the average.
+ */
+function ownRoll(member) {
+  return member.flags?.[MODULE_ID]?.ownInitiative ?? null;
+}
+
+/** A member's own roll, or its current value for a group made before 0.11.0 saved them. */
+function rollOf(member) {
+  const own = ownRoll(member);
+  return own ? own.value : member.initiative;
+}
+
+/** Each member's own roll stays saved, even when it moves between groups. Only `late` changes. */
+function joining(member, late) {
+  const own = ownRoll(member);
+  const value = own && isOurs(member.group) ? own.value : member.initiative;
+  return { value: Number.isFinite(value) ? value : null, late };
+}
+
+/** Members carry the group's value too, since dnd5e copies a member's initiative onto its group. */
+async function setMembers(combat, members, groupId, initiative, { late = false, keep = [] } = {}) {
+  if (!members.length) return;
+  await combat.updateEmbeddedDocuments("Combatant", members.map(member => {
+    const change = { _id: member.id, group: groupId, initiative };
+    if (!keep.includes(member)) change[`flags.${MODULE_ID}.ownInitiative`] = joining(member, late);
+    return change;
+  }), { turnEvents: false });
+}
+
+/** Averages the group again from the members' own rolls. Nothing changes when none of them rolled alone. */
+async function reaverage(combat, group) {
+  const members = membersOf(combat, group);
+  if (members.length < 2) return;
+  const initiative = averaged(members.filter(member => !ownRoll(member)?.late).map(rollOf));
+  if (initiative === null || initiative === group.initiative) return;
+  await combat.updateEmbeddedDocuments("Combatant",
+    members.map(member => ({ _id: member.id, initiative })), { turnEvents: false });
+  await group.update({ initiative });
+}
+
+/** Our groups the members are in now, which they may be about to leave. */
+function groupsOf(members) {
+  return [...new Set(members.map(member => groupOf(member)).filter(Boolean))];
+}
+
+/** After members move, the groups they left are averaged again and any group under two is dissolved. */
+async function afterMove(combat, left) {
+  const exists = group => combat.groups?.get?.(group.id) ?? [...(combat.groups ?? [])].includes(group);
+  for (const group of left) if (exists(group)) await reaverage(combat, group);
+  await tidy(combat);
+}
+
+export async function createGroup(combat, members) {
+  const left = groupsOf(members);
+  const initiative = averaged(members.map(rollOf));
+  const [group] = await combat.createEmbeddedDocuments("CombatantGroup", [{
+    name: groupName(combat, members), initiative, flags: { [MODULE_ID]: { group: true } }
+  }]);
+  if (!group) return null;
+  await setMembers(combat, members, group.id, initiative);
+  await afterMove(combat, left);
+  return group;
+}
+
+/** Once combat has started a newcomer takes the group's value, so the group keeps its place. Before that, all are averaged again. */
+export async function addToGroup(combat, members, group) {
+  const left = groupsOf(members).filter(each => each !== group);
+  const current = membersOf(combat, group).filter(member => !members.includes(member));
+  const late = combat.started && Number.isFinite(group.initiative);
+  const counted = [...current.filter(member => !ownRoll(member)?.late), ...members];
+  const initiative = late ? group.initiative : averaged(counted.map(rollOf));
+  await setMembers(combat, [...current, ...members], group.id, initiative, { late, keep: current });
+  if (group.initiative !== initiative) await group.update({ initiative });
+  await afterMove(combat, left);
+}
+
+/** Leaving gives back the combatant's own roll, or keeps the group's value when it never rolled alone. */
+function leaving(member) {
+  const own = ownRoll(member);
+  const initiative = Number.isFinite(own?.value) ? own.value : (member.initiative ?? null);
+  return { _id: member.id, group: null, initiative, [`flags.${MODULE_ID}.ownInitiative`]: null };
+}
+
+/** The ones left behind are averaged again from their own rolls (the owner's choice). */
+export async function leaveGroup(combat, members) {
+  if (!members.length) return;
+  const left = groupsOf(members);
+  await combat.updateEmbeddedDocuments("Combatant", members.map(leaving), { turnEvents: false });
+  await afterMove(combat, left);
+}
+
+/** A group of one is no group: its last member gets its own roll back and the group is deleted. */
+export async function tidy(combat) {
+  if (!combat) return;
+  const empty = [];
+  for (const group of combat.groups ?? []) {
+    if (!isOurs(group)) continue;
+    const members = membersOf(combat, group);
+    if (members.length >= 2) continue;
+    if (members.length === 1) await combat.updateEmbeddedDocuments("Combatant", [leaving(members[0])], { turnEvents: false });
+    empty.push(group.id);
+  }
+  if (empty.length) await combat.deleteEmbeddedDocuments("CombatantGroup", empty);
+}
+
+/** Ask for a new name for the group. */
+async function renameGroup(group) {
+  const name = await foundry.applications.api.DialogV2.prompt({
+    window: { title: label("RenameTitle"), icon: "fa-solid fa-pen" },
+    content: `<input type="text" name="name" value="${escape(group.name)}" aria-label="${escape(label("RenameTitle"))}" autofocus>`,
+    ok: { label: label("RenameConfirm"), callback: (event, button) => button.form.elements.name.value },
+    rejectClose: false
+  });
+  const trimmed = typeof name === "string" ? name.trim() : "";
+  if (trimmed && trimmed !== group.name) await group.update({ name: trimmed });
+}
+
+/* -------------------------------------------- */
+/*  The tracker                                 */
+/* -------------------------------------------- */
+
+function markedIn(combat) {
+  if (!marks.has(combat.id)) marks.set(combat.id, new Set());
+  return marks.get(combat.id);
+}
+
+function label(key) {
+  return game.i18n.localize(`${I18N}.InitiativeGroups.${key}`);
+}
+
+function iconButton(classes, text) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = classes;
+  button.dataset.tooltip = text;
+  button.setAttribute("aria-label", text);
+  return button;
+}
+
+/** A Mark button on each row (Leave for a group member), and Create and Add next to Roll All. GM only. */
+export function drawTracker(app, html) {
+  const root = html instanceof HTMLElement ? html : html?.[0];
+  const combat = app?.viewed;
+  if (!root || !combat || !game.user.isGM || !on()) return;
+  const marked = markedIn(combat);
+
+  for (const row of root.querySelectorAll(".combatant[data-combatant-id]")) {
+    const combatant = combat.combatants.get(row.dataset.combatantId);
+    const controls = row.querySelector(".combatant-controls");
+    if (!combatant || !controls || controls.querySelector(`.${MARK}`)) continue;
+    const grouped = !!groupOf(combatant);
+    const isMarked = !grouped && marked.has(combatant.id);
+    const icon = grouped ? "fa-object-ungroup" : "fa-tag";
+    const button = iconButton(`inline-control combatant-control icon fa-solid ${icon} ${MARK}`, label(grouped ? "Leave" : isMarked ? "Unmark" : "Mark"));
+    if (isMarked) button.classList.add("active");
+    controls.insertBefore(button, controls.querySelector(".token-effects"));
+  }
+
+  const bar = root.querySelector(".encounter-controls .control-buttons");
+  if (bar && !bar.querySelector(`.${CREATE}`)) {
+    bar.append(
+      iconButton(`inline-control combat-control icon fa-solid fa-object-group ${CREATE}`, label("Create")),
+      iconButton(`inline-control combat-control icon fa-solid fa-layer-group ${ADD}`, label("Add"))
+    );
+  }
+
+  // dnd5e draws each group as one collapsible row. Ours show their own name with a rename button, and the whole group is active together.
+  for (const group of combat.groups ?? []) {
+    if (!isOurs(group)) continue;
+    const row = root.querySelector(`.combatant-group[data-group-key="${group.id}"]`);
+    if (!row) continue;
+    const name = row.querySelector(".group-header .name");
+    if (name) {
+      name.textContent = group.name;
+      if (!name.parentElement.classList.contains("crowleys-qol-group-title")) {
+        const title = document.createElement("div");
+        title.className = "crowleys-qol-group-title";
+        name.before(title);
+        title.append(name, iconButton(`inline-control icon fa-solid fa-pen ${RENAME}`, label("Rename")));
+      }
+    }
+    if (!row.classList.contains("active")) continue;
+    const children = row.querySelectorAll(".combatant[data-combatant-id]");
+    children.forEach(child => child.classList.add("active"));
+    const count = row.querySelector(".group-numbers");
+    if (count) {
+      const rule = new Intl.PluralRules(game.i18n.lang).select(children.length);
+      count.textContent = game.i18n.format(`DND5E.COMBATANT.Counted.${rule}`, { number: children.length });
+    }
+  }
+}
+
+function viewedCombat() {
+  return ui.combat?.viewed ?? null;
+}
+
+function redraw() {
+  ui.combat?.render?.();
+}
+
+async function onMark(button) {
+  const combat = viewedCombat();
+  const combatant = combat?.combatants.get(button.closest("[data-combatant-id]")?.dataset.combatantId);
+  if (!combatant || !game.user.isGM) return;
+  if (groupOf(combatant)) await leaveGroup(combat, [combatant]);
+  else {
+    const marked = markedIn(combat);
+    if (marked.has(combatant.id)) marked.delete(combatant.id);
+    else marked.add(combatant.id);
+  }
+  redraw();
+}
+
+async function onRename(button) {
+  const combat = viewedCombat();
+  const key = button.closest(".combatant-group")?.dataset.groupKey;
+  const group = key ? combat?.groups?.get?.(key) ?? [...(combat?.groups ?? [])].find(each => each.id === key) : null;
+  if (!group || !isOurs(group) || !game.user.isGM) return;
+  await renameGroup(group);
+  redraw();
+}
+
+/** The marked combatants still in this combat. */
+function markedCombatants(combat) {
+  const marked = markedIn(combat);
+  const found = [...marked].map(id => combat.combatants.get(id)).filter(Boolean);
+  marked.clear();
+  for (const each of found) marked.add(each.id);
+  return found;
+}
+
+async function onCreate() {
+  const combat = viewedCombat();
+  if (!combat || !game.user.isGM) return;
+  const members = markedCombatants(combat);
+  if (members.length < 2) return ui.notifications.warn(label("NeedTwo"));
+  await createGroup(combat, members);
+  marks.delete(combat.id);
+  redraw();
+}
+
+async function onAdd() {
+  const combat = viewedCombat();
+  if (!combat || !game.user.isGM) return;
+  const members = markedCombatants(combat);
+  if (!members.length) return ui.notifications.warn(label("NeedOne"));
+  const groups = (combat.groups?.contents ?? [...(combat.groups ?? [])]).filter(isOurs);
+  if (!groups.length) return ui.notifications.warn(label("NoGroups"));
+  const picked = await pickOption({
+    title: label("PickTitle"),
+    icon: "fa-layer-group",
+    options: groups.map(group => ({
+      value: group.id, label: group.name,
+      detail: game.i18n.format(`${I18N}.InitiativeGroups.Members`, { count: membersOf(combat, group).length })
+    })),
+    confirm: label("PickConfirm")
+  });
+  const group = groups.find(each => each.id === picked);
+  if (!group) return;
+  await addToGroup(combat, members, group);
+  marks.delete(combat.id);
+  redraw();
+}

@@ -2,6 +2,7 @@ import { MODULE_ID } from "../constants.js";
 import { getRolls, isD20 } from "./rolls.js";
 import { tokenDocument, userTargets, oneTarget } from "./distance.js";
 import { inheritDice } from "./damage-dice.js";
+import { sharesTurn } from "./initiative-groups.js";
 
 // Shared by every button that adds to a weapon or attack damage roll.
 
@@ -128,11 +129,11 @@ function combatOf(actor) {
     combatant.actor === actor || combatant.actor?.uuid === actor.uuid || combatant.actorId === actor.id));
 }
 
-/** Outside combat always. In combat, only on the actor's own turn. */
+/** Outside combat always. In combat, only on the actor's own turn, or its initiative group's (0.11.0). */
 export function ownTurn(actor) {
   const combat = combatOf(actor);
   const current = combat?.combatant?.actor;
-  return !combat || current === actor || current?.uuid === actor.uuid;
+  return !combat || current === actor || current?.uuid === actor.uuid || sharesTurn(combat, actor);
 }
 
 /** A key for the current turn of the actor's combat, or null outside one. Any creature's turn counts. */
