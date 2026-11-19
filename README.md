@@ -236,6 +236,15 @@ Added in version 1.0.0. Placing the area of a spell or feature, such as Fireball
 
 - *Target Creatures in a Placed Area*: on by default.
 
+### Instant areas
+
+Added in version 1.0.0. The area of an instantaneous spell or ability, such as Fireball, Lightning Bolt or a dragon's breath, is removed when its caster's turn ends in combat. The cast card also gets a button that removes the area it placed, which works outside combat too. Only its owner and the GM see it. Areas of concentration spells and spells that last, such as Cloudkill or Wall of Fire, stay. A GM must be connected.
+
+**Settings**
+
+- *Remove Instant Areas at the End of the Turn*: on by default.
+- *Remove Area Button on the Cast Card*: on by default.
+
 ### Initiative groups
 
 Added in version 0.11.0. For running a mob of creatures that all act on one turn. The GM gets a tag icon on each row of the combat tracker, after the Hide, Defeated and Ping icons, and two buttons next to Roll All and Roll NPCs.

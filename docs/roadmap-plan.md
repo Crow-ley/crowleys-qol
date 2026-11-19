@@ -338,7 +338,7 @@ Files: new `modifiers/maneuvers.js`, `marks.js`.
 The owner's ideas from 2026-11-11. They're on the roadmap but have no release yet.
 
 - **Status conditions in the right-click menu.** Rework the token's right-click status list so a condition can be found by searching instead of scanning the grid of icons. Check first what Foundry v14 and dnd5e 6 draw there, and whether another installed module already adds a search.
-- **Removing areas that are no longer needed.** Delete a spell's placed region when its concentration ends, and give an easy way to clear an area like Fireball's once it has been rolled. dnd5e 6.0.x places the region with `flags.dnd5e.activity`, `item` and `origin` but no `dependentOn`, so ending concentration leaves it on the map. Its own concentration cleanup (`getDependents()`) only covers documents linked that way.
+- **Removing areas that are no longer needed.** Built: concentration areas in 0.10.2, instant areas in 1.0.0 (How and Why 7zm). Delete a spell's placed region when its concentration ends, and give an easy way to clear an area like Fireball's once it has been rolled. dnd5e 6.0.x places the region with `flags.dnd5e.activity`, `item` and `origin` but no `dependentOn`, so ending concentration leaves it on the map. Its own concentration cleanup (`getDependents()`) only covers documents linked that way.
 
 ## Decisions the owner made (2026-11-10)
 

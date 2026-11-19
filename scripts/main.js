@@ -43,6 +43,7 @@ import { initConcentrationRegions } from "./roll-mods/concentration-regions.js";
 import { initInitiativeGroups } from "./roll-mods/initiative-groups.js";
 import { initDropPrompts } from "./roll-mods/damage-prompts.js";
 import { initAreaTargets } from "./roll-mods/area-targets.js";
+import { instantArea, initInstantAreas } from "./roll-mods/instant-areas.js";
 
 /** Roll modifiers. Buttons appear in this order. */
 const MODIFIERS = [
@@ -55,7 +56,7 @@ const MODIFIERS = [
   savageAttacker, piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical,
   sneakAttack, cunningStrike, brutalStrike, stunningStrike, divineSmite, eldritchSmite, huntersMark, hex,
   colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, combatOffense,
-  chromaticOrb, multiRay, heatMetal, firearmReload, firearmReloadCard
+  chromaticOrb, multiRay, heatMetal, firearmReload, firearmReloadCard, instantArea
 ];
 
 /** Reactions on someone else's roll, drawn after the roller's own buttons. */
@@ -86,6 +87,7 @@ Hooks.once("init", () => {
   initSelfEmanations();
   initAreaTargets();
   initConcentrationRegions();
+  initInstantAreas();
   initInitiativeGroups();
   initDropPrompts();
   initAuraMarker();

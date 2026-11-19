@@ -30,7 +30,7 @@ export const GROUPS = [
   },
   { id: "weapons", keys: ["masteries", "masteryAutoSaves", "npcMasteries", "firearmReloadEnabled", "reloadWithoutAmmo"] },
   { id: "advantage", keys: ["conditionRules", "lateAdvantage", "autoFailSaves", "autoThrown", "advantageCardChips", "ac5eFlags"] },
-  { id: "areas", keys: ["turnPrompts", "turnPromptsAutoSaves", "selfEmanationsEnabled", "areaTargetsEnabled", "concentrationRegions"] },
+  { id: "areas", keys: ["turnPrompts", "turnPromptsAutoSaves", "selfEmanationsEnabled", "areaTargetsEnabled", "concentrationRegions", "instantAreasEnabled", "instantAreasButton"] },
   { id: "combat", keys: ["initiativeGroupsEnabled", "dropPrompts", "parryEnabled"] }
 ];
 
@@ -61,6 +61,7 @@ export function registerSettings() {
   choices("turnPrompts", TURN_PROMPTS, key => `${I18N}.Settings.TurnPrompts.${key.capitalize()}`);
   toggles(["turnPromptsAutoSaves"], false);
   toggles(["selfEmanationsEnabled", "areaTargetsEnabled", "concentrationRegions", "initiativeGroupsEnabled"]);
+  toggles(["instantAreasEnabled", "instantAreasButton"]);
   choices("dropPrompts", DROP_PROMPTS, key => `${I18N}.Settings.DropPrompts.${key.capitalize()}`);
 
   // Labels are dnd5e's own mastery names

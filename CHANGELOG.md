@@ -8,6 +8,12 @@ Everything added since 0.8.1, the last version published to the manifest.
 - The cast card's save button and damage use those creatures, instead of whoever was targeted before the cast. Targets you add or drop afterwards are added to the card too, until you use another ability or the turn ends.
 - Can be turned off in the settings.
 
+### Instant areas
+
+- The area of an instantaneous spell or ability, such as Fireball, Lightning Bolt or a breath weapon, is removed when its caster's turn ends in combat. Areas of concentration spells and spells that last stay.
+- The cast card gets a button that removes the area it placed, for its owner and the GM, in or out of combat.
+- Each can be turned off in the settings.
+
 ### Settings menu
 
 - The settings moved into their own window, opened from the module's *Open Settings* button in Configure Settings. Each class and each kind of feature has a tab, and a search box finds a setting by name. Your saved choices are kept.

@@ -288,6 +288,14 @@
         "Name": "Remove Spell Areas When Concentration Ends",
         "Hint": "Deletes the areas dnd5e placed for a spell, like Moonbeam or Spirit Guardians, when its caster stops concentrating on it."
       },
+      "InstantAreasEnabled": {
+        "Name": "Remove Instant Areas at the End of the Turn",
+        "Hint": "Deletes the areas of instantaneous spells and abilities, like Fireball or Lightning Bolt, when their caster's turn ends in combat. Areas of concentration spells or spells that last stay."
+      },
+      "InstantAreasButton": {
+        "Name": "Remove Area Button on the Cast Card",
+        "Hint": "Adds a button to the card of an instantaneous spell or ability that deletes the area it placed, for its owner and the GM. Works outside combat too."
+      },
       "InitiativeGroupsEnabled": {
         "Name": "Initiative Groups",
         "Hint": "Adds Mark, Create Group and Add to Group buttons to the combat tracker. A group rolls initiative once, averages rolls it already has, and takes one turn together. Turn prompts cover the whole group."
@@ -877,6 +885,10 @@
       "NoTarget": "the target",
       "Done": "Run by {user}.",
       "Refused": "That prompt was already used, its setting is off, or you can't run it."
+    },
+    "InstantAreas": {
+      "Use": "Remove the area {name} placed",
+      "Refused": "The area couldn't be removed. It may already be gone."
     },
     "InitiativeGroups": {
       "Mark": "Mark for a group",

@@ -194,6 +194,7 @@ const click = el => el.dispatchEvent(new MouseEvent("click", { bubbles: true, ca
 /* ---------- 1. load and init ---------- */
 await load("scripts/main.js");
 check("module files link and load", true);
+const { instantArea } = await load("scripts/roll-mods/instant-areas.js");
 Hooks.callAll("init");
 check("init ran without errors", errors.length === 0, errors.join(" | "));
 check("module.json has a version", /^\d+\.\d+\.\d+$/.test(manifest.version), manifest.version);
@@ -777,7 +778,7 @@ game.scenes = [
   regionScene("sc", [{ id: "none", flags: {} }, placedRegion("orphan", "Actor.al.Item.other", undefined)])
 ];
 const concentrationEffect = (flag = { id: moonbeam.id, uuid: moonbeam.uuid }, statuses = ["concentrating"]) =>
-  flagged({ documentName: "ActiveEffect", parent: druid, statuses: new Set(statuses), flags: { dnd5e: { item: flag } } });
+  flagged({ documentName: "ActiveEffect", uuid: "Actor.druid.ActiveEffect.conc", parent: druid, statuses: new Set(statuses), flags: { dnd5e: { item: flag } } });
 const dropped = async effect => { Hooks.callAll("deleteActiveEffect", effect, {}, "gm"); await tick(); };
 
 await dropped(concentrationEffect());
@@ -1305,6 +1306,93 @@ retarget(["orc"]);
 await wait();
 check("after the turn changes, the card stops following", castCard.updates.length === followCount);
 gm.targets = new Set();
+canvas.scene = null;
+
+/* ---------- 13. instant areas (1.0.0) ---------- */
+globalThis.setTimeout = realTimeout;
+globalThis.clearTimeout = realClear;
+check("instantAreasEnabled and instantAreasButton are on by default",
+  registry.get(`${MODULE_ID}.instantAreasEnabled`)?.default === true && registry.get(`${MODULE_ID}.instantAreasButton`)?.default === true);
+check("both sit in the settings menu's Areas group",
+  (await load("scripts/settings.js")).GROUPS.find(g => g.id === "areas").keys.includes("instantAreasButton"));
+const sorcerer = makeActor("sorc", "Sorcerer");
+const rival = makeActor("rival", "Rival");
+const instantSpell = (actor, id, duration) => {
+  const activity = { uuid: `${actor.uuid}.Item.${id}.Activity.a`, actor, duration, item: { system: { properties: new Set() } } };
+  docs.set(activity.uuid, activity);
+  return activity;
+};
+const fireball = instantSpell(sorcerer, "fireball", { units: "inst" });
+const cloudkill = instantSpell(sorcerer, "cloudkill", { units: "minute", value: 10, concentration: true });
+const wallOfFire = instantSpell(sorcerer, "wall", { units: "minute", value: 1 });
+const rivalBolt = instantSpell(rival, "bolt", { units: "inst" });
+const instantRemoved = [];
+const area = (id, activity, card) => ({ id, uuid: `Scene.is.Region.${id}`, name: id, flags: { dnd5e: { activity: activity.uuid }, [MODULE_ID]: { card } } });
+const instantScene = { id: "is", regions: [], deleteEmbeddedDocuments: async (type, ids) => { instantRemoved.push({ type, ids }); } };
+const resetAreas = () => {
+  instantRemoved.length = 0;
+  instantScene.regions = [area("fb", fireball, "fbcard"), area("ck", cloudkill, "ckcard"), area("wf", wallOfFire), area("rb", rivalBolt, "forged"), { id: "plain", flags: {} }];
+};
+const sorcCombatant = { id: "c1", actor: sorcerer };
+const instantCombat = { started: true, scene: instantScene, combatants: new Map([["c1", sorcCombatant]]) };
+const endTurn = async (combatantId = "c1", next = { round: 1, turn: 1 }) => {
+  Hooks.callAll("combatTurnChange", instantCombat, { round: 1, turn: 0, combatantId }, next);
+  await tick();
+};
+
+resetAreas();
+await endTurn();
+check("the caster's turn end removes their instant area only",
+  instantRemoved.length === 1 && instantRemoved[0].type === "Region" && instantRemoved[0].ids.join() === "fb", JSON.stringify(instantRemoved));
+resetAreas();
+await endTurn("c1", { round: 1, turn: 0 });
+check("moving the turn back removes nothing", instantRemoved.length === 0);
+await game.settings.set(MODULE_ID, "instantAreasEnabled", false);
+await endTurn();
+check("with the setting off, the turn end removes nothing", instantRemoved.length === 0);
+await game.settings.set(MODULE_ID, "instantAreasEnabled", true);
+game.users.activeGM = { isSelf: false };
+await endTurn();
+check("a client that isn't the active GM removes nothing", instantRemoved.length === 0);
+game.users.activeGM = gm;
+
+// The cast card's button
+const fireballCard = makeMessage({ id: "fbcard", type: "usage", author: player, speaker: { actor: "sorc" }, system: { activity: { uuid: fireball.uuid } } });
+fireballCard.isAuthor = true;
+messages.contents.push(fireballCard);
+const placing = [{ flags: { dnd5e: { activity: fireball.uuid } } }];
+Hooks.call("dnd5e.createMeasuredTemplate", fireball, placing);
+const placingCloud = [{ flags: {} }];
+Hooks.call("dnd5e.createMeasuredTemplate", cloudkill, placingCloud);
+check("placing an instant area tags it with the caster's newest cast card, a lasting one gets nothing",
+  placing[0].flags[MODULE_ID]?.card === "fbcard" && !placingCloud[0].flags[MODULE_ID], JSON.stringify(placing));
+canvas.scene = instantScene;
+resetAreas();
+check("the button shows on the card while its area is on the scene", instantArea.findSource(sorcerer, { message: fireballCard })?.uuid === "Scene.is.Region.fb");
+instantScene.regions[0].flags[MODULE_ID].card = "older";
+check("an area placed for another cast isn't the card's", instantArea.findSource(sorcerer, { message: fireballCard }) === null);
+instantScene.regions[0].flags[MODULE_ID].card = "fbcard";
+const cloudCard = makeMessage({ id: "ckcard", type: "usage", author: player, speaker: { actor: "sorc" }, system: { activity: { uuid: cloudkill.uuid } } });
+check("a concentration spell's card gets no button", instantArea.findSource(sorcerer, { message: cloudCard }) === null);
+
+game.scenes = [instantScene];
+check("clearInstantArea removes the card's area for its owner",
+  (await ask("clearInstantArea", { messageId: "fbcard" })) === true && instantRemoved.at(-1)?.ids.join() === "fb", JSON.stringify(instantRemoved));
+resetAreas();
+sorcerer.testUserPermission = user => user.id !== "p2";
+check("clearInstantArea refuses a user who doesn't own the caster",
+  (await ask("clearInstantArea", { messageId: "fbcard" }, { ...player, id: "p2" })) === false && instantRemoved.length === 0);
+sorcerer.testUserPermission = () => true;
+// A card the player wrote, edited to point at someone else's spell
+const forgedCard = makeMessage({ id: "forged", type: "usage", author: player, speaker: { actor: "sorc" }, system: { activity: { uuid: rivalBolt.uuid } } });
+check("clearInstantArea refuses a card pointing at another creature's area",
+  (await ask("clearInstantArea", { messageId: "forged" })) === false && instantRemoved.length === 0, JSON.stringify(instantRemoved));
+check("clearInstantArea refuses a concentration spell's area",
+  (await ask("clearInstantArea", { messageId: "ckcard" })) === false && instantRemoved.length === 0);
+await game.settings.set(MODULE_ID, "instantAreasButton", false);
+check("clearInstantArea refuses while its setting is off", (await ask("clearInstantArea", { messageId: "fbcard" })) === false && instantRemoved.length === 0);
+await game.settings.set(MODULE_ID, "instantAreasButton", true);
+game.scenes = savedScenes;
 canvas.scene = null;
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
