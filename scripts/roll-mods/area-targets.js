@@ -4,9 +4,19 @@ import { isHostile } from "./reactions.js";
 
 // Area targeting (1.0.0): placing an activity's area targets the creatures inside it.
 
+/** The cast card that follows this user's targets, until their next activity card or the next turn. */
+let followed = null;
+let pending = null;
+
 export function initAreaTargets() {
   // Fires only on the client that placed the area, for dnd5e's placement and ours in self-emanations.js
   Hooks.on("dnd5e.postCreateMeasuredTemplate", guard("area targets", onAreaPlaced));
+  Hooks.on("targetToken", guard("area targets", onTargetChange));
+  Hooks.on("createChatMessage", guard("area targets", message => {
+    if (followed && message.type === "usage" && message.isAuthor && message.id !== followed) followed = null;
+  }));
+  Hooks.on("combatTurnChange", () => { followed = null; });
+  Hooks.on("deleteChatMessage", message => { if (message.id === followed) followed = null; });
 }
 
 function onAreaPlaced(activity, regions) {
@@ -15,8 +25,22 @@ function onAreaPlaced(activity, regions) {
   if (!regions.length) return;
   const tokens = tokensInside(activity, regions);
   if (!tokens) return;
+  followed = null;
   canvas.tokens.setTargets(tokens.map(token => token.id));
-  recordOnCard(activity, tokens);
+  const card = usageCard(activity);
+  if (!card) return;
+  followed = card.id;
+  recordOnCard(card, tokens);
+}
+
+/** Targets added or dropped after placing go onto the card too. One write for a burst of changes. */
+function onTargetChange(user) {
+  if (!followed || !user?.isSelf || !setting("areaTargetsEnabled")) return;
+  clearTimeout(pending);
+  pending = setTimeout(() => {
+    const card = followed && game.messages.get(followed);
+    if (card?.canUserModify(game.user, "update")) recordOnCard(card, [...game.user.targets]);
+  }, 100);
 }
 
 /** The tokens to target, or null when the area isn't meant for creatures. */
@@ -59,16 +83,15 @@ function casterToken(activity, region) {
 }
 
 /** The cast card was posted before the area, so its saved targets (save tray, save damage) are replaced. */
-function recordOnCard(activity, tokens) {
-  const card = usageCard(activity);
-  if (!card) return;
+function recordOnCard(card, tokens) {
   const field = globalThis.dnd5e?.dataModels?.chatMessage?.fields?.TargetsField;
   const targets = field ? field.getDescriptors(tokens) : tokens.map(describe);
   card.update({ "system.targets": targets }).catch(err => console.error(`${MODULE_ID} | saving area targets failed`, err));
 }
 
 /** dnd5e's target descriptor, for a version that doesn't export TargetsField there. */
-function describe(token) {
+function describe(target) {
+  const token = target.document ?? target;
   const ac = token.actor.statuses?.has("coverTotal") ? null : token.actor.system?.attributes?.ac?.value;
   return { actor: token.actor.uuid, ac: ac ?? null, img: token.texture?.src, name: token.name, token: token.uuid };
 }

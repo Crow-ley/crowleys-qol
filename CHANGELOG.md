@@ -4,8 +4,8 @@ Everything added since 0.8.1, the last version published to the manifest.
 
 ## 1.0.0
 
-- Placing a spell's area targets the creatures inside it that you can see. When the spell lets you choose who is affected, only hostile creatures are targeted, and you can Shift-click to add others. Areas that start from you, such as cones and emanations, leave you out.
-- The cast card's save button and damage use those creatures, instead of whoever was targeted before the cast.
+- Placing a spell's area targets the creatures inside it that you can see. When the spell lets you choose who is affected, only hostile creatures are targeted, and you can add others with Shift+T. Areas that start from you, such as cones and emanations, leave you out.
+- The cast card's save button and damage use those creatures, instead of whoever was targeted before the cast. Targets you add or drop afterwards are added to the card too, until you use another ability or the turn ends.
 - Can be turned off in the settings.
 
 ## 0.11.0

@@ -1181,6 +1181,38 @@ targeted = null;
 placeArea(areaActivity({ type: "creature" }));
 check("with the setting off, nothing is targeted", targeted === null);
 await game.settings.set(MODULE_ID, "areaTargetsEnabled", true);
+
+// The card follows later target changes until the next activity card or turn
+const realTimeout = globalThis.setTimeout, realClear = globalThis.clearTimeout;
+let timers = [];
+globalThis.setTimeout = fn => timers.push(fn);
+globalThis.clearTimeout = id => { if (id) timers[id - 1] = null; };
+const wait = async () => { const run = timers.filter(Boolean); timers = []; run.forEach(fn => fn()); await new Promise(resolve => realTimeout(resolve, 30)); };
+const cardTargets = () => castCard.updates.at(-1)?.["system.targets"]?.map(t => t.name).sort().join();
+const retarget = names => {
+  gm.targets = new Set(targetScene.tokens.filter(t => names.includes(t.id)).map(document => ({ document })));
+  Hooks.callAll("targetToken", gm, {}, true);
+};
+placeArea(areaActivity({ type: "creature", choice: true }));
+retarget(["orc", "ogre", "ally"]);
+retarget(["orc", "ogre", "ally", "cat"]);
+await wait();
+check("a target added after placing goes onto the card, once for a burst", cardTargets() === "ally,cat,ogre,orc", cardTargets());
+let followCount = castCard.updates.length;
+Hooks.callAll("targetToken", player, {}, true);
+await wait();
+check("another user's targeting leaves the card alone", castCard.updates.length === followCount);
+Hooks.callAll("createChatMessage", { id: "nextUse", type: "usage", isAuthor: true, flags: {}, system: {} }, {}, "gm");
+retarget(["orc"]);
+await wait();
+check("after the next activity card, the old card stops following", castCard.updates.length === followCount);
+placeArea(areaActivity({ type: "creature", choice: true }));
+followCount = castCard.updates.length;
+Hooks.callAll("combatTurnChange", { combatant: null }, {}, {});
+retarget(["orc"]);
+await wait();
+check("after the turn changes, the card stops following", castCard.updates.length === followCount);
+gm.targets = new Set();
 canvas.scene = null;
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));

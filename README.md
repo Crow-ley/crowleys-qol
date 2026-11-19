@@ -224,7 +224,7 @@ Added in version 0.10.1. Spirit Guardians and other spells with a range of Self 
 
 ### Area targeting
 
-Added in version 1.0.0. Placing the area of a spell or feature, such as Fireball, targets the creatures inside it that you can see, and the cast card's save button and damage use them. When the spell lets the caster choose who is affected, only creatures hostile to the caster are targeted; Shift-click to add the rest. Spells for allies target the caster's side. Areas that start from the caster, such as cones and emanations, leave the caster out. Creatures marked defeated are skipped. Targets are set once, when the area is placed.
+Added in version 1.0.0. Placing the area of a spell or feature, such as Fireball, targets the creatures inside it that you can see, and the cast card's save button and damage use them. When the spell lets the caster choose who is affected, only creatures hostile to the caster are targeted. To add another creature, hover over it and press Shift+T. Spells for allies target the caster's side. Areas that start from the caster, such as cones and emanations, leave the caster out. Creatures marked defeated are skipped. Targets you add or drop afterwards update the cast card too, until you use another ability or the combat turn changes.
 
 **Settings**
 
