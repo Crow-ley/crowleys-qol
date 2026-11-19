@@ -262,7 +262,7 @@ Grouped before initiative is rolled, the group rolls once. Grouped after, the me
 
 ### Prompts at 0 hit points
 
-Added in version 0.10.3. When damage applied from a chat card or the token's hit point bar drops a creature to 0, the GM gets a whispered chat line with a button.
+Added in version 0.11.0. When damage applied from a chat card or the token's hit point bar drops a creature to 0, the GM gets a whispered chat line with a button.
 
 - Undead Fortitude: unless the damage was Radiant or from a Critical Hit. The button rolls the creature's Constitution save against 5 plus the damage taken, and on a success sets it to 1 hit point.
 - Death Burst: the button posts the creature's Death Burst save card, aimed at everyone within 5 feet, with nothing spent.
