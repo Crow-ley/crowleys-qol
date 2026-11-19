@@ -4,51 +4,29 @@ Everything added since 0.8.1, the last version published to the manifest.
 
 ## 1.0.0
 
-- Placing a spell's area targets the creatures inside it that you can see. When the spell lets you choose who is affected, only hostile creatures are targeted, and you can add others with Shift+T. Areas that start from you, such as cones and emanations, leave you out.
-- The cast card's save button and damage use those creatures, instead of whoever was targeted before the cast. Targets you add or drop afterwards are added to the card too, until you use another ability or the turn ends.
-- Can be turned off in the settings.
+Now called Handy Haversack of Creature Comforts. The module id is still crowleys-qol, so existing worlds keep working.
 
-### Instant areas
-
-- The area of an instantaneous spell or ability, such as Fireball, Lightning Bolt or a breath weapon, is removed when its caster's turn ends in combat. Areas of concentration spells and spells that last stay.
-- The cast card gets a button that removes the area it placed, for its owner and the GM, in or out of combat.
-- Each can be turned off in the settings.
-
-### Settings menu
-
-- The settings moved into their own window, opened from the module's *Open Settings* button in Configure Settings. Each class and each kind of feature has a tab, and a search box finds a setting by name. Your saved choices are kept.
-- *Ask About Reckless Attack* stays in Foundry's own list, since each player sets it for themselves.
-- *Export* saves the world's settings to a file, and *Import* loads that file into another world. Anything in the file the module doesn't recognise is listed and skipped. Only a GM can import.
+- Placing an area spell targets the creatures inside it.
+- Instant areas, such as Fireball, are removed when the caster's turn ends, or with a button on the cast card.
+- New settings window with a tab per class and feature type, plus export and import.
 
 ## 0.11.0
 
-### Initiative groups
-
-- Initiative groups. In the combat tracker the GM marks combatants with the new tag icon on each row and groups them with the new button next to Roll All, or adds them to an existing group with the button beside it. Groups can mix any creatures, and you can have as many as you like.
-- A group rolls initiative once. Grouping creatures that already rolled averages their rolls, and a creature joining once combat has started takes the group's value.
-- Taking a creature out of a group gives it back its own roll, and the rest of the group is averaged again.
-- Rename a group with the pen button next to its name in the tracker.
-- A group takes one turn together: Next Turn moves past the whole group.
-- Turn prompts cover the whole group at once: one prompt names every member in the area, and one save card targets them all.
-- Can be turned off in the settings.
-### Prompts at 0 hit points
-
-- When damage drops a creature to 0 hit points, the GM gets a button for its Undead Fortitude save, its Death Burst, or a raging barbarian's Relentless Rage. Relentless Rage also goes to the barbarian's player. Undead Fortitude and Relentless Rage roll the save and set the hit points on a success. Each can be turned off in the settings.
+- Initiative groups: a mob rolls once and takes one turn.
+- Prompts at 0 hit points for Undead Fortitude, Death Burst and Relentless Rage.
 
 ## 0.10.2
 
-- When a caster stops concentrating, the areas placed for that spell, such as Moonbeam and Spirit Guardians, are removed from every scene. Can be turned off in the settings.
+- Areas such as Moonbeam and Spirit Guardians are removed when the caster stops concentrating.
 
 ## 0.10.1
 
-- Setting descriptions cut to one or two lines each.
-- Spirit Guardians and other Self emanations go straight onto the caster's token and move with it, with no placing step. Activities ticked Stationary still ask where to place them. Can be turned off in the settings.
+- Self emanations like Spirit Guardians attach to the caster's token.
 
 ## 0.10.0
 
-- Turn prompts: at the start or end of a creature's turn in combat, the GM and the caster's player get a button that runs the right save, damage or healing for that creature, with nothing spent. Covers Spirit Guardians, Moonbeam, Cloudkill, Wall of Fire, Hunger of Hadar, Searing Smite, Heat Metal's Reheat and monster Regeneration.
-- Heroic Warrior gives a Champion Heroic Inspiration at the start of each turn they don't have it.
-- New setting to have the GM's browser roll the creature's save and the damage straight away.
+- Turn prompts for Spirit Guardians, Moonbeam, Cloudkill, Wall of Fire, Hunger of Hadar, Searing Smite, Heat Metal and Regeneration.
+- Heroic Warrior gives Heroic Inspiration at the start of the Champion's turn.
 
 ## 0.9.19
 
