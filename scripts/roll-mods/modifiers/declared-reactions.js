@@ -8,8 +8,7 @@ import { featureItem, changeSpent } from "../items.js";
 import { markOf, holdsShield } from "../marks.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 
-// Protection, Warding Flare and Shadowy Dodge, declared before the roll (How and Why 7t). Using the
-// feature's own activity places a mark that marks.js reads on the next attack.
+// Protection, Warding Flare and Shadowy Dodge (How and Why 7t): using the feature places a mark.
 
 /** on: who gets the mark. feet: how close the reactor must be to that creature. */
 const DECLARED = {
@@ -36,7 +35,6 @@ function ready(actor, key) {
   return item;
 }
 
-/** Does the actor already carry this mark? */
 function hasMark(actor, key) {
   return !!actor?.appliedEffects?.some(effect => !effect.disabled && markOf(effect)?.key === key);
 }
@@ -158,10 +156,7 @@ function offer(key, actor, item, extra = {}) {
   return { key, mode: -1, who: "offer", by: actor.name, feature: item.name, off: true, offer: { key, actor: actor.uuid, item: item.uuid, ...extra } };
 }
 
-/**
- * Grey chips for the GM's attack dialog: a creature that could react, off until clicked. `target` is
- * the one targeted token or null, `token` the attacker's.
- */
+/** Off chips in the GM's attack dialog for creatures that could react. */
 export function declaredOffers(attacker, target, token) {
   if (!game.user?.isGM || !attacker || !token) return [];
   const offers = [];
@@ -329,7 +324,6 @@ export const lateDeclared = {
   }
 };
 
-/** Called from main.js during "init". */
 export function initDeclaredReactions() {
   Hooks.on("dnd5e.preUseActivity", guard("checking a reaction's target", checkUse));
   Hooks.on("dnd5e.postUseActivity", guard("placing a reaction's mark", onUseActivity));

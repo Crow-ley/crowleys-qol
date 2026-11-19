@@ -6,7 +6,7 @@ import { askGM, registerSocketHandler } from "../../socket.js";
 import { tokenDocument, userTargets } from "../distance.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 import { profileEffect } from "../items.js";
-import { useQuietly } from "../card-rolls.js";
+import { useQuietly, freeUse } from "../card-rolls.js";
 
 // Heat Metal (How and Why 7s): posts or GM-rolls the PHB "On Damage Save" that carries Heated Metal.
 
@@ -59,11 +59,7 @@ async function start(message, { quiet = false } = {}) {
   // Nothing is spent: the activity has no uses, slot or concentration of its own to start
   if (!auto) {
     const targets = [...(message.system?.targets ?? [])].map(target => target.toObject?.() ?? { ...target });
-    const posted = await useQuietly(
-      activity,
-      { consume: false, create: { measuredTemplate: false }, concentration: { begin: false } },
-      targets.length ? { data: { system: { targets } } } : {}
-    );
+    const posted = await useQuietly(activity, freeUse(), targets.length ? { data: { system: { targets } } } : {});
     if (!posted) return false;
   }
   await addUsedEntry(message, {
@@ -76,10 +72,7 @@ async function start(message, { quiet = false } = {}) {
   return true;
 }
 
-/**
- * Setting heatMetalOnDamage: the caster's own browser starts the save when its Heat Metal damage is
- * rolled. A roll with no saved target keeps its button.
- */
+/** Setting heatMetalOnDamage: the caster's browser starts the save with no click. */
 async function onDamageCreated(message) {
   if (message.author?.id !== game.user.id) return;
   if (!setting("heatMetalOnDamage") || !heatMetal.enabled()) return;
@@ -92,7 +85,6 @@ async function onDamageCreated(message) {
   await start(message, { quiet: true });
 }
 
-/** Called from main.js during "init". */
 export function initHeatMetal() {
   Hooks.on("createChatMessage", guard("Heat Metal: on-damage save", onDamageCreated));
   Hooks.on("preCreateActiveEffect", onPreCreateEffect);

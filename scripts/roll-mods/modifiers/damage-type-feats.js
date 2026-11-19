@@ -8,8 +8,7 @@ import { knownMiss, isAttackDamage, attackFor, struckToken, usedThisTurn, markUs
 import { inheritDice } from "../damage-dice.js";
 import { pushToken, pushBack, untilYourNextTurn } from "./weapon-masteries.js";
 
-// Piercer, Crusher and Slasher (How and Why 7zb). Each has a once-per-turn icon under damage of its
-// type and a second icon on a Critical Hit.
+// Piercer, Crusher and Slasher (How and Why 7zb).
 
 /** One row per feat: its damage type, PHB effect id and once-per-turn flag. */
 const FEATS = {

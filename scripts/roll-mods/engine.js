@@ -2,10 +2,8 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { RSR_ID, isD20, isDamage, usesRsrFlagRolls, getRolls, getUsedEntries, rulesVersion } from "./rolls.js";
 import { reactionSources, useReaction, undoReaction, canUndo, getReaction } from "./reactions.js";
 
-// Roll modifier engine: finds the rolls on chat cards, draws each ability's button under them,
-// handles the clicks and shows what was used. The modifier fields are listed in CLAUDE.md.
+// Roll modifier engine: buttons under chat card rolls. The fields are in CLAUDE.md.
 
-/** Every registered modifier, by id. */
 const MODIFIERS = new Map();
 
 /** Functions that add elements at the start of every roll row. */
@@ -139,15 +137,11 @@ function decorateRsrRoll(found) {
 /*  Drawing the buttons                         */
 /* -------------------------------------------- */
 
-/**
- * Draw a row after `anchor`: chips, a marker for each modifier used on the roll, then a button for
- * each one this user can still use. `replace` removes another row for the same roll (RSR's rows).
- */
+/** Chips, used markers, then this user's buttons after `anchor`. `replace` drops another row for the roll. */
 function decorateRoll(anchor, message, rollIndex, rollType, { replace = false } = {}) {
   if (anchor.nextElementSibling?.classList.contains(BOX)) return;
 
-  // One row per roll in a card. On a check or save RSR swaps dnd5e's roll row for its own section
-  // after we drew, so RSR's row removes the stray one and a dnd5e row gives way to RSR's.
+  // RSR swaps dnd5e's row on checks and saves after we drew, so keep one row per roll
   const card = anchor.closest(".chat-message") ?? anchor.parentElement;
   const others = [...(card?.querySelectorAll(`.${BOX}[data-roll-type="${rollType}"]`) ?? [])]
     .filter(row => row.dataset.rollMessageId === message.id);
@@ -198,10 +192,7 @@ function rowExtras(message, roll, rollIndex, rollType) {
   return elements;
 }
 
-/**
- * The actor who made this roll, if this user owns it and may edit the message (players can only
- * edit messages they created). Otherwise null, and the user only sees markers.
- */
+/** The roll's actor when this user owns it and may edit the message, else null. */
 function actorUserCanActFor(message) {
   const actor = ChatMessage.getSpeakerActor(message.speaker);
   if (!actor?.isOwner) return null;
@@ -279,10 +270,7 @@ function makeButton(modifier, message, rollIndex, source, extra = {}) {
   return button;
 }
 
-/**
- * A faded copy of a used modifier's image with what it did, like "+5". While the entry can be
- * refunded by this user it is a button, which the page-level click listener handles.
- */
+/** A faded icon of what was used, and a refund button while this user can refund it. */
 function makeUsedMarker(entry, index, message, actor) {
   const reaction = getReaction(entry.id);
   const modifier = MODIFIERS.get(entry.id) ?? reaction;
@@ -319,8 +307,7 @@ function makeUsedMarker(entry, index, message, actor) {
 
 /** One capture-phase listener on window, which runs before any listener on the chat card itself. */
 function listenForButtonClicks() {
-  // event.target is normally the button. If a card layout ever hides it, the click's position is
-  // checked against our buttons in the clicked chat card only.
+  // If a layout hides the button, match the click position within the clicked card
   const isOurs = event => {
     const target = event.target instanceof Element ? event.target : null;
     const direct = target?.closest(CLICKABLE);

@@ -6,11 +6,9 @@ import { weaponOf, knownMiss, struckToken, usedThisTurn, markUsedThisTurn } from
 import { featureItem, findLinkedItem, changeSpent, profileEffect } from "../items.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 
-// Stunning Strike, with the success half the PHB item leaves out (How and Why 7x). Failure: Stunned.
-// Success: half Speed and Advantage on the next attack against the target.
+// Stunning Strike (How and Why 7x), with the success half the PHB item leaves out.
 
 const IDENTIFIER = "stunning-strike";
-/** Actor flag: the turn Stunning Strike was used. */
 const TURN_FLAG = "stunningStrikeTurn";
 /** Flag on a posted save card: the damage message it came from. */
 const CARD_FLAG = "stunningFrom";
@@ -19,7 +17,6 @@ function on() {
   return setting("stunningStrikeEnabled") && rulesVersion() === "modern";
 }
 
-/** The feature's save activity. */
 function saveActivity(feature) {
   return feature?.system?.activities?.find(activity => activity.type === "save") ?? null;
 }

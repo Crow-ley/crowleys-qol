@@ -8,10 +8,7 @@ export function featureItem(actor, identifier) {
   return null;
 }
 
-/**
- * The item a feature spends uses of, like Second Wind for Tactical Mind. The PHB feature's activity
- * has a consumption target naming it by item id, compendium UUID or identifier.
- */
+/** The item a feature spends uses of, from its activity's consumption target. */
 export function findLinkedItem(actor, feature, fallbackIdentifier) {
   for (const activity of feature.system.activities ?? []) {
     for (const target of activity.consumption?.targets ?? []) {

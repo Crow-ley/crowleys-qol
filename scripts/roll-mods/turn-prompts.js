@@ -2,19 +2,17 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { setting, ticked, escape, guard, onPageClick } from "../util.js";
 import { askGM, registerSocketHandler, tokenFrom } from "../socket.js";
 import { rulesVersion, isDamageMessage } from "./rolls.js";
-import { tokenDocument, tokenCenter, withinFeet, toFeet } from "./distance.js";
+import { tokenDocument, tokenCenter, withinFeet, toFeet, describeTargets } from "./distance.js";
 import { featureItem, concentrationItem } from "./items.js";
 import { sourceItem } from "./marks.js";
-import { rollFromCard, useQuietly } from "./card-rolls.js";
-import { turnMembers } from "./initiative-groups.js";
+import { rollFromCard, useQuietly, freeUse } from "./card-rolls.js";
+import { turnMembers, movedForward } from "./initiative-groups.js";
 
-// Turn prompts (How and Why 7zf): when a turn starts or ends, the active GM whispers a button that runs one activity
-// for the creatures of that turn (one, or a whole initiative group since 0.11.0).
+// Turn prompts (How and Why 7zf): at a turn's start or end the active GM whispers a button that runs one activity.
 
 const BUTTON = "crowleys-qol-turn-prompt";
 const HEAT_REHEAT = "YPEmwJHX7g68307N";
 
-/** Setting choices, in menu order. */
 export const TURN_PROMPTS = [
   "spiritGuardians", "moonbeam", "cloudkill", "wallOfFire", "hungerOfHadar", "searingSmite", "heatMetal", "regeneration", "heroicWarrior"
 ];
@@ -24,10 +22,7 @@ const IN_AREA = { modern: "turnEnd", legacy: "turnStart" };
 const START = { modern: "turnStart", legacy: "turnStart" };
 const END = { modern: "turnEnd", legacy: "turnEnd" };
 
-/**
- * find: where the creature and the caster come from. use: which activity runs, and how.
- * "save" posts the save card; the others roll damage or healing for the creature.
- */
+// find: where the creature and caster come from. use: "save" posts the save card, the rest roll damage or healing.
 const ROWS = [
   { key: "spiritGuardians", identifier: "spirit-guardians", find: "emanation", feet: 15, when: IN_AREA, use: "save", text: "InArea" },
   { key: "moonbeam", identifier: "moonbeam", find: "region", when: IN_AREA, use: "save", text: "InArea" },
@@ -40,26 +35,18 @@ const ROWS = [
   { key: "regeneration", identifier: "regeneration", find: "self", when: START, use: "heal", text: "Regeneration" }
 ];
 
-/** Called from main.js during "init". */
 export function initTurnPrompts() {
   Hooks.on("combatTurnChange", guard("turn prompts", onTurnChange));
-  onPageClick(`.${BUTTON}`, guard("turn prompt click", onPromptClick));
+  onPageClick(`.${BUTTON}`, guard("turn prompt click", pressPrompt("turnPrompt", `${I18N}.TurnPrompts.Refused`)));
 }
 
 /* -------------------------------------------- */
 /*  Finding what to prompt                      */
 /* -------------------------------------------- */
 
-/** Only forward moves count, so going back a turn posts nothing twice. */
-function movedForward(previous, current) {
-  if (!previous || !current) return false;
-  return current.round > previous.round || (current.round === previous.round && current.turn > previous.turn);
-}
-
 async function onTurnChange(combat, previous, current) {
   if (!game.users.activeGM?.isSelf || !combat?.started || !movedForward(previous, current)) return;
   const ended = previous.round >= 1 ? combat.combatants.get(previous.combatantId) : null;
-  // A whole initiative group starts and ends its turn together (0.11.0)
   if (ended) await promptsFor(combat, turnMembers(combat, ended), "turnEnd", previous);
   if (combat.combatant) await promptsFor(combat, turnMembers(combat, combat.combatant), "turnStart", current);
 }
@@ -101,7 +88,6 @@ export function findSources(row, token, actor) {
   return [];
 }
 
-/** The caster's concentration on a spell with this identifier, as { item, scaling }. */
 function concentratingOn(actor, identifier) {
   for (const effect of actor?.concentration?.effects ?? []) {
     const item = concentrationItem(actor, effect);
@@ -115,7 +101,7 @@ function identifierOf(item) {
   return item?.system?.identifier ?? item?.identifier ?? null;
 }
 
-/** Levels above the spell's own that it was cast with. dnd5e saves them on the effects it places. */
+/** Levels above the spell's own that it was cast with. */
 function scalingOf(effect, item, spellLevel = null) {
   const saved = effect?.getFlag?.("dnd5e", "scaling");
   if (Number.isFinite(saved) && saved > 0) return saved;
@@ -140,7 +126,7 @@ function inEmanation(row, token) {
   return found;
 }
 
-/** Moonbeam and the like: a region dnd5e placed for the spell, while its caster still concentrates on it. */
+/** A region dnd5e placed for the spell, while its caster still concentrates on it. */
 function inRegion(row, token) {
   const found = [];
   const seen = new Set();
@@ -173,7 +159,7 @@ function fromEffect(row, token, actor) {
   return found;
 }
 
-/** Wall of Fire's 10 ft: from each square the token covers to the nearest edge of the region. */
+/** Wall of Fire's 10 ft, from each square the token covers to the region's nearest edge. */
 function nearRegion(token, region, feet) {
   const grid = token.parent?.grid;
   if (!grid) return false;
@@ -193,7 +179,7 @@ function nearRegion(token, region, feet) {
   return false;
 }
 
-/** Shortest distance from a point to a closed polygon's edges, in pixels. */
+/** Shortest distance in pixels from a point to a closed polygon's edges. */
 export function edgeDistance(points, { x, y }) {
   let best = Infinity;
   for (let i = 0; i + 1 < points.length; i += 2) {
@@ -222,7 +208,7 @@ function lastTargetOf(item) {
   return null;
 }
 
-/** The activity a row runs. Picked by type, since PHB 2.2.0 and 3.0.0 name and number them differently. */
+// Picked by type, since PHB 2.2.0 and 3.0.0 name and number activities differently
 export function promptActivity(item, use) {
   const activities = [...(item?.system?.activities ?? [])];
   const ofType = type => activities.find(activity => activity.type === type);
@@ -238,22 +224,61 @@ export function promptActivity(item, use) {
 }
 
 /* -------------------------------------------- */
-/*  The prompt                                  */
+/*  Prompts, shared with damage-prompts.js      */
 /* -------------------------------------------- */
 
-/** GMs, plus the caster's players unless one of the creatures' tokens is hidden from them. */
-function recipients(caster, targets) {
-  const hidden = targets.some(target => target?.hidden);
-  const users = game.users.filter(user => user.isGM || (!hidden && caster.testUserPermission(user, "OWNER")));
-  return users.map(user => user.id);
+/** GMs, plus the actor's players unless one of the tokens is hidden from them. */
+export function recipients(actor, tokens) {
+  const hidden = tokens.some(token => token?.hidden);
+  return game.users.filter(user => user.isGM || (!hidden && actor.testUserPermission(user, "OWNER"))).map(user => user.id);
 }
 
-/** A prompt's creatures. 0.10.0 prompts saved one as `target`. */
+/** Click handler for a prompt button: the active GM runs it. */
+export function pressPrompt(query, refusedKey) {
+  return async button => {
+    const messageId = button.closest("[data-message-id]")?.dataset.messageId;
+    if (!messageId) return;
+    button.disabled = true;
+    if (await askGM(query, { messageId })) return;
+    button.disabled = false;
+    ui.notifications.warn(game.i18n.localize(refusedKey));
+  };
+}
+
+/** The prompt's message and data, only when a GM wrote it, since anyone can post these flags. */
+export function openPrompt(messageId, flag) {
+  const note = typeof messageId === "string" ? game.messages.get(messageId) : null;
+  const data = note?.flags?.[MODULE_ID]?.[flag];
+  return data && !data.done && note.author?.isGM ? { note, data } : null;
+}
+
+/** A GM, or an owner of the actor the prompt was whispered to. */
+export function mayPress(user, actor, note) {
+  return user.isGM || (actor.testUserPermission(user, "OWNER") && !!note.whisper?.includes?.(user.id));
+}
+
+const running = new Set();
+
+/** Refuses a second press while the first is still running. */
+export async function runOnce(note, fn) {
+  if (running.has(note.id)) return false;
+  running.add(note.id);
+  try {
+    return await fn();
+  } finally {
+    running.delete(note.id);
+  }
+}
+
+/* -------------------------------------------- */
+/*  The turn prompt                             */
+/* -------------------------------------------- */
+
+/** 0.10.0 prompts saved one creature as `target`. */
 function targetUuids(data) {
   return data.targets ?? (data.target ? [data.target] : []);
 }
 
-/** Has this prompt already gone out for this turn? */
 function alreadyPosted(data) {
   const recent = game.messages?.contents?.slice(-100) ?? [];
   const targets = targetUuids(data).join(",");
@@ -293,7 +318,7 @@ async function postPrompt(row, { caster, item, scaling, targets }, { combat, at,
   });
 }
 
-/** Heroic Warrior: a Champion starting a turn in combat without Heroic Inspiration gets it. */
+/** Heroic Warrior: a Champion starting a turn without Heroic Inspiration gets it. */
 async function heroicWarrior(actor) {
   if (!ticked("turnPrompts", "heroicWarrior") || rulesVersion() !== "modern") return;
   if (!featureItem(actor, "heroic-warrior") || actor.system?.attributes?.inspiration) return;
@@ -306,37 +331,14 @@ async function heroicWarrior(actor) {
   });
 }
 
-/** Any user the prompt was whispered to can press it. The GM's browser does the work. */
-async function onPromptClick(button) {
-  const messageId = button.closest("[data-message-id]")?.dataset.messageId;
-  if (!messageId) return;
-  button.disabled = true;
-  const done = await askGM("turnPrompt", { messageId });
-  if (!done) {
-    button.disabled = false;
-    ui.notifications.warn(game.i18n.localize(`${I18N}.TurnPrompts.Refused`));
-  }
-}
-
-/* -------------------------------------------- */
-/*  GM side                                     */
-/* -------------------------------------------- */
-
-const running = new Set();
-
-/** Only a prompt a GM's browser wrote counts, since anyone can post a message with these flags. */
 registerSocketHandler("turnPrompt", async ({ messageId }, user) => {
-  const note = typeof messageId === "string" ? game.messages.get(messageId) : null;
-  const data = note?.flags?.[MODULE_ID]?.turnPrompt;
-  if (!data || data.done || !note.author?.isGM || !ticked("turnPrompts", data.key)) return false;
+  const { note, data } = openPrompt(messageId, "turnPrompt") ?? {};
+  if (!note || !ticked("turnPrompts", data.key)) return false;
   const activity = typeof data.activity === "string" ? await fromUuid(data.activity) : null;
   const caster = activity?.actor;
-  if (!caster) return false;
-  if (!user.isGM && (!caster.testUserPermission(user, "OWNER") || !note.whisper?.includes?.(user.id))) return false;
-  if (running.has(note.id)) return false;
+  if (!caster || !mayPress(user, caster, note)) return false;
 
-  running.add(note.id);
-  try {
+  return runOnce(note, async () => {
     if (!(await runPrompt(data, activity))) return false;
     const by = game.i18n.format(`${I18N}.TurnPrompts.Done`, { user: user.name });
     await note.update({
@@ -344,37 +346,26 @@ registerSocketHandler("turnPrompt", async ({ messageId }, user) => {
       [`flags.${MODULE_ID}.turnPrompt.done`]: true
     });
     return true;
-  } finally {
-    running.delete(note.id);
-  }
+  });
 });
-
-/** What dnd5e saves on a message about a target. */
-function describe(token) {
-  const actor = token.actor;
-  return {
-    actor: actor.uuid, ac: actor.system?.attributes?.ac?.value ?? null, img: token.texture?.src, name: token.name, token: token.uuid
-  };
-}
 
 async function runPrompt(data, activity) {
   const uuids = targetUuids(data).filter(uuid => typeof uuid === "string");
   const tokens = (await Promise.all(uuids.map(tokenFrom))).filter(Boolean);
-  const targets = tokens.map(describe);
+  const targets = describeTargets(tokens);
   const scaling = Number.isFinite(data.scaling) && data.scaling > 0 ? data.scaling : 0;
   if (data.use === "save" && activity.type === "save") return postSave(activity, scaling, targets, tokens);
 
-  // Damage or healing alone needs no card
   const scaled = scaling ? activity.item.scaledClone(scaling).system.activities.get(activity.id) : activity;
   const rolls = await scaled.rollDamage({}, { configure: false }, { data: { system: { targets } } });
   return !!rolls?.length;
 }
 
-/** Post one save card for the creatures, spending nothing. With the setting on, also roll each save and the damage. */
+/** One save card for the creatures, spending nothing. With the setting on, also roll each save and the damage. */
 async function postSave(activity, scaling, targets, tokens) {
   const item = activity.item;
-  const usage = { consume: false, create: { measuredTemplate: false }, concentration: { begin: false } };
-  // The slot level is how dnd5e works out the scaling. Nothing is spent with consume off.
+  const usage = freeUse();
+  // dnd5e works the scaling out from the slot level; nothing is spent with consume off
   if (scaling && item.type === "spell") usage.spell = { slot: `spell${(item.system.level ?? 0) + scaling}` };
   const system = { targets, ...(scaling ? { scaling } : {}) };
   const results = await useQuietly(activity, usage, { data: { system } });

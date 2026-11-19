@@ -3,9 +3,7 @@ import { setting } from "../../util.js";
 import { sourceOf } from "../rolls.js";
 import { rollFromCard } from "../card-rolls.js";
 
-// Multiple rays (Scorching Ray, Magic Missile, Eldritch Blast): one button at the bottom of the
-// spell's card with a badge for how many are left. RSR hides dnd5e's own Attack button after the
-// first roll. A click rolls the next one and spends nothing. Shift-click rolls all that are left.
+// Next ray, dart or beam from the spell's card. Shift-click rolls the rest.
 
 /** By dnd5e identifier: how many attacks or darts one casting makes, from the PHB descriptions. */
 const SPELLS = {

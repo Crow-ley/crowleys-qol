@@ -1,8 +1,7 @@
 import { MODULE_ID, I18N } from "../constants.js";
 import { setting, escape, guard, onPageClick, pickOption } from "../util.js";
 
-// Initiative groups (How and Why 7zi): the GM marks combatants in the tracker and groups them.
-// A group rolls once, averages rolls it already has, and takes one turn.
+// Initiative groups (How and Why 7zi): GM-made groups that roll once and take one turn.
 
 const MARK = "crowleys-qol-group-mark";
 const CREATE = "crowleys-qol-group-create";
@@ -40,7 +39,7 @@ function isOurs(group) {
 }
 
 /** The combatant's group, when it is one this module made and the setting is on. */
-export function groupOf(combatant) {
+function groupOf(combatant) {
   const group = combatant?.group;
   return on() && isOurs(group) ? group : null;
 }
@@ -73,10 +72,7 @@ export function sharesTurn(combat, actor) {
 /*  Initiative                                  */
 /* -------------------------------------------- */
 
-/**
- * The average of the rolled values, rounded to the nearest whole number (the owner's choice).
- * With dnd5e's Dex tiebreaker on, the highest member's decimal is kept so ties still break.
- */
+/** Mean rounded to nearest (owner's choice). With the Dex tiebreaker the highest decimal is kept. */
 export function averaged(values) {
   const rolled = values.filter(Number.isFinite);
   if (!rolled.length) return null;
@@ -87,11 +83,7 @@ export function averaged(values) {
   return Math.round((mean + fraction) * 100) / 100;
 }
 
-/**
- * dnd5e breaks initiative ties by creature name, which can split a mixed group. Ties between
- * different groups (or a group and a lone creature) compare the group leaders instead.
- * There is no hook for this, so the method is wrapped (How and Why 7zi).
- */
+/** Ties between groups compare their leaders, so mixed groups stay together. No hook exists for this. */
 export function wrapSort() {
   const prototype = CONFIG.Combat?.documentClass?.prototype;
   const original = prototype?._sortCombatants;
@@ -114,10 +106,7 @@ export function wrapSort() {
 /*  One turn per group                          */
 /* -------------------------------------------- */
 
-/**
- * Core's nextTurn and previousTurn pass their update through these hooks before saving it, so
- * moving the turn number here skips the rest of the group. Runs on whichever client pressed the button.
- */
+/** Core passes the turn update through these hooks, so moving the number here skips group mates. */
 export function skipGroup(combat, data, options, isTurn) {
   if (!on() || !data || typeof data.turn !== "number") return;
   const turns = combat.turns ?? [];
@@ -174,12 +163,9 @@ function setTurn(combat, data, options, round, turn) {
 /*  Effects that end on a member's turn         */
 /* -------------------------------------------- */
 
-/**
- * Core only ends a "turn start" effect when its combatant is the current one, and a "turn end"
- * effect when its combatant was the previous one. Group mates are skipped, so the active GM ends theirs.
- */
+/** Core only expires the current or previous combatant's effects, so the GM ends group mates'. */
 async function expireGroupEffects(combat, previous, current) {
-  if (!game.users.activeGM?.isSelf || !combat?.started || !on() || !forward(previous, current)) return;
+  if (!game.users.activeGM?.isSelf || !combat?.started || !on() || !movedForward(previous, current)) return;
   const ended = previous.round >= 1 ? combat.combatants.get(previous.combatantId) : null;
   if (groupOf(ended)) {
     for (const member of turnMembers(combat, ended)) if (member !== ended) await expire(combat, member, "turnEnd");
@@ -190,7 +176,8 @@ async function expireGroupEffects(combat, previous, current) {
   }
 }
 
-function forward(previous, current) {
+/** Only forward moves count, so going back a turn repeats nothing. */
+export function movedForward(previous, current) {
   if (!previous || !current) return false;
   return current.round > previous.round || (current.round === previous.round && current.turn > previous.turn);
 }
@@ -229,10 +216,7 @@ function groupName(combat, members) {
   return game.i18n.format(`${I18N}.InitiativeGroups.Name`, { number });
 }
 
-/**
- * The roll a member had before joining, saved on the combatant as { value, late }. `late` marks one
- * that joined after combat started and took the group's value, so it isn't counted in the average.
- */
+/** { value, late }: the roll before joining. `late` joined after the start and isn't averaged. */
 function ownRoll(member) {
   return member.flags?.[MODULE_ID]?.ownInitiative ?? null;
 }
@@ -323,7 +307,7 @@ export async function leaveGroup(combat, members) {
 }
 
 /** A group of one is no group: its last member gets its own roll back and the group is deleted. */
-export async function tidy(combat) {
+async function tidy(combat) {
   if (!combat) return;
   const empty = [];
   for (const group of combat.groups ?? []) {
@@ -336,7 +320,6 @@ export async function tidy(combat) {
   if (empty.length) await combat.deleteEmbeddedDocuments("CombatantGroup", empty);
 }
 
-/** Ask for a new name for the group. */
 async function renameGroup(group) {
   const name = await foundry.applications.api.DialogV2.prompt({
     window: { title: label("RenameTitle"), icon: "fa-solid fa-pen" },
@@ -371,7 +354,7 @@ function iconButton(classes, text) {
 }
 
 /** A Mark button on each row (Leave for a group member), and Create and Add next to Roll All. GM only. */
-export function drawTracker(app, html) {
+function drawTracker(app, html) {
   const root = html instanceof HTMLElement ? html : html?.[0];
   const combat = app?.viewed;
   if (!root || !combat || !game.user.isGM || !on()) return;

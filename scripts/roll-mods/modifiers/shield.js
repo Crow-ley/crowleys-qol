@@ -4,11 +4,7 @@ import { getUsedEntries, isAttackMessage, attackVisibility, resultKnown, misses,
 import { reactorsAmongTargets, targetIndexesOf, changeTargetAC, cannotReact } from "../reactions.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 
-// Shield (spell, both rules), a reaction on an attack (How and Why 7q). The PHB item has the +5 AC
-// effect, but nothing checks the triggering attack again. The owner of a targeted creature, and the
-// GM for every targeted creature, gets a button under the attack while the spell can be cast. The
-// click casts it on that browser (dnd5e asks which slot), then the GM's browser raises the saved AC
-// on the attack by 5. A player who can't see hit or miss gets the button on every attack. No undo.
+// Shield (How and Why 7q): the GM raises the caster's saved AC on the attack by 5.
 
 const IDENTIFIER = "shield";
 const BONUS = 5;
@@ -63,10 +59,7 @@ export const shield = {
     return castId ? { castId } : null;
   },
 
-  /**
-   * GM side: the slot was spent on the player's side, so check that a Shield card was really posted
-   * for that caster after the attack and that no other attack used it, then raise the saved AC.
-   */
+  /** A Shield card must have been posted for this caster after the attack, and be unclaimed. */
   async apply({ message, actor, source, data }) {
     if (source.type !== "spell" || source.system?.identifier !== IDENTIFIER) return false;
     if (cannotReact(actor)) return false;
@@ -103,10 +96,7 @@ export const shield = {
   }
 };
 
-/**
- * An entry's first AC change, for viewers who may see that AC: GMs, the reactor's owners, and
- * everyone when dnd5e shows targets' AC to players. Null for the rest.
- */
+/** The first AC change, for viewers allowed to see that AC, else null. */
 export function shownChange(entry) {
   const actor = entry.actorUuid ? fromUuidSync(entry.actorUuid, { strict: false }) : null;
   const showAC = game.user.isGM || !!actor?.isOwner || attackVisibility() === "all";
@@ -121,10 +111,7 @@ function hasShield(actor) {
   return !!actor.identifiedItems?.get(IDENTIFIER)?.size;
 }
 
-/**
- * Can this creature cast Shield on this attack? Returns { spell, activity } or null. Not when it
- * already did, or when its Shield is already up (the saved AC already counts it).
- */
+/** { spell, activity } when it can cast Shield on this attack and it isn't already up. */
 function readyToShield(actor, used) {
   if (cannotReact(actor) || alreadyShielded(actor, used)) return null;
   for (const spell of shieldSpells(actor)) {
@@ -159,10 +146,7 @@ function prepared(actor, spell) {
   return spell.system.prepared > 0;
 }
 
-/**
- * Is there a way to pay for it? A spell slot of its level or higher, or a Pact Magic slot of that
- * level. A spell that needs no slot needs a use left if it has uses.
- */
+/** A slot of its level or higher, a pact slot, or a use left. */
 function castable(actor, spell, activity) {
   if (activity.consumption?.spellSlot === false || !activity.requiresSpellSlot) {
     const uses = spell.system.uses;
@@ -201,11 +185,7 @@ async function applySpellEffects(activity, actor, card) {
   }
 }
 
-/**
- * An enabled copy with `_stats` naming its source, so the tray's Apply updates it and adds no second
- * +5. Foundry would start the effect on the attacker's turn, so untilYourNextTurn() ends it at the
- * start of the caster's next turn.
- */
+/** A copy like the effects tray makes, so Apply adds no second +5, ending on the caster's next turn. */
 async function applyEffect(effect, activity, actor, card) {
   const sourceKey = effect.inCompendium ? "compendiumSource" : "duplicateSource";
   const origin = { activity: activity.uuid, message: card?.uuid };

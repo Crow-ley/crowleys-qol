@@ -30,10 +30,7 @@ export function dieFromText(text) {
   return normalizeDie(text.match(DIE_IN_TEXT)?.[1]);
 }
 
-/**
- * A class scale value whose name contains `keyword` (actor.system.scale.<class>.<name>).
- * `single` reads one die of a value like the Battle Master's 4d8.
- */
+/** A class scale value whose name contains `keyword`. `single` reads one die of a value like 4d8. */
 export function dieFromScale(actor, keyword, { single = false } = {}) {
   const scale = actor?.system?.scale;
   if (!scale) return null;

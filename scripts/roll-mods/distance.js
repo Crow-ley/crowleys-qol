@@ -16,9 +16,18 @@ export function tokenDocument(value) {
   return value.document ?? (value.documentName === "Token" ? value : null);
 }
 
-/** The token documents this user targets now. */
 export function userTargets() {
   return [...(game.user.targets ?? [])].map(token => token.document).filter(Boolean);
+}
+
+/** Tokens as dnd5e saves them in a message's system.targets. */
+export function describeTargets(tokens) {
+  const field = globalThis.dnd5e?.dataModels?.chatMessage?.fields?.TargetsField;
+  if (field) return field.getDescriptors(tokens);
+  return tokens.map(token => token?.document ?? token).filter(token => token?.actor).map(token => {
+    const ac = token.actor.statuses?.has("coverTotal") ? null : token.actor.system?.attributes?.ac?.value;
+    return { actor: token.actor.uuid, ac: ac ?? null, img: token.texture?.src, name: token.name, token: token.uuid };
+  });
 }
 
 /** The one token this user targets, or null with none or several. */
@@ -27,10 +36,7 @@ export function oneTarget() {
   return targets.length === 1 ? targets[0] : null;
 }
 
-/**
- * Where a token really is. Foundry v14 copies the animated position into the document on every
- * frame of a move, so token.x and token.y are mid-slide. token._source holds the destination.
- */
+/** Foundry v14 animates token.x and y mid-move. _source holds where it stops. */
 function savedPosition(token) {
   return token?._source ?? token;
 }
@@ -42,11 +48,7 @@ export function tokenCenter(token) {
   return { x: x + (width * size) / 2, y: y + (height * size) / 2 };
 }
 
-/**
- * The gap between two tokens in scene units, counted as the 5e rules count it: between the nearest
- * squares they cover, with the scene's diagonal rule. Gridless: between their edges, as circles.
- * Elevation is ignored. Tokens on different scenes are Infinity apart.
- */
+/** Gap in scene units between the nearest squares, gridless edge to edge. Other scenes: Infinity. */
 export function gapBetween(a, b) {
   if (!a || !b || a.parent !== b.parent) return Infinity;
   const grid = a.parent.grid;

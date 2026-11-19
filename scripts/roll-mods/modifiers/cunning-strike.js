@@ -7,9 +7,7 @@ import { damageTypeLabel, sizeAbove } from "../damage-bonus.js";
 import { profileEffect } from "../items.js";
 import { sneakAttackFor, rollSneakDice, usedThisTurn, markSneakAttackUsed } from "./sneak-attack.js";
 
-// Cunning Strike (rogue, 2024): give up Sneak Attack d6s for effects. The PHB items hold each effect
-// as its own activity, found by name. The click asks which, rolls the smaller Sneak Attack, then
-// posts each activity's card or, with cunningStrikeAutoSaves, has the GM roll the saves.
+// Cunning Strike (2024): trade Sneak Attack d6s for effects, each a PHB activity found by name.
 
 /** `item` is the granting feature's identifier, `activity` the activity's name, `cost` the dice it uses up. */
 const STRIKES = [

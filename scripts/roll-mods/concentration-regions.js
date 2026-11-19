@@ -14,7 +14,8 @@ function onDeleteEffect(effect) {
   if (!effect.statuses?.has(concentrating)) return;
   const actor = effect.parent;
   const itemUuid = concentrationItemUuid(effect);
-  if (actor?.documentName !== "Actor" || !itemUuid) return;
+  // The effect's flags are the owner's to edit, so the item must be this actor's
+  if (actor?.documentName !== "Actor" || !itemUuid?.startsWith(`${actor.uuid}.Item.`)) return;
   // Recasting the spell begins the new concentration before the old one ends
   for (const other of actor.effects) {
     if (other !== effect && other.active !== false && other.statuses?.has(concentrating) && concentrationItemUuid(other) === itemUuid) return;

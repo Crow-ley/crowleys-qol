@@ -3,7 +3,6 @@ import { setting } from "../util.js";
 
 // Shared by every roll modifier: reading a message's rolls, changing one and saving it.
 
-/** Ready Set Roll Reforged's module id. */
 export const RSR_ID = "rsreforged";
 
 /** Where a message keeps its list of used modifiers. */
@@ -123,10 +122,7 @@ export async function rollBonus(formula, flavor) {
   return roll;
 }
 
-/**
- * `original` with `extra` joined on, the pattern RSR's Add Bonus uses. Keeping the roll's class and
- * options keeps the DC colouring and crit range. Sets _total and _evaluated by hand (Foundry internals).
- */
+/** Join `extra` onto a roll like RSR's Add Bonus. Sets _total and _evaluated (Foundry internals). */
 function joinRoll(original, operator, extra, total) {
   const combined = original.constructor.fromTerms([
     ...original.terms.map(term => foundry.utils.deepClone(term)),
@@ -149,10 +145,7 @@ export async function addBonusToRoll(message, rollIndex, bonus, usedEntry) {
   await saveRolls(message, rolls, usedEntry);
 }
 
-/**
- * Take an evaluated die off one roll and save it. `floor` is the lowest the total may go.
- * The saved entry gets what an undo needs: rollIndex, before, after, afterFormula and removed.
- */
+/** Take an evaluated die off one roll, no lower than `floor`, recording what undo needs. */
 export async function subtractFromRoll(message, rollIndex, die, usedEntry, { floor = null } = {}) {
   const rolls = getRolls(message);
   const original = rolls[rollIndex];
@@ -178,11 +171,7 @@ export async function restoreRoll(message, rollIndex, rollData, entryIndex, chan
   await message.update({ ...rollsUpdate(message, rolls), [USED]: used });
 }
 
-/**
- * Replace the d20 of one roll with a new one and save it. The fresh D20Roll is built from the
- * original's options, so dnd5e applies advantage, Halfling Lucky and Reliable Talent again.
- * `makeEntry({ previous, result, total })` builds the used entry. `bonus` is added after the reroll.
- */
+/** Replace the d20 with a fresh roll, so dnd5e reapplies advantage, Lucky and Reliable Talent. */
 export async function rerollD20(message, rollIndex, makeEntry, { bonus = null } = {}) {
   const rolls = getRolls(message);
   const original = rolls[rollIndex];
@@ -216,12 +205,7 @@ export async function rerollD20(message, rollIndex, makeEntry, { bonus = null } 
   return info;
 }
 
-/**
- * Add advantage (1) or disadvantage (-1) to a posted d20 roll and save it. A normal roll gets a
- * second d20. With the opposite mode already on, the two cancel and the first d20 stands.
- * `makeEntry({ previous, rolled, kept, cancelled })` builds the used entry.
- * Returns that info, or null when the roll already had this mode.
- */
+/** Add advantage or disadvantage to a posted d20. Opposite modes cancel and the first d20 stands. */
 export async function rollModeIntoD20(message, rollIndex, mode, makeEntry) {
   const rolls = getRolls(message);
   const original = rolls[rollIndex];

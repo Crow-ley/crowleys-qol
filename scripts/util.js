@@ -11,7 +11,6 @@ export function setting(key, namespace = MODULE_ID) {
   return cache.get(id);
 }
 
-/** Is `entry` ticked in a multi-select setting? */
 export function ticked(key, entry) {
   const value = setting(key);
   return value instanceof Set ? value.has(entry) : !!value?.includes?.(entry);
@@ -32,10 +31,7 @@ export function escape(text) {
   return foundry.utils.escapeHTML(String(text ?? ""));
 }
 
-/**
- * A single-choice menu laid out like Divine Smite's: one row per option with its detail on the right,
- * a confirm button and Cancel. `intro` is HTML the caller has escaped. Returns the value, or null.
- */
+/** A single-choice menu in Divine Smite's layout. `intro` is escaped HTML. Returns the value or null. */
 export async function pickOption({ title, icon, intro = "", options, confirm, initial = options[0]?.value }) {
   const rows = options.map(option => `<label class="crowleys-qol-strike">
       <input type="radio" name="pick" value="${escape(option.value)}" ${option.value === initial ? "checked" : ""}>

@@ -12,12 +12,7 @@ const DISADVANTAGE = -1;
 /** Creature types Protection from Evil and Good works against. */
 const PFEG_TYPES = ["aberration", "celestial", "elemental", "fey", "fiend", "undead"];
 
-/**
- * One row per mark, matched by its item identifier, or by the PHB item id when the item is gone.
- * on: "target" (attacks against the bearer) or "self" (the bearer's own rolls).
- * activities: matched by any of these activity ids. flagOnly: matched only by our own `mark` flag.
- * keep: the roll spends the mark (flag markSpent) and leaves the effect.
- */
+/** on: "target" for attacks against the bearer. flagOnly: our `mark` flag only. keep: spent by flag. */
 export const MARKS = [
   { key: "faerieFire", identifier: "faerie-fire", id: "phbsplFaerieFire", on: "target", mode: ADVANTAGE, noInvisible: true },
   { key: "guidingBolt", identifier: "guiding-bolt", id: "phbsplGuidingBol", on: "target", mode: ADVANTAGE, once: true },
@@ -100,7 +95,6 @@ export function markOf(effect) {
     || uuids.some(uuid => uuid.includes(`Item.${mark.id}`)))) ?? null;
 }
 
-/** The spell's name for a chip. */
 function spellName(effect) {
   return sourceItem(effect)?.name ?? effect.name ?? "";
 }
@@ -153,10 +147,7 @@ function creatureType(actor) {
   return actor?.system?.details?.type?.value ?? null;
 }
 
-/**
- * Add mark reasons to the reasons of an attack, check or save, and drop the Invisible reasons
- * Faerie Fire cancels. `target` is the one target of an attack, or null.
- */
+/** Mark reasons for an attack, check or save. Faerie Fire drops Invisible reasons. */
 export function addMarkReasons(reasons, actor, target, kind) {
   const added = [];
   const outlined = { self: null, target: null };

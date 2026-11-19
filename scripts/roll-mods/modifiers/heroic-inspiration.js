@@ -4,8 +4,7 @@ import { rerollD20, isSettledD20 } from "../rolls.js";
 
 const IMG = "icons/svg/d20-highlight.svg";
 
-// Heroic Inspiration (2024): reroll any d20 while the sheet's inspiration is on, then turn it off.
-// The whole roll is made again in the same mode. Initiative and death saves are left out.
+// Heroic Inspiration (2024): reroll a d20 while inspiration is on.
 export const heroicInspiration = {
   id: "heroicInspiration",
   rules: ["modern"],

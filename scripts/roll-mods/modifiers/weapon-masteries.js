@@ -6,17 +6,7 @@ import { usedThisTurn, markUsedThisTurn, weaponOf, damageTypeLabel, sizeAbove } 
 import { gapBetween, speakerToken, tokenDocument, tokenCenter, userTargets } from "../distance.js";
 import { askGM, registerSocketHandler, ownSpeaker, tokenFrom } from "../../socket.js";
 
-// Weapon masteries (2024 rules). dnd5e records the mastery an attack used in system.mastery and does
-// nothing more. These buttons go under the attack roll:
-//   Graze   On a miss, damage equal to the attack's ability modifier.
-//   Topple  On a hit, a Con save or Prone.
-//   Cleave  On a hit, attack a second creature next to the first, once per turn.
-//   Slow    On a hit, -10 feet of Speed until your next turn.
-//   Push    On a hit, push a Large or smaller target up to 10 feet.
-//   Nick    A reminder icon only.
-//   Sap, Vex  On a hit, place an effect that advantage.js reads on the next attack and removes.
-// Anything that changes a creature the player doesn't own runs in the GM's browser, which reads the
-// attack message itself and never trusts the numbers it was sent.
+// Weapon masteries (2024). GM-side handlers read the attack themselves and trust no sent numbers.
 
 /** Core Foundry icons, one per mastery. */
 const ICONS = {
@@ -30,7 +20,6 @@ const ICONS = {
   vex: "icons/skills/targeting/crosshair-pointed-orange.webp"
 };
 
-/** CSS class on the Undo button inside a GM note. */
 const UNDO = "crowleys-qol-undo";
 
 /* -------------------------------------------- */
@@ -46,10 +35,7 @@ function masteryName(key) {
   return game.i18n.localize(CONFIG.DND5E.weaponMasteries?.[key]?.label ?? key);
 }
 
-/**
- * The mastery this attack used, or null. dnd5e only records one when the attacker has mastered the
- * weapon. With the npcMasteries setting, an NPC's weapon mastery counts too.
- */
+/** The mastery this attack used. An NPC's weapon mastery counts with npcMasteries. */
 function masteryOf(actor, message) {
   if (!isAttackMessage(message)) return null;
   const roll = getRolls(message).find(isD20);
@@ -71,10 +57,7 @@ function attackResult(roll) {
   return roll.total >= ac ? "hit" : "miss";
 }
 
-/**
- * Should a button that needs a "hit" or a "miss" show for this attack? A player who can't see the
- * result gets every button, so the buttons don't give it away. The GM gets a note with an Undo.
- */
+/** A player who can't see the result gets every button, so they give nothing away. */
 export function showFor(roll, needs) {
   const result = attackResult(roll);
   return result === "unknown" || result === needs || !resultKnown();
@@ -344,10 +327,7 @@ function isMeleeAttack(message, weapon) {
 /*  Slow, Sap and Vex                           */
 /* -------------------------------------------- */
 
-/**
- * Slow, Sap and Vex: on a hit the GM's browser puts an effect on the target (for Vex, the attacker)
- * and the used marker becomes the player's undo button. `marker` is the marker's short text.
- */
+/** Slow, Sap and Vex: the GM places an effect and the player's marker undoes it. */
 function effectMastery(key, marker) {
   const Key = key.capitalize();
   return {
@@ -454,12 +434,7 @@ export const nick = {
 /*  GM side                                     */
 /* -------------------------------------------- */
 
-/**
- * Checks shared by every GM-side mastery request. The request only names a message and a target.
- * Each mastery applies once per attack, remembered by a flag on the attack message. A request on a
- * miss is still carried out, since refusing would tell the player they missed. `missed` makes the
- * handler send the GM a note with an Undo button.
- */
+/** Shared checks for a mastery request. A miss still applies, and `missed` sends the GM an Undo. */
 async function checkRequest(key, { messageId, target }, user) {
   if (!masteryOn(key) || rulesVersion() !== "modern") return null;
   const found = ownSpeaker(messageId, user);
@@ -522,10 +497,7 @@ for (const key of ["slow", "sap", "vex"]) {
   });
 }
 
-/**
- * Put a mastery's effect on `holder`, or start the matching one over. `previous` is the earlier
- * effect's timing for Undo to put back, or null when the effect is new and Undo deletes it.
- */
+/** Place the effect or restart the matching one. `previous` is what Undo puts back. */
 async function placeEffect(holder, effectData, matches) {
   const existing = holder.effects.find(matches);
   const previous = existing
@@ -564,11 +536,7 @@ registerSocketHandler("masteryPush", async (data, user) => {
   if (missed) await noteForGM(message, "push", null);
 });
 
-/**
- * GM side: push `target` straight away from `attacker`, up to `wanted` grid spaces, fewer when a wall
- * is in the way. Returns { spaces, from }, with spaces 0 when every distance was blocked, or null
- * when it couldn't be tried. The old position is also saved on the token for pushBack().
- */
+/** GM side: push up to `wanted` spaces away, fewer at a wall. Saves the old spot for pushBack(). */
 export async function pushToken(attacker, target, wanted) {
   const scene = target.parent;
   // Walls are checked on the canvas, so the GM has to be looking at that scene
@@ -607,10 +575,7 @@ export async function pushToken(attacker, target, wanted) {
   return { spaces: 0, from: from0 };
 }
 
-/**
- * GM side: move a pushed token back to `from`. A used entry sits on a message its author can edit,
- * so `from` must match the spot pushToken() saved on the token. `trusted` skips that for a GM's note.
- */
+/** `from` must match the spot pushToken() saved, since a used entry is player-editable. */
 export async function pushBack(uuid, from, { trusted = false } = {}) {
   const token = typeof uuid === "string" ? await fromUuid(uuid) : null;
   if (token?.documentName !== "Token" || !from) return false;
@@ -636,11 +601,7 @@ async function announce(message, text) {
 /*  GM notes and Undo                           */
 /* -------------------------------------------- */
 
-/**
- * Whisper the GMs that a mastery was used on the wrong result (Graze on a hit, the others on a
- * miss), or with `applied` that it was used and can be undone. `undo` says how to take it back
- * (see undoMastery), or is null.
- */
+/** Whisper the GMs a mastery note with an Undo, for a wrong result or with `applied`. */
 async function noteForGM(attack, key, undo, { applied = false, target = "" } = {}) {
   const roll = getRolls(attack).find(isD20);
   const actor = ChatMessage.getSpeakerActor(attack.speaker);
@@ -663,10 +624,7 @@ async function noteForGM(attack, key, undo, { applied = false, target = "" } = {
   if (undo && note) await attack.setFlag(MODULE_ID, `undoNote.${key}`, note.id);
 }
 
-/**
- * Carry out a note's Undo, from the GM's button or the player's marker. Only a note a GM's browser
- * wrote counts: anyone can post a chat message with these flags.
- */
+/** Undo from a note. Only one a GM wrote counts. */
 async function runNoteUndo(note) {
   const flags = note?.flags?.[MODULE_ID];
   if (!flags?.undo || flags.undone || !note.author?.isGM) return;
@@ -731,7 +689,6 @@ async function undoMastery(undo) {
   }
 }
 
-/** The GM clicked Undo on a note. */
 async function onUndoClick(button) {
   if (!game.user.isGM) return;
   const note = game.messages.get(button.closest("[data-message-id]")?.dataset.messageId);
@@ -746,10 +703,7 @@ async function onUndoClick(button) {
   }
 }
 
-/**
- * Graze and Cleave run in the player's browser, so the active GM's browser checks their chat cards
- * as they appear: a Graze on an attack that hit, or a Cleave after a first attack that missed.
- */
+/** Graze and Cleave run on the player's browser, so the GM checks their results here. */
 async function checkPlayerMastery(message) {
   if (!game.users.activeGM?.isSelf) return;
   const flags = message.flags?.[MODULE_ID];
@@ -770,12 +724,7 @@ export function initMasteryNotes() {
   onPageClick(`.${UNDO}`, onUndoClick);
 }
 
-/**
- * Effect timing for "until the start (or end) of your next turn". Foundry v14 ends an effect on the
- * turn of the combatant in start.combatant once its duration has passed. "turnEnd" uses two turns:
- * with the attacker last in the order, a new round can count one turn before their turn has ended.
- * Outside combat it lasts one turn of world time.
- */
+/** Ends at the actor's next turnStart or turnEnd. turnEnd needs 2 turns: a new round can count one early. */
 export function untilYourNextTurn(actor, expiry) {
   const combat = game.combats?.find(c => c.started && c.getCombatantsByActor?.(actor)?.length);
   const combatant = combat?.getCombatantsByActor(actor)[0];

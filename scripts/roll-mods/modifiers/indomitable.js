@@ -3,8 +3,7 @@ import { setting } from "../../util.js";
 import { rerollD20, isSavingThrow, rollTarget, sourceOf } from "../rolls.js";
 import { changeSpent } from "../items.js";
 
-// Indomitable (fighter, 2024): reroll a failed save with a bonus equal to the Fighter level.
-// Shown on a failed save, or on one with no DC. The whole save is rolled again in the same mode.
+// Indomitable (2024): reroll a failed save plus the Fighter level.
 export const indomitable = {
   id: "indomitable",
   rules: ["modern"],

@@ -12,12 +12,7 @@ import { recklessReasons, asksReckless, onRecklessRoll } from "./modifiers/reckl
 import { onStudiedRoll } from "./modifiers/aimed-attacks.js";
 import { brutalReasons, asksBrutal, linkBrutal } from "./modifiers/brutal-strike.js";
 
-// Advantage engine (How and Why 7j to 7n): gives d20 rolls the advantage, disadvantage and bonuses
-// the rules call for where dnd5e 6 leaves them out.
-//   1. dnd5e.preRollD20TestV2 works out the reasons and sets the roll's advantage options.
-//   2. The reasons are saved in roll.options["crowleys-qol"], which the chat message keeps.
-//   3. The roll dialog shows each reason as a chip. A click turns it off for this roll.
-//   4. The chat card shows the reasons under the roll.
+// Advantage engine (How and Why 7j to 7n): reasons set on dnd5e.preRollD20TestV2, shown as chips.
 
 const ADVANTAGE = 1;
 const DISADVANTAGE = -1;
@@ -52,10 +47,7 @@ const CARD_ROW = "crowleys-qol-card-chips";
 /*  Small helpers                               */
 /* -------------------------------------------- */
 
-/**
- * Does the actor have this condition? dnd5e's hasConditionEffect rules: immunity wins, and
- * "exhaustion-3" means level 3 or higher.
- */
+/** dnd5e's hasConditionEffect rules: immunity wins, "exhaustion-3" means level 3 or more. */
 function has(actor, status) {
   if (!actor) return false;
   const [id, level] = status.split("-");
@@ -77,10 +69,7 @@ function ruleKey(status) {
   return status.split("-")[0];
 }
 
-/**
- * The creatures grappling this actor, from each Grappled effect's origin (dnd5e's Grapple activity
- * sets it). A status set from the token HUD has none, so its grappler is null.
- */
+/** From each Grappled effect's origin. A status set from the token HUD has none (null). */
 function grapplers(actor) {
   const found = [];
   for (const effect of actor.appliedEffects ?? actor.effects ?? []) {
@@ -96,7 +85,6 @@ function grapplers(actor) {
   return found;
 }
 
-/** Our Sap or Vex effects on the actor. */
 function masteryEffects(actor, key) {
   return (actor?.effects ?? []).filter(effect => effect.getFlag?.(MODULE_ID, "mastery") === key && effect.active !== false && !effect.disabled);
 }
@@ -112,10 +100,7 @@ function isDodging(actor) {
   return ![...(CONFIG.DND5E.conditionEffects?.noMovement ?? [])].some(status => has(actor, status));
 }
 
-/**
- * The attacker's token. An unlinked actor knows its own. A linked actor can have several, so the
- * one this user has selected wins, then the first on the scene being viewed.
- */
+/** An unlinked actor's own token, else this user's selected one, else the first on the scene. */
 function attackerToken(actor) {
   if (!actor) return null;
   if (actor.isToken) return actor.token ?? null;
@@ -144,11 +129,7 @@ function isRangedAttack(activity, mode) {
   return type.startsWith("r");
 }
 
-/**
- * How far this attack reaches, as { normal, long, units }, or null with nothing to measure (Self).
- * A weapon reads its own range unless the activity overrides it. Melee is reach, or 5 feet.
- * Touch counts as 5 feet.
- */
+/** { normal, long, units }, or null for Self. Melee is reach or 5 ft, Touch is 5 ft. */
 function attackRange(activity, mode) {
   if (!activity) return null;
   const ranged = isRangedAttack(activity, mode);
@@ -185,10 +166,7 @@ function sharpshooterApplies(actor, activity) {
   return ruleOn("sharpshooter") && activity?.item?.type === "weapon" && !!featureItem(actor, "sharpshooter");
 }
 
-/**
- * Pack Tactics: the first ally within 5 feet of the target that isn't Incapacitated or dead. An ally
- * has the attacker's disposition, isn't the attacker or the target and isn't hidden.
- */
+/** Pack Tactics: an able ally within 5 ft of the target, other than the attacker. */
 function packAlly(token, target) {
   if (!token?.parent || target.parent !== token.parent) return null;
   for (const other of token.parent.tokens) {
@@ -200,11 +178,7 @@ function packAlly(token, target) {
   return null;
 }
 
-/**
- * The first enemy within 5 feet of a ranged attacker, or null: opposite disposition, not hidden,
- * Invisible, Hiding, Incapacitated or dead. Crossbow Expert ignores this with a crossbow (2024) or
- * any ranged weapon (2014), and 2024 Spell Sniper with a spell.
- */
+/** An able, visible enemy within 5 ft of a ranged attacker, unless Crossbow Expert or Spell Sniper applies. */
 function nearbyFoe(actor, token, activity) {
   if (!token?.parent) return null;
   const { FRIENDLY, HOSTILE } = CONST.TOKEN_DISPOSITIONS;
@@ -233,24 +207,14 @@ function nearbyFoe(actor, token, activity) {
 /*  Working out the reasons                     */
 /* -------------------------------------------- */
 
-/**
- * The reasons an attack roll gets advantage or disadvantage. A reason is { key, mode, who, ... }:
- *   key   The rule's key in the setting, or "sap" / "vex".
- *   mode  1 advantage, -1 disadvantage, 0 for a chip that changes neither.
- *   who   Which kind of chip it is: self, target, mastery, range, foe, crit, pack, feat, mark, offer,
- *         reckless, brutal, ac5e, aura, courage, immune, potent or dice.
- * Other fields carry what the chip's text needs (status, target, distance) and what the roll uses
- * up (effect: a uuid deleted after the attack; consume: "hiding").
- * `target` is the one targeted token or null. `token` is the attacker's, found if not given.
- */
+/** Reasons as { key, mode, who, ... }: mode 1 advantage, -1 disadvantage, 0 a chip only. */
 function attackReasons(actor, target, ability, { activity = null, mode = null, token = undefined } = {}) {
   const reasons = [];
   const self = (status, mode) => {
     if (ruleOn(ruleKey(status)) && has(actor, status)) reasons.push({ key: ruleKey(status), mode, who: "self", status });
   };
 
-  // dnd5e defines these "disadvantage on attack rolls" lists and never reads them: Poisoned, legacy
-  // Exhaustion 3, and Heavily Encumbered on physical attacks
+  // dnd5e defines these attack disadvantage lists but never reads them
   for (const status of CONFIG.DND5E.conditionEffects?.attackDisadvantage ?? []) self(status, DISADVANTAGE);
   if (CONFIG.DND5E.abilities?.[ability]?.type === "physical") {
     for (const status of CONFIG.DND5E.conditionEffects?.physicalAttackDisadvantage ?? []) {
@@ -384,10 +348,7 @@ export function auraBonus(paladin) {
   return Math.max(1, paladin.system.abilities?.cha?.mod ?? 0);
 }
 
-/**
- * How much of the roller's own aura dnd5e already put in the roll. The PHB item's "Protected" effect
- * adds @abilities.cha.mod to the owning paladin's saves (system.bonuses.abilities.save).
- */
+/** The paladin's own aura bonus that dnd5e's "Protected" effect already added. */
 function ownAuraInRoll(actor) {
   for (const effect of actor.appliedEffects ?? []) {
     if (effect.parent?.system?.identifier !== AURA) continue;
@@ -404,11 +365,7 @@ function aurasAround(actor, identifier) {
   return aurasAroundToken(attackerToken(actor), identifier);
 }
 
-/**
- * Every paladin whose aura this token stands in, as { paladin, token, feature }: a token on the scene
- * with the same disposition whose actor has the feature and isn't Incapacitated or dead, within its
- * reach. A paladin is always inside their own aura.
- */
+/** Paladins whose aura this token stands in, as { paladin, token, feature }. */
 export function aurasAroundToken(token, identifier) {
   const found = [];
   if (!token?.parent) return found;
@@ -425,10 +382,7 @@ export function aurasAroundToken(token, identifier) {
   return found;
 }
 
-/**
- * Frightened disadvantage on an attack or check. In a 2024 Aura of Courage it becomes a chip that
- * says why it does nothing. The Frightened effect itself stays on the creature.
- */
+/** In a 2024 Aura of Courage the Frightened disadvantage becomes an empty chip. */
 function frightenedReasons(actor) {
   if (!ruleOn("frightened")) return [];
   const frightened = has(actor, "frightened");
@@ -446,10 +400,7 @@ function frightenedReasons(actor) {
   return frightened ? [{ key: "frightened", mode: DISADVANTAGE, who: "self", status: "frightened" }] : [];
 }
 
-/**
- * Does the activity that asked for this save give Frightened on a failure? dnd5e's save button rolls
- * with message system.origin set to the activity's card. Read synchronously: the hook can't wait.
- */
+/** Does the save's activity give Frightened on a failure? Read synchronously. */
 function frightensOnFail(message) {
   const originId = message?.data?.system?.origin;
   const origin = originId ? game.messages?.get(originId) : null;
@@ -541,10 +492,7 @@ function applyReasons(options) {
   options.disadvantage = !!data.base?.disadvantage || active.some(reason => reason.mode < 0);
 }
 
-/**
- * Put the bonus formulas of the reasons that are on into a roll config's parts. data.parts remembers
- * what we added, so this can run again after a chip is clicked.
- */
+/** Bonus formulas of the reasons that are on. data.parts tracks ours, so this can run again. */
 function applyParts(roll) {
   const data = roll?.options?.[MODULE_ID];
   if (!data) return;
@@ -623,11 +571,7 @@ function onPreDamage(config) {
   applyParts(roll);
 }
 
-/**
- * Thrown or melee, picked from the distance (setting autoThrown). A weapon with the Thrown property
- * and a melee mode gets Thrown when the one target is out of reach, and its melee mode when in reach.
- * Returns the mode to use, or null to leave it.
- */
+/** Thrown when the one target is out of reach, melee when in reach (setting autoThrown). */
 function pickAttackMode(activity, current) {
   if (!setting("autoThrown")) return null;
   const item = activity?.item;
@@ -688,10 +632,7 @@ function setAdvantageMode(options, config) {
     : disadvantage && !advantage ? ADV_MODE.DISADVANTAGE : ADV_MODE.NORMAL;
 }
 
-/**
- * dnd5e.postBuildAttackRollConfig: the attack dialog rebuilt its rolls. When the attack mode changed,
- * the range rules may too, so the reasons are worked out again, keeping what the player clicked.
- */
+/** The attack mode changed in the dialog, so the range reasons are redone, keeping clicks. */
 function onPostBuildAttack(process, config, index, { app } = {}) {
   if (!app) return;
   const source = app.config?.rolls?.[index];
@@ -723,11 +664,7 @@ function onPostBuildAttack(process, config, index, { app } = {}) {
   }, 0);
 }
 
-/**
- * dnd5e.postD20TestRollConfiguration: the rolls are built and not yet rolled. "once" effects are used
- * up, and a roll that auto-fails or auto-crits gets its own evaluate() wrapped. dnd5e has no hook
- * between evaluating and posting.
- */
+/** Use up "once" effects and wrap evaluate() for rolls that auto-fail or auto-crit. */
 function onPostConfiguration(rolls) {
   consumeOnce(rolls).catch(err => console.error(`${MODULE_ID} | using up an AC5E "once" effect failed`, err));
   for (const roll of rolls ?? []) {
@@ -745,10 +682,7 @@ function onPostConfiguration(rolls) {
   }
 }
 
-/**
- * Turn a hit against a known AC into a Critical Hit by lowering the roll's criticalSuccess threshold
- * to what the d20 rolled. dnd5e and RSR both read it. A miss or a natural 1 is left alone.
- */
+/** A hit against a known AC becomes a Critical Hit. A miss or natural 1 is left alone. */
 function forceCrit(roll) {
   const reason = roll.options?.[MODULE_ID]?.reasons?.find(reason => reason.who === "crit" && !reason.off);
   if (!reason || roll.isCritical || roll.isFumble) return;
@@ -847,7 +781,6 @@ function auraTooltip(reason) {
   return text(reason.own ? "AuraOwnWhy" : "AuraWhy", values);
 }
 
-/** Chip or hover text for a damage dice feat. */
 function diceText(reason, kind) {
   const label = CONFIG.DND5E.damageTypes?.[reason.damageType]?.label;
   const type = label ? game.i18n.localize(label) : reason.damageType ?? "";
@@ -915,7 +848,6 @@ function chipTooltip(reason) {
   return text(reason.mode > 0 ? "Advantage" : "Disadvantage", { why });
 }
 
-/** Hover text for a mark. */
 function markTooltip(reason) {
   const values = { spell: reason.spell ?? "", target: reason.target ?? "", by: reason.guard ?? reason.by ?? "" };
   if (reason.outlinedSelf) return text("MarkOutlinedWhy", values);
@@ -940,7 +872,6 @@ function markTooltip(reason) {
   return parts.join(" ");
 }
 
-/** Text for the "fails automatically" chip. */
 function failText(fail) {
   return text("AutoFail", { condition: conditionName(fail.status) });
 }
@@ -1049,7 +980,6 @@ function toggleReason(app, index) {
   }).catch(() => {});
 }
 
-/** Called from main.js during "init". */
 export function initAdvantage() {
   Hooks.on("dnd5e.preRollD20TestV2", guard("advantage reasons", onPreRoll));
   Hooks.on("dnd5e.postD20TestRollConfiguration", guard("automatic save failure", onPostConfiguration));

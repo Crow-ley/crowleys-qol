@@ -2,9 +2,7 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { setting, escape, guard, pickOption } from "../util.js";
 import { getRolls, rulesVersion } from "./rolls.js";
 
-// Feats that change damage dice before they are rolled (How and Why 7za):
-// Great Weapon Fighting (min3), Thrown Weapon Fighting (+2), Elemental Adept (min2, ignores resistance), Healer (r1).
-// advantage.js calls damageDiceReasons() from dnd5e.preRollDamageV2, so each is a chip in the damage dialog.
+// Dice modifiers before a damage roll (How and Why 7za), shown as chips in the damage dialog.
 
 /** Damage types Elemental Adept can pick. */
 const ADEPT_TYPES = ["acid", "cold", "fire", "lightning", "thunder"];
@@ -15,7 +13,6 @@ const IGNORE_RESISTANCE = `${MODULE_ID}-ignoreResistance`;
 /** Feat items being asked about, so one roll doesn't open two dialogs. */
 const asking = new Set();
 
-/** The actor's items with this identifier. */
 function featsOf(actor, identifier) {
   return [...(actor?.identifiedItems?.get(identifier) ?? [])];
 }
@@ -126,10 +123,7 @@ export function inheritDice(message, roll) {
   applyDice(roll, activeReasons(getRolls(message)));
 }
 
-/**
- * dnd5e.preCalculateDamage: resistance to an Elemental Adept type doesn't count. RSR's apply
- * buttons pass no source message, which is why the roll carries a property.
- */
+/** Elemental Adept ignores resistance. RSR passes no message, so the roll carries a property. */
 function onPreCalculate(actor, damages, options) {
   if (!setting("elementalAdeptEnabled")) return;
   const marked = prop => prop?.has?.(IGNORE_RESISTANCE) || (Array.isArray(prop) && prop.includes(IGNORE_RESISTANCE));
@@ -221,7 +215,6 @@ function onRenderItemSheet(app, html) {
   tab.append(set);
 }
 
-/** Called from main.js during "init". */
 export function initDamageDice() {
   Hooks.on("dnd5e.postDamageRollConfiguration", guard("damage dice", rolls => {
     const reasons = activeReasons(rolls);

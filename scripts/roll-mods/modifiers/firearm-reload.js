@@ -2,12 +2,7 @@ import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import { isAttackMessage, addUsedEntry } from "../rolls.js";
 
-// Firearm reload (both rules, How and Why 7u): a reload icon under the newest attack made with a
-// firearm that has shots spent. Two kinds of weapon count:
-//   - dnd5e's Reload or Firearm property with item uses (the DMG firearms). The click runs the
-//     weapon's own Reload activity, Shift for the bonus action one, or refills the uses directly.
-//   - Steinhardt's Guide Barrel or Artillery weapons, only while that module is on. The click opens
-//     its own reload, or with reloadWithoutAmmo sets its emptyBarrels flag to 0.
+// Firearm reload (How and Why 7u): an icon under the newest attack of a gun with shots spent.
 
 const SGEH_ID = "sgeh-monkeydm";
 const IMG = "icons/weapons/ammunition/ammunition-bullets-round.webp";
@@ -49,7 +44,6 @@ function isShotCard(message) {
   return message.type === "usage" && !!message.system?.activity?.type && message.system.activity.type !== "attack";
 }
 
-/** The newest card that fired this weapon. */
 function latestShotWith(item) {
   const messages = game.messages.contents;
   const stop = Math.max(0, messages.length - LOOKBACK);

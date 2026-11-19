@@ -3,9 +3,7 @@ import { setting } from "../../util.js";
 import { isDamageMessage, addRollToMessage, sourceOf, rolledEntry } from "../rolls.js";
 import { rollExtraDamage, isMeleeWeaponHit, knownMiss, damageTargets, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
 
-// Divine Smite (paladin, 2024): a level 1 spell cast after a melee hit. 2d8 radiant, +1d8 per slot
-// level above 1st, +1d8 against a Fiend or Undead. The button adds it to the weapon's damage roll,
-// so a critical hit doubles it, and spends the chosen slot.
+// Divine Smite (2024): smite dice into the weapon's damage roll, spending the chosen slot.
 
 /** A Bonus Action spell: once per turn in combat. */
 const TURN_FLAG = "divineSmiteTurn";
@@ -55,10 +53,7 @@ function smiteDice(level, unholy) {
   return 2 + (level - 1) + (unholy ? 1 : 0);
 }
 
-/**
- * Every way to pay for a smite now, as { key, level, label, spend }: the free Paladin's Smite use,
- * each spell slot level with a slot left, and Pact Magic.
- */
+/** Ways to pay now: the free Paladin's Smite use, spell slots and Pact Magic. */
 function smiteOptions(actor, spell) {
   const options = [];
 

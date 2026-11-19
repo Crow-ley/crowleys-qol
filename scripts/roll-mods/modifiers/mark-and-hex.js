@@ -5,9 +5,7 @@ import { dieFromScale } from "../dice.js";
 import { featureItem } from "../items.js";
 import { rollExtraDamage, isAttackDamage, knownMiss, damageTargets, concentratingOn, hasEffectFrom } from "../damage-bonus.js";
 
-// Hunter's Mark and Hex (2024): a die on every attack hit against the creature the spell was cast
-// on. The PHB spells roll it on its own card. This adds it to the hit's own damage roll while the
-// caster concentrates. With a known target, only if it carries this caster's effect.
+// Hunter's Mark and Hex dice into the hit's roll while concentrating, on the marked target.
 function concentrationDamage({ id, identifier, status, type, setting: key, i18n, die }) {
   return {
     id,

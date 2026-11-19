@@ -1,31 +1,27 @@
 import { MODULE_ID } from "../constants.js";
 
-// Extra rolls made from an activity's card after it was used: another ray, another dart, an orb's leap.
+// Using activities without dialogs, and extra rolls from a card that was already used.
 
-/**
- * Use an activity with no dialog. RSR's preUseActivity hook opens dnd5e's cast dialog for every
- * leveled spell, so keepQuiet() closes it again for uses marked here.
- */
+/** Use an activity with no dialog. RSR reopens the cast dialog for leveled spells, so keepQuiet() closes it. */
 export function useQuietly(activity, usage = {}, message = {}) {
   return activity.use({ ...usage, [MODULE_ID]: { quiet: true } }, { configure: false }, message);
 }
 
-/** dnd5e.preUseActivity handler. Registered on "ready", after every module's own "init" hooks. */
+/** Usage that spends nothing, places no area and begins no concentration. */
+export function freeUse() {
+  return { consume: false, create: { measuredTemplate: false }, concentration: { begin: false } };
+}
+
+// Registered on "ready" so it runs after RSR's own init-time hook
 export function keepQuiet(activity, usage, dialog) {
   if (usage?.[MODULE_ID]?.quiet && dialog) dialog.configure = false;
 }
 
-/** Called from main.js during "init". */
 export function initQuietUse() {
   Hooks.once("ready", () => Hooks.on("dnd5e.preUseActivity", keepQuiet));
 }
 
-/**
- * Roll attack and damage once (damage only for an activity with no attack), linked to the card by
- * system.origin. Uses the activity's own rollAttack and rollDamage, so nothing is spent and no
- * dialog opens. Alt gives advantage, Ctrl disadvantage.
- * `damage` is extra damage config, `flags` go on the new messages, `targets` replace the user's own. False when nothing was rolled.
- */
+/** Another attack and damage linked to the card, spending nothing. Alt advantage, Ctrl disadvantage. */
 export async function rollFromCard(usage, { event, damage = {}, flags, targets } = {}) {
   // The scaled activity knows the slot level the spell was cast with
   const activity = usage.getAssociatedActivity?.({ scaled: true });

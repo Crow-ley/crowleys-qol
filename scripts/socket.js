@@ -1,8 +1,7 @@
 import { MODULE_ID, I18N } from "./constants.js";
 import { tokenDocument } from "./roll-mods/distance.js";
 
-// GM queries: a player's browser asks the active GM's browser to change something the player doesn't own.
-// Foundry's User#query stamps the real sender, so `user` in a handler is verified.
+// GM queries through User#query, which stamps the real sender.
 
 /** Action name to handler(data, user). Returning false refuses; returning nothing counts as done. */
 const HANDLERS = new Map();

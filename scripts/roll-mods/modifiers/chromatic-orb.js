@@ -3,9 +3,7 @@ import { setting } from "../../util.js";
 import { isDamageMessage, addUsedEntry, sourceOf } from "../rolls.js";
 import { rollFromCard } from "../card-rolls.js";
 
-// Chromatic Orb leap (2024): when two or more of the orb's d8s match, it leaps to another creature
-// with a new attack and damage roll, as many times as the slot level. The player targets the new
-// creature, then clicks. dnd5e reuses the damage type picked for the first orb.
+// Chromatic Orb (2024): matching d8s let it leap to a new target, up to the slot level.
 export const chromaticOrb = {
   id: "chromaticOrbLeap",
   rollType: "damage",

@@ -11,13 +11,7 @@ import { isAttackDamage, knownMiss, weaponOf } from "../damage-bonus.js";
 import { inspirationEffect, resolveDieFormula, knownDie } from "./bardic-inspiration.js";
 import { shownChange } from "./shield.js";
 
-// Combat Inspiration (Valor bard, both rules; How and Why 7zc): two more ways to spend a held
-// Bardic Inspiration die.
-//   Defense: a reaction on an attack against the holder. The GM side rolls the die, adds it to the
-//            saved AC like Shield and removes the effect. No undo: the die is spent.
-//   Offense: a button under the holder's own damage adds the die as a new roll of the hit's type,
-//            never doubled on a Critical Hit (the owner's choice), then removes the effect.
-// The buttons hide only when the giving bard is known and has no Combat Inspiration.
+// Combat Inspiration (Valor bard, How and Why 7zc): Defense raises AC, Offense adds the die to damage.
 
 const IDENTIFIER = "combat-inspiration";
 
@@ -188,10 +182,7 @@ function combatDie(actor) {
   return effect;
 }
 
-/**
- * The bard who gave the effect. dnd5e's effects tray records the bard's activity in system.origin,
- * older effects carry the bard's item in `origin`. Compendium uuids lead nowhere.
- */
+/** The giving bard, from system.origin (effects tray) or `origin` (older effects). */
 function giverOf(effect) {
   const origin = effect.system?.origin ?? {};
   const uuids = [origin.actor, origin.item, origin.activity, effect._stats?.duplicateSource, effect.origin];

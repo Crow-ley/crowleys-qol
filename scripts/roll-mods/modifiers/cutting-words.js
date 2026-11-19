@@ -8,12 +8,7 @@ import { dieFromScale, normalizeDie, promptForDie } from "../dice.js";
 import { findLinkedItem, changeSpent } from "../items.js";
 import { rollerOf, reactorsNear, nearestToken, inReach, isHostile, cannotReact } from "../reactions.js";
 
-// Cutting Words (Lore bard, both rules), a reaction (How and Why 7o): take a Bardic Inspiration die
-// off the attack roll, ability check or damage roll of a hostile creature within 60 feet.
-//   2024: only on a roll that succeeds. A player who can see it failed gets no button. One who can't
-//         tell gets it and the use is spent either way, so the button never gives the result away.
-//   2014: any of those rolls. Creatures immune to Charmed are immune to it.
-// The GM's browser rolls the die. On damage it comes off the biggest damage roll, never below 0.
+// Cutting Words (Lore bard, How and Why 7o): a Bardic Inspiration die off a hostile creature's roll.
 
 const IDENTIFIER = "cutting-words";
 const RANGE = 60;

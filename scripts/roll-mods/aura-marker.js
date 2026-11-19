@@ -4,10 +4,7 @@ import { rulesVersion } from "./rolls.js";
 import { featureItem } from "./items.js";
 import { AURA, COURAGE, auraBonus, aurasAroundToken } from "./advantage.js";
 
-// Aura markers (How and Why 7p): a token effect on every creature standing in a paladin's aura.
-//   protection  No changes. The save bonus is still worked out when the save is rolled.
-//   courage     Adds Frightened to the creature's condition immunities (2024 rules).
-// Only the active GM's browser places and removes markers.
+// Aura markers (How and Why 7p): token effects for creatures in a paladin's aura, placed by the active GM.
 
 /** Token fields that move a token or change who its allies are. */
 const TOKEN_KEYS = ["x", "y", "elevation", "width", "height", "disposition", "actorLink", "actorId"];
@@ -31,7 +28,6 @@ const IMAGES = {
 
 const APPLY_ANYWAY = "crowleys-qol-apply-anyway";
 
-/** Is this browser the one that places markers? */
 function isMarkerGM() {
   return !!game.users.activeGM?.isSelf;
 }
@@ -49,7 +45,6 @@ function hasAura(actor) {
   return !!(featureItem(actor, AURA) ?? featureItem(actor, COURAGE));
 }
 
-/** Our marker effects on an actor. */
 function markerEffects(actor) {
   return (actor?.effects ?? []).filter(effect => effect.getFlag?.(MODULE_ID, "auraMarker"));
 }
@@ -87,10 +82,7 @@ function auraFor(token) {
   return { protection, courage };
 }
 
-/**
- * The markers each actor on this scene should have, as a Map of actor to { protection, courage }.
- * A linked actor with several tokens gets the best among them. No entry means no markers.
- */
+/** Map of actor to { protection, courage }. A linked actor gets its best token's. */
 function wantedMarkers(scene) {
   const wanted = new Map();
   if (!markersOn() || !scene) return wanted;
@@ -243,12 +235,7 @@ function onItemChange(item) {
   if (actor?.documentName === "Actor" && AURA_ITEMS.has(item.system?.identifier)) scheduleActor(actor);
 }
 
-/**
- * preCreateActiveEffect: dnd5e applies effects without looking at condition immunities, so a new
- * Frightened effect on a creature carrying our Courage marker is refused here, on the browser of
- * whoever applies it. An effect that is only Frightened isn't created. One that does more loses the
- * status. Returning false stops the creation.
- */
+/** dnd5e ignores condition immunities, so Frightened is refused here for a Courage-marked creature. */
 function onPreCreateEffect(effect, data, options, userId) {
   if (userId !== game.user.id) return;
   // "Apply anyway" creates the effect with this option
@@ -285,10 +272,7 @@ async function announceImmune(actor, original, marker, refused) {
   });
 }
 
-/**
- * The change an effect applied anyway carries: it takes Frightened back out of the immunities while
- * it lasts. Priority 100 makes it run after the marker's "add".
- */
+/** Applied anyway: priority 100 runs after the marker's "add". */
 const OVERRIDE = { key: "system.traits.ci.value", type: "subtract", value: "frightened", priority: 100 };
 
 /** Does this effect look like the one the chat line is about? Same name and origin. */
@@ -296,10 +280,7 @@ function sameEffect(effect, data) {
   return effect.name === data.name && (effect.origin ?? null) === (data.origin ?? null);
 }
 
-/**
- * "Apply anyway" was clicked by the GM or one of the creature's owners. A refused effect is created
- * as it was asked for. A stripped one gets Frightened back. Nothing happens twice.
- */
+/** Recreate the refused effect, or give a stripped one Frightened back. */
 async function onApplyAnyway(button) {
   const message = game.messages.get(button.closest("[data-message-id]")?.dataset.messageId);
   const info = message?.getFlag(MODULE_ID, "frightenedRefused");
@@ -367,7 +348,6 @@ function onSettingChange(changed) {
   if (!markersOn()) clearOrphans().catch(err => console.error(`${MODULE_ID} | clearing aura markers failed`, err));
 }
 
-/** Called from main.js during "init". */
 export function initAuraMarker() {
   Hooks.once("ready", () => {
     if (!isMarkerGM()) return;

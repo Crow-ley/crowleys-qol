@@ -6,10 +6,7 @@ import { sharesTurn } from "./initiative-groups.js";
 
 // Shared by every button that adds to a weapon or attack damage roll.
 
-/**
- * Roll extra damage dice, ready for addRollToMessage(). The roll copies the damage roll's critical
- * state, so dnd5e doubles its dice on a crit. `type` defaults to the damage roll's own type.
- */
+/** Extra dice with the damage roll's type and critical state, for addRollToMessage(). */
 export async function rollExtraDamage(actor, message, rollIndex, formula, { type, flavor } = {}) {
   const baseRoll = getRolls(message)[rollIndex];
   type ??= baseRoll.options.type;
@@ -105,10 +102,7 @@ export function concentratingOn(actor, identifier) {
   return null;
 }
 
-/**
- * Does this target carry an effect with `status` that this caster put on it with `item`? dnd5e marks
- * such effects with flags.dnd5e.dependentOn (the concentration effect) and system.origin.activity.
- */
+/** Does the target carry this caster's `status` effect from `item`? Matched by dependentOn or origin. */
 export function hasEffectFrom(target, status, actor, item) {
   const concentration = new Set([...(actor.concentration?.effects ?? [])].map(effect => effect.uuid));
   return target.effects.some(effect => {

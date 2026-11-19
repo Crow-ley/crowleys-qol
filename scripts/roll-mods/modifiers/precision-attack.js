@@ -4,8 +4,7 @@ import { getRolls, rollBonus, addBonusToRoll, isAttackMessage, rollTarget, sourc
 import { dieFromScale, promptForDie } from "../dice.js";
 import { findLinkedItem, changeSpent } from "../items.js";
 
-// Precision Attack (Battle Master, 2024): add a Superiority Die to a missed attack. The die is
-// always spent. Shown on a miss against a known AC or with no AC, never on a natural 1 or 20.
+// Precision Attack (2024): a Superiority Die on a missed attack, never on a natural 1 or 20.
 export const precisionAttack = {
   id: "precisionAttack",
   rules: ["modern"],

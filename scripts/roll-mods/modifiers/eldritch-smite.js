@@ -10,7 +10,6 @@ import { featureItem, enchantedBy } from "../items.js";
 
 const IDENTIFIER = "eldritch-smite";
 const PACT_BLADE = "pact-of-the-blade";
-/** Actor flag: the turn Eldritch Smite was used. */
 const TURN_FLAG = "eldritchSmiteTurn";
 
 function on() {
@@ -27,10 +26,7 @@ function isMeleeWeapon(weapon) {
   return String(weapon?.system?.type?.value ?? "").endsWith("M") && weapon.system?.identifier !== "unarmed-strike";
 }
 
-/**
- * The weapon bonded by Pact of the Blade's enchantment. With no weapon bonded that way any melee
- * weapon counts, since the player may track the bond by hand.
- */
+/** Bonded by Pact of the Blade, or any melee weapon when none is. */
 function isPactWeapon(actor, weapon) {
   if (!weapon) return false;
   if (enchantedBy(weapon, PACT_BLADE)) return true;
@@ -159,7 +155,6 @@ registerSocketHandler("eldritchSmiteUndo", async ({ messageId, index }, user) =>
   await message.update({ [USED]: used });
 });
 
-/** dnd5e's Prone condition icon. */
 function proneIcon() {
   const status = CONFIG.statusEffects?.find?.(effect => effect.id === "prone");
   return status?.img ?? CONFIG.DND5E?.conditionTypes?.prone?.img ?? "icons/svg/falling.svg";

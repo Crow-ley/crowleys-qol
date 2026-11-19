@@ -6,8 +6,7 @@ import {
 import { dieFromScale, promptForDie } from "../dice.js";
 import { findLinkedItem, changeSpent } from "../items.js";
 
-// Peerless Skill (Lore bard 14, 2024): add the Bardic Inspiration die to a failed check or attack.
-// Spends a use like Tactical Mind does: only on a success, or refundable with no DC.
+// Peerless Skill (Lore bard 14, 2024): Bardic Inspiration die on a failed check or attack.
 export const peerlessSkill = {
   id: "peerlessSkill",
   rules: ["modern"],

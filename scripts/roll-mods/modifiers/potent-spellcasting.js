@@ -1,9 +1,7 @@
 import { setting } from "../../util.js";
 import { rulesVersion } from "../rolls.js";
 
-// Potent Spellcasting (cleric and druid, 2024; How and Why 7z): the Wisdom modifier on damage from
-// the class's cantrips, which the PHB items leave to the player. advantage.js adds it as a damage
-// part from dnd5e.preRollDamageV2, with a chip in the damage dialog.
+// Potent Spellcasting (How and Why 7z): Wisdom modifier on cleric and druid cantrip damage.
 
 /** Class identifier to the identifier of its Potent Spellcasting item. */
 const POTENT = {

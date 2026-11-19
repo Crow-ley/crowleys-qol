@@ -5,9 +5,7 @@ import { dieFromScale } from "../dice.js";
 import { rollExtraDamage, attackFor, damageTypeLabel, usedThisTurn as usedThisTurnFor, markUsedThisTurn, currentTurnKey } from "../damage-bonus.js";
 import { featureItem, changeSpent } from "../items.js";
 
-// Sneak Attack (rogue, both rules): once per turn, extra dice of the weapon's type on a hit with a
-// Finesse or Ranged weapon. Whether an ally stands next to the target is left to the player. The
-// button hides when the attack had disadvantage or missed a known AC.
+// Sneak Attack: once per turn on a Finesse or Ranged hit, hidden with disadvantage or a known miss.
 export const sneakAttack = {
   id: "sneakAttack",
   rollType: "damage",

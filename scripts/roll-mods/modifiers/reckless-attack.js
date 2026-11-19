@@ -29,10 +29,7 @@ export function strengthAttack(activity, ability, mode) {
   return (activity?.getActionType?.(mode) ?? activity?.actionType) === "mwak";
 }
 
-/**
- * The barbarian's own reasons for an attack: Advantage while Reckless is on, else a chip that is off
- * until clicked. In combat that chip is offered on their own turn, once per turn.
- */
+/** Advantage while Reckless is on, else an off chip on the barbarian's turn, once per turn. */
 export function recklessReasons(actor, activity, ability, mode) {
   if (!ruleOn("reckless") || !strengthAttack(activity, ability, mode)) return [];
   const item = recklessItem(actor);

@@ -38,10 +38,7 @@ function missed(roll) {
   return Number.isFinite(ac) && misses(roll, ac);
 }
 
-/**
- * A player who can't see hit or miss. With studiedAutomatic the table accepts that the mark shows
- * a miss, so nobody counts as hidden.
- */
+/** Can't see hit or miss, unless studiedAutomatic accepts the mark showing a miss. */
 function resultsHidden() {
   return !resultKnown() && !setting("studiedAutomatic");
 }
@@ -63,11 +60,7 @@ async function placeStudied(actor, item, target) {
   }, { parent: actor });
 }
 
-/**
- * dnd5e.rollAttackV2, after the used marks are gone: a fighter with Studied Attacks who missed a
- * known AC gets Advantage on the next attack against that creature. A player who can't see hit or
- * miss gets the studiedAttacks button.
- */
+/** A miss against a known AC marks that creature. Hidden results get a button instead. */
 export async function onStudiedRoll(rolls, actor) {
   if (!ruleOn("studiedAttacks") || !actor?.isOwner || resultsHidden()) return;
   const item = featureItem(actor, "studied-attacks");
@@ -113,7 +106,6 @@ export const studiedAttacks = {
   }
 };
 
-/** Called from main.js during "init". */
 export function initAimedAttacks() {
   Hooks.on("dnd5e.postUseActivity", guard("placing Steady Aim", onUseActivity));
 }

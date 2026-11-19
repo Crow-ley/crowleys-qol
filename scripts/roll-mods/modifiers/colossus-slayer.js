@@ -3,9 +3,7 @@ import { setting } from "../../util.js";
 import { isDamageMessage, addRollToMessage, rolledEntry } from "../rolls.js";
 import { rollExtraDamage, weaponOf, knownMiss, damageTargets, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
 
-// Colossus Slayer (Hunter ranger, 2024): once per turn, 1d8 extra on a weapon hit against a target
-// below its hit point maximum. The Hunter's Prey item doesn't record which option was picked, so a
-// Horde Breaker ranger turns this off. With no target the button shows and the player decides.
+// Colossus Slayer (2024): 1d8 once per turn against a target below its HP maximum.
 
 const TURN_FLAG = "colossusSlayerTurn";
 

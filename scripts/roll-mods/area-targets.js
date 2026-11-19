@@ -1,15 +1,16 @@
 import { MODULE_ID } from "../constants.js";
 import { setting, guard } from "../util.js";
 import { isHostile } from "./reactions.js";
+import { describeTargets } from "./distance.js";
 
 // Area targeting (1.0.0): placing an activity's area targets the creatures inside it.
 
-/** The cast card that follows this user's targets, until their next activity card or the next turn. */
+// The cast card that follows this user's targets until their next activity card or turn
 let followed = null;
 let pending = null;
 
 export function initAreaTargets() {
-  // Fires only on the client that placed the area, for dnd5e's placement and ours in self-emanations.js
+  // Fires only on the placing client, for dnd5e's placement and ours in self-emanations.js
   Hooks.on("dnd5e.postCreateMeasuredTemplate", guard("area targets", onAreaPlaced));
   Hooks.on("targetToken", guard("area targets", onTargetChange));
   Hooks.on("createChatMessage", guard("area targets", message => {
@@ -33,7 +34,7 @@ function onAreaPlaced(activity, regions) {
   recordOnCard(card, tokens);
 }
 
-/** Targets added or dropped after placing go onto the card too. One write for a burst of changes. */
+/** One card write for a burst of target changes. */
 function onTargetChange(user) {
   if (!followed || !user?.isSelf || !setting("areaTargetsEnabled")) return;
   clearTimeout(pending);
@@ -44,13 +45,13 @@ function onTargetChange(user) {
 }
 
 /** The tokens to target, or null when the area isn't meant for creatures. */
-export function tokensInside(activity, regions) {
+function tokensInside(activity, regions) {
   const affects = activity?.target?.affects ?? {};
   if (["self", "object", "space"].includes(affects.type)) return null;
   const caster = casterToken(activity, regions[0]);
   const allies = ["ally", "willing"].includes(affects.type);
   const enemies = affects.type === "enemy" || (affects.choice && !allies);
-  // A Self area (cone, line, emanation) starts at the caster and never includes them
+  // A Self area starts at the caster and never includes them
   const skipCaster = activity.range?.units === "self";
   const defeated = CONFIG.specialStatusEffects?.DEFEATED;
 
@@ -69,7 +70,6 @@ export function tokensInside(activity, regions) {
   return [...found.values()];
 }
 
-/** The caster's token on the scene, from the use or the region's origin flag. */
 function casterToken(activity, region) {
   const token = activity.getUsageToken?.();
   const doc = token?.document ?? token;
@@ -77,23 +77,15 @@ function casterToken(activity, region) {
   const origin = region?.flags?.dnd5e?.origin;
   const fromFlag = origin ? fromUuidSync(origin, { strict: false }) : null;
   if (fromFlag?.parent === region?.parent) return fromFlag;
-  // No token on this scene: the actor's default disposition still says who its enemies are
+  // No token on this scene: the prototype's disposition still says who its enemies are
   const disposition = activity.actor?.prototypeToken?.disposition;
   return disposition === undefined ? null : { id: null, disposition };
 }
 
-/** The cast card was posted before the area, so its saved targets (save tray, save damage) are replaced. */
+// dnd5e posts the cast card before the area, so the card's saved targets are stale
 function recordOnCard(card, tokens) {
-  const field = globalThis.dnd5e?.dataModels?.chatMessage?.fields?.TargetsField;
-  const targets = field ? field.getDescriptors(tokens) : tokens.map(describe);
-  card.update({ "system.targets": targets }).catch(err => console.error(`${MODULE_ID} | saving area targets failed`, err));
-}
-
-/** dnd5e's target descriptor, for a version that doesn't export TargetsField there. */
-function describe(target) {
-  const token = target.document ?? target;
-  const ac = token.actor.statuses?.has("coverTotal") ? null : token.actor.system?.attributes?.ac?.value;
-  return { actor: token.actor.uuid, ac: ac ?? null, img: token.texture?.src, name: token.name, token: token.uuid };
+  card.update({ "system.targets": describeTargets(tokens) })
+    .catch(err => console.error(`${MODULE_ID} | saving area targets failed`, err));
 }
 
 /** This user's newest cast card for the activity. */

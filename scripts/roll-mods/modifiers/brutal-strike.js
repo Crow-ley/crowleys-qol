@@ -13,7 +13,6 @@ import { untilYourNextTurn, pushToken, pushBack } from "./weapon-masteries.js";
 
 const IDENTIFIER = "brutal-strike";
 const IMPROVED = "improved-brutal-strike";
-/** Actor flag: the turn Brutal Strike was used. */
 const TURN_FLAG = "brutalStrikeTurn";
 /** The PHB "Hamstrung" effect on the Brutal Strike item. */
 const HAMSTRUNG_ID = "bg9jWpPRIJ0Q2vPY";
@@ -64,10 +63,7 @@ export function availableBlows(actor) {
   return BLOWS.filter(blow => !blow.improved || improved);
 }
 
-/**
- * The attack dialog's chip, off until clicked: it gives up every Advantage for Brutal Strike.
- * Offered while Reckless is on or being asked about, on the barbarian's own turn, once per turn.
- */
+/** An off chip giving up Advantage for Brutal Strike, on a Reckless turn, once per turn. */
 export function brutalReasons(actor, activity, ability, mode, reasons) {
   if (!on() || !strengthAttack(activity, ability, mode)) return [];
   const item = featureItem(actor, IDENTIFIER);
@@ -92,10 +88,7 @@ export function linkBrutal(reasons, changed) {
   if (changed === ask && ask.off) brutal.off = true;
 }
 
-/**
- * Did this attack give up its Advantage for Brutal Strike? The chip was on, or the Reckless chip
- * was clicked off, and it was rolled normal with no Disadvantage.
- */
+/** The Brutal chip was on, or Reckless was clicked off and the roll stayed normal. */
 function brutalForgone(roll) {
   const data = roll?.options?.[MODULE_ID];
   if (!data) return false;

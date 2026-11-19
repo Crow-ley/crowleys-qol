@@ -4,9 +4,7 @@ import { getUsedEntries, isAttackMessage, resultKnown, misses, sourceOf } from "
 import { reactorsAmongTargets, targetIndexesOf, changeTargetAC, restoreTargetAC, cannotReact } from "../reactions.js";
 import { shownChange } from "./shield.js";
 
-// Parry (monster feature, both rules), a reaction on a melee attack (How and Why 7zc). The monster
-// adds its Proficiency Bonus (2024) or a flat number (2014) to AC against that attack. The item only
-// rolls the number, so the GM side raises the saved AC like Shield. Undo puts it back.
+// Parry (How and Why 7zc): the GM raises the saved AC by the monster's bonus, with an undo.
 
 /** Shared with the Battle Master's Parry maneuver, which isParryItem() skips. */
 const IDENTIFIER = "parry";

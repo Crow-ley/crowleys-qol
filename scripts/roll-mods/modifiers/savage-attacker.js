@@ -3,9 +3,7 @@ import { setting } from "../../util.js";
 import { isDamageMessage, getRolls, saveRolls, sourceOf } from "../rolls.js";
 import { weaponOf, knownMiss, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
 
-// Savage Attacker (2024 feat): once per turn, roll the weapon's damage dice again and keep the
-// higher total. Roll#reroll() copies the formula and options, so a critical hit stays one. Only
-// the weapon's first damage roll is rerolled.
+// Savage Attacker (2024): reroll the weapon's damage once per turn and keep the higher.
 
 const TURN_FLAG = "savageAttackerTurn";
 

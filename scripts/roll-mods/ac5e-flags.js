@@ -2,11 +2,7 @@ import { MODULE_ID } from "../constants.js";
 import { setting } from "../util.js";
 import { askGM, registerSocketHandler } from "../socket.js";
 
-// AC5E flags (How and Why 7l): DDB Importer writes effect changes for Automated Conditions 5e, keyed
-//   flags.automated-conditions-5e.[grants.]<attack|save|check|damage>.<advantage|disadvantage|bonus|criticalThreshold>
-// AC5E runs their values as code. We never run code: only plain values become reasons for advantage.js.
-// Accepted, split on ";": a condition of nothing, true or a positive number, bonus=<plain dice formula>,
-// set=<1 to 20> for thresholds, and once. Anything else skips the change. Off while AC5E itself is active.
+// AC5E flags from DDB Importer (How and Why 7l). Only plain values are read, never run as code.
 
 const AC5E_ID = "automated-conditions-5e";
 const PREFIXES = [`flags.${AC5E_ID}.`, "flags.ac5e."];
@@ -107,12 +103,7 @@ function readableChanges(actor) {
   return found;
 }
 
-/**
- * Reasons for one roll (attack, save, check or damage) from AC5E flags on the roller, and from
- * `grants.` flags on the one target of an attack or damage roll. A reason is
- * { key: "ac5e", who: "ac5e", kind, mode, source, uuid, grants?, target?, part?, threshold?, once? }.
- * `source` is the effect's name. `effect` is taken: Sap and Vex use it for a uuid the attack deletes.
- */
+/** Reasons from AC5E flags on the roller, and `grants.` flags on an attack's one target. */
 export function ac5eReasons(roll, actor, target = null) {
   if (!actor || !ac5eFlagsOn()) return [];
   const reasons = [];
@@ -175,10 +166,7 @@ export async function consumeOnce(rolls) {
   if (forGM.length) await askGM("ac5eOnce", { uuids: forGM });
 }
 
-/**
- * GM side. Only effects with a "once" grants. change are touched: a non-grants effect sits on the
- * roller, who owns it, so a request for one is bogus.
- */
+/** Only "once" grants. effects: any other sits on the roller, who owns it. */
 async function onGMUseUp(data) {
   if (!ac5eFlagsOn()) return false;
   for (const uuid of Array.isArray(data?.uuids) ? data.uuids.slice(0, 20) : []) {
@@ -189,7 +177,6 @@ async function onGMUseUp(data) {
   }
 }
 
-/** Register the GM handler. Called during "init". */
 export function initAc5eFlags() {
   registerSocketHandler("ac5eOnce", onGMUseUp);
 }

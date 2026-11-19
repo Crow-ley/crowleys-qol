@@ -44,10 +44,7 @@ export async function resolveDieFormula(effect, actor) {
     ?? promptForDie(game.i18n.localize(`${I18N}.BardicInspiration.PromptTitle`));
 }
 
-/**
- * The die without a prompt: our flag on the effect, another module's flag, the giving bard's scale
- * value, then a die written in the effect's description or name.
- */
+/** From our flag, another module's, the bard's scale value, then the effect's text. */
 export function knownDie(effect, actor) {
   return normalizeDie(effect.getFlag(MODULE_ID, "die"))
     ?? searchFlagsForDie(effect.flags)

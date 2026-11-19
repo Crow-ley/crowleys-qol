@@ -3,9 +3,7 @@ import { askGM, registerSocketHandler } from "../socket.js";
 import { USED, getRolls, getUsedEntries, isD20, isDamage, rollTarget, rollsUpdate, rulesVersion } from "./rolls.js";
 import { speakerToken, gapIn, tokenDocument } from "./distance.js";
 
-// Reactions: a player's own creature acting on someone else's roll, like Cutting Words (How and Why 7o).
-// The click only asks. The active GM's browser checks everything again and changes the roll.
-// The reaction fields are listed in CLAUDE.md. Used entries carry `rollType` and `actorUuid`.
+// Reactions on someone else's roll (How and Why 7o). The fields are in CLAUDE.md.
 
 const REACTIONS = new Map();
 
@@ -81,10 +79,7 @@ export function inReach(feet, limit) {
   return feet !== null && feet <= limit + 0.5;
 }
 
-/**
- * Creatures this user may react with within `feet` of the roller's token: one { actor, token, feet }
- * per actor. `has(actor)` runs first, so the GM's many tokens are measured only when they could react.
- */
+/** This user's creatures within `feet` of the roller, one { actor, token, feet } per actor. */
 export function reactorsNear(rollerToken, user, feet, has = () => true) {
   const found = new Map();
   const skipped = new Set();
@@ -122,10 +117,7 @@ export function targetIndexesOf(message, actor) {
   return indexes;
 }
 
-/**
- * Creatures this user may react with among an attack's saved targets: one { actor, indexes } each.
- * Same ownership rule as reactorsNear(). `allForGM` offers a GM every targeted creature (Shield).
- */
+/** This user's creatures among an attack's targets. `allForGM` offers the GM all of them (Shield). */
 export function reactorsAmongTargets(message, user, has = () => true, { allForGM = false } = {}) {
   const offered = actor => (allForGM && user.isGM) || offeredTo(actor, user);
   const found = new Map();
@@ -146,7 +138,6 @@ export function reactorsAmongTargets(message, user, has = () => true, { allForGM
   return [...found.values()];
 }
 
-/** The attack's saved targets as plain data. */
 function savedTargets(message) {
   return foundry.utils.deepClone(message.system?.toObject?.()?.targets ?? message.system?.targets ?? []);
 }
@@ -163,12 +154,7 @@ function rollTargetUpdate(message, from, to) {
   return rollsUpdate(message, rolls);
 }
 
-/**
- * GM side: add `delta` to the saved AC of some of an attack's targets and add a used entry, in one
- * update. dnd5e draws hit or miss from that AC (How and Why 7q). With one target the roll's
- * options.target is changed too. Targets with no AC (total cover) are skipped.
- * Returns the entry with `acChanges` and `rollTargetBefore` for a later undo, or null.
- */
+/** GM side: raise the saved AC of some targets and add the used entry in one update (How and Why 7q). */
 export async function changeTargetAC(message, indexes, delta, usedEntry) {
   const targets = savedTargets(message);
   const acChanges = [];
@@ -264,7 +250,6 @@ export async function useReaction(button, event) {
   }
 }
 
-/** A reaction's undo marker was clicked. */
 export async function undoReaction(message, entryIndex, entry) {
   const done = await askGM("reactionUndo", { messageId: message.id, entryIndex });
   if (!done && game.users.activeGM) {

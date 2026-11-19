@@ -7,12 +7,7 @@ import {
   usedThisTurn, markUsedThisTurn, currentTurnKey
 } from "../damage-bonus.js";
 
-// Strike dice (2024, How and Why 7z): Divine Strike, Primal Strike, Dreadful Strikes and Dread
-// Ambusher each add a scale value of dice to a hit once per turn. The PHB posts them as separate
-// cards. These buttons put the dice into the hit's own roll, so a Critical Hit doubles them.
-// Dreadful Strikes is once per turn for each target. Dread Ambusher spends a use.
-// PHB 3.0.0 dropped the scale values for level-gated damage activities; `scale` is the 2.2.0 fallback.
-// `byLevel` is the rule's dice by class level, for a 2.2.0 feature next to a 3.0.0 class or subclass.
+// Strike dice into the hit's own roll (How and Why 7z). `scale` and `byLevel` are PHB 2.2.0 fallbacks.
 
 const DEFINITIONS = [
   {

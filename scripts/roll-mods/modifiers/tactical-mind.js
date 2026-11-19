@@ -3,8 +3,7 @@ import { setting } from "../../util.js";
 import { getRolls, rollBonus, addBonusToRoll, updateUsedEntry, isAbilityCheck, rollTarget, sourceOf, rolledEntry } from "../rolls.js";
 import { findLinkedItem, changeSpent } from "../items.js";
 
-// Tactical Mind (fighter, 2024): add 1d10 to a failed ability check. It costs a use of Second Wind
-// only when the check then succeeds. With no DC the use is spent and the marker becomes a refund button.
+// Tactical Mind (2024): 1d10 on a failed check, spending Second Wind only on a success.
 export const tacticalMind = {
   id: "tacticalMind",
   rules: ["modern"],

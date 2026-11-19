@@ -698,7 +698,7 @@ game.scenes = [
     placedRegion("stolen", moonbeam.uuid, allyToken.uuid)
   ]),
   regionScene("sb", [placedRegion("far", moonbeam.uuid, "Scene.gone.Token.x")]),
-  regionScene("sc", [{ id: "none", flags: {} }])
+  regionScene("sc", [{ id: "none", flags: {} }, placedRegion("orphan", "Actor.al.Item.other", undefined)])
 ];
 const concentrationEffect = (flag = { id: moonbeam.id, uuid: moonbeam.uuid }, statuses = ["concentrating"]) =>
   flagged({ documentName: "ActiveEffect", parent: druid, statuses: new Set(statuses), flags: { dnd5e: { item: flag } } });
@@ -713,6 +713,10 @@ check("it keeps another caster's region, a region with no spell and a region pla
 removed.length = 0;
 await dropped(concentrationEffect({ id: moonbeam.id }));
 check("an effect saved without the item's uuid is matched through the actor's item", removed.length === 2);
+
+removed.length = 0;
+await dropped(concentrationEffect({ id: "other", uuid: "Actor.al.Item.other" }));
+check("an effect naming another actor's item deletes nothing", removed.length === 0, JSON.stringify(removed));
 
 removed.length = 0;
 await dropped(concentrationEffect(undefined, ["prone"]));

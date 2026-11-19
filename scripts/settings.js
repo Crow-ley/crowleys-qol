@@ -82,10 +82,7 @@ function choices(key, keys, label) {
   });
 }
 
-/**
- * Choices added to a multi-select after it shipped. A world that saved the setting earlier keeps its
- * saved list, so migrateSettings() ticks each batch once.
- */
+/** Choices added after release. migrateSettings() ticks each batch once in older worlds. */
 const ADDED_CHOICES = [
   { flag: "sapVexAdded", setting: "masteries", keys: ["sap", "vex"] },
   { flag: "distanceRulesAdded", setting: "conditionRules", keys: DISTANCE_RULES },
