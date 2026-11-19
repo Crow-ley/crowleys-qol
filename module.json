@@ -1,7 +1,7 @@
 {
   "id": "crowleys-qol",
-  "title": "Crowley's QoL",
-  "description": "Small fixes Foundry's D&D 5e system should already have. One-click buttons on chat rolls for class features like Bardic Inspiration, Sneak Attack and Divine Smite, weapon masteries, Advantage and Disadvantage from conditions and distance, and the extra rays of spells like Scorching Ray. It also reads the simple effects DDB Importer adds, and every feature can be switched off.",
+  "title": "Handy Haversack of Creature Comforts",
+  "description": "Quality-of-life tweaks and one-click class features for dnd5e: reactions, weapon masteries, advantage and condition helpers, and turn prompts, all as buttons on the chat card. It also reads the simple effects DDB Importer adds, and every feature can be switched off.",
   "version": "0.10.2",
   "authors": [
     {

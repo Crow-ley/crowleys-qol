@@ -1,4 +1,10 @@
-# Crowley's QoL
+# Handy Haversack of Creature Comforts
+
+Quality-of-life tweaks and one-click class features for dnd5e.
+
+The module id and install folder are still `crowleys-qol`.
+
+This module is unofficial and not affiliated with Wizards of the Coast.
 
 Quality of life features for the D&D 5e system in Foundry VTT. These are the small things that feel like they should already be in Foundry.
 

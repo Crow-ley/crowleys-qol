@@ -1,4 +1,6 @@
-# Crowley's QoL
+# Handy Haversack of Creature Comforts
+
+Formerly Crowley's QoL. The module id stays `crowleys-qol`.
 
 Foundry VTT module for the dnd5e system that adds the small quality of life features the owner (Crowley, GitHub `Crow-ley`) thinks Foundry should already have. It is headed for Foundry's official package listing, so it has to follow Foundry's package rules and AI policy.
 
@@ -25,11 +27,11 @@ Local paths on the owner's machine:
 - dnd5e source: `C:\Users\weebo\AppData\Local\FoundryVTT\Data\systems\dnd5e`
 - Ready Set Roll Reforged source: `...\Data\modules\rsreforged`
 
-To test, the owner presses Ctrl+F5 in Foundry and checks the F12 console for `Initializing Crowley's QoL v<version>`, which confirms the newest files loaded.
+To test, the owner presses Ctrl+F5 in Foundry and checks the F12 console for `Initializing Handy Haversack v<version>`, which confirms the newest files loaded.
 
 ## The learning doc
 
-There is a "Crowley's QoL: How and Why" doc that explains every file, every decision, and every bug we hit, so the owner can explain the code themselves. Foundry's AI policy requires authors to understand and maintain all their code, and the doc doubles as design notes if a reviewer asks.
+There is a "Handy Haversack: How and Why" doc that explains every file, every decision, and every bug we hit, so the owner can explain the code themselves. Foundry's AI policy requires authors to understand and maintain all their code, and the doc doubles as design notes if a reviewer asks.
 
 Every change needs a matching doc update: what changed, why, and any Foundry or dnd5e behaviour it depends on. Add a row to its change log. If the doc isn't reachable from this session, write the explanation into `docs/how-and-why.md` in the repo instead and tell the owner.
 

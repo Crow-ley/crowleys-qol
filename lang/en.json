@@ -298,7 +298,7 @@
       }
     },
     "RollMods": {
-      "Error": "Crowley's QoL could not apply {name}. Check the console (F12) for details.",
+      "Error": "Handy Haversack could not apply {name}. Check the console (F12) for details.",
       "PromptDie": "Which die should be rolled?",
       "PromptDieConfirm": "Roll"
     },
@@ -350,7 +350,7 @@
       "TooBig": "{name}: {target} is larger than Large, so it can't be tripped."
     },
     "Socket": {
-      "NoGM": "Crowley's QoL needs a GM connected to do that."
+      "NoGM": "Handy Haversack needs a GM connected to do that."
     },
     "Reactions": {
       "Refused": "{name} couldn't be used on that roll. The creature may be out of range or not hostile, or the uses may have run out.",
@@ -411,8 +411,8 @@
       "Refused": "{feature} was used, but its effect couldn't be placed. A GM must be connected. Ask the GM to add it.",
       "Effect": {
         "protection": "<p>{actor} protects this creature with {feature}: attacks against it have Disadvantage while {actor} holds a shield within 5 feet. Lasts until the start of {actor}'s next turn.</p>",
-        "wardingFlare": "<p>{actor}'s {feature}: this creature's next attack roll has Disadvantage. Crowley's QoL removes it once that attack is rolled.</p>",
-        "shadowyDodge": "<p>{feature}: the next attack roll against {actor} has Disadvantage. Crowley's QoL removes it once that attack is rolled.</p>"
+        "wardingFlare": "<p>{actor}'s {feature}: this creature's next attack roll has Disadvantage. Handy Haversack removes it once that attack is rolled.</p>",
+        "shadowyDodge": "<p>{feature}: the next attack roll against {actor} has Disadvantage. Handy Haversack removes it once that attack is rolled.</p>"
       },
       "Late": {
         "protection": "{name} ({actor}): give this attack Disadvantage, after the roll. The GM's Foundry rolls a second d20 and keeps the lower.",
@@ -540,7 +540,7 @@
         "TooBig": "{name}: {target} is larger than Large, so it can't be pushed.",
         "Applied": "{name}: {actor} pushed {target} {distance}.",
         "Blocked": "{name}: a wall stops {target} from being pushed.",
-        "ViewScene": "Crowley's QoL: open the scene {scene} to push {target}. Walls are checked on the scene you are viewing."
+        "ViewScene": "Handy Haversack: open the scene {scene} to push {target}. Walls are checked on the scene you are viewing."
       },
       "Nick": {
         "Info": "{name}: the extra attack from the Light property can be made as part of the Attack action instead of a Bonus Action, once per turn."
@@ -557,13 +557,13 @@
         "Use": "{name}: the target has Disadvantage on its next attack roll before the start of your next turn.",
         "Used": "{name}: {target} has Disadvantage on its next attack roll before the start of your next turn.",
         "Effect": "Sap (Weapon Mastery)",
-        "Description": "Disadvantage on the next attack roll, from {actor}'s Sap mastery, until the start of {actor}'s next turn. Crowley's QoL removes it once that attack is rolled."
+        "Description": "Disadvantage on the next attack roll, from {actor}'s Sap mastery, until the start of {actor}'s next turn. Handy Haversack removes it once that attack is rolled."
       },
       "Vex": {
         "Use": "{name}: if this hit deals damage, you have Advantage on your next attack roll against the target before the end of your next turn.",
         "Used": "{name}: Advantage on your next attack roll against {target} before the end of your next turn.",
         "Effect": "Vex (Weapon Mastery)",
-        "Description": "Advantage on the next attack roll against {target}, until the end of your next turn. Crowley's QoL removes it once that attack is rolled."
+        "Description": "Advantage on the next attack roll against {target}, until the end of your next turn. Handy Haversack removes it once that attack is rolled."
       }
     },
     "Advantage": {
@@ -620,7 +620,7 @@
       "CritWhy": "{target} is {condition} and within 5 feet, so a hit is a Critical Hit.",
       "AutoFail": "Fails automatically ({condition})",
       "AutoFailRolled": "{text}. The roll totalled {rolled} before that.",
-      "DialogHint": "Crowley's QoL: click a reason to ignore it for this roll. The button you click below still decides.",
+      "DialogHint": "Handy Haversack: click a reason to ignore it for this roll. The button you click below still decides.",
       "Ac5eBonus": "{effect} {formula}",
       "Ac5eCrit": "{effect}: crit {threshold}+",
       "Ac5eBonusWhy": "{formula} to the roll, {why}",
@@ -634,7 +634,7 @@
       "Courage": "{feature} ({paladin})",
       "CourageWhy": "Frightened has no effect on this roll while you are inside the aura of {feature} ({paladin}).",
       "CourageImmune": "Immune to Frightened ({paladin})",
-      "CourageImmuneWhy": "{feature} ({paladin}) gives Immunity to the Frightened condition, so this save can't leave you Frightened. Crowley's QoL refuses the Frightened effect if it is applied.",
+      "CourageImmuneWhy": "{feature} ({paladin}) gives Immunity to the Frightened condition, so this save can't leave you Frightened. Handy Haversack refuses the Frightened effect if it is applied.",
       "RecklessAsk": "{feature}: click to attack recklessly. This attack and your Strength attacks until your next turn have Advantage, and so do attacks against you. Leave it off to attack normally.",
       "RecklessWhy": "Advantage: you are attacking recklessly ({feature}).",
       "Brutal": "{feature}: give up Advantage",
@@ -644,7 +644,7 @@
     },
     "AuraMarker": {
       "ProtectionName": "In {feature} ({paladin}) {bonus}",
-      "ProtectionDescription": "<p>Inside the {feature} of {paladin}: {bonus} to saving throws. Crowley's QoL adds the bonus when a save is rolled. This effect only shows where the aura reaches and changes nothing on its own.</p>",
+      "ProtectionDescription": "<p>Inside the {feature} of {paladin}: {bonus} to saving throws. Handy Haversack adds the bonus when a save is rolled. This effect only shows where the aura reaches and changes nothing on its own.</p>",
       "Refused": "<p><strong>{actor}</strong> is immune to the Frightened condition ({marker}), so {effect} was not applied.</p>",
       "Stripped": "<p><strong>{actor}</strong> is immune to the Frightened condition ({marker}), so {effect} was applied without it.</p>",
       "RefusedNote": "{actor} is immune to Frightened (Aura of Courage): {effect} was not applied as Frightened.",
@@ -732,7 +732,7 @@
       "AdeptPick": "Which damage type did you choose for {feature}?",
       "AdeptConfirm": "Save",
       "AdeptLater": "{feature} has no damage type yet, so this roll goes without it. Pick one in the dialog.",
-      "AdeptLegend": "Crowley's QoL",
+      "AdeptLegend": "Handy Haversack",
       "AdeptLabel": "Elemental Adept damage type",
       "AdeptNone": "Not chosen"
     },
@@ -797,8 +797,8 @@
     },
     "Aimed": {
       "Effect": {
-        "steadyAim": "<p>{feature}: Advantage on your next attack roll this turn, and your Speed is 0 until the end of the turn. Crowley's QoL spends the Advantage once that attack is rolled.</p>",
-        "studiedAttacks": "<p>{feature}: Advantage on your next attack roll against {target} before the end of your next turn. Crowley's QoL removes it once that attack is rolled.</p>"
+        "steadyAim": "<p>{feature}: Advantage on your next attack roll this turn, and your Speed is 0 until the end of the turn. Handy Haversack spends the Advantage once that attack is rolled.</p>",
+        "studiedAttacks": "<p>{feature}: Advantage on your next attack roll against {target} before the end of your next turn. Handy Haversack removes it once that attack is rolled.</p>"
       },
       "Studied": {
         "Button": "{name}: click if the GM says this attack against {target} missed. Your next attack against {target} before the end of your next turn has Advantage.",

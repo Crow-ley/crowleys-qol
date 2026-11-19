@@ -60,7 +60,7 @@ const REACTIONS = [cuttingWords, shield, parry, combatDefense, lateDeclared];
 
 Hooks.once("init", () => {
   // The version in the console (F12) confirms Foundry loaded the newest files
-  console.log(`${MODULE_ID} | Initializing Crowley's QoL v${game.modules.get(MODULE_ID)?.version}`);
+  console.log(`${MODULE_ID} | Initializing Handy Haversack v${game.modules.get(MODULE_ID)?.version}`);
   registerSettings();
   if (game.system.id !== "dnd5e") return;
 
