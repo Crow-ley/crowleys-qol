@@ -267,6 +267,8 @@ Files: new `roll-mods/turn-prompts.js`, `card-rolls.js`, `socket.js` users.
 
 Planned as 0.10.1; 0.10.1 went to Self emanations on the caster (2026-11-17).
 
+**Built on 2026-11-18** in `roll-mods/damage-prompts.js` (How and Why 7zj). The owner chose a new multi-select `dropPrompts` and a button that rolls the save and sets the hit points, for Undead Fortitude and Relentless Rage. Death Burst posts its save card.
+
 **Model: Opus 5.5, medium.** A second trigger for the prompt system from 0.10.0.
 
 - **Undead Fortitude.** Description only. When damage that isn't radiant and isn't a Critical Hit drops the creature to 0, the GM gets a prompt to roll its Constitution save against DC 5 plus the damage. On a success it is set to 1 HP.

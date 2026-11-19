@@ -2,6 +2,10 @@
 
 Everything added since 0.8.1, the last version published to the manifest.
 
+## 0.10.3
+
+- When damage drops a creature to 0 hit points, the GM gets a button for its Undead Fortitude save, its Death Burst, or a raging barbarian's Relentless Rage. Relentless Rage also goes to the barbarian's player. Undead Fortitude and Relentless Rage roll the save and set the hit points on a success. Each can be turned off in the settings.
+
 ## 0.10.2
 
 - When a caster stops concentrating, the areas placed for that spell, such as Moonbeam and Spirit Guardians, are removed from every scene. Can be turned off in the settings.

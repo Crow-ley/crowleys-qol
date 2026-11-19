@@ -735,6 +735,121 @@ check("a client that isn't the active GM deletes nothing", removed.length === 0)
 game.users.activeGM = gm;
 game.scenes = savedScenes;
 
+/* ---------- 10. prompts at 0 hit points (0.10.3) ---------- */
+await load("scripts/roll-mods/damage-prompts.js");
+check("dropPrompt and dropReport GM queries registered", queries.includes("dropPrompt") && queries.includes("dropReport"));
+check("dropPrompts default ticks every feature", registry.get(`${MODULE_ID}.dropPrompts`)?.default.length === 3);
+const dropCount = () => created.filter(data => data.flags?.[MODULE_ID]?.dropPrompt).length;
+const dropMessage = key => [...messages.values()].reverse().find(m => m.flags?.[MODULE_ID]?.dropPrompt?.key === key);
+function hurtable(actor, value, max = value) {
+  actor.system.attributes.hp = { value, max, temp: 0 };
+  actor.update = async data => { for (const [k, v] of Object.entries(data)) setProperty(actor, k, v); };
+  return actor;
+}
+// The three hooks dnd5e's applyDamage fires, with the same options object
+async function applyDamage(actor, amount, types = ["slashing"], options = {}) {
+  const hp = actor.system.attributes.hp;
+  Hooks.call("dnd5e.calculateDamage", actor, types.map(type => ({ value: amount / types.length, type })), options);
+  Hooks.call("dnd5e.preApplyDamage", actor, amount, {}, options);
+  hp.value = Math.max(0, hp.value - amount);
+  Hooks.callAll("dnd5e.applyDamage", actor, amount, options);
+  await tick();
+}
+
+const zombie = hurtable(makeActor("zb", "Zombie"), 10, 22);
+zombie.token = sceneToken("tzb", zombie, 4000, 0, -1);
+const fortitudeItem = makeItem(zombie, "undead-fortitude");
+docs.set(fortitudeItem.uuid, fortitudeItem);
+await applyDamage(zombie, 12);
+const fortitude = dropMessage("undeadFortitude");
+check("Undead Fortitude: dropping to 0 whispers the GM a save prompt at DC 5 plus the damage",
+  fortitude?.flags[MODULE_ID].dropPrompt.dc === 17 && fortitude.whisper.includes("gm") && fortitude.content.includes("crowleys-qol-drop-prompt"), fortitude?.content);
+const dropsBefore = dropCount();
+hurtable(zombie, 10, 22);
+await applyDamage(zombie, 12, ["radiant"]);
+check("Undead Fortitude: radiant damage prompts nothing", dropCount() === dropsBefore);
+const critCard = makeMessage({ id: "crit", type: "damage", rolls: [Object.assign(new DamageRoll("2d6"), { options: { isCritical: true } })] });
+hurtable(zombie, 10, 22);
+await applyDamage(zombie, 12, ["slashing"], { origin: critCard });
+check("Undead Fortitude: a Critical Hit prompts nothing", dropCount() === dropsBefore);
+hurtable(zombie, 20, 22);
+await applyDamage(zombie, 5);
+check("damage that leaves hit points prompts nothing", dropCount() === dropsBefore);
+
+zombie.system.attributes.hp.value = 0;
+const forgedDrop = makeMessage({ id: "fd", author: player, whisper: ["gm", "p1"], flags: { [MODULE_ID]: { dropPrompt: { ...fortitude.flags[MODULE_ID].dropPrompt } } } });
+check("dropPrompt refuses a prompt a player wrote", (await ask("dropPrompt", { messageId: forgedDrop.id })) === false);
+zombie.testUserPermission = user => user.isGM;
+check("dropPrompt refuses a player who doesn't own the creature", (await ask("dropPrompt", { messageId: fortitude.id })) === false);
+const zombieSaves = [];
+zombie.rollSavingThrow = async config => { zombieSaves.push(config); return [{ total: 18, isSuccess: true }]; };
+check("dropPrompt: the GM's browser rolls the Constitution save and sets 1 hit point on a success",
+  (await ask("dropPrompt", { messageId: fortitude.id }, gm)) === true && zombieSaves[0]?.ability === "con" && zombieSaves[0].target === 17
+  && zombie.system.attributes.hp.value === 1 && fortitude.flags[MODULE_ID].dropPrompt.done === true, JSON.stringify(zombieSaves));
+check("a used drop prompt refuses a second press", (await ask("dropPrompt", { messageId: fortitude.id }, gm)) === false);
+const healed = makeMessage({ id: "hl", author: gm, whisper: ["gm"], flags: { [MODULE_ID]: { dropPrompt: { ...fortitude.flags[MODULE_ID].dropPrompt, done: false } } } });
+check("dropPrompt refuses once the creature is above 0 hit points", (await ask("dropPrompt", { messageId: healed.id }, gm)) === false && zombieSaves.length === 1);
+
+// Death Burst: the save card aimed at creatures within 5 ft
+const mephit = hurtable(makeActor("mp", "Magma Mephit"), 8);
+mephit.token = sceneToken("tmp", mephit, 6000, 0, -1);
+const nextTo = sceneToken("tnx", makeActor("nx", "Next To"), 6100, 0, 1);
+sceneToken("tfa", makeActor("fa", "Far Away"), 6400, 0, 1);
+const burstCalls = [];
+const burst = { id: "db", type: "save", target: { template: { size: "5" } },
+  async use(usage, dialog, message) { burstCalls.push({ usage, dialog, message }); return { message: makeMessage({ id: "burstcard", type: "usage" }) }; } };
+const burstItem = makeItem(mephit, "death-burst", { activities: [burst] });
+docs.set(burstItem.uuid, burstItem);
+await applyDamage(mephit, 9);
+const burstPrompt = dropMessage("deathBurst");
+check("Death Burst: dropping to 0 whispers the GM a prompt", !!burstPrompt);
+await ask("dropPrompt", { messageId: burstPrompt?.id }, gm);
+const burstTargets = burstCalls[0]?.message.data.system.targets.map(t => t.token) ?? [];
+check("Death Burst: the save card is posted quietly, spending nothing, at creatures within 5 ft",
+  burstCalls[0]?.usage.consume === false && burstCalls[0].usage[MODULE_ID]?.quiet === true && burstCalls[0].dialog.configure === false
+  && burstTargets.length === 1 && burstTargets[0] === nextTo.uuid, JSON.stringify(burstTargets));
+
+// Relentless Rage: only while raging, for the barbarian's player
+const barbarian = hurtable(makeActor("bb", "Barbarian"), 6, 50);
+barbarian.token = sceneToken("tbb", barbarian, 8000, 0, 1);
+barbarian.classes = { barbarian: { system: { levels: 5 } } };
+const relentless = makeItem(barbarian, "relentless-rage", { activities: [{ id: "rs", type: "save", save: { dc: { value: 15 } } }], uses: { max: 20, spent: 1 } });
+docs.set(relentless.uuid, relentless);
+relentless.update = async data => { for (const [k, v] of Object.entries(data)) setProperty(relentless, k, v); };
+const rageItem = Object.assign(makeItem(barbarian, "rage"), { documentName: "Item" });
+const rageEffect = { parent: rageItem, disabled: false, flags: {} };
+let count = dropCount();
+await applyDamage(barbarian, 8);
+check("Relentless Rage: no prompt when not raging", dropCount() === count);
+barbarian.effects = [rageEffect];
+hurtable(barbarian, 6, 50);
+await applyDamage(barbarian, 80);
+check("Relentless Rage: no prompt when the leftover damage kills outright", dropCount() === count);
+hurtable(barbarian, 6, 50);
+game.user = player;
+await applyDamage(barbarian, 8);
+game.user = gm;
+const ragePrompt = dropMessage("relentlessRage");
+check("Relentless Rage: damage applied on the player's browser reaches the GM and whispers both",
+  ragePrompt?.whisper.includes("p1") && ragePrompt.whisper.includes("gm") && ragePrompt.flags[MODULE_ID].dropPrompt.dc === 15, ragePrompt?.content);
+const rageSaves = [];
+barbarian.rollSavingThrow = async config => { rageSaves.push(config); return [{ total: 16, isSuccess: true }]; };
+check("Relentless Rage: the player's press rolls DC 15, spends a use and sets twice the Barbarian level",
+  (await ask("dropPrompt", { messageId: ragePrompt?.id })) === true && rageSaves[0]?.target === 15
+  && relentless.system.uses.spent === 2 && barbarian.system.attributes.hp.value === 10, JSON.stringify(rageSaves));
+check("dropReport refuses a creature above 0 hit points", (await ask("dropReport", { actorUuid: barbarian.uuid, amount: 5 })) === false);
+barbarian.testUserPermission = user => user.isGM;
+barbarian.system.attributes.hp.value = 0;
+check("dropReport refuses a player who doesn't own the creature", (await ask("dropReport", { actorUuid: barbarian.uuid, amount: 5 })) === false);
+barbarian.testUserPermission = () => true;
+
+await game.settings.set(MODULE_ID, "dropPrompts", []);
+count = dropCount();
+hurtable(zombie, 10, 22);
+await applyDamage(zombie, 12);
+check("with every drop prompt unticked, nothing is posted", dropCount() === count);
+await game.settings.set(MODULE_ID, "dropPrompts", ["undeadFortitude", "deathBurst", "relentlessRage"]);
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

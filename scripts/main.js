@@ -40,6 +40,7 @@ import { initTurnPrompts } from "./roll-mods/turn-prompts.js";
 import { initQuietUse } from "./roll-mods/card-rolls.js";
 import { initSelfEmanations } from "./roll-mods/self-emanations.js";
 import { initConcentrationRegions } from "./roll-mods/concentration-regions.js";
+import { initDropPrompts } from "./roll-mods/damage-prompts.js";
 
 /** Roll modifiers. Buttons appear in this order. */
 const MODIFIERS = [
@@ -82,6 +83,7 @@ Hooks.once("init", () => {
   initQuietUse();
   initSelfEmanations();
   initConcentrationRegions();
+  initDropPrompts();
   initAuraMarker();
   // Last, since initAdvantage registers the final GM handler
   initSocket();

@@ -284,6 +284,13 @@
         "Name": "Remove Spell Areas When Concentration Ends",
         "Hint": "Deletes the areas dnd5e placed for a spell, like Moonbeam or Spirit Guardians, when its caster stops concentrating on it."
       },
+      "DropPrompts": {
+        "Name": "Prompts at 0 Hit Points",
+        "Hint": "When damage drops a creature to 0 hit points, whispers the GM (and the barbarian's player for Relentless Rage) a button for its feature. Needs a GM.",
+        "UndeadFortitude": "Undead Fortitude (monsters)",
+        "DeathBurst": "Death Burst (monsters)",
+        "RelentlessRage": "Relentless Rage (barbarian)"
+      },
       "LateAdvantage": {
         "Name": "Allow Advantage and Disadvantage After the Roll",
         "Hint": "For tables that allow late reactions. Adds after-the-roll buttons for Protection, Warding Flare, Shadowy Dodge and Reckless Attack."
@@ -824,6 +831,20 @@
       "NoTarget": "the target",
       "Done": "Run by {user}.",
       "Refused": "That prompt was already used, its setting is off, or you can't run it."
+    },
+    "DropPrompts": {
+      "Text": {
+        "UndeadFortitude": "{name} dropped to 0 hit points. {feature}: Constitution save, DC {dc}. On a success it drops to 1 hit point instead.",
+        "DeathBurst": "{name} dropped to 0 hit points. {feature} goes off around it.",
+        "RelentlessRage": "{name} dropped to 0 hit points while raging. {feature}: Constitution save, DC {dc}, to stay up."
+      },
+      "Button": {
+        "Save": "Roll the save",
+        "Card": "Post the save"
+      },
+      "Saved": "{name} succeeds and has {hp} hit points.",
+      "Failed": "{name} fails and stays at 0 hit points.",
+      "Refused": "That prompt was already used, its setting is off, the creature is no longer at 0 hit points, or you can't run it."
     }
   }
 }
