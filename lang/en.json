@@ -280,6 +280,10 @@
         "Name": "Place Self Emanations on the Caster",
         "Hint": "Places Spirit Guardians and other Self emanations on the caster's token with no placing step. Stationary ones still use dnd5e's."
       },
+      "ConcentrationRegions": {
+        "Name": "Remove Spell Areas When Concentration Ends",
+        "Hint": "Deletes the areas dnd5e placed for a spell, like Moonbeam or Spirit Guardians, when its caster stops concentrating on it."
+      },
       "LateAdvantage": {
         "Name": "Allow Advantage and Disadvantage After the Roll",
         "Hint": "For tables that allow late reactions. Adds after-the-roll buttons for Protection, Warding Flare, Shadowy Dodge and Reckless Attack."

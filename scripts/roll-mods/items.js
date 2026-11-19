@@ -26,6 +26,16 @@ export function findLinkedItem(actor, feature, fallbackIdentifier) {
   return actor.identifiedItems?.get(fallbackIdentifier)?.first() ?? null;
 }
 
+/** The item a concentration effect was begun for, from the item id dnd5e saves on the effect. */
+export function concentrationItem(actor, effect) {
+  return actor?.items?.get(effect?.getFlag?.("dnd5e", "item")?.id) ?? null;
+}
+
+/** That item's uuid, as dnd5e saves it on the effect and on regions it places (flags.dnd5e.item). */
+export function concentrationItemUuid(effect) {
+  return effect?.getFlag?.("dnd5e", "item")?.uuid ?? concentrationItem(effect?.parent, effect)?.uuid ?? null;
+}
+
 /** Does `item` carry an applied enchantment from a feature with this identifier? */
 export function enchantedBy(item, identifier) {
   return !!item?.effects?.some(effect => {

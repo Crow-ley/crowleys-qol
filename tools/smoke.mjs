@@ -684,6 +684,57 @@ await tick();
 check("only the one Self emanation was created", placed.length === 1);
 canvas.scene = null;
 
+/* ---------- 9. concentration regions (0.10.2) ---------- */
+check("concentrationRegions is on by default", registry.get(`${MODULE_ID}.concentrationRegions`)?.default === true);
+const removed = [];
+const regionScene = (id, regions) => ({ id, regions, tokens: [], deleteEmbeddedDocuments: async (type, ids) => { removed.push({ scene: id, type, ids }); } });
+const placedRegion = (id, item, origin) => ({ id, flags: { dnd5e: { item, origin } } });
+const savedScenes = game.scenes;
+game.scenes = [
+  regionScene("sa", [
+    placedRegion("mine", moonbeam.uuid, druidToken.uuid),
+    placedRegion("theirs", "Actor.al.Item.other", allyToken.uuid),
+    { id: "plain", flags: {} },
+    placedRegion("stolen", moonbeam.uuid, allyToken.uuid)
+  ]),
+  regionScene("sb", [placedRegion("far", moonbeam.uuid, "Scene.gone.Token.x")]),
+  regionScene("sc", [{ id: "none", flags: {} }])
+];
+const concentrationEffect = (flag = { id: moonbeam.id, uuid: moonbeam.uuid }, statuses = ["concentrating"]) =>
+  flagged({ documentName: "ActiveEffect", parent: druid, statuses: new Set(statuses), flags: { dnd5e: { item: flag } } });
+const dropped = async effect => { Hooks.callAll("deleteActiveEffect", effect, {}, "gm"); await tick(); };
+
+await dropped(concentrationEffect());
+check("ending concentration deletes that spell's regions on every scene",
+  removed.length === 2 && removed[0].scene === "sa" && removed[1].scene === "sb" && removed[0].type === "Region", JSON.stringify(removed));
+check("it keeps another caster's region, a region with no spell and a region placed from another actor's token",
+  removed[0].ids.length === 1 && removed[0].ids[0] === "mine" && removed[1].ids[0] === "far");
+
+removed.length = 0;
+await dropped(concentrationEffect({ id: moonbeam.id }));
+check("an effect saved without the item's uuid is matched through the actor's item", removed.length === 2);
+
+removed.length = 0;
+await dropped(concentrationEffect(undefined, ["prone"]));
+check("an effect that isn't concentration deletes nothing", removed.length === 0);
+
+const second = concentrationEffect();
+druid.effects = [second];
+await dropped(concentrationEffect());
+check("a second concentration on the same spell keeps the regions", removed.length === 0);
+druid.effects = [];
+
+await game.settings.set(MODULE_ID, "concentrationRegions", false);
+await dropped(concentrationEffect());
+check("with the setting off, nothing is deleted", removed.length === 0);
+await game.settings.set(MODULE_ID, "concentrationRegions", true);
+
+game.users.activeGM = { isSelf: false };
+await dropped(concentrationEffect());
+check("a client that isn't the active GM deletes nothing", removed.length === 0);
+game.users.activeGM = gm;
+game.scenes = savedScenes;
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

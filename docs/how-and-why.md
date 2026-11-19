@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 0.10.2 | Spell areas go when concentration ends. New `roll-mods/concentration-regions.js`: a `deleteActiveEffect` hook (`onDeleteEffect()`) on the active GM's browser only. For a deleted effect with the concentrating status it reads the item's uuid with the new `concentrationItemUuid()` in `items.js` (`flags.dnd5e.item.uuid`, else the uuid of the actor's item with `flags.dnd5e.item.id`), stops when another concentration effect on the actor is for the same item, then deletes from every scene (`game.scenes`) the regions whose `flags.dnd5e.item` is that uuid and whose `flags.dnd5e.origin` token, when it still exists, belongs to that actor (`placedFor()`). `items.js` also gets `concentrationItem()`, which `concentratingOn()` in `turn-prompts.js` now uses instead of its own copy of the lookup. Setting `concentrationRegions` (on). Key `Settings.ConcentrationRegions`. 9 new smoke checks. See section 7zh. | The owner asked for Moonbeam and Spirit Guardians to go away when concentration breaks. dnd5e 6 deletes an effect's dependents but can't link a Region to concentration, so nothing removed the area. |
 | 0.10.1 (owner's request) | Every `Settings.*.Hint` in `lang/en.json` cut to one or two lines (144 characters at most, reworded a second time to vary the openings and drop repeats). The Condition Rules tick labels are now just the rule's name, with an edition mark or a short clarifier where two rules would otherwise read the same. The rule detail that used to sit in the hints (when a button is hidden, what the GM side does, how effects interact) is in the sections of this doc for each feature. No code changed. | The owner found the settings menu unreadable, with hints up to 645 characters. A hint says what the setting does and what it needs (a GM connected, a rules edition). |
 | 0.10.1 | Self emanations go straight onto the caster's token. New `roll-mods/self-emanations.js`: a `dnd5e.preCreateMeasuredTemplate` hook (`onPreCreateTemplate()`) returns false for an activity whose area type's template is `emanation`, whose range is Self, that isn't ticked Stationary and has one shape with a size, when `activity.getUsageToken()` is on the scene being viewed and the user may create regions. `regionData()` builds the region dnd5e would create (name, colour, `restriction`, `visibility`, `highlightMode`, `flags.dnd5e.activity`, `dimensions`, `item`, `origin`, `spellLevel`) with an emanation shape based on the token's saved position, `attachment.token`, the token's level and hidden state, and our flag `selfEmanation`. `createRegion()` fires dnd5e's `dnd5e.createMeasuredTemplate` and `dnd5e.postCreateMeasuredTemplate` hooks around `createEmbeddedDocuments`. Setting `selfEmanationsEnabled` (on). Key `Settings.SelfEmanationsEnabled`. 11 new smoke checks. See section 7zg. | The owner asked whether Spirit Guardians could follow the caster without placing it. dnd5e 6 always runs the placement step, even for an emanation that can only sit on its caster, and attaches it only when the player clicks on their own token. Owner's choices (2026-11-17): the public hook over replacing dnd5e's placement method, on by default, its own patch release. |
 | 0.10.0 (found in testing) | New `useQuietly()`, `keepQuiet()` and `initQuietUse()` in `card-rolls.js`. `useQuietly()` calls `activity.use()` with `configure: false` and a `crowleys-qol.quiet` mark on the usage config, and a `dnd5e.preUseActivity` hook registered on `ready` (`keepQuiet()`) sets `configure` back to false for marked uses. Turn prompts and Heat Metal's save button use it. | The owner's test: pressing a Moonbeam prompt opened dnd5e's cast dialog with level 3 already picked. RSR's `processActivity()` (`roll.js`, run from its own `preUseActivity` hook) sets `dialogConfig.configure = true` for every spell above level 0 so players can upcast, which overrode our `configure: false`. RSR registers that hook during `init`, so ours, registered on `ready`, runs after it. dnd5e's `_prepareUsageConfig()` deep-clones the usage config, which keeps our mark. |
@@ -40,6 +41,44 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zh. Spell areas go when concentration ends (0.10.2)
+
+Built on 2026-11-18 against dnd5e 6.1.1 and Foundry v14.
+
+### What was missing
+
+dnd5e 6 places an area spell as a Region (`TemplatePlacement.fromActivity()`), and the caster's concentration effect doesn't know about it. When concentration ends (a failed save, the effect clicked off, another concentration spell, 0 hit points), the Moonbeam or Spirit Guardians area stays on the scene until someone deletes it, and turn prompts stop finding it because the caster no longer concentrates.
+
+### Why dnd5e can't do it
+
+`ActiveEffect5e._onDeleteOperation()` deletes `effect.getDependents()`, and `getDependents()` only keeps documents that share the effect's actor or item, read from `flags.dnd5e.dependents`. A Region lives on the scene, so it can't be listed there. dnd5e has no Region document class, so its dependent mixin doesn't apply either. The region does carry `flags.dnd5e.item` (the item's uuid), `flags.dnd5e.origin` (the usage token's uuid) and `flags.dnd5e.activity`.
+
+### How it works
+
+The concentration effect saves `flags.dnd5e.item` as `{ type, id, uuid, data }` (`createConcentrationEffectData()`). The uuid is the same `activity.item.uuid` that `fromActivity()` puts in the region's `flags.dnd5e.item`, so the two are compared as strings. `concentrationItemUuid()` in `items.js` reads it, and falls back to the actor's item with the saved id for an effect that has no uuid.
+
+The hook runs `deleteActiveEffect` on every client, so the first check is `game.users.activeGM?.isSelf`, then the setting, then the concentrating status (`CONFIG.specialStatusEffects.CONCENTRATING`). One cheap hook, nothing per frame or per move. Only the active GM deletes the regions, so one client does the work and a player's permissions don't matter.
+
+Before deleting, it looks at the actor's other effects. dnd5e's `use()` begins the new concentration first and ends the old one afterwards (`beginConcentrating()`, then `endConcentration()`), so a recast of the same spell ends an effect while another for the same item exists. Then nothing is deleted. The previous cast's region stays, as it did before.
+
+It then goes through every scene in `game.scenes`, not only the one on the canvas, since a caster can leave the scene or the GM can switch scenes. A region matches when `flags.dnd5e.item` equals the uuid and the origin token, if it still resolves, has an actor with the same uuid as the effect's actor. A region whose token is gone still matches by item, and the item uuid already contains the caster's actor.
+
+`turn-prompts.js` kept its own copy of "the item a concentration effect is for". It now calls `concentrationItem()` from `items.js`, which the new module's uuid helper uses too.
+
+### Limits
+
+- A player has to leave concentration through a client that reaches the GM. dnd5e already refuses to break concentration with no GM connected (`BreakWithoutGM`), so the active GM is always there when it matters.
+- Areas of spells you don't concentrate on (Fireball) stay, as they did.
+- Regions placed by hand, with no dnd5e flags, are never touched.
+
+### Settings
+
+`concentrationRegions`, on by default (the owner's choice).
+
+### How it was checked
+
+`tools/smoke.mjs` section 9: dropping a Moonbeam concentration deletes its regions on two scenes and keeps another caster's region, a region with no spell and a region whose origin token belongs to another actor; an effect saved with only the item id is matched; a non-concentration effect, a second concentration on the same spell, the setting off and a client that isn't the active GM each delete nothing. 109 checks pass. Untested in Foundry when built.
 
 ## 7zg. Self emanations on the caster (0.10.1)
 

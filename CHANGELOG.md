@@ -2,6 +2,10 @@
 
 Everything added since 0.8.1, the last version published to the manifest.
 
+## 0.10.2
+
+- When a caster stops concentrating, the areas placed for that spell, such as Moonbeam and Spirit Guardians, are removed from every scene. Can be turned off in the settings.
+
 ## 0.10.1
 
 - Setting descriptions cut to one or two lines each.

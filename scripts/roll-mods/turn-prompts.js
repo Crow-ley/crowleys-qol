@@ -3,7 +3,7 @@ import { setting, ticked, escape, guard, onPageClick } from "../util.js";
 import { askGM, registerSocketHandler, tokenFrom } from "../socket.js";
 import { rulesVersion, isDamageMessage } from "./rolls.js";
 import { tokenDocument, tokenCenter, withinFeet, toFeet } from "./distance.js";
-import { featureItem } from "./items.js";
+import { featureItem, concentrationItem } from "./items.js";
 import { sourceItem } from "./marks.js";
 import { rollFromCard, useQuietly } from "./card-rolls.js";
 
@@ -95,7 +95,7 @@ export function findSources(row, token, actor) {
 /** The caster's concentration on a spell with this identifier, as { item, scaling }. */
 function concentratingOn(actor, identifier) {
   for (const effect of actor?.concentration?.effects ?? []) {
-    const item = actor.items?.get(effect.getFlag?.("dnd5e", "item")?.id);
+    const item = concentrationItem(actor, effect);
     if (identifierOf(item) !== identifier) continue;
     return { item, scaling: scalingOf(effect, item) };
   }

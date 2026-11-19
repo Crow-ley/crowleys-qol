@@ -41,7 +41,7 @@ Features whose rules say "when you are hit" (Shield, the monster's Parry, Combat
 | Blessing of the Trickster | PHB item | Effect sets Stealth to advantage through dnd5e's roll mode |
 | Danger Sense | PHB item | Effect sets Dexterity saves to advantage. Only the Incapacitated exception is manual |
 | Heavy Armor Master | PHB item | Effect reduces the three damage types by proficiency bonus. Only the armor check is manual |
-| Relentless Rage (the save and heal) | PHB item | Save activity with the rising DC, heal activity. Its trigger gets a prompt in 0.10.2 |
+| Relentless Rage (the save and heal) | PHB item | Save activity with the rising DC, heal activity. Its trigger gets a prompt in 0.10.3 |
 | Spiritual Weapon | PHB item | Summon activity, the summoned actor has its own attack |
 | Wrathful Smite | PHB item | Save and damage activities, Frightened effect |
 | Unarmed Fighting | PHB item | Separate attack activities for both dice. The grapple damage is a sheet activity |
@@ -263,7 +263,7 @@ Fits: nothing existing. It borrows the GM note with a button from `weapon-master
 
 Files: new `roll-mods/turn-prompts.js`, `card-rolls.js`, `socket.js` users.
 
-### 0.10.2 Dropping to 0 hit points
+### 0.10.3 Dropping to 0 hit points
 
 Planned as 0.10.1; 0.10.1 went to Self emanations on the caster (2026-11-17).
 

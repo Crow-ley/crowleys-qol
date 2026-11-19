@@ -39,6 +39,7 @@ import { piercer, piercerCritical, crusherPush, crusherCritical, slasher, slashe
 import { initTurnPrompts } from "./roll-mods/turn-prompts.js";
 import { initQuietUse } from "./roll-mods/card-rolls.js";
 import { initSelfEmanations } from "./roll-mods/self-emanations.js";
+import { initConcentrationRegions } from "./roll-mods/concentration-regions.js";
 
 /** Roll modifiers. Buttons appear in this order. */
 const MODIFIERS = [
@@ -80,6 +81,7 @@ Hooks.once("init", () => {
   initTurnPrompts();
   initQuietUse();
   initSelfEmanations();
+  initConcentrationRegions();
   initAuraMarker();
   // Last, since initAdvantage registers the final GM handler
   initSocket();
