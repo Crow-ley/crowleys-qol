@@ -33,7 +33,7 @@ export function registerSettings() {
   toggles(["reloadWithoutAmmo"], false);
   choices("turnPrompts", TURN_PROMPTS, key => `${I18N}.Settings.TurnPrompts.${key.capitalize()}`);
   toggles(["turnPromptsAutoSaves"], false);
-  toggles(["selfEmanationsEnabled", "concentrationRegions", "initiativeGroupsEnabled"]);
+  toggles(["selfEmanationsEnabled", "areaTargetsEnabled", "concentrationRegions", "initiativeGroupsEnabled"]);
   choices("dropPrompts", DROP_PROMPTS, key => `${I18N}.Settings.DropPrompts.${key.capitalize()}`);
 
   // Labels are dnd5e's own mastery names

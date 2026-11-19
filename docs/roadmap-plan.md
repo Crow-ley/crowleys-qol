@@ -281,15 +281,31 @@ Files: `turn-prompts.js` (or a sibling `damage-prompts.js`).
 
 ### 0.11.0 Initiative groups
 
-Added 2026-11-17 at the owner's request, built 2026-11-18 (How and Why 7zi). Battle Master moved to 0.12.0 and area targeting to 0.12.1.
+Added 2026-11-17 at the owner's request, built 2026-11-18 (How and Why 7zi). Battle Master moved to 0.12.0 and area targeting to 0.12.1. On 2026-11-18 the owner made area targeting 1.0.0 and moved Battle Master after it.
 
 The owner runs mobs on one turn. The GM marks combatants with a tag icon on each tracker row and groups them with Create and Add buttons next to Roll All. Built on Foundry's `CombatantGroup` documents, which dnd5e already rolls once for and folds into one tracker row. We add the buttons, averaging, one turn per group (the `combatTurn` hook), keeping tied groups together (`_sortCombatants` wrapped), group mates' effect expiry, and turn prompts that cover the whole group. Owner's choices (2026-11-17): version 0.11.0, the average rounded to the nearest whole number with the highest Dex tiebreaker decimal kept, late joiners after combat starts take the group's value.
 
 Files: new `roll-mods/initiative-groups.js`, `turn-prompts.js`, `damage-bonus.js`.
 
-### 0.12.0 Battle Master maneuvers
+### 1.0.0 Target creatures in a placed area
 
-Planned as 0.11.0; 0.11.0 went to initiative groups (2026-11-17).
+Planned as 0.11.1, then 0.12.1. The owner made it the 1.0.0 release ahead of Battle Master (2026-11-18).
+
+**Built on 2026-11-18** in `roll-mods/area-targets.js` (How and Why 7zk). Owner's choices: every creature inside, except hostile ones only when the activity lets the caster choose (`target.affects.choice`) or says enemies, and the caster's side for allies; only tokens the user can see; the cast card's `system.targets` updated too, since dnd5e posts the card before placing the area; its own setting, on. Walled Templates 0.9.6 patches v13 templates only, and Smart Target 4.0.4 only targets a region on an Alt-click, so neither does this on v14.
+
+**Model: Opus 5.5, medium.** Added 2026-11-11 at the owner's request. It can move up the list if the owner wants it sooner.
+
+dnd5e 6 places an area spell's template as a Region (`TemplatePlacement.fromActivity`, flags `dnd5e.activity` and `dnd5e.origin`, attached to the caster's token for an emanation) but targets nobody, so the player clicks each creature before the save or damage card can use them. This came up with Faerie Fire: an outlined creature only helps if players can see and target it.
+
+We add targeting on placement. On `createRegion` with a `dnd5e.activity` flag, the client of the user who placed it targets the tokens inside (`region.tokens`), releasing earlier targets. It skips tokens that user can't see, so hidden creatures don't leak. The owner asked for enemies, meaning tokens hostile to the caster, by disposition as Cutting Words does. Most area spells also hit allies, so the release chat asks whether "every creature" should be a setting choice and whether the caster is skipped. It's a one-time target when the area is placed. Nothing follows a moved or attached area.
+
+Check first: Walled Templates 0.9.6 and Smart Target 4.0.3 are installed. Walled Templates had auto-targeting for measured templates on v13. Confirm whether either works with dnd5e 6 regions on v14 before building.
+
+Fits: a new `area-targets.js`, its own enable setting.
+
+### 1.1.0 Battle Master maneuvers
+
+Planned as 0.11.0; 0.11.0 went to initiative groups (2026-11-17). Planned as 0.12.0 until the owner made area targeting 1.0.0 and moved maneuvers after it (2026-11-18). The release chat confirms the version number with the owner.
 
 **Model: Opus 5.5, high.** A large batch on the Cunning Strike picker, so a minor version.
 
@@ -302,20 +318,6 @@ The research covered eighteen maneuvers. Pushing Attack and Commanding Presence 
 Fits: the Cunning Strike picker with GM saves, `precision-attack.js`, `marks.js`, Push.
 
 Files: new `modifiers/maneuvers.js`, `marks.js`.
-
-### 0.12.1 Target creatures in a placed area
-
-Planned as 0.11.1; moved up one with Battle Master (2026-11-17).
-
-**Model: Opus 5.5, medium.** Added 2026-11-11 at the owner's request. It can move up the list if the owner wants it sooner.
-
-dnd5e 6 places an area spell's template as a Region (`TemplatePlacement.fromActivity`, flags `dnd5e.activity` and `dnd5e.origin`, attached to the caster's token for an emanation) but targets nobody, so the player clicks each creature before the save or damage card can use them. This came up with Faerie Fire: an outlined creature only helps if players can see and target it.
-
-We add targeting on placement. On `createRegion` with a `dnd5e.activity` flag, the client of the user who placed it targets the tokens inside (`region.tokens`), releasing earlier targets. It skips tokens that user can't see, so hidden creatures don't leak. The owner asked for enemies, meaning tokens hostile to the caster, by disposition as Cutting Words does. Most area spells also hit allies, so the release chat asks whether "every creature" should be a setting choice and whether the caster is skipped. It's a one-time target when the area is placed. Nothing follows a moved or attached area.
-
-Check first: Walled Templates 0.9.6 and Smart Target 4.0.3 are installed. Walled Templates had auto-targeting for measured templates on v13. Confirm whether either works with dnd5e 6 regions on v14 before building.
-
-Fits: a new `area-targets.js`, its own enable setting.
 
 ## Parked: fits, not scheduled
 

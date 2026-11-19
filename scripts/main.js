@@ -42,6 +42,7 @@ import { initSelfEmanations } from "./roll-mods/self-emanations.js";
 import { initConcentrationRegions } from "./roll-mods/concentration-regions.js";
 import { initInitiativeGroups } from "./roll-mods/initiative-groups.js";
 import { initDropPrompts } from "./roll-mods/damage-prompts.js";
+import { initAreaTargets } from "./roll-mods/area-targets.js";
 
 /** Roll modifiers. Buttons appear in this order. */
 const MODIFIERS = [
@@ -83,6 +84,7 @@ Hooks.once("init", () => {
   initTurnPrompts();
   initQuietUse();
   initSelfEmanations();
+  initAreaTargets();
   initConcentrationRegions();
   initInitiativeGroups();
   initDropPrompts();

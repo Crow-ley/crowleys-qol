@@ -1117,6 +1117,72 @@ await applyDamage(zombie, 12);
 check("with every drop prompt unticked, nothing is posted", dropCount() === count);
 await game.settings.set(MODULE_ID, "dropPrompts", ["undeadFortitude", "deathBurst", "relentlessRage"]);
 
+/* ---------- 12. area targets (1.0.0) ---------- */
+check("areaTargetsEnabled is on by default", registry.get(`${MODULE_ID}.areaTargetsEnabled`)?.default === true);
+const targetScene = { id: "ts", tokens: [] };
+const areaToken = (id, disposition, { inside = true, visible = true, dead = false } = {}) => {
+  const actor = { uuid: `Actor.${id}`, statuses: new Set(dead ? ["dead"] : []), system: { attributes: { ac: { value: 13 } } } };
+  const token = { id, uuid: `Scene.ts.Token.${id}`, name: id, parent: targetScene, disposition, actor,
+    object: { visible }, texture: { src: `${id}.png` }, testInsideRegion: () => inside };
+  targetScene.tokens.push(token);
+  docs.set(token.uuid, token);
+  return token;
+};
+const areaCaster = areaToken("wiz", 1);
+areaToken("orc", -1);
+areaToken("ogre", -1);
+areaToken("ally", 1);
+areaToken("cat", 0);
+areaToken("far", -1, { inside: false });
+areaToken("hid", -1, { visible: false });
+areaToken("corpse", -1, { dead: true });
+CONFIG.specialStatusEffects.DEFEATED = "dead";
+let targeted = null;
+canvas.tokens.setTargets = ids => { targeted = [...ids].sort(); };
+const areaActivity = (affects = {}, range = "ft") => ({
+  uuid: "Actor.wiz.Item.fb.Activity.s1", target: { affects }, range: { units: range },
+  getUsageToken: () => areaCaster, actor: { prototypeToken: { disposition: 1 } }
+});
+const areaRegion = { parent: targetScene, flags: { dnd5e: { origin: areaCaster.uuid } } };
+const castCard = makeMessage({ id: "cast", type: "usage", system: { activity: { uuid: "Actor.wiz.Item.fb.Activity.s1" }, targets: [{ token: "old" }] } });
+castCard.isAuthor = true;
+messages.contents.push(castCard);
+const placeArea = (activity, regions = [areaRegion]) => Hooks.callAll("dnd5e.postCreateMeasuredTemplate", activity, regions);
+canvas.scene = targetScene;
+
+placeArea(areaActivity({ type: "creature" }));
+await tick();
+check("Fireball targets every visible, living creature inside, the caster too",
+  JSON.stringify(targeted) === JSON.stringify(["ally", "cat", "ogre", "orc", "wiz"]), JSON.stringify(targeted));
+check("the cast card's saved targets are replaced",
+  castCard.updates.at(-1)?.["system.targets"]?.map(t => t.token).sort().join() === "Scene.ts.Token.ally,Scene.ts.Token.cat,Scene.ts.Token.ogre,Scene.ts.Token.orc,Scene.ts.Token.wiz"
+  && castCard.updates.at(-1)["system.targets"][0].ac === 13, JSON.stringify(castCard.updates.at(-1)));
+placeArea(areaActivity({ type: "creature", choice: true }, "self"));
+check("creatures of your choice: only hostile ones", JSON.stringify(targeted) === JSON.stringify(["ogre", "orc"]), JSON.stringify(targeted));
+placeArea(areaActivity({ type: "enemy" }));
+check("enemies only: hostile ones", JSON.stringify(targeted) === JSON.stringify(["ogre", "orc"]), JSON.stringify(targeted));
+placeArea(areaActivity({ type: "ally" }));
+check("allies only: the caster's side", JSON.stringify(targeted) === JSON.stringify(["ally", "wiz"]), JSON.stringify(targeted));
+placeArea(areaActivity({}, "self"));
+check("a Self area leaves the caster out", !targeted.includes("wiz") && targeted.includes("orc"), JSON.stringify(targeted));
+targeted = null;
+placeArea(areaActivity({ type: "space" }));
+check("an area for a space targets nothing", targeted === null);
+placeArea(areaActivity({ type: "creature" }), [{ parent: { tokens: [] } }]);
+check("an area on another scene targets nothing", targeted === null);
+const otherCast = castCard.updates.length;
+castCard.isAuthor = false;
+placeArea(areaActivity({ type: "creature" }));
+await tick();
+check("someone else's cast card is left alone", castCard.updates.length === otherCast);
+castCard.isAuthor = true;
+await game.settings.set(MODULE_ID, "areaTargetsEnabled", false);
+targeted = null;
+placeArea(areaActivity({ type: "creature" }));
+check("with the setting off, nothing is targeted", targeted === null);
+await game.settings.set(MODULE_ID, "areaTargetsEnabled", true);
+canvas.scene = null;
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

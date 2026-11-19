@@ -280,6 +280,10 @@
         "Name": "Place Self Emanations on the Caster",
         "Hint": "Places Spirit Guardians and other Self emanations on the caster's token with no placing step. Stationary ones still use dnd5e's."
       },
+      "AreaTargetsEnabled": {
+        "Name": "Target Creatures in a Placed Area",
+        "Hint": "Placing an area targets the creatures you can see inside it, only hostile ones when the caster chooses who is affected."
+      },
       "ConcentrationRegions": {
         "Name": "Remove Spell Areas When Concentration Ends",
         "Hint": "Deletes the areas dnd5e placed for a spell, like Moonbeam or Spirit Guardians, when its caster stops concentrating on it."

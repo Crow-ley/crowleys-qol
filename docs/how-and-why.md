@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 1.0.0 | Area targeting. New `roll-mods/area-targets.js`: a `dnd5e.postCreateMeasuredTemplate` hook (`onAreaPlaced()`), which fires only on the browser that placed the area, for dnd5e's placement and for ours in `self-emanations.js`. `tokensInside()` tests every token on the region's scene with core's `TokenDocument#testInsideRegion()` and keeps those with an actor that the user can see (`token.object.visible`) and that aren't defeated (`CONFIG.specialStatusEffects.DEFEATED`). The activity's `target.affects` decides who counts: `self`, `object` and `space` target nothing; `enemy`, or `choice` ticked, keeps only tokens hostile to the caster (`isHostile()` from `reactions.js`); `ally` and `willing` keep the caster's disposition; anything else keeps every creature. A Self range area leaves the caster out. The caster's token is `activity.getUsageToken()`, else the region's `flags.dnd5e.origin`, else the actor's prototype token disposition. `canvas.tokens.setTargets()` replaces the user's targets, then `recordOnCard()` writes the same tokens as dnd5e target descriptors into `system.targets` of this user's newest cast card for the activity. Setting `areaTargetsEnabled` (on). Key `Settings.AreaTargetsEnabled`. 12 new smoke checks. See section 7zk. | The owner asked for the creatures inside a placed area to be targeted, hostile ones only when the caster picks who is affected. dnd5e 6 places area spells as regions and targets nobody, and its cast card is posted before the area is placed, so the save tray and the save card's damage button kept the targets from before the cast. Roadmap entry 22, made 1.0.0 by the owner's choice (2026-11-18). |
 | 0.11.0 (owner's request after testing) | A pen button after an initiative group's name on its tracker row (`crowleys-qol-group-rename`, the name and button wrapped in `crowleys-qol-group-title`) opens `DialogV2.prompt()` with the name and saves the trimmed new one with `group.update()`. Each member's roll from before it joined is saved on the combatant as flag `ownInitiative` (`{ value, late }`, kept when it moves between groups; `late` when it joined after combat started and took the group's value). Averages use those rolls, leaving a group (or being the last one in it) gives the roll back and clears the flag, and `reaverage()` averages the members left from their own rolls, skipping `late` ones. 5 new smoke checks. See section 7zi. | The owner's test: a group named "Player Character Group" couldn't be renamed, and a creature taken out of a group kept the averaged number instead of its own roll. |
 | 0.11.0 | Initiative groups. New `roll-mods/initiative-groups.js`. On `renderCombatTracker` (GM only, after dnd5e's `renderGroups()`), `drawTracker()` adds a Mark button (`fa-tag`, `crowleys-qol-group-mark`) to each row's `.combatant-controls`, which becomes Leave (`fa-object-ungroup`) on a grouped row, and Create (`fa-object-group`) and Add (`fa-layer-group`) next to Roll All and Roll NPCs. Marks are a `Map` of combat id to combatant ids in this browser only. `createGroup()` makes a `CombatantGroup` with flag `crowleys-qol.group` and sets each member's `group` and `initiative` to `averaged()` (whole numbers averaged and rounded to the nearest, plus the highest Dex tiebreaker decimal when dnd5e's `initiativeDexTiebreaker` is on). `addToGroup()` asks which group with `pickOption()`; after combat starts a newcomer takes the group's value, before it all members are averaged again. `leaveGroup()` keeps the value, and `tidy()` dissolves any group left with fewer than two members (also on `deleteCombatant`, active GM). `skipGroup()` on the `combatTurn` and `combatRound` hooks moves the turn past the rest of a group, or back to its first member. `wrapSort()` wraps `_sortCombatants` on `CONFIG.Combat.documentClass` so tied groups stay together. `expireGroupEffects()` on `combatTurnChange` ends group mates' turn start and turn end effects. `turnMembers()` and `sharesTurn()` are exported: turn prompts post one prompt per spell and caster for the whole group (flag `targets`, plural texts `*Group`, one save card targeting all, each member's save with automatic saves), and `ownTurn()` in `damage-bonus.js` counts group mates. Setting `initiativeGroupsEnabled` (on). Keys `Settings.InitiativeGroupsEnabled`, `InitiativeGroups.*`, `TurnPrompts.Text.InAreaStartGroup`, `.InAreaEndGroup`, `.WallOfFireGroup`, `.SearedGroup`. 33 new smoke checks. See section 7zi. | The owner runs groups of the same monster on one turn and asked for hand-made groups of any creatures, with turn prompts acting on the whole group at once. Foundry v14 has `CombatantGroup` documents and dnd5e already rolls once for a group and folds it into one tracker row, but nothing creates a group and every member still takes its own turn. Owner's choices (2026-11-17): the tracker buttons, version 0.11.0, rounding to the nearest whole number, late joiners take the group's value. |
 | Rename (title only, no version bump) | The display title changed from "Crowley's QoL" to "Handy Haversack of Creature Comforts". Changed: `title` and `description` in `module.json`, the console line in `scripts/main.js` (`Initializing Handy Haversack v<version>`), the module's name inside player-facing text in `lang/en.json`, the README heading plus three short lines (subtitle, id note, unofficial note), and the titles in `CLAUDE.md` and this doc. The module id `crowleys-qol`, every setting key, flag, CSS class and language key are unchanged. Older rows below keep the old name. | The module grew past quality of life, and the new name reads like a bag of small useful things. "Creature Comforts" is a pun on the usual phrase for quality of life, and creatures in 5e include player characters. "dnd5e" was left out of the title because the description, tags and README subtitle carry it, and because "X of Y" matches how 5e names items (Bag of Holding, Decanter of Endless Water). The id stays on purpose: changing it would lose saved settings and flags in installed worlds and force a reinstall. |
@@ -45,6 +46,60 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zk. Area targeting (1.0.0)
+
+Built on 2026-11-18 against dnd5e 6.1.1 and Foundry v14 build 369.
+
+### What was missing
+
+dnd5e 6 places an area spell as a Region (`TemplatePlacement.fromActivity()`) and targets nobody. Core targets only through clicks, the T key, the Token HUD and `TokenLayer#setTargets()`. So after placing Fireball the player clicked every creature inside before the save card could use them.
+
+There is a second problem. `Activity#use()` posts the cast card first and places the area afterwards in `_finalizeUsage()`. The card saves `system.targets` from the user's targets when it is posted, and its save tray in "targeted" mode (`buildTargetsList()`) lists that saved list. The save activity's damage button also passes `message.system.targets` to `rollDamage()`. So even targeting by hand after placing left the tray and the damage with the old creatures.
+
+### What already existed
+
+- Walled Templates 0.9.6 is installed. It auto-targeted on v13, but it patches `MeasuredTemplate`, which dnd5e 6 no longer creates, and it is verified only for v13.
+- Smart Target 4.0.4 works on v14. Alt-clicking inside a region you own toggles the targets of every token in it, with no visibility or disposition check and nothing on placement. It doesn't conflict with ours.
+- RSR 6.0.5 copies the cast card's `system.targets` into its quick-roll messages (`messageConfig()` in `native-workflow.js`), on `dnd5e.postUseActivity`, which fires after placement.
+
+### How it works
+
+`dnd5e.postCreateMeasuredTemplate` fires with the activity and the created regions, only on the browser that placed them. Our Self emanations fire it too (section 7zg), so they're covered.
+
+For each region on the viewed scene, every token is tested with `TokenDocument#testInsideRegion(region)`. It reads the token's saved position (`_source`), so a token in the middle of a move counts where it will stop, and it needs no wait for core to fill `region.tokens`. A token counts when it has an actor, the user can see it (`token.object.visible`, so a hidden token is skipped for players and an invisible one where the user's vision can't detect it), and it isn't defeated.
+
+Who counts comes from the activity's `target.affects`:
+
+| affects | Targeted |
+|---|---|
+| `self`, `object`, `space` | Nothing; the targets are left alone |
+| `enemy`, or Choose ticked | Tokens hostile to the caster (one FRIENDLY and the other HOSTILE, as Cutting Words reads it) |
+| `ally`, `willing` | Tokens with the caster's disposition, the caster included |
+| anything else (`creature`, `any`, empty) | Every creature |
+
+A Self range area (cone, line, emanation) leaves out the caster's own token, since it starts from them. Fireball with the caster inside targets the caster.
+
+The caster's token is `activity.getUsageToken()` when it is on the region's scene, else the token in the region's `flags.dnd5e.origin`, else the actor's prototype token disposition stands in, so "hostile" still means something.
+
+`canvas.tokens.setTargets(ids)` replaces the user's targets, the same call core's targeting uses, so the targets are broadcast to other users. Shift-clicking another token afterwards adds it as usual.
+
+Then the cast card. This user's newest `usage` message for the activity (`system.activity.uuid`, last 20 messages), which they wrote, gets `system.targets` set to dnd5e's own descriptors (`TargetsField.getDescriptors()`, found at `dnd5e.dataModels.chatMessage.fields`, with a copy of its logic as a fallback). The tray redraws from it and the save card's damage button uses it. Our update is sent inside the placement hook, before `postUseActivity`, so RSR's quick rolls, which start after a round trip of their own, copy the new list.
+
+### Limits
+
+- Only at placement. Moving the area or the caster later changes nothing, and a Shift-click added afterwards isn't written to the card.
+- A count ("up to three creatures") isn't enforced. Shift-click off the extras.
+- For a Self emanation the region is created after `postUseActivity` has fired, since our creation isn't awaited by dnd5e. With RSR quick rolls on, a damage roll RSR makes straight away for such a spell would carry the old targets. A spell that rolls nothing on cast is unaffected.
+- A neutral caster has no hostile side, so a Choose area targets nobody.
+
+### Settings
+
+`areaTargetsEnabled`, on by default.
+
+### How it was checked
+
+`tools/smoke.mjs` section 12: a Fireball-like area targets every visible, living creature inside, the caster too, and replaces the cast card's targets with descriptors carrying AC; a Choose area and an enemy area target the two hostile creatures; an ally area targets the caster's side; a Self area leaves the caster out; a space area and an area on another scene change nothing; someone else's card is left alone; the setting turned off targets nothing. 178 checks pass. Untested in Foundry when built.
 
 ## 7zi. Initiative groups (0.11.0)
 
