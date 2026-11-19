@@ -237,6 +237,20 @@ Grouped before initiative is rolled, the group rolls once. Grouped after, the me
 
 - *Initiative Groups*: on by default.
 
+### Prompts at 0 hit points
+
+Added in version 0.10.3. When damage applied from a chat card or the token's hit point bar drops a creature to 0, the GM gets a whispered chat line with a button.
+
+- Undead Fortitude: unless the damage was Radiant or from a Critical Hit. The button rolls the creature's Constitution save against 5 plus the damage taken, and on a success sets it to 1 hit point.
+- Death Burst: the button posts the creature's Death Burst save card, aimed at everyone within 5 feet, with nothing spent.
+- Relentless Rage: while the barbarian is raging, the barbarian's player gets the button too. It rolls the Constitution save, spends a use so the next DC is 5 higher, and on a success sets the hit points to twice the Barbarian level (1 with the 2014 rules).
+
+A GM must be connected.
+
+**Settings**
+
+- *Prompts at 0 Hit Points*: tick the features you want prompts for. All are on by default.
+
 ### Precision Attack button (2024 rules)
 
 When a Battle Master misses with an attack roll and has a Superiority Die left, the Precision Attack image shows up under the roll. Click it and the module rolls one Superiority Die (the size comes from your fighter level), adds it to the attack, and spends the die. As in the rules, the die is spent even if the attack still misses.

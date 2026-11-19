@@ -3,6 +3,7 @@ import { forgetSettings } from "./util.js";
 import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES } from "./roll-mods/advantage.js";
 import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES } from "./roll-mods/marks.js";
 import { TURN_PROMPTS } from "./roll-mods/turn-prompts.js";
+import { DROP_PROMPTS } from "./roll-mods/damage-prompts.js";
 
 const MASTERIES = ["graze", "topple", "cleave", "slow", "push", "sap", "vex", "nick"];
 
@@ -33,6 +34,7 @@ export function registerSettings() {
   choices("turnPrompts", TURN_PROMPTS, key => `${I18N}.Settings.TurnPrompts.${key.capitalize()}`);
   toggles(["turnPromptsAutoSaves"], false);
   toggles(["selfEmanationsEnabled", "concentrationRegions", "initiativeGroupsEnabled"]);
+  choices("dropPrompts", DROP_PROMPTS, key => `${I18N}.Settings.DropPrompts.${key.capitalize()}`);
 
   // Labels are dnd5e's own mastery names
   choices("masteries", MASTERIES, key => `DND5E.WEAPON.Mastery.${key.capitalize()}`);
