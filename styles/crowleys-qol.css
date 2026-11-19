@@ -290,3 +290,12 @@ button.crowleys-qol-chip:focus-visible {
 .crowleys-qol-settings .crowleys-qol-settings-footer .reset-defaults {
   grid-column: 1 / -1;
 }
+/* Core gives its own window's fields flex 1 by id; a lone checkbox leaves the rest of the row to the title */
+.crowleys-qol-settings .main .form-fields {
+  flex: 1;
+}
+.crowleys-qol-settings .main .form-fields:has(> input[type="checkbox"]:only-child) {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+}

@@ -70,6 +70,8 @@ The application extends `foundry.applications.api.CategoryBrowser`. Core's own C
 
 The search box comes with `CategoryBrowser` and filters rows by name and hint.
 
+Core gives the fields in its own window `flex: 1` through a rule on its id, `#settings-config`, which our window doesn't have, so our fields first took two thirds of each row and the titles wrapped after a word or two (found by the owner). Our CSS copies that rule, and a field holding only a checkbox shrinks to the checkbox (`width: auto`), so a toggle's title uses the rest of the row.
+
 ### Saving
 
 The form handler (`saveForm()`) goes through the submitted values, keeps only our keys, skips values that didn't change and calls `game.settings.set()` for the rest. That runs each setting's `onChange` (`forgetSettings`), so the cache behind `setting()` in `util.js` empties as before. Keys, stored values and world scope are unchanged; only `config` went from true to false. Hidden settings still save and load normally. Core just doesn't draw them.
