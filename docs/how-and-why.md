@@ -6,6 +6,10 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 0.10.1 (owner's request) | Every `Settings.*.Hint` in `lang/en.json` cut to one or two lines (144 characters at most, reworded a second time to vary the openings and drop repeats). The Condition Rules tick labels are now just the rule's name, with an edition mark or a short clarifier where two rules would otherwise read the same. The rule detail that used to sit in the hints (when a button is hidden, what the GM side does, how effects interact) is in the sections of this doc for each feature. No code changed. | The owner found the settings menu unreadable, with hints up to 645 characters. A hint says what the setting does and what it needs (a GM connected, a rules edition). |
+| 0.10.1 | Self emanations go straight onto the caster's token. New `roll-mods/self-emanations.js`: a `dnd5e.preCreateMeasuredTemplate` hook (`onPreCreateTemplate()`) returns false for an activity whose area type's template is `emanation`, whose range is Self, that isn't ticked Stationary and has one shape with a size, when `activity.getUsageToken()` is on the scene being viewed and the user may create regions. `regionData()` builds the region dnd5e would create (name, colour, `restriction`, `visibility`, `highlightMode`, `flags.dnd5e.activity`, `dimensions`, `item`, `origin`, `spellLevel`) with an emanation shape based on the token's saved position, `attachment.token`, the token's level and hidden state, and our flag `selfEmanation`. `createRegion()` fires dnd5e's `dnd5e.createMeasuredTemplate` and `dnd5e.postCreateMeasuredTemplate` hooks around `createEmbeddedDocuments`. Setting `selfEmanationsEnabled` (on). Key `Settings.SelfEmanationsEnabled`. 11 new smoke checks. See section 7zg. | The owner asked whether Spirit Guardians could follow the caster without placing it. dnd5e 6 always runs the placement step, even for an emanation that can only sit on its caster, and attaches it only when the player clicks on their own token. Owner's choices (2026-11-17): the public hook over replacing dnd5e's placement method, on by default, its own patch release. |
+| 0.10.0 (found in testing) | New `useQuietly()`, `keepQuiet()` and `initQuietUse()` in `card-rolls.js`. `useQuietly()` calls `activity.use()` with `configure: false` and a `crowleys-qol.quiet` mark on the usage config, and a `dnd5e.preUseActivity` hook registered on `ready` (`keepQuiet()`) sets `configure` back to false for marked uses. Turn prompts and Heat Metal's save button use it. | The owner's test: pressing a Moonbeam prompt opened dnd5e's cast dialog with level 3 already picked. RSR's `processActivity()` (`roll.js`, run from its own `preUseActivity` hook) sets `dialogConfig.configure = true` for every spell above level 0 so players can upcast, which overrode our `configure: false`. RSR registers that hook during `init`, so ours, registered on `ready`, runs after it. dnd5e's `_prepareUsageConfig()` deep-clones the usage config, which keeps our mark. |
+| 0.10.0 | Turn prompts. New `roll-mods/turn-prompts.js`: on `combatTurnChange` the active GM's browser checks the `ROWS` table for the combatant whose turn ended and the one whose turn started (forward moves only, one prompt per creature, activity and turn). `findSources()` finds the caster by Spirit Guardians' distance from a concentrating caster (15 ft, the caster's token disposition left out), a region dnd5e placed for the spell (`flags.dnd5e.item`, only while the caster concentrates on it; Wall of Fire also counts 10 ft from the region's edges), an effect from the spell (Searing Smite, through `sourceItem()`), the caster's own concentration (Heat Metal) or a monster's feature (Regeneration, at 1 HP or more). It whispers the GM and the caster's players (GMs only for a hidden token) a prompt with flags `turnPrompt`. The GM query `turnPrompt` runs it for a GM, or for a player the prompt was whispered to who owns the caster, when a GM wrote the prompt and it isn't done: a save posts the activity's card with `consume: false` at the cast level (`spell.slot` and `system.scaling`), anything else rolls `rollDamage()` on the scaled activity for the creature. Setting `turnPromptsAutoSaves` also rolls the creature's save linked to the card and then the card's damage, unless RSR quick-rolled it. Heroic Warrior turns Heroic Inspiration on at the Champion's turn start and whispers a line. `rollFromCard()` takes `targets`, `distance.js` gets `toFeet()`, `marks.js` exports `sourceItem()`. Settings `turnPrompts` (multi-select, nine choices), `turnPromptsAutoSaves`. Keys `Settings.TurnPrompts.*`, `Settings.TurnPromptsAutoSaves`, `TurnPrompts.*`. 26 new smoke checks. See section 7zf. | Roadmap entry 19. dnd5e places area spells as regions, and the PHB spells carry the right save and damage activities, but nothing runs them when a turn starts or ends in the area. |
 | 0.9.19 (owner's request) | New `pickOption()` in `util.js`: a single-choice `DialogV2` laid out like Divine Smite's (radio rows with `crowleys-qol-strike`, a detail on the right in `crowleys-qol-strike-cost`, one confirm button with the feature's icon, and Cancel from the new key `Picker.Cancel`). It replaces the rows of buttons in `pickType()` (strike dice), `pickPushDistance()` (Push and Repelling Blast), `askAdeptType()` and `promptForDie()`. Brutal Strike's checkbox menu now shows the blow's name with a short summary (`Brutal.Blows.*.Short`), the full rule as the row's `data-tooltip`, and the dice in its heading. New keys `StrikeDice.Confirm`, `Masteries.Push.Confirm`, `DamageDice.AdeptConfirm`, `RollMods.PromptDieConfirm`. | The owner wanted every menu to look like Divine Smite's. One helper keeps them the same and escapes every label. It returns the option's own value (a number for Push), and null on Cancel or close, as the old menus did. Cunning Strike already used this layout. |
 | 0.9.19 (found in testing) | `markOf()` in `marks.js` returns null for an effect with the `concentrating` status (`CONFIG.specialStatusEffects.CONCENTRATING`). | dnd5e's concentration effect sets `origin` to the spell's uuid (`ActiveEffect5e.createConcentrationEffectData`), and `markOf()` matches marks by source item, so a Heat Metal caster got Heat Metal's Disadvantage on their own attacks. Faerie Fire, Shining Smite and Protection from Evil and Good casters got the same wrong chips. No mark is ever a concentration effect: Blur's mark on the caster is our own copy of its item effect. |
 | unreleased (after 0.9.19) | Cleanup pass over the whole module, no behaviour change. 28 helpers lost an `export` nothing else used (in `ac5e-flags.js`, `advantage.js`, `aura-marker.js`, `damage-bonus.js`, `damage-dice.js`, `distance.js`, `marks.js`, `reactions.js` and five modifiers). `vexMatches()` in `advantage.js` was a copy of `aimedAt()` in `marks.js` and now uses it. `feet()` in `repelling-blast.js` was a copy of the one in `weapon-masteries.js`, which now exports it. Stunning Strike and Heat Metal read activity effects through `profileEffect()`, which drops Stunning Strike's use of the deprecated `profile.effect` getter (gone in dnd5e 6.2). | A file only exports what another file uses, so it's clear which helpers are shared. One copy of each helper means one place to fix. `profileEffect()` also handles 3.0.0's compendium effects and returns null on a lookup error instead of stopping the save loop. |
@@ -36,6 +40,136 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zg. Self emanations on the caster (0.10.1)
+
+Built on 2026-11-17 against dnd5e 6.1.1 and Foundry v14 build 369.
+
+### What was missing
+
+Spirit Guardians and other spells with a range of Self and an Emanation area always sit on their caster. dnd5e 6 still asks the player to place them. `TemplatePlacement._place()` in `dnd5e.mjs` calls core's `canvas.regions.placeRegions()` with `attachToToken: true` for emanations, and core attaches the region only to the token under the mouse when the player clicks (`#attachPlacementToToken()` in `client/canvas/layers/regions.mjs`). A click on empty ground places it loose, and it stays there when the caster moves.
+
+### What already existed
+
+dnd5e 6.1.1 has no setting to skip placement. Midi QoL 14.0.20 anchors Self cones and lines to the caster, through `dnd5e.preCreateActivityTemplate`, a hook dnd5e 6 no longer fires, and does nothing for emanations. CPR 2.0.2 and Gambit's Premades 3.0.5 have no placement code (Gambit's only resizes regions). RSR doesn't touch placement.
+
+### How it works
+
+`TemplatePlacement.fromActivity()` calls `Hooks.call("dnd5e.preCreateMeasuredTemplate", activity, config)` before placement and stops when a listener returns false. Our listener returns false only when all of these hold:
+
+- the activity's area type maps to the `emanation` template (`CONFIG.DND5E.areaTargetTypes`, which is `radius`, shown as "Emanation"),
+- its range is Self and it isn't ticked Stationary,
+- the placement config has one shape with a size,
+- `activity.getUsageToken()` (the controlled token of that actor, else its first active token) is on `canvas.scene`,
+- `RegionDocument.canUserCreate(game.user)` (the `REGION_CREATE` permission) is true, and the game isn't paused for a player.
+
+Otherwise dnd5e places it as usual, so it can show its own warnings.
+
+`regionData()` builds the same data `fromActivity()` would: name `<item> [<user>]`, the user's colour, move restriction, `visibility: ALWAYS`, `highlightMode: "coverage"` and `flags.dnd5e` with `activity`, `dimensions`, `item`, `origin` and `spellLevel`. `turn-prompts.js` and dnd5e's `placeTemplateBehaviors()` (which adds the activity's region behaviors on `createRegion`) read those flags, so both work the same. The shape is what dnd5e's `#createShapeData()` makes for an emanation, with `base` set from the token's saved position and size (`token._source`, as core does when the mouse is over a token). Core keeps an attached region on its token's level and hidden state (`placeRegion()` refuses one that isn't), so `levels` is the token's level and `hidden` copies the token.
+
+The region is created on the user's own browser, like dnd5e's. dnd5e's `dnd5e.createMeasuredTemplate` and `dnd5e.postCreateMeasuredTemplate` hooks are fired around the creation, so modules listening to them still see it.
+
+The permission is read with `canUserCreate()`. A throwaway `RegionDocument` would be wrong here: building one with `attachment.token` set adds it to the token's `attachments.regions` in `prepareBaseData()` (`client/documents/region.mjs`).
+
+### What changes for the player
+
+No placing step, and the sheet stays open (dnd5e minimises windows while placing). Since `fromActivity()` returns null, the region is missing from `results.templates` in `dnd5e.postUseActivity`. Nothing in dnd5e or this module reads that list.
+
+### Limits
+
+- A listener to `dnd5e.preCreateMeasuredTemplate` registered after ours doesn't run for these spells, since `Hooks.call` stops at the first false.
+- An emanation with a count above one is left to dnd5e.
+- dnd5e 6.0.6 isn't on this PC, so the hook and region data were read from 6.1.1 only. `AbilityTemplate.fromActivity()` was deprecated in favour of `TemplatePlacement` "since DnD5e 6.0", so 6.0 should place regions the same way.
+
+### Settings
+
+`selfEmanationsEnabled`, on by default (the owner's choice).
+
+### How it was checked
+
+`tools/smoke.mjs` section 8: a Self emanation returns false from the hook and creates one Region attached to the caster's token with a 15 ft radius (300 px on 100 px squares of 5 ft), the token's base position and level, and dnd5e's flags; dnd5e's post hook fires with it; a Stationary emanation, one with a range in feet, a cylinder, a caster on another scene, a user without region permission and the setting turned off are all left to dnd5e. 101 checks pass. Untested in Foundry when built.
+
+## 7zf. Turn prompts (0.10.0)
+
+Roadmap entry 19, built on 2026-11-17 against dnd5e 6.1.1 and PHB 3.0.0 with the PHB 2.2.0 notes from the planning chat.
+
+### What was missing
+
+Several spells and features act when a creature starts or ends its turn: Spirit Guardians, Moonbeam, Cloudkill, Wall of Fire, Hunger of Hadar, Searing Smite, Heat Metal's Reheat and a monster's Regeneration. The PHB items have the right save, damage and heal activities. dnd5e 6.1 places area spells as regions and its region behaviors can apply an effect on entering, but none of them rolls a save or deals damage. Foundry fires `tokenTurnStart` and `tokenTurnEnd` region events, and dnd5e registers no behavior for them. RSR has no turn hooks at all. So someone at the table has to remember each one, find the activity on the sheet and pick the right target.
+
+Heroic Warrior (Champion 10) has no activity or effect at all.
+
+### What each PHB item has
+
+Read from the PHB 3.0.0 packs (dumped as in section 7ze) and the 2.2.0 notes:
+
+| Spell or feature | Activities | Turn rule (2024) |
+|---|---|---|
+| Spirit Guardians | 3.0.0: "Spirit Guardians Save" (save, no slot) and "Cast Spell" (utility). 2.2.0: one save "Cast and Save" | Ends its turn within 15 ft |
+| Moonbeam, Cloudkill | One save activity each | Ends its turn in the area |
+| Wall of Fire | 3.0.0: two saves (wall and ring) plus an unnamed damage activity with 10 ft range. 2.2.0: the two saves only | Ends its turn inside or within 10 ft of the damaging side, damage with no save |
+| Hunger of Hadar | "Start of Turn Damage" (damage), "End of Turn Save" (save) | Both |
+| Searing Smite | "Start of Turn Save" (save, damage on a save is full), "Damage" (places "Seared") | The Seared creature's turn start |
+| Heat Metal | "Reheat" (damage, Bonus Action, id `YPEmwJHX7g68307N`) | The caster's turn, while concentrating |
+| Regeneration (Monster Manual) | One heal activity, condition "starts its turn with at least 1 Hit Point" | Turn start |
+
+The activity ids differ between editions for some of these, so `promptActivity()` picks by type: the save activity, the damage activity (falling back to the save for 2.2.0 Wall of Fire, whose save rolls the same dice), the heal activity, and for Reheat the known id or else the damage activity whose activation is a Bonus Action.
+
+### When it runs
+
+Foundry v14 runs a combat's turn events on the active GM (`Combat#_manageTurnEvents`): it refreshes effect durations, fires the region turn events, then calls the `combatTurnChange` hook on every client with the previous and current turn. We listen there on the active GM only. Effect expiry has already run by then, so an expired Seared effect is gone before we look.
+
+The hook also fires when the GM steps back a turn, so only a forward move counts (a later round, or a later turn in the same round). The previous combatant gets the turn end rows and the current one the turn start rows. A prompt is skipped when one with the same combat, round, turn, timing, activity and target is among the last 100 messages, so stepping back and forward again posts nothing new.
+
+2014 Spirit Guardians, Moonbeam and Cloudkill hit at the start of a turn and the 2024 versions at the end, so those rows carry a timing for each `rulesVersion`. Defeated combatants and creatures with the Dead status get nothing.
+
+### Finding the caster
+
+- **Spirit Guardians** places no region in 2.2.0, so it is found by distance: every token on the scene whose actor concentrates on the spell, measured with `withinFeet()` (15 ft). Tokens with the same disposition as the caster's token are left out. The rules let the caster pick creatures to spare, which the module can't know, and the owner chose to skip the caster's side and prompt everyone else, neutrals included.
+- **Area spells** read the regions dnd5e created. `TemplatePlacement.fromActivity()` in `dnd5e.mjs` stores `flags.dnd5e.item` (the spell's uuid), `activity` and `spellLevel` on each region. dnd5e never removes the region when concentration ends, so a region only counts while its caster still concentrates on that spell. A token is inside when `region.tokens` (kept by Foundry on every client) has it. Wall of Fire also counts a token within 10 ft: `nearRegion()` measures from each grid square the token covers to the nearest edge of `region.polygons`, adds half a square (a square's centre sits half a square in), and converts to feet. The module can't know which side is the damaging one, so the prompt text says so and the GM decides.
+- **Searing Smite** reads the effect on the creature. dnd5e's effects tray stores the activity uuid in `system.origin.activity` (`EffectApplicationElement#_prepareEffectData`), and `sourceItem()` from `marks.js` turns that into the caster's item.
+- **Heat Metal** checks the caster's own concentration at their turn start. Reheat hits the creature holding the object, which the module takes from the first saved target of the spell's newest damage roll in the last 100 messages.
+- **Regeneration** needs the monster's `regeneration` item and at least 1 HP. Whether fire or acid stopped it is left to the GM, since it differs per monster.
+
+Concentration is read from `actor.concentration.effects`: each effect's `flags.dnd5e.item.id` names the spell.
+
+### The cast level
+
+A prompt has to roll at the slot the spell was cast with. `activity.use()` passes the usage's `scaling` (levels above the spell's own) to `beginConcentrating()`, which saves it as `flags.dnd5e.scaling` on the concentration effect, and the effects tray saves the card's scaling on every effect it applies. Regions keep `spellLevel`. The prompt stores the scaling, and the press uses it two ways. A save card gets `spell.slot: "spell<level>"`, from which `_prepareUsageScaling()` works out the scaling with nothing spent, plus `system.scaling` on the message so the card's own damage button rolls at that level (`getAssociatedActivity({ scaled: true })` reads it). A damage or heal roll runs on `item.scaledClone(scaling)`, the same clone dnd5e builds for a message.
+
+### The prompt and the press
+
+The prompt is a GM-written whisper to the GMs and the caster's owners, or to the GMs only when the creature's token is hidden, so a player never learns of a hidden monster from it. Its flags hold the row key, the activity uuid, the target token uuid, the scaling and the turn. Players can't edit a message a GM wrote, so these flags can be trusted once the handler has checked the author is a GM. Anyone can post a chat message with the same flags and our button class, which is why that check matters.
+
+The button sends `askGM("turnPrompt", { messageId })`. The handler refuses when the turn prompt setting for that row is off, the prompt is already done, the author isn't a GM, or the presser is a player who doesn't own the caster or wasn't sent the prompt. A press already running for that prompt is refused too. Then the GM's browser runs it:
+
+- A save posts the activity's usage card with `consume: false`, `create.measuredTemplate: false` and `concentration.begin: false`, targeted at the creature. This is the same call Heat Metal's save button makes (section 7s). The card has the save button and the damage button, and dnd5e's damage tray applies half or none on a success, since dnd5e 6.1 reads the outcome of saves rolled from the card (`UsageMessageData#outcomes`).
+- Damage or healing alone rolls `rollDamage()` with `configure: false` and the creature as the saved target, with no usage card.
+
+Afterwards the prompt shows who ran it and loses its button.
+
+The first test opened dnd5e's cast dialog on every press, with the right level already chosen. RSR's own `preUseActivity` hook turns the dialog on for any spell above level 0, so players can pick an upcast slot, and that overrode our `configure: false`. `useQuietly()` in `card-rolls.js` marks the usage config, and `keepQuiet()`, a `preUseActivity` hook registered on `ready` so it runs after RSR's, turns the dialog off again for marked uses only. Heat Metal's save button had the same problem and uses it too.
+
+The owner chose one more option, `turnPromptsAutoSaves` (off). With it, after posting the card the GM's browser rolls the creature's saving throw with `system.origin` set to the card, as dnd5e's own save button does, so the tray still halves damage on a success. It then rolls the card's damage with `rollFromCard()`, which now takes `targets` so the roll is saved against the creature and not the GM's own targets. RSR's quick roll already rolls a save card's damage after `postUseActivity` (`runNativeUsage()` in its `native-workflow.js`), so a card with `flags.rsreforged.quickRoll` is left alone.
+
+### Heroic Warrior
+
+The PHB item is description only. At the Champion's turn start in combat (2024 rules), when `system.attributes.inspiration` is off and the actor has a `heroic-warrior` item, the GM's browser turns it on and whispers a line to the owners. There is nothing to press, so it has no prompt.
+
+### Settings
+
+One multi-select, `turnPrompts`, with a tick per row (the owner's choice over nine toggles), all ticked by default since a prompt rolls nothing on its own. A new setting needs no `migrateSettings()` batch. `turnPromptsAutoSaves` is off by default.
+
+### Limits
+
+- Entering an area mid-move is not covered. That needs movement tracking and a once-per-turn guard per creature, and stays parked.
+- A region placed on another scene from the combatant's token is not seen.
+- The damaging side of Wall of Fire and the creatures a Spirit Guardians caster spared are the GM's call.
+- Heat Metal's target is a guess from the last damage roll. If that creature dropped the object, the GM ignores the prompt.
+
+### How it was checked
+
+`tools/smoke.mjs` section 7 builds a gridless scene and checks: a Moonbeam region finds the creature inside with the cast scaling and not one outside; a turn end whispers the GM and the caster's player; the same turn change twice posts one prompt; stepping back posts nothing; the handler refuses a player-written prompt, a player who doesn't own the caster, a player the prompt wasn't sent to and a second press; a press posts the card with consume off, `spell3` for a level 2 spell cast one level up, and the creature as target; automatic saves roll the save against the DC linked to the card and the damage against the creature, and skip the damage on an RSR quick-roll card; a region without concentration is ignored; Spirit Guardians finds a hostile creature at 5 ft and skips an ally and a creature at 20 ft; Wall of Fire finds a creature 10 ft away and skips one 15 ft away; activities are picked right for both editions; Heroic Warrior turns inspiration on; a marked use closes a dialog RSR opened. 89 checks pass. Untested in Foundry when built.
 
 ## 7ze. PHB 3.0.0 and both editions (0.9.19)
 

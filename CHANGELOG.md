@@ -2,6 +2,17 @@
 
 Everything added since 0.8.1, the last version published to the manifest.
 
+## 0.10.1
+
+- Setting descriptions cut to one or two lines each.
+- Spirit Guardians and other Self emanations go straight onto the caster's token and move with it, with no placing step. Activities ticked Stationary still ask where to place them. Can be turned off in the settings.
+
+## 0.10.0
+
+- Turn prompts: at the start or end of a creature's turn in combat, the GM and the caster's player get a button that runs the right save, damage or healing for that creature, with nothing spent. Covers Spirit Guardians, Moonbeam, Cloudkill, Wall of Fire, Hunger of Hadar, Searing Smite, Heat Metal's Reheat and monster Regeneration.
+- Heroic Warrior gives a Champion Heroic Inspiration at the start of each turn they don't have it.
+- New setting to have the GM's browser roll the creature's save and the damage straight away.
+
 ## 0.9.19
 
 Works with the Player's Handbook 3.0.0 and dnd5e 6.1. Tested on dnd5e 6.1.1. Characters with PHB 2.2.0 features, or a mix of 2.2.0 and 3.0.0 features, still work.

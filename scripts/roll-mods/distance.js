@@ -73,13 +73,21 @@ export function gapBetween(a, b) {
 export function gapIn(a, b, units) {
   const gap = gapBetween(a, b);
   if (!Number.isFinite(gap)) return null;
-  const from = a.parent?.grid?.units;
+  return convertUnits(gap, a.parent?.grid?.units, units);
+}
+
+/** A length in a scene's units, in feet. Null when it isn't a number. */
+export function toFeet(value, from) {
+  return Number.isFinite(value) ? convertUnits(value, from, "ft") : null;
+}
+
+function convertUnits(value, from, units) {
   const convert = globalThis.dnd5e?.utils?.convertLength;
-  if (!convert || !from || !units || from === units) return gap;
+  if (!convert || !from || !units || from === units) return value;
   try {
-    return convert(gap, from, units, { strict: false });
+    return convert(value, from, units, { strict: false });
   } catch {
-    return gap;
+    return value;
   }
 }
 

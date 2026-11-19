@@ -6,6 +6,7 @@ import { askGM, registerSocketHandler } from "../../socket.js";
 import { tokenDocument, userTargets } from "../distance.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 import { profileEffect } from "../items.js";
+import { useQuietly } from "../card-rolls.js";
 
 // Heat Metal (How and Why 7s): posts or GM-rolls the PHB "On Damage Save" that carries Heated Metal.
 
@@ -58,9 +59,9 @@ async function start(message, { quiet = false } = {}) {
   // Nothing is spent: the activity has no uses, slot or concentration of its own to start
   if (!auto) {
     const targets = [...(message.system?.targets ?? [])].map(target => target.toObject?.() ?? { ...target });
-    const posted = await activity.use(
+    const posted = await useQuietly(
+      activity,
       { consume: false, create: { measuredTemplate: false }, concentration: { begin: false } },
-      { configure: false },
       targets.length ? { data: { system: { targets } } } : {}
     );
     if (!posted) return false;

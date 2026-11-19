@@ -79,7 +79,7 @@ function sourceUuids(effect) {
 }
 
 /** The item an effect came from, or null. */
-function sourceItem(effect) {
+export function sourceItem(effect) {
   return effect.parent?.documentName === "Item" ? effect.parent : sourceUuids(effect).map(itemAt).find(Boolean) ?? null;
 }
 

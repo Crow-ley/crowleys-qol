@@ -188,6 +188,34 @@ After you fire a gun that has shots spent, a bullets image shows up under that a
 - *Firearm Reload Button*: turn the feature on or off.
 - *Reload Without Ammunition*: off by default. When on, the button refills a Steinhardt's Guide gun without needing bullets in your inventory. You still have to reload when it's empty. Steinhardt's own Reload Barrel button still asks for ammunition.
 
+### Turn prompts
+
+Added in version 0.10.0. In combat, when a creature starts or ends its turn where a spell or feature affects it, the GM and the caster's player get a whispered chat line with a button. Nothing rolls until someone presses it, and pressing it spends no spell slot or use.
+
+- Spirit Guardians: a creature that ends its turn within 15 feet of the caster. Creatures with the same token disposition as the caster are left out, since the caster picks who it spares.
+- Moonbeam and Cloudkill: a creature that ends its turn in the spell's area.
+- Wall of Fire: a creature that ends its turn in the wall or within 10 feet of it. Only the side the caster chose deals damage, so the GM decides.
+- Hunger of Hadar: the cold damage at the start of a turn in the area, and the Dexterity save at the end.
+- Searing Smite: the burning creature's damage and save at the start of its turn.
+- Heat Metal: a Reheat button at the start of the caster's turn while they concentrate on it.
+- Regeneration: a monster with Regeneration and at least 1 Hit Point gets a button to heal at the start of its turn.
+- Heroic Warrior (2024 rules): a Champion who starts a turn without Heroic Inspiration gets it, with no button needed.
+
+Area spells count while the caster still concentrates on them, and use the area dnd5e placed when the spell was cast. With the 2014 rules, Spirit Guardians, Moonbeam and Cloudkill prompt at the start of a turn instead. A prompt about a hidden creature only goes to the GM. A GM must be connected.
+
+**Settings**
+
+- *Turn Prompts*: tick the spells and features you want prompts for. All are on by default.
+- *Turn Prompts: Roll Saves Automatically*: off by default. Off, the button posts the spell's save card for that creature and the save and damage are rolled from the card. On, the GM's browser also rolls the creature's save and the damage, and the damage tray applies half on a successful save.
+
+### Self emanations follow the caster
+
+Added in version 0.10.1. Spirit Guardians and other spells with a range of Self and an Emanation area go straight onto the caster's token when cast, with no placing step, and move with the caster. An activity ticked Stationary, or a caster with no token on the scene you're viewing, still gets dnd5e's usual placement.
+
+**Settings**
+
+- *Place Self Emanations on the Caster*: on by default.
+
 ### Precision Attack button (2024 rules)
 
 When a Battle Master misses with an attack roll and has a Superiority Die left, the Precision Attack image shows up under the roll. Click it and the module rolls one Superiority Die (the size comes from your fighter level), adds it to the attack, and spends the die. As in the rules, the die is spent even if the attack still misses.

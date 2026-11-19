@@ -151,9 +151,9 @@ function flagged(target) {
   target.setFlag = async function(scope, key, value) { setProperty(this.flags ??= {}, `${scope}.${key}`, value); };
   return target;
 }
-function makeMessage({ id, type = "base", rolls = [], speaker = {}, author = gm, flags = {}, system = {}, content = "" }) {
+function makeMessage({ id, type = "base", rolls = [], speaker = {}, author = gm, flags = {}, system = {}, content = "", whisper = [] }) {
   const m = flagged({
-    id, type, rolls, speaker, author, flags, system, content, isContentVisible: true, whisper: [], blind: false, updates: [], timestamp: Date.now(),
+    id, type, rolls, speaker, author, flags, system, content, isContentVisible: true, whisper, blind: false, updates: [], timestamp: Date.now(),
     canUserModify: () => true,
     async update(data) { this.updates.push(data); for (const [k, v] of Object.entries(data)) if (k !== "rolls") setProperty(this, k, v); return this; },
     getOriginatingMessage() { return this; }, getAssociatedItem() { return null; }, getAssociatedActivity() { return null; }, getAssociatedRolls() { return []; },
@@ -477,6 +477,212 @@ await markSneakAttackUsed(rogue2);
 check("3.0.0 Sneak Attack spends the item's use in combat", sneak3.system.uses.spent === 1);
 check("2.2.0 Sneak Attack item without uses is left alone", sneak2.system.uses.spent === 0);
 game.combats.length = 0;
+
+/* ---------- 7. turn prompts (0.10.0) ---------- */
+const { findSources, promptActivity, edgeDistance } = await load("scripts/roll-mods/turn-prompts.js");
+check("turnPrompt GM query registered", queries.includes("turnPrompt"));
+check("turnPrompts default ticks every feature", registry.get(`${MODULE_ID}.turnPrompts`)?.default.length === 9);
+
+// A gridless scene: 100 px squares of 5 ft
+const scene = { grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [], regions: [] };
+function sceneToken(id, actor, x, y, disposition = -1) {
+  const t = flagged({ uuid: `Scene.s.Token.${id}`, id, documentName: "Token", name: actor.name, actor, parent: scene, x, y, width: 1, height: 1, disposition, hidden: false, flags: {}, texture: { src: "" } });
+  t._source = { x, y, width: 1, height: 1 };
+  scene.tokens.push(t);
+  docs.set(t.uuid, t);
+  return t;
+}
+function spell(actor, identifier, activities, level = 2) {
+  const item = makeItem(actor, identifier, { activities });
+  Object.assign(item, { type: "spell", identifier });
+  item.system.level = level;
+  item.scaledClone = scaling => ({ system: { activities: { get: id => ({ ...activities.find(a => a.id === id), scaledBy: scaling }) } } });
+  for (const activity of activities) Object.assign(activity, { uuid: `${item.uuid}.Activity.${activity.id}`, actor });
+  for (const activity of activities) docs.set(activity.uuid, activity);
+  docs.set(item.uuid, item);
+  (actor._items ??= new Map()).set(item.id, item);
+  actor.items = Object.assign([...actor._items.values()], { get: id => actor._items.get(id) });
+  return item;
+}
+function concentrate(actor, item, scaling = 0) {
+  const effect = flagged({ flags: { dnd5e: { item: { id: item.id }, scaling } } });
+  actor.concentration = { effects: new Set([...(actor.concentration?.effects ?? []), effect]) };
+  return effect;
+}
+
+const druid = makeActor("dr", "Druid");
+const goblin = makeActor("gb", "Goblin");
+const ally = makeActor("al", "Ally");
+const druidToken = sceneToken("tdr", druid, 0, 0, 1);
+const goblinToken = sceneToken("tgb", goblin, 100, 0, -1);
+const allyToken = sceneToken("tal", ally, 0, 100, 1);
+const useCalls = [];
+const usageCard = makeMessage({ id: "usage1", type: "usage" });
+const moonSave = { id: "ms", type: "save", save: { ability: new Set(["con"]), dc: { value: 14 } }, damage: { parts: [{}] },
+  async use(usage, dialog, message) { useCalls.push({ usage, dialog, message }); return { message: usageCard }; } };
+const moonbeam = spell(druid, "moonbeam", [moonSave]);
+concentrate(druid, moonbeam, 1);
+const moonRegion = { flags: { dnd5e: { item: moonbeam.uuid, spellLevel: 3 } }, tokens: new Set([goblinToken]), polygons: [] };
+scene.regions.push(moonRegion);
+
+const moonRow = { key: "moonbeam", identifier: "moonbeam", find: "region" };
+const foundMoon = findSources(moonRow, goblinToken, goblin);
+check("Moonbeam: a creature inside the spell's region is found, with the cast scaling", foundMoon.length === 1 && foundMoon[0].caster === druid && foundMoon[0].scaling === 1);
+check("Moonbeam: a creature outside the region is not", findSources(moonRow, allyToken, ally).length === 0);
+
+// Turn change: the goblin's turn ends
+const combatants = new Map([["cG", { id: "cG", token: goblinToken, actor: goblin }], ["cA", { id: "cA", token: allyToken, actor: ally }]]);
+const combat = { id: "cb1", started: true, round: 1, turn: 1, combatants, combatant: combatants.get("cA") };
+const promptCount = () => created.filter(data => data.flags?.[MODULE_ID]?.turnPrompt).length;
+const recordCreated = () => { messages.contents = [...messages.values()]; };
+Hooks.callAll("combatTurnChange", combat, { round: 1, turn: 0, combatantId: "cG" }, { round: 1, turn: 1, combatantId: "cA" });
+await tick();
+recordCreated();
+const prompt = created.find(data => data.flags?.[MODULE_ID]?.turnPrompt?.key === "moonbeam");
+check("turn end in Moonbeam whispers a prompt to the GM and the caster's player",
+  prompt && prompt.whisper.includes("gm") && prompt.whisper.includes("p1") && prompt.flags[MODULE_ID].turnPrompt.timing === "turnEnd"
+  && prompt.content.includes("Goblin ends its turn in Druid's moonbeam.") && prompt.content.includes("crowleys-qol-turn-prompt"), prompt?.content);
+Hooks.callAll("combatTurnChange", combat, { round: 1, turn: 0, combatantId: "cG" }, { round: 1, turn: 1, combatantId: "cA" });
+await tick();
+check("the same turn change twice posts one prompt", promptCount() === 1);
+Hooks.callAll("combatTurnChange", combat, { round: 1, turn: 1, combatantId: "cA" }, { round: 1, turn: 0, combatantId: "cG" });
+await tick();
+check("going back a turn posts nothing", promptCount() === 1);
+
+// Pressing the prompt
+const promptMessage = [...messages.values()].find(m => m.flags?.[MODULE_ID]?.turnPrompt?.key === "moonbeam");
+const forgedPrompt = makeMessage({ id: "fp", author: player, flags: { [MODULE_ID]: { turnPrompt: { ...promptMessage.flags[MODULE_ID].turnPrompt } } } });
+check("turnPrompt refuses a prompt a player wrote", (await ask("turnPrompt", { messageId: forgedPrompt.id })) === false && useCalls.length === 0);
+druid.testUserPermission = user => user.id !== "p2";
+check("turnPrompt refuses a player who doesn't own the caster", (await ask("turnPrompt", { messageId: promptMessage.id }, { ...player, id: "p2" })) === false && useCalls.length === 0);
+druid.testUserPermission = () => true;
+const pressed = await ask("turnPrompt", { messageId: promptMessage.id });
+const call = useCalls[0];
+check("turnPrompt posts the save card for the creature, spending nothing, at the cast level",
+  pressed === true && call?.usage.consume === false && call.usage.spell?.slot === "spell3" && call.usage.concentration.begin === false
+  && call.message.data.system.targets[0]?.token === goblinToken.uuid && call.message.data.system.scaling === 1, JSON.stringify(call?.usage));
+const { keepQuiet } = await load("scripts/roll-mods/card-rolls.js");
+const rsrDialog = { configure: true };
+keepQuiet(moonSave, call?.usage, rsrDialog);
+const castDialog = { configure: true };
+keepQuiet(moonSave, { consume: false }, castDialog);
+check("the prompt's use is marked quiet, so a dialog RSR opened for a leveled spell is closed again",
+  call?.usage[MODULE_ID]?.quiet === true && call.dialog.configure === false && rsrDialog.configure === false && castDialog.configure === true);
+check("a used prompt is marked done and refuses a second press",
+  promptMessage.flags[MODULE_ID].turnPrompt.done === true && (await ask("turnPrompt", { messageId: promptMessage.id })) === false && useCalls.length === 1);
+
+const unsent = makeMessage({ id: "us", author: gm, whisper: ["gm"], flags: { [MODULE_ID]: { turnPrompt: { ...promptMessage.flags[MODULE_ID].turnPrompt, done: false } } } });
+check("turnPrompt refuses a player the prompt wasn't whispered to", (await ask("turnPrompt", { messageId: unsent.id })) === false && useCalls.length === 1);
+
+// Automatic saves: the GM rolls the creature's save linked to the card, then the damage
+await game.settings.set(MODULE_ID, "turnPromptsAutoSaves", true);
+const saves = [];
+const damageCalls = [];
+goblin.rollSavingThrow = async (config, dialog, message) => { saves.push({ config, message }); return []; };
+usageCard.getAssociatedActivity = () => ({ ...moonSave, messageSources: {}, type: "save",
+  async rollDamage(config, dialog, message) { damageCalls.push(message); return [new DamageRoll("2d10")]; } });
+const autoPrompt = makeMessage({ id: "ap", author: gm, whisper: ["gm", "p1"], flags: { [MODULE_ID]: { turnPrompt: { ...promptMessage.flags[MODULE_ID].turnPrompt, done: false } } } });
+await ask("turnPrompt", { messageId: autoPrompt.id });
+check("automatic saves: the save is rolled against the DC and linked to the card",
+  saves[0]?.config.ability === "con" && saves[0].config.target === 14 && saves[0].message.data.system.origin === "usage1", JSON.stringify(saves[0]));
+check("automatic saves: damage is rolled from the card for the same creature",
+  damageCalls[0]?.data.system.origin === "usage1" && damageCalls[0].data.system.targets[0]?.token === goblinToken.uuid);
+usageCard.flags.rsreforged = { quickRoll: true };
+const rsrPrompt = makeMessage({ id: "rp", author: gm, whisper: ["gm", "p1"], flags: { [MODULE_ID]: { turnPrompt: { ...promptMessage.flags[MODULE_ID].turnPrompt, done: false } } } });
+await ask("turnPrompt", { messageId: rsrPrompt.id });
+check("automatic saves: an RSR quick-roll card is left to roll its own damage", damageCalls.length === 1);
+await game.settings.set(MODULE_ID, "turnPromptsAutoSaves", false);
+
+// The caster stopped concentrating: the leftover region prompts nothing
+druid.concentration = { effects: new Set() };
+check("a region whose caster no longer concentrates is ignored", findSources(moonRow, goblinToken, goblin).length === 0);
+
+// Spirit Guardians: within 15 ft, not the caster's side
+const cleric = makeActor("cl", "Cleric");
+sceneToken("tcl", cleric, 300, 0, 1);
+const guardians = spell(cleric, "spirit-guardians", [{ id: "sg", type: "save" }], 3);
+concentrate(cleric, guardians);
+const sgRow = { key: "spiritGuardians", identifier: "spirit-guardians", find: "emanation", feet: 15 };
+check("Spirit Guardians: a hostile creature within 15 ft is found", findSources(sgRow, goblinToken, goblin).some(f => f.caster === cleric));
+check("Spirit Guardians: a creature on the caster's side is left out", !findSources(sgRow, allyToken, ally).some(f => f.caster === cleric));
+const farGoblin = sceneToken("tfg", makeActor("fg", "Far Goblin"), 800, 0, -1);
+check("Spirit Guardians: a creature 20 ft away is left out", !findSources(sgRow, farGoblin, farGoblin.actor).some(f => f.caster === cleric));
+
+// Wall of Fire: in or within 10 ft of the wall
+const wizard = makeActor("wz", "Wizard");
+const wall = spell(wizard, "wall-of-fire", [{ id: "wf", type: "save" }], 4);
+concentrate(wizard, wall);
+scene.regions.push({ flags: { dnd5e: { item: wall.uuid } }, tokens: new Set(), polygons: [{ points: [1000, -500, 1001, -500, 1001, 500, 1000, 500] }] });
+const wallRow = { key: "wallOfFire", identifier: "wall-of-fire", find: "region", feet: 10 };
+const nearToken = sceneToken("tnear", makeActor("nr", "Near"), 700, -50);
+const farToken = sceneToken("tfar", makeActor("fr", "Far"), 600, -50);
+check("edgeDistance measures to the nearest edge", edgeDistance([0, 0, 10, 0, 10, 10, 0, 10], { x: 5, y: -3 }) === 3);
+check("Wall of Fire: a creature 10 ft from the wall is found", findSources(wallRow, nearToken, nearToken.actor).length === 1);
+check("Wall of Fire: a creature 15 ft from the wall is not", findSources(wallRow, farToken, farToken.actor).length === 0);
+
+// Activities picked by type, for both PHB editions
+const wall3 = { system: { activities: [{ id: "a", type: "save" }, { id: "b", type: "save" }, { id: "c", type: "damage" }] } };
+const wall2 = { system: { activities: [{ id: "a", type: "save" }, { id: "b", type: "save" }] } };
+check("3.0.0 Wall of Fire rolls its damage activity, 2.2.0 its save's damage", promptActivity(wall3, "damage")?.id === "c" && promptActivity(wall2, "damage")?.id === "a");
+const heat = { system: { activities: [{ id: "x", type: "damage", activation: { type: "action" } }, { id: "y", type: "damage", activation: { type: "bonus" } }] } };
+check("Reheat is the bonus action damage activity", promptActivity(heat, "reheat")?.id === "y");
+
+// Heroic Warrior: Heroic Inspiration at the start of the Champion's turn
+const champion = makeActor("ch", "Champion");
+makeItem(champion, "heroic-warrior");
+const championToken = sceneToken("tch", champion, 2000, 2000, 1);
+champion.update = async data => { champion.system.attributes.inspiration = data["system.attributes.inspiration"]; };
+combatants.set("cC", { id: "cC", token: championToken, actor: champion });
+combat.combatant = combatants.get("cC");
+Hooks.callAll("combatTurnChange", combat, { round: 1, turn: 1, combatantId: "cA" }, { round: 1, turn: 2, combatantId: "cC" });
+await tick();
+check("Heroic Warrior turns Heroic Inspiration on at the start of the turn", champion.system.attributes.inspiration === true);
+
+/* ---------- 8. self emanations (0.10.1) ---------- */
+check("selfEmanationsEnabled is on by default", registry.get(`${MODULE_ID}.selfEmanationsEnabled`)?.default === true);
+CONFIG.DND5E.areaTargetTypes = { radius: { template: "emanation" }, cylinder: { template: "circle" } };
+let canCreateRegions = true;
+CONFIG.Region = { documentClass: { canUserCreate: () => canCreateRegions } };
+CONST.REGION_VISIBILITY = { ALWAYS: 2 };
+const placed = [];
+const postCreated = [];
+Hooks.on("dnd5e.postCreateMeasuredTemplate", (activity, regions) => postCreated.push(regions));
+const auraScene = { id: "aura", grid: { size: 100, distance: 5, units: "ft" },
+  createEmbeddedDocuments: async (type, data) => { placed.push({ type, data }); return data; } };
+const casterToken = { id: "tsg", uuid: "Scene.aura.Token.tsg", parent: auraScene, hidden: false,
+  _source: { x: 200, y: 300, width: 1, height: 1, shape: 0, level: "L1" } };
+const guardiansItem = { name: "Spirit Guardians", uuid: "Actor.cl.Item.sg" };
+const emanation = (template, range = "self", token = casterToken) => ({
+  uuid: "Actor.cl.Item.sg.Activity.a1", item: guardiansItem, target: { template }, range: { units: range },
+  getUsageToken: () => token, getRollData: () => ({ item: { level: 4 } })
+});
+const placement = () => ({ color: "#f00", shapes: [{ type: "emanation", size: 15 }] });
+const preCreate = activity => Hooks.call("dnd5e.preCreateMeasuredTemplate", activity, placement());
+canvas.scene = auraScene;
+
+check("a Self emanation skips dnd5e's placement", preCreate(emanation({ type: "radius" })) === false);
+await tick();
+const region = placed[0]?.data[0];
+check("its region is attached to the caster's token with a 15 ft radius",
+  placed[0]?.type === "Region" && region.attachment.token === "tsg" && region.shapes[0].radius === 300
+  && region.shapes[0].base.x === 200 && region.shapes[0].base.type === "token" && region.levels[0] === "L1", JSON.stringify(region));
+check("its region keeps dnd5e's flags, so turn prompts find it",
+  region?.flags.dnd5e.item === guardiansItem.uuid && region.flags.dnd5e.activity === "Actor.cl.Item.sg.Activity.a1"
+  && region.flags.dnd5e.origin === casterToken.uuid && region.flags.dnd5e.spellLevel === 4 && region.restriction.enabled === true);
+check("dnd5e's post create hook still fires", postCreated[0]?.[0] === region);
+check("a Stationary emanation is left to dnd5e", preCreate(emanation({ type: "radius", stationary: true })) === true);
+check("an emanation with a range is left to dnd5e", preCreate(emanation({ type: "radius" }, "ft")) === true);
+check("a cylinder is left to dnd5e", preCreate(emanation({ type: "cylinder" })) === true);
+check("a caster on another scene is left to dnd5e", preCreate(emanation({ type: "radius" }, "self", { ...casterToken, parent: {} })) === true);
+canCreateRegions = false;
+check("a user who can't create regions is left to dnd5e", preCreate(emanation({ type: "radius" })) === true);
+canCreateRegions = true;
+await game.settings.set(MODULE_ID, "selfEmanationsEnabled", false);
+check("with the setting off, dnd5e places it", preCreate(emanation({ type: "radius" })) === true);
+await game.settings.set(MODULE_ID, "selfEmanationsEnabled", true);
+await tick();
+check("only the one Self emanation was created", placed.length === 1);
+canvas.scene = null;
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;

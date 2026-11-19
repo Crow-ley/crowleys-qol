@@ -36,6 +36,9 @@ import { repellingBlast } from "./roll-mods/modifiers/repelling-blast.js";
 import { divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher } from "./roll-mods/modifiers/strike-dice.js";
 import { initDamageDice } from "./roll-mods/damage-dice.js";
 import { piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical, initDamageFeats } from "./roll-mods/modifiers/damage-type-feats.js";
+import { initTurnPrompts } from "./roll-mods/turn-prompts.js";
+import { initQuietUse } from "./roll-mods/card-rolls.js";
+import { initSelfEmanations } from "./roll-mods/self-emanations.js";
 
 /** Roll modifiers. Buttons appear in this order. */
 const MODIFIERS = [
@@ -74,6 +77,9 @@ Hooks.once("init", () => {
   initAdvantage();
   initDamageDice();
   initDamageFeats();
+  initTurnPrompts();
+  initQuietUse();
+  initSelfEmanations();
   initAuraMarker();
   // Last, since initAdvantage registers the final GM handler
   initSocket();
