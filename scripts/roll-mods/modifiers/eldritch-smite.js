@@ -1,6 +1,6 @@
 import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
-import { USED, isDamageMessage, addRollToMessage, getUsedEntries, updateUsedEntry, rulesVersion, sourceOf, rolledEntry } from "../rolls.js";
+import { USED, isDamageMessage, addRollToMessage, getUsedEntries, updateUsedEntry, updateRollMessage, rulesVersion, sourceOf, rolledEntry } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { tokenDocument } from "../distance.js";
 import { rollExtraDamage, weaponOf, knownMiss, sizeAbove, struckToken, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
@@ -135,7 +135,7 @@ registerSocketHandler("eldritchSmiteProne", async ({ messageId, target }, user) 
     smiteIndex: index,
     refundable: true
   });
-  await message.update({ [USED]: used });
+  await updateRollMessage(message, { [USED]: used });
   await token.actor.toggleStatusEffect("prone", { active: true });
 });
 
@@ -152,7 +152,7 @@ registerSocketHandler("eldritchSmiteUndo", async ({ messageId, index }, user) =>
   const used = getUsedEntries(message);
   used[index] = { ...used[index], refunded: true };
   if (used[entry.smiteIndex]?.id === "eldritchSmite") used[entry.smiteIndex] = { ...used[entry.smiteIndex], proneResult: "undone" };
-  await message.update({ [USED]: used });
+  await updateRollMessage(message, { [USED]: used });
 });
 
 function proneIcon() {

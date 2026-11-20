@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "../constants.js";
 import { askGM, registerSocketHandler } from "../socket.js";
-import { USED, getRolls, getUsedEntries, isD20, isDamage, rollTarget, rollsUpdate, rulesVersion } from "./rolls.js";
+import { USED, getRolls, getUsedEntries, isD20, isDamage, rollTarget, rollsUpdate, rulesVersion, updateRollMessage } from "./rolls.js";
 import { speakerToken, gapIn, tokenDocument } from "./distance.js";
 
 // Reactions on someone else's roll (How and Why 7o). The fields are in CLAUDE.md.
@@ -170,7 +170,7 @@ export async function changeTargetAC(message, indexes, delta, usedEntry) {
   const rollUpdate = targets.length === 1 ? rollTargetUpdate(message, before, after) : {};
   const rollTargetBefore = Object.keys(rollUpdate).length ? before : null;
   const entry = { ...usedEntry, acChanges, rollTargetBefore };
-  await message.update({ "system.targets": targets, ...rollUpdate, [USED]: [...getUsedEntries(message), entry] });
+  await updateRollMessage(message, { "system.targets": targets, ...rollUpdate, [USED]: [...getUsedEntries(message), entry] });
   return entry;
 }
 
@@ -188,7 +188,7 @@ export async function restoreTargetAC(message, entryIndex, entry) {
 
   const used = getUsedEntries(message);
   used[entryIndex] = { ...used[entryIndex], refunded: true };
-  await message.update({ "system.targets": targets, ...rollUpdate, [USED]: used });
+  await updateRollMessage(message, { "system.targets": targets, ...rollUpdate, [USED]: used });
   return true;
 }
 

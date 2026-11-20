@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, ticked, escape, guard, onPageClick, pickOption } from "../../util.js";
-import { getRolls, isD20, isAttackMessage, rollTarget, rulesVersion, resultKnown, addUsedEntry, getUsedEntries, updateUsedEntry } from "../rolls.js";
+import { getRolls, isD20, isAttackMessage, rollTarget, rulesVersion, resultKnown, addUsedEntry, getUsedEntries, updateUsedEntry, updateRollMessage } from "../rolls.js";
 import { rollFromCard } from "../card-rolls.js";
 import { usedThisTurn, markUsedThisTurn, weaponOf, damageTypeLabel, sizeAbove } from "../damage-bonus.js";
 import { gapBetween, speakerToken, tokenDocument, tokenCenter, userTargets } from "../distance.js";
@@ -445,7 +445,7 @@ async function checkRequest(key, { messageId, target }, user) {
   if (message.getFlag(MODULE_ID, done)) return null;
   const token = await tokenFrom(target);
   if (!token) return null;
-  await message.setFlag(MODULE_ID, done, true);
+  await updateRollMessage(message, { [`flags.${MODULE_ID}.${done}`]: true });
   const missed = attackResult(getRolls(message).find(isD20)) === "miss";
   return { message, actor, weapon: weaponOf(message), target: token, missed };
 }
@@ -621,7 +621,7 @@ async function noteForGM(attack, key, undo, { applied = false, target = "" } = {
     flags: { [MODULE_ID]: { masteryNote: true, text, undo } }
   });
   // The player's undo marker finds this note through the attack
-  if (undo && note) await attack.setFlag(MODULE_ID, `undoNote.${key}`, note.id);
+  if (undo && note) await updateRollMessage(attack, { [`flags.${MODULE_ID}.undoNote.${key}`]: note.id });
 }
 
 /** Undo from a note. Only one a GM wrote counts. */
@@ -638,7 +638,7 @@ async function runNoteUndo(note) {
   const { attack: attackId, key } = flags.undo;
   const attack = game.messages.get(attackId);
   if (!attack || !key) return;
-  await attack.setFlag(MODULE_ID, `${key}Done`, false);
+  await updateRollMessage(attack, { [`flags.${MODULE_ID}.${key}Done`]: false });
   const id = `mastery${key.capitalize()}`;
   const index = getUsedEntries(attack).findLastIndex(entry => entry.id === id && !entry.refunded);
   if (index !== -1) await updateUsedEntry(attack, index, { refunded: true });

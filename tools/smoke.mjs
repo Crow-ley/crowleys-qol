@@ -1395,6 +1395,55 @@ await game.settings.set(MODULE_ID, "instantAreasButton", true);
 game.scenes = savedScenes;
 canvas.scene = null;
 
+/* ---------- 14. Dice So Nice on RSR quick rolls (1.0.1) ---------- */
+{
+  const rollsMod = await load("scripts/roll-mods/rolls.js");
+  const thrown = [];
+  game.dice3d = { showForRoll: async (roll, ...rest) => { thrown.push({ roll, messageId: rest[4] }); return true; } };
+  const rsrFlags = () => ({ rsreforged: { workflowVersion: 2, parentId: "usage1", quickRoll: true } });
+  const child = makeMessage({ id: "rsrdmg", type: "damage", rolls: [new DamageRoll("1d8")], speaker: { actor: "a1" }, flags: rsrFlags() });
+  const extra = new DamageRoll("4d8");
+  await rollsMod.addRollToMessage(child, extra, { id: "eldritchSmite" });
+  const first = child.updates[0] ?? {};
+  check("an added roll on an RSR quick roll saves with Dice So Nice's skip flag and throws only itself",
+    first["flags.dice-so-nice.skip"] === true && first.rolls?.length === 2 && thrown.length === 1 && thrown[0].roll === extra && thrown[0].messageId === "rsrdmg",
+    JSON.stringify({ first, thrown: thrown.length }));
+  check("the skip flag stays on afterwards", child.updates.length === 1 && child.getFlag("dice-so-nice", "skip") === true);
+
+  // A 0.9.13 card cleared the flag again; a later used entry, like Eldritch Smite's Prone, sets it back
+  child.flags["dice-so-nice"].skip = false;
+  await rollsMod.updateUsedEntry(child, 0, { proneResult: "prone" });
+  check("a used-entry write to an RSR quick roll sets the skip flag again",
+    child.updates.at(-1)["flags.dice-so-nice.skip"] === true && thrown.length === 1, JSON.stringify(child.updates.at(-1)));
+  await rollsMod.addUsedEntry(child, { id: "x" });
+  check("no second skip write once it is on", !("flags.dice-so-nice.skip" in child.updates.at(-1)));
+
+  const lone = makeMessage({ id: "rsrcheck", type: "check", rolls: [new D20Roll("1d20", {}, { rsreforgedAlternates: [{ result: 9 }] })], speaker: { actor: "a1" } });
+  await rollsMod.addUsedEntry(lone, { id: "x" });
+  check("a check holding RSR's extra d20 gets the skip flag too", lone.updates[0]["flags.dice-so-nice.skip"] === true);
+
+  const plain = makeMessage({ id: "plaindmg", type: "damage", rolls: [new DamageRoll("1d8")], speaker: { actor: "a1" } });
+  await rollsMod.addRollToMessage(plain, new DamageRoll("1d6"), { id: "y" });
+  check("a plain dnd5e card is left to Dice So Nice", !("flags.dice-so-nice.skip" in plain.updates[0]) && thrown.length === 1);
+
+  // The GM side: Eldritch Smite's Prone marker on an RSR card
+  await game.settings.set(MODULE_ID, "eldritchSmiteEnabled", true);
+  makeItem(bard, "eldritch-smite");
+  const smite = makeMessage({ id: "rsrsmite", type: "damage", author: player, rolls: [new DamageRoll("1d8")], speaker: { actor: "a1" },
+    flags: { ...rsrFlags(), [MODULE_ID]: { used: [{ id: "eldritchSmite", prone: true }] } } });
+  const proneTarget = flagged({ uuid: "Scene.s.Token.pt", documentName: "Token", name: "Orc", actor: makeActor("orc", "Orc") });
+  proneTarget.actor.system.traits.size = "med";
+  proneTarget.actor.toggleStatusEffect = async () => {};
+  docs.set(proneTarget.uuid, proneTarget);
+  const proneSent = await ask("eldritchSmiteProne", { messageId: "rsrsmite", target: proneTarget.uuid });
+  const proneWrite = smite.updates.at(-1) ?? {};
+  check("Eldritch Smite's Prone marker write carries the skip flag",
+    proneSent === true && proneWrite["flags.dice-so-nice.skip"] === true && proneWrite[`flags.${MODULE_ID}.used`]?.length === 2, JSON.stringify({ proneSent, proneWrite }));
+  bard.identifiedItems.delete("eldritch-smite");
+  await game.settings.set(MODULE_ID, "eldritchSmiteEnabled", false);
+  delete game.dice3d;
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

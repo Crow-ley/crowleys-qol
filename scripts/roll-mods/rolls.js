@@ -168,7 +168,7 @@ export async function restoreRoll(message, rollIndex, rollData, entryIndex, chan
   rolls[rollIndex] = Roll.fromData(rollData);
   const used = getUsedEntries(message);
   used[entryIndex] = { ...used[entryIndex], ...changes };
-  await message.update({ ...rollsUpdate(message, rolls), [USED]: used });
+  await updateRollMessage(message, { ...rollsUpdate(message, rolls), [USED]: used });
 }
 
 /** Replace the d20 with a fresh roll, so dnd5e reapplies advantage, Lucky and Reliable Talent. */
@@ -272,22 +272,30 @@ export async function addRollToMessage(message, roll, usedEntry) {
   rolls.push(roll);
   // Dice So Nice animates rolls added to message.rolls by itself. It doesn't watch RSR's flag.
   if (game.dice3d && usesRsrFlagRolls(message)) await game.dice3d.showForRoll(roll, game.user, true);
-  // RSR's DSN hook throws every roll of a quick-roll child again, so skip DSN and throw only this one
-  const skipDsn = !!game.dice3d && rsrWorkflowChild(message) && !message.getFlag("dice-so-nice", "skip");
-  await saveRolls(message, rolls, usedEntry, skipDsn ? { "flags.dice-so-nice.skip": true } : {});
-  if (!skipDsn) return;
-  try {
-    const whisper = message.whisper?.length ? message.whisper : null;
-    await game.dice3d.showForRoll(roll, game.user, true, whisper, message.blind ?? false, message.id, message.speaker);
-  } finally {
-    await message.update({ "flags.dice-so-nice.skip": false });
-  }
+  await saveRolls(message, rolls, usedEntry);
+  // The skip flag stops Dice So Nice on RSR's quick rolls, so throw only the new roll here
+  if (!game.dice3d || !rsrRethrows(message)) return;
+  const whisper = message.whisper?.length ? message.whisper : null;
+  await game.dice3d.showForRoll(roll, game.user, true, whisper, message.blind ?? false, message.id, message.speaker);
 }
 
-/** A damage or attack message from RSR's dnd5e 6 quick-roll workflow. */
-function rsrWorkflowChild(message) {
+/** RSR throws every roll on these again when Dice So Nice reacts to them: quick-roll children and checks with its extra d20. */
+function rsrRethrows(message) {
+  if (usesRsrFlagRolls(message)) return false;
   const flags = message.flags?.[RSR_ID];
-  return flags?.workflowVersion === 2 && !!flags.parentId && !usesRsrFlagRolls(message);
+  if (flags?.workflowVersion === 2 && flags.parentId) return true;
+  return (message.rolls ?? []).some(roll => roll.options?.rsreforgedAlternates?.length);
+}
+
+/** Dice So Nice's skip flag for a message RSR would throw again. It stays on, so no later write wakes it (How and Why 7zn). */
+export function quietDice(message) {
+  if (!game.dice3d || !rsrRethrows(message) || message.getFlag("dice-so-nice", "skip") === true) return {};
+  return { "flags.dice-so-nice.skip": true };
+}
+
+/** Every module write to a roll message goes through here, so it never throws the card's dice again. */
+export function updateRollMessage(message, data) {
+  return message.update({ ...quietDice(message), ...data });
 }
 
 /** The update that saves `rolls` wherever the message keeps them. */
@@ -297,13 +305,13 @@ export function rollsUpdate(message, rolls) {
 }
 
 /** Save changed rolls and add a used entry in one update, so every client redraws the card once. */
-export async function saveRolls(message, rolls, usedEntry, extra = {}) {
-  await message.update({ ...extra, ...rollsUpdate(message, rolls), [USED]: [...getUsedEntries(message), usedEntry] });
+export async function saveRolls(message, rolls, usedEntry) {
+  await updateRollMessage(message, { ...rollsUpdate(message, rolls), [USED]: [...getUsedEntries(message), usedEntry] });
 }
 
 /** Remember a modifier was used without changing the message's rolls. */
 export async function addUsedEntry(message, usedEntry) {
-  await message.update({ [USED]: [...getUsedEntries(message), usedEntry] });
+  await updateRollMessage(message, { [USED]: [...getUsedEntries(message), usedEntry] });
 }
 
 /** Change one used entry. `index` is its position in getUsedEntries(). */
@@ -311,7 +319,7 @@ export async function updateUsedEntry(message, index, changes) {
   const used = getUsedEntries(message);
   if (!used[index]) return;
   used[index] = { ...used[index], ...changes };
-  await message.update({ [USED]: used });
+  await updateRollMessage(message, { [USED]: used });
 }
 
 /** Every modifier used on this message. Never reorder it: refund buttons store an entry's index. */
