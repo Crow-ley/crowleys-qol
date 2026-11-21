@@ -265,6 +265,18 @@
         "Name": "Slasher Lowers Every Speed",
         "Hint": "Off: Slasher lowers walking speed only. On: every speed drops by 10 ft."
       },
+      "GreatWeaponMasterEnabled": {
+        "Name": "Great Weapon Master Buttons",
+        "Hint": "2024. A Heavy weapon hit on your turn gets a Heavy Weapon Mastery icon that adds your proficiency bonus. A melee Critical Hit, or a creature already at 0 hit points, gets a Hew icon for the bonus action attack."
+      },
+      "DefensiveDuelistEnabled": {
+        "Name": "Defensive Duelist Button",
+        "Hint": "2024. A creature holding a Finesse weapon can add its proficiency bonus to AC against a melee attack that hit, and gets the feat's effect until its next turn. Needs a GM."
+      },
+      "MageSlayerEnabled": {
+        "Name": "Mage Slayer Buttons",
+        "Hint": "2024. Guarded Mind turns a failed Intelligence, Wisdom or Charisma save into a success, spending its use. Concentration Breaker gives Disadvantage on the concentration save after a Mage Slayer damages a concentrating creature."
+      },
       "FirearmReloadEnabled": {
         "Name": "Firearm Reload Button",
         "Hint": "A reload icon appears under a firearm's newest attack that spent shots. It runs the weapon's Reload activity (Shift for bonus action)."
@@ -551,6 +563,37 @@
       "None": "You no longer have Heroic Inspiration.",
       "Used": "{name}: the d20 was {previous}, rerolled to {result}."
     },
+    "GreatWeaponMaster": {
+      "Heavy": {
+        "Name": "Heavy Weapon Mastery",
+        "Use": "{name}: add +{bonus} (your proficiency bonus) to this Heavy weapon hit. It must be part of the Attack action on your turn.",
+        "Used": "{name}: +{result} damage."
+      },
+      "Hew": {
+        "Name": "Hew",
+        "Use": "{name}: attack again with your {weapon} against the creature you target now. This takes your bonus action.",
+        "Used": "{name}: attacked {target} with {weapon}. This used your bonus action.",
+        "AlreadyUsed": "{name} was already used this turn. It takes your bonus action.",
+        "NeedTarget": "{name}: target one creature first, then click again."
+      }
+    },
+    "DefensiveDuelist": {
+      "Use": "{name} ({actor}): use it as a reaction. AC against this attack goes from {ac} to {after} (+{bonus}), and the feat's effect lasts until your next turn.",
+      "Used": "{name} ({actor}): AC {before} became {after} against this attack.",
+      "UsedNoAC": "{name} ({actor}): +{bonus} AC against this attack.",
+      "Undo": "{name} ({actor}): AC {before} became {after} against this attack. Click to undo it and remove the effect.",
+      "UndoNoAC": "{name} ({actor}): +{bonus} AC against this attack. Click to undo it and remove the effect.",
+      "Undone": "{name} ({actor}): undone.",
+      "Refused": "{name} couldn't be used on this attack. The creature may need a Finesse weapon in hand, or the attack isn't a melee attack against it.",
+      "EffectFailed": "The Defensive Duelist AC bonus was added to this attack, but the feat's effect could not be placed. Use the effect on the feat to add it by hand."
+    },
+    "MageSlayer": {
+      "Use": "{name}: Guarded Mind. Turn this failed save into a success (DC {dc}). Spends the feat's use until a Short or Long Rest.",
+      "NoUses": "{name}: no uses left.",
+      "Used": "{name}: Guarded Mind. The save was {previous}, and counts as a success against DC {dc}.",
+      "Undo": "{name}: the save was {previous}, and counts as a success against DC {dc}. Click to undo it and get the use back.",
+      "UndoRefused": "{name} can't be undone, because the roll was changed after Guarded Mind."
+    },
     "Indomitable": {
       "Use": "Use {name}: reroll this save and add {level} (your Fighter level). You must keep the new roll. {uses} uses left.",
       "NoUses": "{name}: no uses left.",
@@ -719,7 +762,9 @@
       "Brutal": "{feature}: give up Advantage",
       "BrutalUsed": "{feature}: Advantage given up",
       "BrutalWhy": "{feature}: click to give up every Advantage on this attack for Brutal Strike, and roll it normal. This also declares Reckless Attack. On a hit, the damage gets a Brutal Strike icon. The attack can't have Disadvantage.",
-      "MarkBonusWhy": "{bonus} to this attack from {spell} on {target}. This attack uses the effect up."
+      "MarkBonusWhy": "{bonus} to this attack from {spell} on {target}. This attack uses the effect up.",
+      "Breaker": "{feature}: Disadvantage ({by})",
+      "BreakerWhy": "Disadvantage: {by} damaged you with {feature}, so this concentration save has Disadvantage."
     },
     "AuraMarker": {
       "ProtectionName": "In {feature} ({paladin}) {bonus}",

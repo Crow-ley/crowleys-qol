@@ -96,7 +96,7 @@ function tooltip(kind, entry) {
 }
 
 /** Read from the activity's action type (mwak or msak), since monster natural weapons aren't simpleM or martialM. */
-function isMelee(message) {
+export function isMelee(message) {
   const activity = message.getAssociatedActivity?.();
   const mode = message.system?.mode ?? "";
   if (mode === "ranged" || mode.startsWith("thrown")) return false;

@@ -1661,6 +1661,197 @@ canvas.scene = null;
   check("Tactical Assessment shows on an Insight check", !!tacticalAssessment.findSource(fighter, { message: checkMsg("ins"), roll: new D20Roll("1d20") }));
 }
 
+/* ---------- 18. Great Weapon Master, Defensive Duelist, Mage Slayer (1.0.6) ---------- */
+{
+  const { heavyWeaponMastery, hew } = await load("scripts/roll-mods/modifiers/great-weapon-master.js");
+  const { defensiveDuelist } = await load("scripts/roll-mods/modifiers/defensive-duelist.js");
+  const { guardedMind, breakerReasons } = await load("scripts/roll-mods/modifiers/mage-slayer.js");
+  const { getReaction } = await load("scripts/roll-mods/reactions.js");
+  const tokenFor = (id, actor) => { const t = { documentName: "Token", id, uuid: `Scene.gw.Token.${id}`, name: actor.name, actor }; t.document = t; docs.set(t.uuid, t); return t; };
+
+  /* Great Weapon Master */
+  const brute = makeActor("gwm", "Brute");
+  brute.system.attributes.prof = 3;
+  const gwmItem = makeItem(brute, "great-weapon-master");
+  gwmItem.type = "feat";
+  const maul = { type: "weapon", name: "Maul", system: { type: { value: "martialM" }, properties: new Set(["hvy", "two"]), activities: [{ type: "attack" }] } };
+  const dagger = { type: "weapon", name: "Dagger", system: { type: { value: "simpleM" }, properties: new Set(["fin", "lgt"]), activities: [{ type: "attack" }] } };
+  const foe = makeActor("gwfoe", "Foe");
+  foe.system.attributes.hp = { value: 20, max: 20 };
+  const foeToken = tokenFor("gwfoe", foe);
+  const swing = (weapon, { critical = false } = {}) => {
+    const roll = new DamageRoll("2d6", {}, { type: "bludgeoning" });
+    roll.isCritical = critical;
+    const m = makeMessage({ id: `gwd${++itemCount}`, type: "damage", rolls: [roll], speaker: { actor: "gwm" }, system: { targets: [{ token: foeToken.uuid, actor: foe.uuid }] } });
+    m.getAssociatedItem = () => weapon;
+    m.getAssociatedActivity = () => ({ type: "attack" });
+    return { message: m, roll };
+  };
+  const heavySwing = swing(maul);
+  const heavySource = heavyWeaponMastery.findSource(brute, heavySwing);
+  check("Heavy Weapon Mastery shows under a Heavy weapon hit with the proficiency bonus", heavySource?.label?.includes("+3"), JSON.stringify(heavySource));
+  check("Heavy Weapon Mastery hides for a weapon without the Heavy property", heavyWeaponMastery.findSource(brute, swing(dagger)) === null);
+  check("Heavy Weapon Mastery hides without the feat", heavyWeaponMastery.findSource(makeActor("nogwm", "Plain"), heavySwing) === null);
+  const gwmBefore = created.length;
+  const addedRolls = [];
+  heavySwing.message.update = async data => { addedRolls.push(data); };
+  await heavyWeaponMastery.use({ message: heavySwing.message, rollIndex: 0, actor: brute, source: gwmItem });
+  const gwmUpdate = addedRolls[0] ?? {};
+  check("Heavy Weapon Mastery adds one extra damage roll and a used entry",
+    gwmUpdate.rolls?.length === 2 && gwmUpdate[`flags.${MODULE_ID}.used`]?.[0]?.id === "heavyWeaponMastery", JSON.stringify(gwmUpdate).slice(0, 200));
+
+  const plainHit = swing(maul);
+  check("Hew hides on an ordinary melee hit", hew.findSource(brute, plainHit) === null);
+  const critSource = hew.findSource(brute, swing(maul, { critical: true }));
+  check("Hew shows on a melee Critical Hit and says it takes the bonus action", critSource?.label?.includes("bonus action"), JSON.stringify(critSource));
+  foe.system.attributes.hp.value = 0;
+  check("Hew shows when the target is already at 0 hit points", !!hew.findSource(brute, swing(maul)));
+  foe.system.attributes.hp.value = 20;
+  check("Hew hides on a ranged weapon hit", hew.findSource(brute, (() => { const s = swing(maul, { critical: true }); s.message.getOriginatingMessage = () => ({ getAssociatedRolls: () => [{ system: { mode: "ranged" }, rolls: [new D20Roll("1d20")] }] }); return s; })()) === null);
+  game.user.targets = new Set();
+  const hewCard = swing(maul, { critical: true });
+  await hew.use({ message: hewCard.message, actor: brute, source: gwmItem, event: {} });
+  check("Hew warns when no creature is targeted", notes.some(([, m]) => String(m).includes("target one creature")), JSON.stringify(notes.slice(-2)));
+  game.user.targets = new Set([foeToken]);
+  const hewUsed = [];
+  hewCard.message.update = async data => { hewUsed.push(data); };
+  maul.system.activities[0].use = async () => ({ message: { getAssociatedRolls: () => [{}] } });
+  await hew.use({ message: hewCard.message, actor: brute, source: gwmItem, event: {} });
+  const hewEntry = hewUsed[0]?.[`flags.${MODULE_ID}.used`]?.[0];
+  check("Hew posts the weapon's card and records the used entry", hewEntry?.id === "hew" && hewEntry.target === "Foe" && hewEntry.weapon === "Maul", JSON.stringify(hewUsed));
+  check("Hew's used marker mentions the bonus action", hew.usedTooltip(hewEntry).includes("bonus action"));
+  game.user.targets = new Set();
+
+  /* Defensive Duelist */
+  const duelist = makeActor("dd", "Duelist");
+  duelist.system.attributes.prof = 3;
+  const duelEffect = { _id: "eff", toObject: () => ({ _id: "eff", name: "Defensive Duelist", system: { changes: [{ key: "system.attributes.ac.bonus", value: "@prof" }] }, duration: {}, flags: {} }) };
+  const duelFeat = makeItem(duelist, "defensive-duelist", { effects: [duelEffect] });
+  duelFeat.type = "feat";
+  duelFeat.effects.contents = [duelEffect];
+  const rapier = { type: "weapon", name: "Rapier", system: { equipped: true, properties: new Set(["fin"]) } };
+  duelist.items = [rapier];
+  duelist.deleteEmbeddedDocuments = async (kind, ids) => { duelist.deletedIds = ids; };
+  const duelToken = tokenFor("dd", duelist);
+  const hitRoll = new D20Roll("1d20", {}, { target: 14 });
+  hitRoll._total = 15;
+  const incoming = () => {
+    const m = makeMessage({ id: `ddm${++itemCount}`, type: "attack", rolls: [hitRoll], speaker: { actor: "gwfoe" }, system: { mode: "oneHanded", targets: [{ token: duelToken.uuid, actor: duelist.uuid, ac: 14 }] } });
+    m.getAssociatedActivity = () => ({ getActionType: () => "mwak" });
+    return m;
+  };
+  const attackOn = incoming();
+  const duelSources = defensiveDuelist.findSources({ message: attackOn, roll: hitRoll, user: player, used: [] });
+  check("Defensive Duelist is offered against a melee hit with a Finesse weapon in hand",
+    duelSources.length === 1 && duelSources[0].source.label.includes("17"), JSON.stringify(duelSources.map(s => s.source.label)));
+  rapier.system.properties = new Set(["lgt"]);
+  check("Defensive Duelist hides without a Finesse weapon", defensiveDuelist.findSources({ message: attackOn, roll: hitRoll, user: player, used: [] }).length === 0);
+  rapier.system.properties = new Set(["fin"]);
+  const rangedOn = incoming();
+  rangedOn.system.mode = "ranged";
+  check("Defensive Duelist hides on a ranged attack", !defensiveDuelist.appliesTo(rangedOn));
+  check("Defensive Duelist is a registered reaction", !!getReaction("defensiveDuelist"));
+
+  const effectsBefore = created.length;
+  const okDuel = await defensiveDuelist.apply({ message: attackOn, actor: duelist, source: duelFeat });
+  const duelEntry = getProperty(attackOn.flags, `${MODULE_ID}.used`)?.[0];
+  check("Defensive Duelist raises the saved AC by the proficiency bonus",
+    okDuel === true && attackOn.system.targets[0].ac === 17 && duelEntry?.id === "defensiveDuelist" && duelEntry.refundable === true, JSON.stringify(attackOn.system.targets));
+  const placedDuel = created.slice(effectsBefore).map(c => c.effect).find(Boolean);
+  check("Defensive Duelist places the feat's effect until the next turn, tagged with the attack",
+    placedDuel?.flags?.[MODULE_ID]?.defensiveDuelist === attackOn.id && placedDuel.duration?.expiry === "turnStart" && !placedDuel._id, JSON.stringify(placedDuel));
+  check("Defensive Duelist refuses a second use on the same attack", (await defensiveDuelist.apply({ message: attackOn, actor: duelist, source: duelFeat })) === false);
+  duelist.effects = [flagged({ id: "live", active: true, flags: { [MODULE_ID]: { defensiveDuelist: attackOn.id } } })];
+  check("Defensive Duelist hides while its effect is still up", defensiveDuelist.findSources({ message: incoming(), roll: hitRoll, user: player, used: [] }).length === 0);
+  await defensiveDuelist.undo({ message: attackOn, entryIndex: 0, entry: duelEntry, actor: duelist });
+  check("Defensive Duelist's undo puts the AC back and removes the effect", attackOn.system.targets[0].ac === 14 && duelist.deletedIds?.[0] === "live", JSON.stringify({ ac: attackOn.system.targets[0].ac, ids: duelist.deletedIds }));
+  duelist.effects = [];
+  const forgedFeat = makeItem(makeActor("dd2", "Faker"), "great-weapon-master");
+  forgedFeat.type = "feat";
+  check("Defensive Duelist refuses a source that isn't the feat", (await defensiveDuelist.apply({ message: incoming(), actor: duelist, source: forgedFeat })) === false);
+
+  /* Mage Slayer: Guarded Mind */
+  const slayer = makeActor("ms", "Slayer");
+  const slayerFeat = makeItem(slayer, "mage-slayer", { uses: { value: 1, max: 1, spent: 0 } });
+  slayerFeat.type = "feat";
+  const spentCalls = [];
+  slayerFeat.update = async data => { spentCalls.push(data); };
+  const failedSave = ability => {
+    const roll = new D20Roll("1d20", {}, { target: 14 });
+    roll._total = 8;
+    return { roll, message: makeMessage({ id: `msv${++itemCount}`, type: "save", rolls: [roll], speaker: { actor: "ms" }, system: { ability, type: "ability" } }) };
+  };
+  const wisSave = failedSave("wis");
+  const guardSource = guardedMind.findSource(slayer, wisSave);
+  check("Guarded Mind shows on a failed Wisdom save", guardSource?.uses === 1 && guardSource.label.includes("14"), JSON.stringify(guardSource));
+  check("Guarded Mind hides on a Dexterity save", guardedMind.findSource(slayer, failedSave("dex")) === null);
+  check("Guarded Mind hides on a concentration save", guardedMind.findSource(slayer, failedSave("con")) === null);
+  const passed = failedSave("int");
+  passed.roll._total = 16;
+  check("Guarded Mind hides on a save that already succeeded", guardedMind.findSource(slayer, passed) === null);
+  slayerFeat.system.uses.value = 0;
+  check("Guarded Mind hides with no use left", guardedMind.findSource(slayer, wisSave) === null);
+  slayerFeat.system.uses.value = 1;
+
+  const saveUpdates = [];
+  wisSave.message.update = async data => { saveUpdates.push(data); setProperty(wisSave.message, "flags", { ...wisSave.message.flags, [MODULE_ID]: { used: data[`flags.${MODULE_ID}.used`] } }); };
+  await guardedMind.use({ message: wisSave.message, rollIndex: 0, actor: slayer, source: slayerFeat });
+  const savedRoll = saveUpdates[0]?.rolls?.[0];
+  const guardEntry = saveUpdates[0]?.[`flags.${MODULE_ID}.used`]?.[0];
+  check("Guarded Mind sets the save's total to the DC and keeps the old roll", savedRoll?.total === 14 && guardEntry?.before?.total === 8 && guardEntry.refundable === true, JSON.stringify(saveUpdates[0]).slice(0, 240));
+  check("Guarded Mind spends the feat's use after saving the roll", spentCalls[0]?.["system.uses.spent"] === 1, JSON.stringify(spentCalls));
+  wisSave.message.rolls = [Roll.fromData(savedRoll)];
+  wisSave.message.rolls[0].formula = savedRoll.formula;
+  await guardedMind.refund({ message: wisSave.message, entryIndex: 0, entry: guardEntry, actor: slayer });
+  const undoUpdate = saveUpdates.at(-1);
+  check("Guarded Mind's undo restores the roll and gives the use back",
+    undoUpdate?.rolls?.[0]?.total === 8 && undoUpdate[`flags.${MODULE_ID}.used`]?.[0]?.refunded === true && spentCalls.at(-1)?.["system.uses.spent"] === 0, JSON.stringify({ undoUpdate, spentCalls }).slice(0, 300));
+  wisSave.message.rolls = [Object.assign(new D20Roll("1d20", {}, { target: 14 }), { _total: 19, formula: "changed" })];
+  const refusedCount = saveUpdates.length;
+  await guardedMind.refund({ message: wisSave.message, entryIndex: 0, entry: guardEntry, actor: slayer });
+  check("Guarded Mind's undo is refused once the roll changed", saveUpdates.length === refusedCount);
+
+  /* Mage Slayer: Concentration Breaker */
+  const caster = makeActor("cb", "Caster");
+  caster.concentration = { effects: new Set(["fx"]) };
+  const hitFromSlayer = makeMessage({ id: "cbhit", type: "damage", speaker: { actor: "ms" } });
+  hitFromSlayer.getAssociatedActor = () => slayer;
+  Hooks.call("dnd5e.preApplyDamage", caster, 6, {}, { origin: hitFromSlayer });
+  const promptDoc = { type: "prompt", system: { buttons: [{ type: "concentration" }] }, speaker: { actor: "cb" }, updateSource(data) { this.updated = data; } };
+  Hooks.call("preCreateChatMessage", promptDoc, {}, {}, "gm");
+  const marked = promptDoc.updated?.flags?.[MODULE_ID]?.concentrationBreaker;
+  check("a Mage Slayer's hit marks the concentration prompt that follows", marked?.by === slayer.uuid, JSON.stringify(promptDoc.updated));
+  const otherPrompt = { type: "prompt", system: { buttons: [{ type: "concentration" }] }, speaker: { actor: "cb" }, updateSource(data) { this.updated = data; } };
+  Hooks.call("preCreateChatMessage", otherPrompt, {}, {}, "gm");
+  check("the mark is used up by one prompt", !otherPrompt.updated);
+  Hooks.call("dnd5e.preApplyDamage", caster, 6, {}, { origin: { getAssociatedActor: () => caster } });
+  const selfPrompt = { type: "prompt", system: { buttons: [{ type: "concentration" }] }, speaker: { actor: "cb" }, updateSource(data) { this.updated = data; } };
+  Hooks.call("preCreateChatMessage", selfPrompt, {}, {}, "gm");
+  check("damage from a creature without Mage Slayer marks nothing", !selfPrompt.updated);
+
+  const breakerPrompt = makeMessage({ id: "cbprompt", type: "prompt", speaker: { actor: "cb" }, flags: { [MODULE_ID]: { concentrationBreaker: marked } } });
+  messages.contents = [...messages.values()];
+  const reasons = breakerReasons(caster);
+  check("the next concentration save gets a Disadvantage chip", reasons.length === 1 && reasons[0].mode === -1 && reasons[0].who === "breaker" && reasons[0].by === "Slayer", JSON.stringify(reasons));
+  makeMessage({ id: "cbsave", type: "save", speaker: { actor: "cb" }, system: { ability: "con", type: "concentration" } });
+  messages.contents = [...messages.values()];
+  check("a later concentration save answers the prompt, so the next one is normal", breakerReasons(caster).length === 0);
+  messages.delete("cbsave");
+  breakerPrompt.flags[MODULE_ID].concentrationBreaker = { by: "Actor.nobody", name: "Nobody" };
+  messages.contents = [...messages.values()];
+  check("a mark naming a creature without Mage Slayer gives nothing", breakerReasons(caster).length === 0);
+  breakerPrompt.flags[MODULE_ID].concentrationBreaker = marked;
+  breakerPrompt.author = player;
+  slayer.testUserPermission = () => false;
+  check("a mark written by someone who doesn't own the Mage Slayer gives nothing", breakerReasons(caster).length === 0);
+  slayer.testUserPermission = () => true;
+  await game.settings.set(MODULE_ID, "mageSlayerEnabled", false);
+  check("Concentration Breaker is off with its setting", breakerReasons(caster).length === 0 && guardedMind.findSource(slayer, failedSave("wis")) !== null && !guardedMind.enabled());
+  await game.settings.set(MODULE_ID, "mageSlayerEnabled", true);
+  for (const id of ["cbprompt", "cbhit"]) messages.delete(id);
+  messages.contents = [...messages.values()];
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

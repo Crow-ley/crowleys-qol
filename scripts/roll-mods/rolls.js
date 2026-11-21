@@ -205,6 +205,24 @@ export async function rerollD20(message, rollIndex, makeEntry, { bonus = null } 
   return info;
 }
 
+/** Make a failed d20 succeed by setting its total to the DC. Keeps the old roll in the entry for an undo. Sets _total, a Foundry internal. */
+export async function succeedRoll(message, rollIndex, makeEntry) {
+  const rolls = getRolls(message);
+  const original = rolls[rollIndex];
+  const dc = rollTarget(original);
+  if (!isD20(original) || dc === null || original.total >= dc) throw new Error("Not a failed roll with a DC");
+  const combined = original.constructor.fromTerms(original.terms.map(term => foundry.utils.deepClone(term)));
+  combined.options = foundry.utils.deepClone(original.options);
+  // RSR's saved pre-crit copy would undo the change
+  delete combined.options.rsreforgedCriticalBase;
+  combined._total = dc;
+  combined._evaluated = true;
+  rolls[rollIndex] = combined;
+  const entry = { ...makeEntry({ previous: original.total, dc }), rollIndex, before: original.toJSON(), after: dc, afterFormula: combined.formula };
+  await saveRolls(message, rolls, entry);
+  return entry;
+}
+
 /** Add advantage or disadvantage to a posted d20. Opposite modes cancel and the first d20 stands. */
 export async function rollModeIntoD20(message, rollIndex, mode, makeEntry) {
   const rolls = getRolls(message);

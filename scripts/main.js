@@ -35,6 +35,9 @@ import { stunningStrike, initStunningStrike } from "./roll-mods/modifiers/stunni
 import { eldritchSmite } from "./roll-mods/modifiers/eldritch-smite.js";
 import { repellingBlast } from "./roll-mods/modifiers/repelling-blast.js";
 import { divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher } from "./roll-mods/modifiers/strike-dice.js";
+import { heavyWeaponMastery, hew } from "./roll-mods/modifiers/great-weapon-master.js";
+import { defensiveDuelist } from "./roll-mods/modifiers/defensive-duelist.js";
+import { guardedMind, initMageSlayer } from "./roll-mods/modifiers/mage-slayer.js";
 import { initDamageDice } from "./roll-mods/damage-dice.js";
 import { piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical, initDamageFeats } from "./roll-mods/modifiers/damage-type-feats.js";
 import { initTurnPrompts } from "./roll-mods/turn-prompts.js";
@@ -50,18 +53,18 @@ import { instantArea, initInstantAreas } from "./roll-mods/instant-areas.js";
 const MODIFIERS = [
   bardicInspiration, tacticalMind, ambush, tacticalAssessment, commandingPresence,
   // Rerolls come after the d20 bonuses, so the bonuses can be added first
-  peerlessSkill, precisionAttack, indomitable, heroicInspiration, recklessLate, studiedAttacks,
+  peerlessSkill, precisionAttack, indomitable, guardedMind, heroicInspiration, recklessLate, studiedAttacks,
   // Masteries come after the bonuses, so a Graze waits until the attack has had its chance to hit
   nick, graze, topple, cleave, slow, push, sap, vex, repellingBlast,
   // Savage Attacker and Piercer reroll the weapon's own dice, so they come before the add-ons
   savageAttacker, piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical,
   sneakAttack, cunningStrike, brutalStrike, stunningStrike, maneuver, divineSmite, eldritchSmite, huntersMark, hex,
-  colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, combatOffense,
+  colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, heavyWeaponMastery, hew, combatOffense,
   chromaticOrb, multiRay, heatMetal, firearmReload, firearmReloadCard, instantArea
 ];
 
 /** Reactions on someone else's roll, drawn after the roller's own buttons. */
-const REACTIONS = [cuttingWords, shield, parry, combatDefense, lateDeclared];
+const REACTIONS = [cuttingWords, shield, parry, defensiveDuelist, combatDefense, lateDeclared];
 
 Hooks.once("init", () => {
   // The version in the console (F12) confirms Foundry loaded the newest files
@@ -84,6 +87,7 @@ Hooks.once("init", () => {
   initAdvantage();
   initDamageDice();
   initDamageFeats();
+  initMageSlayer();
   initTurnPrompts();
   initQuietUse();
   initSelfEmanations();

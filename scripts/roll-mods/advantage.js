@@ -5,6 +5,7 @@ import { gapIn, withinFeet, oneTarget } from "./distance.js";
 import { featureItem } from "./items.js";
 import { ac5eReasons, consumeOnce, initAc5eFlags } from "./ac5e-flags.js";
 import { potentReasons } from "./modifiers/potent-spellcasting.js";
+import { breakerReasons } from "./modifiers/mage-slayer.js";
 import { damageDiceReasons } from "./damage-dice.js";
 import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, addMarkReasons, useUpMarks, initMarks, aimedAt } from "./marks.js";
 import { declaredOffers, spendOffers } from "./modifiers/declared-reactions.js";
@@ -531,7 +532,8 @@ function onPreRoll(config, dialog, message) {
     actor = config.subject;
     if (actor?.documentName !== "Actor") return;
     autoFail = autoFailFor(actor, config.ability);
-    const own = [...auraReasons(actor), ...courageImmuneReasons(actor, message), ...ac5eReasons("save", actor)];
+    const breaker = names.has("concentration") || config.isConcentration ? breakerReasons(actor) : [];
+    const own = [...auraReasons(actor), ...courageImmuneReasons(actor, message), ...breaker, ...ac5eReasons("save", actor)];
     reasons = addMarkReasons(own, actor, null, "save");
   } else if (names.has("abilitycheck")) {
     actor = config.subject;
@@ -807,6 +809,7 @@ function chipText(reason, { card = false } = {}) {
     case "offer": return text(card ? "OfferUsed" : "Offer", { feature, by: reason.by ?? "" });
     case "reckless": return feature;
     case "brutal": return text(card ? "BrutalUsed" : "Brutal", { feature });
+    case "breaker": return text("Breaker", { feature, by: reason.by ?? "" });
     case "crit": return game.i18n.localize(`${I18N}.Advantage.${card ? "CritHit" : "CritIfHit"}`);
   }
   if (reason.key === "proneDistance") return text(reason.near ? "ProneNear" : "ProneFar", { target: reason.target ?? "" });
@@ -831,6 +834,7 @@ function chipTooltip(reason) {
     case "offer": return text(`OfferWhy.${reason.key}`, { feature, by: reason.by ?? "", target: reason.offer?.target ?? "" });
     case "reckless": return text(reason.ask ? "RecklessAsk" : "RecklessWhy", { feature });
     case "brutal": return text("BrutalWhy", { feature });
+    case "breaker": return text("BreakerWhy", { feature, by: reason.by ?? "" });
     // Reasons that change no advantage say only why
     case "feat": return text(`Sharpshooter${reason.kind === "foe" ? "Foe" : "Long"}Why`, { target, distance, normal: reason.normal ?? "", foe: reason.foe ?? "" });
     case "crit": return text("CritWhy", { target, condition: conditionName(reason.status) });

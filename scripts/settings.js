@@ -25,7 +25,7 @@ export const GROUPS = [
     keys: [
       "savageAttackerEnabled", "heroicInspirationEnabled", "greatWeaponFightingEnabled", "thrownWeaponFightingEnabled",
       "elementalAdeptEnabled", "healerEnabled", "piercerEnabled", "crusherEnabled", "slasherEnabled",
-      "damageFeatsAutoCritical", "slasherAllSpeeds"
+      "damageFeatsAutoCritical", "slasherAllSpeeds", "greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled"
     ]
   },
   { id: "weapons", keys: ["masteries", "masteryAutoSaves", "npcMasteries", "firearmReloadEnabled", "reloadWithoutAmmo"] },
@@ -58,6 +58,7 @@ export function registerSettings() {
     "slasherEnabled"
   ]);
   toggles(["damageFeatsAutoCritical", "slasherAllSpeeds"], false);
+  toggles(["greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled"]);
   toggles(["firearmReloadEnabled"]);
   toggles(["reloadWithoutAmmo"], false);
   choices("turnPrompts", TURN_PROMPTS, key => `${I18N}.Settings.TurnPrompts.${key.capitalize()}`);

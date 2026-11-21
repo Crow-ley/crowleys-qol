@@ -148,6 +148,16 @@ The 2024 feats and Tasha's versions. A button under damage of the feat's type, o
 
 Settings: *Piercer*, *Crusher*, *Slasher*, *Critical Hits Without a Click* (the critical part happens by itself), *Slasher Lowers Every Speed* (flying, swimming and the rest too).
 
+### Great Weapon Master, Defensive Duelist and Mage Slayer
+
+The 2024 feats.
+
+- Great Weapon Master: a button under a Heavy weapon hit on your turn adds your proficiency bonus as extra damage of the weapon's type. It works on every hit. Hew puts a second button under a melee Critical Hit, or a hit on a creature that is already at 0 hit points. It attacks the creature you target with the same weapon, and it takes your bonus action.
+- Defensive Duelist: when a melee attack hits a creature holding a Finesse weapon, its owner can add the proficiency bonus to AC against that attack, and the feat's effect lasts until the start of their next turn. The marker under the attack undoes it. Needs a GM.
+- Mage Slayer: Guarded Mind turns a failed Intelligence, Wisdom or Charisma save into a success and spends the feat's use, with an undo. Concentration Breaker gives Disadvantage on the concentration save of a creature a Mage Slayer just damaged.
+
+Settings: *Great Weapon Master Buttons*, *Defensive Duelist Button*, *Mage Slayer Buttons*.
+
 ### Firearm Reload
 
 Once a gun has shots spent, a bullets button shows under its newest attack, or at the bottom of its card for a gun with no attack roll like a Blunderbuss with Spread Fire. The number is the shots still loaded. Click it to reload.
