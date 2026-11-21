@@ -2392,6 +2392,194 @@ canvas.scene = null;
   await game.settings.set(MODULE_ID, "turnPrompts", new Set(registry.get(`${MODULE_ID}.turnPrompts`).default));
 }
 
+/* ---------- 23. Countercharm and Stroke of Luck (1.0.12) ---------- */
+{
+  const { countercharm } = await load("scripts/roll-mods/modifiers/countercharm.js");
+  const { strokeOfLuck } = await load("scripts/roll-mods/modifiers/stroke-of-luck.js");
+  const { getReaction } = await load("scripts/roll-mods/reactions.js");
+
+  // A d20 term that survives a copy through toJSON and fromData
+  class D20Die extends Term {
+    toJSON() { return { faces: this.faces, total: this.total, results: this.results.map(r => ({ ...r })), modifiers: this.modifiers ?? [] }; }
+    static fromData(data) { D20Die.last = new D20Die({ ...data }); return D20Die.last; }
+  }
+  const d20 = (total, results, options = {}) => {
+    const roll = new D20Roll("1d20", {}, options);
+    roll.terms[0] = new D20Die({ faces: 20, total: results.find(r => r.active !== false).result, results, modifiers: [] });
+    roll._total = total;
+    return roll;
+  };
+
+  /* Stroke of Luck */
+  const rogue = makeActor("sl", "Rogue");
+  const luck = makeItem(rogue, "stroke-of-luck", { uses: { value: 1, max: 1, spent: 0 } });
+  luck.type = "feat";
+  const luckSpent = [];
+  luck.update = async data => { luckSpent.push(data); };
+  const luckMessage = (type, system, roll) => makeMessage({ id: `sl${++itemCount}`, type, rolls: [roll], speaker: { actor: "sl" }, system });
+  const failedAttack = luckMessage("attack", {}, d20(8, [{ result: 8, active: true }], { target: 14 }));
+  const luckRoll = failedAttack.rolls[0];
+
+  check("Stroke of Luck shows under a failed attack", strokeOfLuck.findSource(rogue, { message: failedAttack, roll: luckRoll })?.uses === 1);
+  check("Stroke of Luck shows under a failed check and save",
+    !!strokeOfLuck.findSource(rogue, { message: luckMessage("check", { type: "skill" }, luckRoll), roll: luckRoll })
+    && !!strokeOfLuck.findSource(rogue, { message: luckMessage("save", { ability: "dex", type: "ability" }, luckRoll), roll: luckRoll }));
+  check("Stroke of Luck shows when there is no DC to compare", !!strokeOfLuck.findSource(rogue, { message: failedAttack, roll: d20(8, [{ result: 8, active: true }]) }));
+  const passedRoll = d20(16, [{ result: 16, active: true }], { target: 14 });
+  check("Stroke of Luck hides under a roll that succeeded", strokeOfLuck.findSource(rogue, { message: luckMessage("save", { type: "ability" }, passedRoll), roll: passedRoll }) === null);
+  const natural = d20(20, [{ result: 20, active: true }], { target: 30 });
+  natural.isCritical = true;
+  check("Stroke of Luck hides on a natural 20", strokeOfLuck.findSource(rogue, { message: luckMessage("attack", {}, natural), roll: natural }) === null);
+  check("Stroke of Luck skips initiative and death saves",
+    strokeOfLuck.findSource(rogue, { message: luckMessage("check", { type: "initiative" }, luckRoll), roll: luckRoll }) === null
+    && strokeOfLuck.findSource(rogue, { message: luckMessage("save", { type: "death" }, luckRoll), roll: luckRoll }) === null);
+  check("Stroke of Luck skips damage cards", strokeOfLuck.findSource(rogue, { message: luckMessage("damage", {}, luckRoll), roll: luckRoll }) === null);
+
+  game.user = player;
+  await game.settings.set("dnd5e", "attackRollVisibility", "none");
+  const hiddenHit = d20(16, [{ result: 16, active: true }], { target: 14 });
+  check("Stroke of Luck stays on an attack when the player can't see hit or miss", !!strokeOfLuck.findSource(rogue, { message: luckMessage("attack", {}, hiddenHit), roll: hiddenHit }));
+  await game.settings.set("dnd5e", "attackRollVisibility", "all");
+  check("Stroke of Luck hides on a visible hit", strokeOfLuck.findSource(rogue, { message: luckMessage("attack", {}, hiddenHit), roll: hiddenHit }) === null);
+  const secretSave = luckMessage("save", { type: "ability" }, hiddenHit);
+  secretSave.shouldDisplayChallenge = false;
+  check("Stroke of Luck stays on a save whose DC the player can't see", !!strokeOfLuck.findSource(rogue, { message: secretSave, roll: hiddenHit }));
+  game.user = gm;
+
+  luck.system.uses.value = 0;
+  check("Stroke of Luck hides with no use left", strokeOfLuck.findSource(rogue, { message: failedAttack, roll: luckRoll }) === null);
+  luck.system.uses.value = 1;
+  check("Stroke of Luck hides for a creature without the feature", strokeOfLuck.findSource(makeActor("nsl", "Plain"), { message: failedAttack, roll: luckRoll }) === null);
+
+  const luckUpdates = [];
+  const origUpdate = failedAttack.update;
+  failedAttack.update = async data => { luckUpdates.push(data); return origUpdate.call(failedAttack, data); };
+  await strokeOfLuck.use({ message: failedAttack, rollIndex: 0, actor: rogue, source: luck });
+  const luckEntry = luckUpdates[0]?.[`flags.${MODULE_ID}.used`]?.[0];
+  check("Stroke of Luck sets the d20 to 20 and saves the total", luckUpdates[0]?.rolls?.[0]?.total === 20 && D20Die.last?.results[0].result === 20, JSON.stringify(luckUpdates[0]).slice(0, 200));
+  check("Stroke of Luck keeps the old roll for an undo", luckEntry?.id === "strokeOfLuck" && luckEntry.before?.total === 8 && luckEntry.refundable === true && luckEntry.previous === 8, JSON.stringify(luckEntry));
+  check("Stroke of Luck spends the use after saving the roll", luckSpent[0]?.["system.uses.spent"] === 1, JSON.stringify(luckSpent));
+
+  // Advantage: only the kept die becomes the 20, and the modifier stays
+  const advRoll = d20(10, [{ result: 3, active: false, discarded: true }, { result: 8, active: true }], { target: 14 });
+  const advMessage = luckMessage("save", { ability: "str", type: "ability" }, advRoll);
+  const advUpdates = [];
+  advMessage.update = async data => { advUpdates.push(data); };
+  await strokeOfLuck.use({ message: advMessage, rollIndex: 0, actor: rogue, source: luck });
+  const keptDie = D20Die.last;
+  check("with advantage only the kept die becomes 20 and the bonus stays", advUpdates[0]?.rolls?.[0]?.total === 22
+    && keptDie.results[0].result === 3 && keptDie.results[1].result === 20, JSON.stringify(keptDie.results));
+
+  failedAttack.rolls = [Roll.fromData(luckUpdates[0].rolls[0])];
+  failedAttack.rolls[0].formula = luckUpdates[0].rolls[0].formula;
+  await strokeOfLuck.refund({ message: failedAttack, entryIndex: 0, entry: luckEntry, actor: rogue });
+  const luckUndo = luckUpdates.at(-1);
+  check("Stroke of Luck's undo restores the roll and gives the use back", luckUndo?.rolls?.[0]?.total === 8 && luckUndo[`flags.${MODULE_ID}.used`]?.[0]?.refunded === true && luckSpent.at(-1)?.["system.uses.spent"] === 0, JSON.stringify({ luckUndo, luckSpent }).slice(0, 300));
+  failedAttack.rolls = [Object.assign(d20(19, [{ result: 19, active: true }]), { formula: "changed" })];
+  const luckCount = luckUpdates.length;
+  await strokeOfLuck.refund({ message: failedAttack, entryIndex: 0, entry: luckEntry, actor: rogue });
+  check("Stroke of Luck's undo is refused once the roll changed", luckUpdates.length === luckCount);
+
+  luck.system.uses.value = 0;
+  const noteCount = notes.length;
+  await strokeOfLuck.use({ message: luckMessage("attack", {}, d20(8, [{ result: 8, active: true }])), rollIndex: 0, actor: rogue, source: luck });
+  check("Stroke of Luck warns instead of acting when the use was spent meanwhile", notes.length === noteCount + 1);
+  luck.system.uses.value = 1;
+  await game.settings.set(MODULE_ID, "strokeOfLuckEnabled", false);
+  check("Stroke of Luck is off with its setting", !strokeOfLuck.enabled());
+  await game.settings.set(MODULE_ID, "strokeOfLuckEnabled", true);
+
+  /* Countercharm */
+  const scn = { grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [] };
+  scn.tokens = Object.assign([], { get: id => scn.tokens.find(t => t.id === id) });
+  const place = (id, actor, x) => {
+    const t = flagged({ uuid: `Scene.cc.Token.${id}`, id, documentName: "Token", name: actor.name, actor, parent: scn, x, y: 0, width: 1, height: 1, disposition: 1, hidden: false, flags: {} });
+    t._source = { x, y: 0, width: 1, height: 1 };
+    scn.tokens.push(t);
+    docs.set(t.uuid, t);
+    return t;
+  };
+  const realScenes = game.scenes.get;
+  game.scenes.get = id => (id === "cc" ? scn : realScenes(id));
+
+  const bard = makeActor("cc-bard", "Bard");
+  const charm = makeItem(bard, "countercharm");
+  charm.type = "feat";
+  docs.set(charm.uuid, charm);
+  const ally = makeActor("cc-ally", "Ally");
+  const farAlly = makeActor("cc-far", "Far");
+  place("bard", bard, 0);
+  const allyToken = place("ally", ally, 500);
+  const farToken = place("far", farAlly, 1000);
+
+  const effect = status => { const e = { uuid: `Effect.${status}`, statuses: new Set([status]) }; docs.set(e.uuid, e); return e; };
+  const charmedEffect = effect("charmed");
+  const proneEffect = effect("prone");
+  const saveFrom = (actor, token, { total = 8, effects = [charmedEffect], type = "save", options = { target: 14 } } = {}) => {
+    const roll = d20(total, [{ result: total, active: true }], { ...options });
+    const m = makeMessage({ id: `cc${++itemCount}`, type, rolls: [roll], speaker: { actor: actor.id, scene: "cc", token: token.id }, system: { ability: "wis", type: "ability" } });
+    m.getAssociatedActivity = () => ({ applicableEffects: effects.map(e => ({ uuid: e.uuid })) });
+    return { message: m, roll };
+  };
+
+  const charmedSave = saveFrom(ally, allyToken);
+  check("Countercharm applies to a save from a card that applies Charmed", countercharm.appliesTo(charmedSave.message));
+  check("Countercharm applies to Frightened too", countercharm.appliesTo(saveFrom(ally, allyToken, { effects: [effect("frightened")] }).message));
+  check("Countercharm skips a save whose card applies something else", !countercharm.appliesTo(saveFrom(ally, allyToken, { effects: [proneEffect] }).message));
+  check("Countercharm skips a save with no readable cause", !countercharm.appliesTo(saveFrom(ally, allyToken, { effects: [] }).message));
+  check("Countercharm skips attacks and death saves", !countercharm.appliesTo(saveFrom(ally, allyToken, { type: "attack" }).message) && !countercharm.appliesTo((() => { const s = saveFrom(ally, allyToken); s.message.system.type = "death"; return s.message; })()));
+  check("Countercharm is a registered reaction", !!getReaction("countercharm"));
+
+  const offered = (saving, user = player, used = []) => countercharm.findSources({ message: saving.message, roll: saving.roll, user, used });
+  check("a bard within 30 ft is offered the button", offered(charmedSave).length === 1 && offered(charmedSave)[0].actor === bard);
+  check("a bard more than 30 ft away is not", offered(saveFrom(farAlly, farToken)).length === 0);
+  check("a bard is offered the button on their own save", offered(saveFrom(bard, scn.tokens[0])).length === 1);
+  const passedSave = saveFrom(ally, allyToken, { total: 16 });
+  check("Countercharm hides under a save that visibly succeeded", offered(passedSave).length === 0);
+  passedSave.message.shouldDisplayChallenge = false;
+  game.user = player;
+  check("with the DC hidden the button shows on every such save", offered(passedSave).length === 1);
+  game.user = gm;
+  check("a roll already countered shows no second button", offered(charmedSave, player, [{ id: "countercharm" }]).length === 0);
+
+  bard.testUserPermission = user => user.isGM;
+  check("the GM is offered a bard no player owns", offered(charmedSave, gm).length === 1);
+  bard.testUserPermission = () => true;
+  check("the GM is not offered a bard a player owns", offered(charmedSave, gm).length === 0);
+  bard.statuses = new Set(["incapacitated"]);
+  check("an incapacitated bard can't react", offered(charmedSave).length === 0);
+  bard.statuses = new Set();
+
+  const sendReaction = (saving, extra = {}) => ask("reaction", {
+    id: "countercharm", messageId: saving.message.id, rollIndex: 0, actorUuid: bard.uuid, sourceUuid: charm.uuid, data: {}, ...extra
+  });
+  const reroll = saveFrom(ally, allyToken);
+  const rerollUpdates = [];
+  const rerollBase = reroll.message.update;
+  reroll.message.update = async data => { rerollUpdates.push(data); return rerollBase.call(reroll.message, data); };
+  check("the GM side rerolls with Advantage", (await sendReaction(reroll)) === true && rerollUpdates[0]?.rolls?.[0]?.options?.advantageMode === 1, JSON.stringify(rerollUpdates[0]?.rolls?.[0]?.options));
+  const counterEntry = rerollUpdates[0]?.[`flags.${MODULE_ID}.used`]?.[0];
+  check("the used entry names the bard and cannot be refunded", counterEntry?.id === "countercharm" && counterEntry.actorUuid === bard.uuid && !counterEntry.refundable, JSON.stringify(counterEntry));
+  check("a second Countercharm on the same save is refused", (await sendReaction(reroll)) === false);
+
+  const disadvantaged = saveFrom(ally, allyToken, { options: { target: 14, advantageMode: -1 } });
+  const disUpdates = [];
+  disadvantaged.message.update = async data => { disUpdates.push(data); };
+  await sendReaction(disadvantaged);
+  check("Advantage cancels the save's Disadvantage", disUpdates[0]?.rolls?.[0]?.options?.advantageMode === 0, JSON.stringify(disUpdates[0]?.rolls?.[0]?.options));
+
+  check("the GM side refuses a save that succeeded", (await sendReaction(saveFrom(ally, allyToken, { total: 16 }))) === false);
+  check("the GM side refuses a save beyond 30 ft", (await sendReaction(saveFrom(farAlly, farToken))) === false);
+  check("the GM side refuses a save whose card applies nothing readable", (await sendReaction(saveFrom(ally, allyToken, { effects: [proneEffect] }))) === false);
+  const fakeFeat = makeItem(ally, "countercharm");
+  docs.set(fakeFeat.uuid, fakeFeat);
+  check("the GM side refuses a feature on another creature", (await sendReaction(saveFrom(ally, allyToken), { sourceUuid: fakeFeat.uuid })) === false);
+  await game.settings.set(MODULE_ID, "countercharmEnabled", false);
+  check("Countercharm is off with its setting", (await sendReaction(saveFrom(ally, allyToken))) === false);
+  await game.settings.set(MODULE_ID, "countercharmEnabled", true);
+  game.scenes.get = realScenes;
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

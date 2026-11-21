@@ -172,7 +172,7 @@ export async function restoreRoll(message, rollIndex, rollData, entryIndex, chan
 }
 
 /** Replace the d20 with a fresh roll, so dnd5e reapplies advantage, Lucky and Reliable Talent. */
-export async function rerollD20(message, rollIndex, makeEntry, { bonus = null } = {}) {
+export async function rerollD20(message, rollIndex, makeEntry, { bonus = null, advantage = false } = {}) {
   const rolls = getRolls(message);
   const original = rolls[rollIndex];
   const RollClass = original.constructor;
@@ -182,6 +182,11 @@ export async function rerollD20(message, rollIndex, makeEntry, { bonus = null } 
   const options = foundry.utils.deepClone(original.options);
   // RSR's saved pre-crit copy would bring back the old d20
   delete options.rsreforgedCriticalBase;
+  if (advantage) {
+    // Advantage on the new roll cancels the original's Disadvantage, like dnd5e's own rule
+    const { ADV_MODE } = CONFIG.Dice.D20Roll;
+    options.advantageMode = options.advantageMode === ADV_MODE.DISADVANTAGE ? ADV_MODE.NORMAL : ADV_MODE.ADVANTAGE;
+  }
 
   const fresh = new RollClass("1d20", {}, { ...options, configured: false });
   await fresh.evaluate();
@@ -219,6 +224,37 @@ export async function succeedRoll(message, rollIndex, makeEntry) {
   combined._evaluated = true;
   rolls[rollIndex] = combined;
   const entry = { ...makeEntry({ previous: original.total, dc }), rollIndex, before: original.toJSON(), after: dc, afterFormula: combined.formula };
+  await saveRolls(message, rolls, entry);
+  return entry;
+}
+
+/** Turn the kept d20 into a 20 and keep every other term. Sets _total and the term's results, Foundry internals. */
+export async function setD20(message, rollIndex, value, makeEntry) {
+  const rolls = getRolls(message);
+  const original = rolls[rollIndex];
+  const die = original?.terms?.[0];
+  if (!isD20(original) || die?.faces !== 20) throw new Error("Not a roll that starts with a d20");
+
+  const previous = die.total;
+  const results = die.results.map(result => ({ ...result }));
+  const kept = results.filter(result => result.active !== false);
+  // With advantage or disadvantage two dice sit in the term, and the kept one becomes the 20
+  for (const result of kept) {
+    result.result = value;
+    delete result.count;
+  }
+  const term = die.constructor.fromData({ ...die.toJSON(), results });
+
+  const options = foundry.utils.deepClone(original.options);
+  // RSR's saved pre-crit copy would undo the change
+  delete options.rsreforgedCriticalBase;
+  const combined = original.constructor.fromTerms([term, ...original.terms.slice(1)], options);
+  const total = original.total - previous + value;
+  combined._total = total;
+  combined._evaluated = true;
+  rolls[rollIndex] = combined;
+
+  const entry = { ...makeEntry({ previous, result: value, total }), rollIndex, before: original.toJSON(), after: total, afterFormula: combined.formula };
   await saveRolls(message, rolls, entry);
   return entry;
 }

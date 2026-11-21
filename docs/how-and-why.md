@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 1.0.12 | Countercharm and Stroke of Luck. New `modifiers/countercharm.js` (reaction) and `modifiers/stroke-of-luck.js` (roll modifier). `advantage.js`: `appliesStatus(message, statuses)` exported, `frightensOnFail()` now calls it and also reads a posted save through `getOriginatingMessage()`. `rolls.js`: `setD20()` and an `advantage` option on `rerollD20()`. `reactions.js`: `offeredTo()` exported. Settings `countercharmEnabled` (Bard tab) and `strokeOfLuckEnabled` (Rogue tab). See section 7zw. | The PHB items for both features are a description plus an empty utility activity, so nothing rerolled the save or set the d20. |
 | 1.0.11 | Vicious Mockery and more turn prompts. `marks.js` row `viciousMockery` (on the mocked creature, Disadvantage, `once`), `MOCKERY_RULES`, chip text `Why.MarkMocked`. `turn-prompts.js`: `ADDED_TURN_PROMPTS` and eight `ROWS` (Cloud of Daggers, Evard's Black Tentacles, Wall of Thorns, Stinking Cloud, Insect Plague by region; Flaming Sphere by the new `find: "summon"`; Call Lightning and Aura of Vitality by the new `find: "own"`), row field `trigger` read by `promptActivity()`. `settings.js`: batches `mockeryRulesAdded` and `turnPromptsAdded`. See section 7zv. | The PHB Mocked effect has no changes, so nothing gave the Disadvantage. The PHB spell items roll nothing on their own at a turn's start or end, and Call Lightning's later bolts and Aura of Vitality's turn-start heal had no reminder. |
 | none (1.0.10 dropped) | Radiant Strikes checked and not built. | The PHB 3.0.0 Radiant Strikes item has a transfer effect with `system.bonuses.mwak.damage` = `1d8[radiant]`. dnd5e maps that key to `rolls.damage.mwak.bonus`, which applies to every melee weapon attack activity, Unarmed Strike included, and doubles on a crit. A button would add the damage twice. |
 | 1.0.9 | Evoker Sculpt Spells (2024). New `modifiers/sculpt-spells.js`: usage modifier `sculptSpells` on the cast card of an Evocation spell (`system.school` "evo") with a save activity, for a caster with the `sculpt-spells` feature, while a target other than the caster hasn't saved. The picker allows 1 plus the cast level (the scaled item's `getRollData().item.level`) and starts with the creatures on the caster's side ticked. `sculptSaveReasons()`, called from `onPreRoll()` in `advantage.js`, gives a chosen creature's save from the card a `who: "sculpt"` chip with `succeed: true`, which `forceSucceed()` already applies. Careful Spell's card helpers moved from `metamagic.js` into the new shared `roll-mods/spared.js` (`castCard()`, `unrolledTargets()`, `pickCreatures()` with texts and pre-ticked rows passed in, `trustedEntries()`, `namedOn()` taking a matcher), and its `dnd5e.preCalculateDamage` hook became `initSpared()`, which zeroes half damage for any registered feature (`registerSpared()`: Careful and Sculpt). `initMetamagic()` is gone. Setting `sculptSpellsEnabled` (on), new Wizard tab. 14 new smoke checks (section 21). See section 7zu. | The PHB Sculpt Spells item is description only, so the evoker told the GM which allies were spared and the GM changed saves and damage by hand. Careful Spell already did the same two things for a sorcerer, so the code is shared instead of copied. |
@@ -61,6 +62,48 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zw. Countercharm and Stroke of Luck (1.0.12)
+
+Built on 2026-11-21. Not checked in Foundry yet. 2024 only (the owner wants no 2014 work).
+
+### What the PHB items already do
+
+I read both from a copy of the PHB classes pack with Foundry's `classic-level`.
+
+- Countercharm (`countercharm`, `phbbrdCountercha`): description plus one utility activity, "Counter", with a reaction activation and no consumption. The feature has no uses. The 2024 text: a failed save by you or a creature within 30 feet, against an effect that applies Charmed or Frightened, can be rerolled with Advantage as a Reaction.
+- Stroke of Luck (`stroke-of-luck`, `phbrgeStrokeOfLu`): description plus an empty utility activity. The item has `uses` max 1, recovery on a Short Rest (`sr`, `recoverAll`), so `system.uses.value` is the number left and `changeSpent()` spends it.
+
+### Stroke of Luck
+
+A roll modifier (`rollType` "d20") under a failed attack, check or save. It hides on initiative and death saves (`isSettledD20()`), on a natural 20, and on a roll that already shows a 20. With a known DC it hides when the user can see the roll succeeded: attacks follow Attack Roll Visibility (`resultKnown()` and `misses()`), checks and saves follow the card's `shouldDisplayChallenge`. When the result is hidden, or the roll has no DC, the button shows and the use is spent either way, the same trade Cutting Words makes so nothing leaks.
+
+`setD20()` in `rolls.js` copies the roll, sets the kept d20 result to 20 (with advantage the discarded die is left alone), drops a stale `count` from that result, and sets `_total` to the old total minus the old d20 plus 20 (a Foundry internal, like the other combining helpers). It saves through `saveRolls()`, so Dice So Nice and RSR are handled by `updateRollMessage()`. The used entry keeps the old roll and the new total, so the marker can undo it while the roll is unchanged, and undo gives the use back. A natural 20 is a Critical Hit by dnd5e's own `isCritical` (the d20 total against the critical threshold), so the owner's choice needed no extra flag. The attack's damage is rolled separately and is not redone, as with every attack reroll here.
+
+The GM owns every actor, so the engine already shows the button to the GM for creatures no player owns.
+
+### Countercharm
+
+A reaction registered with `registerReaction()`. `appliesTo()` accepts saves (not death saves) whose card applies Charmed or Frightened. It reads the card through `appliesStatus()`, the Aura of Courage check widened to a list of statuses: it finds the activity behind the save and looks for an effect profile whose effect has one of the statuses. A posted save has no `message.data`, so `appliesStatus()` falls back to `message.getOriginatingMessage()`. A save with no readable cause gets no button.
+
+Sources: the bard's own save (`offeredTo()`, now exported from `reactions.js`, so a player is offered their own bard and the GM only a bard no player owns) and every other bard within 30 ft (`reactorsNear()`). No hostility check, since the text says "a creature within 30 feet". Incapacitated bards are skipped. One Countercharm per save, any bard, since the new roll stands.
+
+The button hides when the user can see the save succeeded. When the DC is hidden from them it shows on every save from such a card, like Cutting Words.
+
+`apply()` on the GM side checks the feature is the actor's own, that the save really failed (the GM always sees the DC), that nothing countered it yet, and that the roller is the bard or within 30 ft, then calls `rerollD20()` with the new `advantage` option. That sets `advantageMode` to Advantage, or to Normal when the save had Disadvantage (they cancel), before dnd5e applies it to the fresh roll. The reroll uses the actor's own bonuses from the original terms. Nothing is spent. There is no undo, because the new roll stands by the rules.
+
+### Settings
+
+`countercharmEnabled` (Bard tab) and `strokeOfLuckEnabled` (Rogue tab), both on by default. No migration batch is needed, since they are plain toggles.
+
+### Limits
+
+- Countercharm needs the card to name its effect. A save the GM asks for by hand, or from a feature whose effect isn't an Active Effect with the status, shows no button.
+- The reaction isn't tracked, and the bard hearing the creature is left to the table.
+
+### Tests
+
+Section 23 of `tools/smoke.mjs`: Stroke of Luck on attacks, checks and saves, hidden on a pass, a natural 20, initiative, death saves, damage cards, no use and no feature, kept under hidden results, setting the d20 (with and without advantage), the used entry and spent use, the undo and its refusal, and the off setting; Countercharm's `appliesTo()` for Charmed, Frightened, other effects, no cause and non-saves, the sources (within 30 ft, beyond, the bard's own save, hidden DC, GM and player ownership, incapacitated), and the GM handler (reroll with Advantage, Disadvantage cancelled, second use refused, refusals for a passed save, range, an unreadable cause, a foreign feature and the off setting).
 
 ## 7zv. Vicious Mockery and more turn prompts (1.0.11)
 

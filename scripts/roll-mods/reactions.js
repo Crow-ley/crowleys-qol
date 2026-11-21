@@ -40,7 +40,7 @@ function playerOwned(actor) {
 }
 
 /** A player is offered the actors they own. A GM is offered only actors no player owns. */
-function offeredTo(actor, user) {
+export function offeredTo(actor, user) {
   if (user.isGM) return !playerOwned(actor);
   return actor.testUserPermission(user, "OWNER");
 }

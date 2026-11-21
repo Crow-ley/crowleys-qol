@@ -409,8 +409,13 @@ function frightenedReasons(actor) {
 
 /** Does the save's activity give Frightened on a failure? Read synchronously. */
 function frightensOnFail(message) {
+  return appliesStatus(message, ["frightened"]);
+}
+
+/** Does the activity behind this save (a roll config or a posted save) apply one of these statuses? Read synchronously. */
+export function appliesStatus(message, statuses) {
   const originId = message?.data?.system?.origin;
-  const origin = originId ? game.messages?.get(originId) : null;
+  const origin = originId ? game.messages?.get(originId) : (message?.getOriginatingMessage?.() ?? null);
   let activity = null;
   try {
     activity = origin?.getAssociatedActivity?.() ?? null;
@@ -424,7 +429,7 @@ function frightensOnFail(message) {
     } catch {
       effect = null;
     }
-    if (effect?.statuses?.has("frightened")) return true;
+    if (statuses.some(status => effect?.statuses?.has(status))) return true;
   }
   return false;
 }

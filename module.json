@@ -2,7 +2,7 @@
   "id": "crowleys-qol",
   "title": "Handy Haversack of Creature Comforts",
   "description": "Quality-of-life tweaks and one-click class features for dnd5e: reactions, weapon masteries, advantage and condition helpers, and turn prompts, all as buttons on the chat card. It also reads the simple effects DDB Importer adds, and every feature can be switched off.",
-  "version": "1.0.11",
+  "version": "1.0.12",
   "authors": [
     {
       "name": "Crowley",

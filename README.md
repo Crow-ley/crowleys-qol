@@ -55,6 +55,23 @@ When a creature hostile to a Lore bard (opposite token disposition) makes an att
 - The marker undoes it while nothing else has changed the roll.
 - Needs a GM. Whether the bard can see the creature and has a reaction left is up to you.
 
+### Countercharm (2024 rules)
+
+When a bard with Countercharm, or a creature within 30 feet of one, fails a saving throw from a card that applies Charmed or Frightened, the bard's player gets a button under the save. It rerolls the save with Advantage, and the new roll stands. Nothing is spent, since dnd5e tracks no reactions.
+
+- Only saves whose card is known to apply Charmed or Frightened. Saves with no readable cause, such as ones the GM requests, get no button.
+- When the GM hides the DC, the button shows on every save from such a card.
+- The GM is offered it for bards no player owns.
+- Needs a GM. Whether the bard can hear the creature and has a reaction left is up to you.
+
+Setting: *Countercharm Button*.
+
+### Stroke of Luck (2024 rules)
+
+A rogue with Stroke of Luck gets a button under a failed attack, ability check or saving throw. It turns the d20 into a 20 and spends the feature's use. On an attack the 20 is a Critical Hit. Damage already rolled isn't redone. Not on initiative or death saves. The marker undoes it while nothing else has changed the roll.
+
+Setting: *Stroke of Luck Button*.
+
 ### Shield
 
 When an attack targets your creature and it has Shield ready with a slot, a button shows under the attack. Click it and dnd5e asks for the slot. The module puts the +5 AC effect on your creature until the start of its next turn and redraws the attack's hit or miss. Closing the slot window cancels it.

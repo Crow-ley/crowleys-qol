@@ -12,13 +12,13 @@ const MASTERIES = ["graze", "topple", "cleave", "slow", "push", "sap", "vex", "n
 /** The settings menu's tabs, in order. Every world setting from register() sits in exactly one. */
 export const GROUPS = [
   { id: "barbarian", keys: ["brutalStrikeEnabled"] },
-  { id: "bard", keys: ["bardicEnabled", "bardicEffectNames", "peerlessSkillEnabled", "cuttingWordsEnabled", "combatInspirationEnabled"] },
+  { id: "bard", keys: ["bardicEnabled", "bardicEffectNames", "peerlessSkillEnabled", "cuttingWordsEnabled", "countercharmEnabled", "combatInspirationEnabled"] },
   { id: "clericDruid", keys: ["divineStrikeEnabled", "primalStrikeEnabled", "potentSpellcastingEnabled"] },
   { id: "fighter", keys: ["tacticalMindEnabled", "indomitableEnabled", "precisionAttackEnabled", "maneuversEnabled", "maneuverAutoSaves", "maneuverChecksEnabled"] },
   { id: "monk", keys: ["stunningStrikeEnabled", "stunningStrikeAutoSaves", "flurryOfBlowsEnabled", "openHandEnabled", "openHandAutoSaves"] },
   { id: "paladin", keys: ["divineSmiteEnabled", "auraOfProtection", "auraOfCourage", "auraMarker"] },
   { id: "ranger", keys: ["huntersMarkEnabled", "colossusSlayerEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled"] },
-  { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic"] },
+  { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic", "strokeOfLuckEnabled"] },
   { id: "sorcerer", keys: ["metamagic"] },
   { id: "wizard", keys: ["sculptSpellsEnabled"] },
   { id: "warlock", keys: ["hexEnabled", "eldritchSmiteEnabled", "repellingBlastEnabled"] },
@@ -64,7 +64,7 @@ export function registerSettings() {
   ]);
   toggles(["damageFeatsAutoCritical", "slasherAllSpeeds"], false);
   toggles(["greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled"]);
-  toggles(["sculptSpellsEnabled"]);
+  toggles(["sculptSpellsEnabled", "countercharmEnabled", "strokeOfLuckEnabled"]);
   choices("metamagic", METAMAGIC, key => `${I18N}.Settings.Metamagic.${key.capitalize()}`);
   toggles(["firearmReloadEnabled"]);
   toggles(["reloadWithoutAmmo"], false);

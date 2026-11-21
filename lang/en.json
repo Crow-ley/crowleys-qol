@@ -162,6 +162,14 @@
         "Name": "Cutting Words Button",
         "Hint": "Lore bards get a Cutting Words button on a hostile creature's attack, check or damage within 60 ft. Needs a GM connected."
       },
+      "CountercharmEnabled": {
+        "Name": "Countercharm Button",
+        "Hint": "A bard with Countercharm gets a button under a failed save by themselves or a creature within 30 ft, when the card applies Charmed or Frightened. The save is rerolled with Advantage. Needs a GM connected."
+      },
+      "StrokeOfLuckEnabled": {
+        "Name": "Stroke of Luck Button",
+        "Hint": "A rogue with Stroke of Luck gets a button under a failed attack, check or save that turns the d20 into a 20 and spends the feature's use."
+      },
       "ShieldEnabled": {
         "Name": "Shield Button",
         "Hint": "The target's owner and the GM get a Shield button under an attack. It casts the spell and raises AC on that attack. Needs a GM."
@@ -484,6 +492,17 @@
       "Used": "{name} ({actor}): rolled {formula} for {result}, took {removed} off the roll.",
       "Undone": "{name} ({actor}): undone, the roll and the Bardic Inspiration use are back.",
       "Undo": "{name} ({actor}): rolled {formula} for {result}, took {removed} off the roll. Click to undo it and get the Bardic Inspiration use back."
+    },
+    "Countercharm": {
+      "Use": "{name} ({actor}): use your Reaction to reroll this failed save. The new roll has Advantage and stands.",
+      "Used": "{name} ({actor}): the d20 was {previous}, rerolled with Advantage to {result}."
+    },
+    "StrokeOfLuck": {
+      "Use": "Use {name}: turn this d20 into a 20. Spends the feature's use until a Short or Long Rest.",
+      "NoUses": "{name}: no uses left.",
+      "Used": "{name}: the d20 was {previous}, and became a 20.",
+      "Undo": "{name}: the d20 was {previous}, and became a 20. Click to undo it and get the use back.",
+      "UndoRefused": "{name} can't be undone, because the roll was changed after Stroke of Luck."
     },
     "Parry": {
       "Use": "{name} ({actor}): use it as a reaction. AC against this attack goes from {ac} to {after} (+{bonus}).",

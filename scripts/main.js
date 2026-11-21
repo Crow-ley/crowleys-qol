@@ -22,6 +22,8 @@ import { heroicInspiration } from "./roll-mods/modifiers/heroic-inspiration.js";
 import { graze, topple, cleave, slow, push, sap, vex, nick, initMasteryNotes } from "./roll-mods/modifiers/weapon-masteries.js";
 import { registerReaction } from "./roll-mods/reactions.js";
 import { cuttingWords } from "./roll-mods/modifiers/cutting-words.js";
+import { countercharm } from "./roll-mods/modifiers/countercharm.js";
+import { strokeOfLuck } from "./roll-mods/modifiers/stroke-of-luck.js";
 import { shield } from "./roll-mods/modifiers/shield.js";
 import { parry } from "./roll-mods/modifiers/parry.js";
 import { combatDefense, combatOffense } from "./roll-mods/modifiers/combat-inspiration.js";
@@ -58,7 +60,7 @@ import { instantArea, initInstantAreas } from "./roll-mods/instant-areas.js";
 const MODIFIERS = [
   bardicInspiration, tacticalMind, ambush, tacticalAssessment, commandingPresence,
   // Rerolls come after the d20 bonuses, so the bonuses can be added first
-  peerlessSkill, precisionAttack, indomitable, guardedMind, metamagicAttack, heroicInspiration, recklessLate, studiedAttacks,
+  peerlessSkill, precisionAttack, indomitable, strokeOfLuck, guardedMind, metamagicAttack, heroicInspiration, recklessLate, studiedAttacks,
   // Masteries come after the bonuses, so a Graze waits until the attack has had its chance to hit
   nick, graze, topple, cleave, slow, push, sap, vex, repellingBlast,
   // Savage Attacker and Piercer reroll the weapon's own dice, so they come before the add-ons
@@ -69,7 +71,7 @@ const MODIFIERS = [
 ];
 
 /** Reactions on someone else's roll, drawn after the roller's own buttons. */
-const REACTIONS = [cuttingWords, shield, parry, defensiveDuelist, combatDefense, lateDeclared];
+const REACTIONS = [cuttingWords, countercharm, shield, parry, defensiveDuelist, combatDefense, lateDeclared];
 
 Hooks.once("init", () => {
   // The version in the console (F12) confirms Foundry loaded the newest files
