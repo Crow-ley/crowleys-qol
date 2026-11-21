@@ -627,13 +627,19 @@ await tick();
 check("going back a turn posts nothing", promptCount() === 1);
 
 // Pressing the prompt
+let aimed = null;
+canvas.tokens.setTargets = ids => { aimed = [...ids]; };
+canvas.scene = scene;
 const promptMessage = [...messages.values()].find(m => m.flags?.[MODULE_ID]?.turnPrompt?.key === "moonbeam");
 const forgedPrompt = makeMessage({ id: "fp", author: player, flags: { [MODULE_ID]: { turnPrompt: { ...promptMessage.flags[MODULE_ID].turnPrompt } } } });
 check("turnPrompt refuses a prompt a player wrote", (await ask("turnPrompt", { messageId: forgedPrompt.id })) === false && useCalls.length === 0);
 druid.testUserPermission = user => user.id !== "p2";
 check("turnPrompt refuses a player who doesn't own the caster", (await ask("turnPrompt", { messageId: promptMessage.id }, { ...player, id: "p2" })) === false && useCalls.length === 0);
 druid.testUserPermission = () => true;
+check("a refused prompt targets nothing", aimed === null);
 const pressed = await ask("turnPrompt", { messageId: promptMessage.id });
+canvas.scene = null;
+check("turnPrompt targets the creature on the GM's browser, for animation modules", JSON.stringify(aimed) === JSON.stringify(["tgb"]), JSON.stringify(aimed));
 const call = useCalls[0];
 check("turnPrompt posts the save card for the creature, spending nothing, at the cast level",
   pressed === true && call?.usage.consume === false && call.usage.spell?.slot === "spell3" && call.usage.concentration.begin === false

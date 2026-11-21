@@ -353,12 +353,19 @@ async function runPrompt(data, activity) {
   const uuids = targetUuids(data).filter(uuid => typeof uuid === "string");
   const tokens = (await Promise.all(uuids.map(tokenFrom))).filter(Boolean);
   const targets = describeTargets(tokens);
+  aimAt(tokens);
   const scaling = Number.isFinite(data.scaling) && data.scaling > 0 ? data.scaling : 0;
   if (data.use === "save" && activity.type === "save") return postSave(activity, scaling, targets, tokens);
 
   const scaled = scaling ? activity.item.scaledClone(scaling).system.activities.get(activity.id) : activity;
   const rolls = await scaled.rollDamage({}, { configure: false }, { data: { system: { targets } } });
   return !!rolls?.length;
+}
+
+/** Animation modules read this browser's targets, not the card's. Left set, as RSR's quick roll ends later. */
+function aimAt(tokens) {
+  const ids = tokens.filter(token => token.parent === canvas?.scene).map(token => token.id);
+  if (ids.length) canvas.tokens.setTargets(ids);
 }
 
 /** One save card for the creatures, spending nothing. With the setting on, also roll each save and the damage. */

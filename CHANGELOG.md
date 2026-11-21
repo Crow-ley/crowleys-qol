@@ -2,6 +2,10 @@
 
 Everything added since 0.8.1, the last version published to the manifest.
 
+## 1.0.2
+
+- Pressing a turn prompt targets the creatures it names, so animation modules such as BLFX play on them instead of on whatever the GM had selected.
+
 ## 1.0.1
 
 - Dice So Nice no longer throws a Ready Set Roll card's dice a second time when a button such as Eldritch Smite or a weapon mastery changes the card.
