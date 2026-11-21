@@ -1,13 +1,16 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import { getUsedEntries, isAttackMessage, attackVisibility, resultKnown, misses, sourceOf } from "../rolls.js";
-import { reactorsAmongTargets, targetIndexesOf, changeTargetAC, cannotReact, predatesBonus } from "../reactions.js";
+import { reactorsAmongTargets, targetIndexesOf, changeTargetAC, restoreTargetAC, cannotReact, predatesBonus } from "../reactions.js";
+import { useQuietly } from "../card-rolls.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 
 // Shield (How and Why 7q): the GM raises the caster's saved AC on the attack by 5.
 
 const IDENTIFIER = "shield";
 const BONUS = 5;
+// Spell slot keys an undo may give back
+const SLOT_KEY = /^(spell[1-9]|pact)$/;
 
 export const shield = {
   id: "shield",
@@ -55,11 +58,13 @@ export const shield = {
     }
     // Already cast on an earlier attack this round: nothing to cast again
     if (ready.up) return { up: true };
-    const results = await ready.activity.use();
+    // One click: no slot dialog, the lowest slot that can cast it, the pact slot last
+    const slot = slotFor(actor, ready.spell, ready.activity);
+    const results = await useQuietly(ready.activity, slot ? { spell: { slot } } : {});
     if (!results) return null;
     await applySpellEffects(ready.activity, actor, results.message);
     const castId = results.message?.id;
-    return castId ? { castId } : null;
+    return castId ? { castId, slot } : null;
   },
 
   /** A Shield card must have been posted for this caster after the attack, and be unclaimed. */
@@ -83,9 +88,32 @@ export const shield = {
       rollType: "d20",
       actorUuid: actor.uuid,
       actorName: actor.name,
-      castId: cast.id
+      castId: cast.id,
+      slot: typeof data?.slot === "string" && SLOT_KEY.test(data.slot) ? data.slot : null,
+      refundable: true,
+      refunded: false
     });
     return !!entry;
+  },
+
+  /** GM side: a misclick. Put the AC back, then take the effect off and give the slot back, once per cast. */
+  async undo({ message, entryIndex, entry, actor }) {
+    if (!(await restoreTargetAC(message, entryIndex, entry))) return false;
+    if (entry.up) return true;
+    const cast = typeof entry.castId === "string" ? game.messages.get(entry.castId) : null;
+    // Only the cast this attack claimed, and only once
+    if (cast?.getFlag(MODULE_ID, "shieldFor") !== message.id || cast.getFlag(MODULE_ID, "shieldUndone")) return true;
+    await cast.setFlag(MODULE_ID, "shieldUndone", true);
+    const ids = (actor.effects ?? []).filter(effect => effect.system?.origin?.message === cast.uuid).map(effect => effect.id);
+    if (ids.length) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
+    const slot = SLOT_KEY.test(entry.slot ?? "") ? actor.system.spells?.[entry.slot] : null;
+    if (slot && slot.value < slot.max) await actor.update({ [`system.spells.${entry.slot}.value`]: slot.value + 1 });
+    return true;
+  },
+
+  refundTooltip(entry) {
+    const data = { name: escape(entry.name), actor: escape(entry.actorName) };
+    return game.i18n.format(`${I18N}.Shield.${entry.up ? "UndoUp" : "Undo"}`, data);
   },
 
   usedTooltip(entry) {
@@ -147,7 +175,9 @@ async function coverEarlierAttack(message, actor, source) {
     rollType: "d20",
     actorUuid: actor.uuid,
     actorName: actor.name,
-    up: true
+    up: true,
+    refundable: true,
+    refunded: false
   });
   return !!entry;
 }
@@ -177,16 +207,26 @@ function prepared(actor, spell) {
 
 /** A slot of its level or higher, a pact slot, or a use left. */
 function castable(actor, spell, activity) {
-  if (activity.consumption?.spellSlot === false || !activity.requiresSpellSlot) {
+  if (!needsSlot(activity)) {
     const uses = spell.system.uses;
     return uses?.max ? uses.value > 0 : true;
   }
+  return !!slotFor(actor, spell, activity);
+}
+
+function needsSlot(activity) {
+  return activity.consumption?.spellSlot !== false && !!activity.requiresSpellSlot;
+}
+
+/** The slot a one-click cast spends: the lowest of the spell's level or higher, the pact slot last. Null when none is needed or left. */
+function slotFor(actor, spell, activity) {
+  if (!needsSlot(activity)) return null;
   const level = Math.max(1, spell.system.level ?? 1);
   const spells = actor.system.spells ?? {};
   for (let slot = level; slot <= 9; slot++) {
-    if (spells[`spell${slot}`]?.value > 0) return true;
+    if (spells[`spell${slot}`]?.value > 0) return `spell${slot}`;
   }
-  return spells.pact?.value > 0 && spells.pact.level >= level;
+  return spells.pact?.value > 0 && spells.pact.level >= level ? "pact" : null;
 }
 
 /** Is an active effect from this Shield spell already on the actor? Our copy and dnd5e's tray both record the source. */

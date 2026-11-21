@@ -1,7 +1,7 @@
 import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import {
-  getRolls, rollBonus, addBonusToRoll, updateUsedEntry, isAbilityCheck, isAttackMessage, rollTarget, sourceOf, rolledEntry
+  getRolls, rollBonus, addBonusToRoll, updateUsedEntry, isAbilityCheck, isAttackMessage, shownTarget, sourceOf, rolledEntry
 } from "../rolls.js";
 import { dieFromScale, promptForDie } from "../dice.js";
 import { findLinkedItem, changeSpent } from "../items.js";
@@ -19,7 +19,7 @@ export const peerlessSkill = {
     // No die changes a natural 20 or a natural 1 attack
     if (attack && (roll.isCritical === true || roll.isFumble === true)) return null;
     // A roll that already succeeds has nothing to fix
-    const dc = rollTarget(roll);
+    const dc = shownTarget(message, roll);
     if (dc !== null && roll.total >= dc) return null;
 
     const feature = actor.identifiedItems?.get("peerless-skill")?.first();
@@ -45,7 +45,7 @@ export const peerlessSkill = {
     if (!formula) return;
 
     const roll = getRolls(message)[rollIndex];
-    const dc = rollTarget(roll);
+    const dc = shownTarget(message, roll);
     const bonus = await rollBonus(formula, game.i18n.localize(`${I18N}.PeerlessSkill.Flavor`));
     // With a DC, spent only on a success, as the rules say
     const spend = dc === null || roll.total + bonus.total >= dc;

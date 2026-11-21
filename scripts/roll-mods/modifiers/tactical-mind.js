@@ -1,6 +1,6 @@
 import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
-import { getRolls, rollBonus, addBonusToRoll, updateUsedEntry, isAbilityCheck, rollTarget, sourceOf, rolledEntry } from "../rolls.js";
+import { getRolls, rollBonus, addBonusToRoll, updateUsedEntry, isAbilityCheck, shownTarget, sourceOf, rolledEntry } from "../rolls.js";
 import { findLinkedItem, changeSpent } from "../items.js";
 
 // Tactical Mind (2024): 1d10 on a failed check, spending Second Wind only on a success.
@@ -13,7 +13,7 @@ export const tacticalMind = {
   findSource(actor, { message, roll }) {
     if (!isAbilityCheck(message)) return null;
     // A check that already succeeds has nothing to fix
-    const dc = rollTarget(roll);
+    const dc = shownTarget(message, roll);
     if (dc !== null && roll.total >= dc) return null;
 
     const feature = actor.identifiedItems?.get("tactical-mind")?.first();
@@ -34,7 +34,7 @@ export const tacticalMind = {
     }
 
     const roll = getRolls(message)[rollIndex];
-    const dc = rollTarget(roll);
+    const dc = shownTarget(message, roll);
     const bonus = await rollBonus("1d10", game.i18n.localize(`${I18N}.TacticalMind.Flavor`));
     // With a DC, spent only on a success, as the rules say
     const spend = dc === null || roll.total + bonus.total >= dc;

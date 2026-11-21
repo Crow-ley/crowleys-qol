@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../constants.js";
-import { misses, rollTarget } from "./rolls.js";
+import { misses, rollTarget, resultKnown } from "./rolls.js";
 
 // Using activities without dialogs, and extra rolls from a card that was already used.
 
@@ -54,9 +54,9 @@ export async function rollFromCard(usage, { event, attackConfig: extra = {}, dam
   const attack = attackRolls?.[0];
   if (!attack) return false;
 
-  // No damage on a miss against a known AC, by dnd5e's own test (a natural 20 hits)
+  // No damage on a miss this user can see, by dnd5e's own test (a natural 20 hits). Hidden results always roll it.
   const ac = rollTarget(attack);
-  if (ac !== null && misses(attack, ac)) return true;
+  if (ac !== null && resultKnown() && misses(attack, ac)) return true;
   await activity.rollDamage({ ...damage, isCritical: attack.isCritical === true }, dialog, message);
   return true;
 }

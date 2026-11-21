@@ -1,7 +1,7 @@
 import { MODULE_ID, I18N } from "../constants.js";
 import { setting, guard, chatLog, escape } from "../util.js";
 import { askGM, registerSocketHandler, ownSpeaker } from "../socket.js";
-import { turnMembers, movedForward } from "./initiative-groups.js";
+import { turnMembers, movedForward, turnStates } from "./initiative-groups.js";
 
 // Instant areas (1.0.0, How and Why 7zl): Fireball's area goes at the end of the caster's turn, or from its card.
 
@@ -38,8 +38,9 @@ function instantActivity(region, actorUuid) {
   return activity;
 }
 
-async function onTurnChange(combat, previous, current) {
+async function onTurnChange(combat, prior, now) {
   if (!game.users.activeGM?.isSelf || !setting("instantAreasEnabled")) return;
+  const { previous, current } = turnStates(prior, now);
   if (!combat?.started || !movedForward(previous, current) || previous.round < 1) return;
   const ended = combat.combatants.get(previous.combatantId);
   if (!ended) return;

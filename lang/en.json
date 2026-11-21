@@ -524,7 +524,9 @@
       "Refused": "Combat Inspiration couldn't be used on this attack. The die may already be spent, or the attack no longer targets that creature."
     },
     "Shield": {
-      "Use": "{name} ({actor}): cast it as a reaction. Your AC against this attack goes from {ac} to {after}, and stays +5 until the start of your next turn.",
+      "Use": "{name} ({actor}): cast it as a reaction with your lowest spell slot that can (a pact slot only when no other is left). Your AC against this attack goes from {ac} to {after}, and stays +5 until the start of your next turn.",
+      "Undo": "{name} ({actor}) was cast on this attack. Click to undo it: the AC goes back, the effect comes off and the spell slot is returned.",
+      "UndoUp": "{name} ({actor}) added +5 to this attack's AC. Click to undo it on this attack.",
       "UseUp": "{name} ({actor}) is already up, and this attack was rolled before it. Click to make its AC {after} instead of {ac}. No slot is spent.",
       "Used": "{name} ({actor}): cast as a reaction, AC {before} became {after} against this attack.",
       "UsedNoAC": "{name} ({actor}): cast as a reaction, +{bonus} AC against this attack.",
@@ -597,7 +599,17 @@
       "Name": "Colossus Slayer",
       "Use": "Use Colossus Slayer: add 1d8 damage, once per turn. The target is missing hit points.",
       "Used": "{name}: {formula} rolled {result} damage.",
-      "AlreadyUsed": "Colossus Slayer was already used this turn."
+      "AlreadyUsed": "Colossus Slayer was already used this turn.",
+      "Prey": {
+        "Pick": "{feature}: which Hunter's Prey option did you choose? The Colossus Slayer button shows only for Colossus Slayer.",
+        "RestPick": "{feature}: you finished a rest, so you can change your Hunter's Prey option.",
+        "colossus": "Colossus Slayer",
+        "horde": "Horde Breaker",
+        "Confirm": "Choose",
+        "Legend": "Hunter's Prey option",
+        "Label": "Option",
+        "None": "Not chosen (the Colossus Slayer button shows)"
+      }
     },
     "SavageAttacker": {
       "Use": "Use {name}: roll the weapon's damage again and keep the higher total. Once per turn.",
@@ -649,6 +661,9 @@
     },
     "MageSlayer": {
       "Use": "{name}: Guarded Mind. Turn this failed save into a success (DC {dc}). Spends the feat's use until a Short or Long Rest.",
+      "UseHidden": "{name}: Guarded Mind. If this save failed, it becomes a success. Spends the feat's use until a Short or Long Rest.",
+      "UsedHidden": "{name}: Guarded Mind. The save was {previous}, and counts as a success.",
+      "UndoHidden": "{name}: the save was {previous}, and counts as a success. Click to undo it and get the use back.",
       "NoUses": "{name}: no uses left.",
       "Used": "{name}: Guarded Mind. The save was {previous}, and counts as a success against DC {dc}.",
       "Undo": "{name}: the save was {previous}, and counts as a success against DC {dc}. Click to undo it and get the use back.",
@@ -731,7 +746,7 @@
       },
       "UndoRequest": "Undo {name} on {target}: the GM's Foundry takes it back, and you can choose again.",
       "Refused": "{name} wasn't applied. A GM must be connected, and for Push viewing the target's scene with no wall in the way. It may already be used on this attack.",
-      "UndoRefused": "{name} couldn't be undone. It may already be undone, or the GM's note for it is gone.",
+      "UndoRefused": "{name} couldn't be undone. It may already be undone, the creature has moved since it was pushed, or the GM's note for it is gone.",
       "GM": {
         "Missed": "{name} was used, but {actor}'s attack missed ({total} against AC {ac}).",
         "Hit": "{name} was used, but {actor}'s attack hit ({total} against AC {ac}), and Graze only works on a miss.",

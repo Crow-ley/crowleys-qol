@@ -6,6 +6,27 @@ import { concentrationItemUuid } from "./items.js";
 
 export function initConcentrationRegions() {
   Hooks.on("deleteActiveEffect", guard("concentration regions", onDeleteEffect));
+  // Fires on the placing client before the region exists, for dnd5e's placement and ours in self-emanations.js
+  Hooks.on("dnd5e.createMeasuredTemplate", guard("concentration regions", markConcentration));
+}
+
+/** Each region remembers the concentration effect it was placed under, so a recast can tell old from new. */
+function markConcentration(activity, regionData) {
+  if (!Array.isArray(regionData)) return;
+  const effect = newestConcentration(activity?.actor, activity?.item?.uuid);
+  if (!effect) return;
+  for (const data of regionData) foundry.utils.setProperty(data, `flags.${MODULE_ID}.concentration`, effect.id);
+}
+
+/** dnd5e begins the cast's concentration before it asks for the area. */
+function newestConcentration(actor, itemUuid) {
+  if (!actor || !itemUuid) return null;
+  let newest = null;
+  for (const effect of actor.concentration?.effects ?? []) {
+    if (concentrationItemUuid(effect) !== itemUuid) continue;
+    if (!newest || (effect._stats?.createdTime ?? 0) >= (newest._stats?.createdTime ?? 0)) newest = effect;
+  }
+  return newest;
 }
 
 function onDeleteEffect(effect) {
@@ -17,15 +38,20 @@ function onDeleteEffect(effect) {
   // The effect's flags are the owner's to edit, so the item must be this actor's
   if (actor?.documentName !== "Actor" || !itemUuid?.startsWith(`${actor.uuid}.Item.`)) return;
   // Recasting the spell begins the new concentration before the old one ends
-  for (const other of actor.effects) {
-    if (other !== effect && other.active !== false && other.statuses?.has(concentrating) && concentrationItemUuid(other) === itemUuid) return;
-  }
+  const recast = [...(actor.effects ?? [])].some(other => other !== effect && other.active !== false
+    && other.statuses?.has(concentrating) && concentrationItemUuid(other) === itemUuid);
 
   for (const scene of game.scenes) {
-    const ids = scene.regions.filter(region => placedFor(region, itemUuid, actor)).map(region => region.id);
+    const ids = scene.regions.filter(region => placedFor(region, itemUuid, actor) && endsWith(region, effect, recast)).map(region => region.id);
     if (!ids.length) continue;
     scene.deleteEmbeddedDocuments("Region", ids).catch(err => console.error(`${MODULE_ID} | removing regions failed`, err));
   }
+}
+
+/** A marked region goes with its own effect. An unmarked one, placed before these 1.1.0 fixes, only when no recast holds the item. */
+function endsWith(region, effect, recast) {
+  const marked = region.flags?.[MODULE_ID]?.concentration;
+  return marked ? marked === effect.id : !recast;
 }
 
 /** A region dnd5e placed for this item, whose usage token (when it still exists) is the caster's. */

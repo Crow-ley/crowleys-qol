@@ -3,7 +3,7 @@ import { setting, ticked, escape, guard, onPageClick, pickOption } from "../../u
 import { getRolls, isD20, isAttackMessage, rollTarget, rulesVersion, resultKnown, addUsedEntry, getUsedEntries, updateUsedEntry, updateRollMessage } from "../rolls.js";
 import { rollFromCard, useQuietly, freeUse, quickRolled } from "../card-rolls.js";
 import { usedThisTurn, markUsedThisTurn, weaponOf, damageTypeLabel, sizeAbove } from "../damage-bonus.js";
-import { gapBetween, speakerToken, tokenDocument, tokenCenter, userTargets } from "../distance.js";
+import { gapBetween, speakerToken, tokenDocument, tokenCenter, userTargets, describeTargets } from "../distance.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 
 // Weapon masteries (2024). GM-side handlers read the attack themselves and trust no sent numbers.
@@ -311,8 +311,12 @@ export const cleave = {
 
     // The ability modifier is left off unless it is negative. dnd5e's "none" ability makes @mod zero.
     const ability = attackAbility(actor, message);
+    // Only the second creature, even with the first still targeted. dnd5e reads the AC from the user's targets.
+    const targets = describeTargets([second]);
     await rollFromCard(usage, {
       event,
+      targets,
+      attackConfig: Number.isFinite(targets[0]?.ac) ? { target: targets[0].ac } : {},
       damage: { ability: ability.mod < 0 ? ability.key : "none" },
       // cleaveFrom: the first attack, so the GM's browser can check it hit
       flags: { [MODULE_ID]: { cleave: true, cleaveFrom: message.id } }
@@ -489,19 +493,35 @@ export const nick = {
     await addUsedEntry(message, entryFor(this, "nick", chosen.name, { target: targets[0].name }));
     await markUsedThisTurn(actor, "nickTurn");
     if (quickRolled(card) || card.getAssociatedRolls?.("attack")?.length) return;
-    // Off-hand mode leaves the ability modifier off the damage unless it is negative (dnd5e)
-    await rollFromCard(card, {
-      event,
-      attackConfig: { attackMode: "offhand" },
-      damage: { attackMode: "offhand" },
-      flags: { [MODULE_ID]: { nick: true } }
-    });
+    // dnd5e remembers the last attack mode per weapon, so the off-hand mode is put back afterwards
+    const remembered = `last.${activity.id}.attackMode`;
+    const before = chosen.getFlag("dnd5e", remembered);
+    try {
+      // Off-hand mode leaves the ability modifier off the damage unless it is negative (dnd5e)
+      await rollFromCard(card, {
+        event,
+        attackConfig: { attackMode: "offhand" },
+        damage: { attackMode: "offhand" },
+        flags: { [MODULE_ID]: { nick: true } }
+      });
+    } finally {
+      await restoreAttackMode(chosen, remembered, before);
+    }
   },
 
   usedTooltip(entry) {
     return game.i18n.format(`${I18N}.Masteries.Nick.Used`, { name: masteryName("nick"), weapon: escape(entry.text ?? ""), target: escape(entry.target ?? "") });
   }
 };
+
+/** Put back the attack mode dnd5e remembered before Nick's roll. */
+async function restoreAttackMode(weapon, key, before) {
+  if (!weapon.isOwner) return;
+  const now = weapon.getFlag("dnd5e", key);
+  if (now === before) return;
+  if (before === undefined) await weapon.unsetFlag("dnd5e", key);
+  else await weapon.setFlag("dnd5e", key, before);
+}
 
 /* -------------------------------------------- */
 /*  GM side                                     */
@@ -719,11 +739,11 @@ async function noteForGM(attack, key, undo, { applied = false, target = "" } = {
   if (undo && note) await updateRollMessage(attack, { [`flags.${MODULE_ID}.undoNote.${key}`]: note.id });
 }
 
-/** Undo from a note. Only one a GM wrote counts. False when there was nothing to undo. */
-async function runNoteUndo(note) {
+/** Undo from a note. Only one a GM wrote counts. False when there was nothing to undo or it was refused. */
+async function runNoteUndo(note, { trusted = false } = {}) {
   const flags = note?.flags?.[MODULE_ID];
   if (!flags?.undo || flags.undone || !note.author?.isGM) return false;
-  await undoMastery(flags.undo);
+  if (await undoMastery(flags.undo, { trusted }) === false) return false;
   await note.update({
     content: `<p>${escape(flags.text)}</p><p><em>${game.i18n.localize(`${I18N}.Masteries.GM.Undone`)}</em></p>`,
     [`flags.${MODULE_ID}.undone`]: true
@@ -732,11 +752,12 @@ async function runNoteUndo(note) {
   // Free the mastery on that attack and show the player's marker as undone
   const { attack: attackId, key } = flags.undo;
   const attack = game.messages.get(attackId);
-  if (!attack || !key) return;
+  if (!attack || !key) return true;
   await updateRollMessage(attack, { [`flags.${MODULE_ID}.${key}Done`]: false });
   const id = `mastery${key.capitalize()}`;
   const index = getUsedEntries(attack).findLastIndex(entry => entry.id === id && !entry.refunded);
   if (index !== -1) await updateUsedEntry(attack, index, { refunded: true });
+  return true;
 }
 
 /** The player clicked their undo marker. The note must name this attack and mastery, since undoNote is player-editable. */
@@ -750,12 +771,12 @@ registerSocketHandler("masteryUndo", async ({ messageId, key }, user) => {
   return runNoteUndo(note);
 });
 
-/** Take back what a mastery did, as described by a note's undo data. */
-async function undoMastery(undo) {
+/** Take back what a mastery did, as described by a note's undo data. False when a push back was refused. */
+async function undoMastery(undo, { trusted = false } = {}) {
   switch (undo.kind) {
     case "push":
-      await pushBack(undo.token, undo.from, { trusted: true });
-      break;
+      // Only the GM's own button may move a token that walked off or was pushed again
+      return pushBack(undo.token, undo.from, { trusted });
     // "slow" is how 0.5.0 notes stored a Slow, with `token` for the holder
     case "slow":
     case "effect": {
@@ -793,7 +814,11 @@ async function onUndoClick(button) {
   if (!note) return;
   button.disabled = true;
   try {
-    await runNoteUndo(note);
+    if (!(await runNoteUndo(note, { trusted: true }))) {
+      const key = note.flags?.[MODULE_ID]?.undo?.key;
+      ui.notifications.warn(game.i18n.format(`${I18N}.Masteries.UndoRefused`, { name: key ? masteryName(key) : "" }));
+      button.disabled = false;
+    }
   } catch (err) {
     console.error(`${MODULE_ID} | mastery undo failed`, err);
     ui.notifications.error(game.i18n.format(`${I18N}.RollMods.Error`, { name: game.i18n.localize(`${I18N}.Masteries.GM.Undo`) }));

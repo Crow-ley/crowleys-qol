@@ -5,8 +5,9 @@ import { rulesVersion, isDamageMessage } from "./rolls.js";
 import { tokenDocument, tokenCenter, withinFeet, toFeet, describeTargets, userTargets } from "./distance.js";
 import { featureItem, concentrationItem } from "./items.js";
 import { sourceItem } from "./marks.js";
-import { rollFromCard, useQuietly, freeUse } from "./card-rolls.js";
-import { turnMembers, movedForward } from "./initiative-groups.js";
+import { rollFromCard, useQuietly, freeUse, quickRolled } from "./card-rolls.js";
+import { turnMembers, movedForward, turnStates, claimTurn } from "./initiative-groups.js";
+import { stopFollowing } from "./area-targets.js";
 
 // Turn prompts (How and Why 7zf): at a turn's start or end the active GM whispers a button that runs one activity.
 
@@ -65,11 +66,17 @@ function presserTargets() {
 /*  Finding what to prompt                      */
 /* -------------------------------------------- */
 
-async function onTurnChange(combat, previous, current) {
-  if (!game.users.activeGM?.isSelf || !combat?.started || !movedForward(previous, current, combat)) return;
+async function onTurnChange(combat, prior, now) {
+  if (!game.users.activeGM?.isSelf || !combat?.started) return;
+  const { previous, current } = turnStates(prior, now);
+  if (!movedForward(previous, current, combat)) return;
+  // Both sides are read before any await, since a fast second Next Turn moves combat.combatant
   const ended = previous.round >= 1 ? combat.combatants.get(previous.combatantId) : null;
-  if (ended) await promptsFor(combat, turnMembers(combat, ended), "turnEnd", previous);
-  if (combat.combatant) await promptsFor(combat, turnMembers(combat, combat.combatant), "turnStart", current);
+  const started = combat.combatants.get(current.combatantId) ?? null;
+  const endMembers = ended && claimTurn(combat, previous, "prompts.turnEnd") ? turnMembers(combat, ended) : [];
+  const startMembers = started && claimTurn(combat, current, "prompts.turnStart") ? turnMembers(combat, started) : [];
+  if (endMembers.length) await promptsFor(combat, endMembers, "turnEnd", previous);
+  if (startMembers.length) await promptsFor(combat, startMembers, "turnStart", current);
 }
 
 /** One prompt per spell and caster, listing every creature of the turn it reaches. */
@@ -419,7 +426,10 @@ async function runPrompt(data, activity, pressed = []) {
 /** Animation modules read this browser's targets, not the card's. Left set, as RSR's quick roll ends later. */
 function aimAt(tokens) {
   const ids = tokens.filter(token => token.parent === canvas?.scene).map(token => token.id);
-  if (ids.length) canvas.tokens.setTargets(ids);
+  if (!ids.length) return;
+  // Otherwise the GM's last area card would take these targets
+  stopFollowing();
+  canvas.tokens.setTargets(ids);
 }
 
 /** One save card for the creatures, spending nothing. With the setting on, also roll each save and the damage. */
@@ -446,7 +456,21 @@ async function postSave(activity, scaling, targets, tokens) {
       });
     }
   }
-  // RSR's quick roll rolls the card's damage itself
-  if (scaled.damage?.parts?.length && !card.getFlag?.("rsreforged", "quickRoll")) await rollFromCard(card, { targets });
+  if (scaled.damage?.parts?.length && !rsrRollsDamage(card, scaled)) await rollFromCard(card, { targets });
   return true;
+}
+
+/** RSR's quick roll rolls the card's damage itself, unless its Roll Damage Manually setting leaves a button. */
+function rsrRollsDamage(card, activity) {
+  if (!quickRolled(card)) return false;
+  if (card.getFlag?.("rsreforged", "manualDamage") === true) return false;
+  let mode = 0;
+  try {
+    // A client setting, read on this browser, which ran the quick roll
+    mode = Number(game.settings.get("rsreforged", "manualDamageMode")) || 0;
+  } catch {
+    mode = 0;
+  }
+  const manual = mode === 2 || (mode === 1 && activity.type === "attack");
+  return activity.type === "heal" || !manual;
 }

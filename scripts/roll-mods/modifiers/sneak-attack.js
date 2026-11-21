@@ -2,7 +2,7 @@ import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import { isDamageMessage, addRollToMessage, getUsedEntries, sourceOf, rolledEntry } from "../rolls.js";
 import { dieFromScale } from "../dice.js";
-import { rollExtraDamage, attackFor, attackMissed, damageTypeLabel, usedThisTurn as usedThisTurnFor, markUsedThisTurn, currentTurnKey } from "../damage-bonus.js";
+import { rollExtraDamage, attackFor, seenMiss, damageTypeLabel, usedThisTurn as usedThisTurnFor, markUsedThisTurn, currentTurnKey } from "../damage-bonus.js";
 import { featureItem, changeSpent } from "../items.js";
 
 // Sneak Attack: once per turn on a Finesse or Ranged hit, hidden with disadvantage or a known miss.
@@ -55,7 +55,7 @@ export function sneakAttackFor(actor, message) {
   if (!qualifyingWeapon(message.getAssociatedItem?.())) return null;
 
   const attack = attackFor(message)?.roll;
-  if (attack?.hasDisadvantage || (attack && attackMissed(attack))) return null;
+  if (attack?.hasDisadvantage || seenMiss(attack)) return null;
   if (usedThisTurn(actor)) return null;
   if (getUsedEntries(message).some(entry => SNEAK_ATTACK_ENTRIES.includes(entry.id))) return null;
   return { feature, formula };

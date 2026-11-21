@@ -98,6 +98,29 @@ export function resultKnown(user = game.user) {
   return user.isGM || attackVisibility() !== "none";
 }
 
+/** Can this user see the DC and outcome of a check or save? dnd5e's own test (ChatMessage5e#shouldDisplayChallenge). */
+export function challengeKnown(message, user = game.user) {
+  if (user.isGM || message.author === user || message.author?.id === user.id) return true;
+  // dnd5e's own getter answers for this browser's user
+  if (user === game.user && typeof message.shouldDisplayChallenge === "boolean") return message.shouldDisplayChallenge;
+  const visibility = setting("challengeVisibility", "dnd5e");
+  return visibility === "all" || (visibility === "player" && !message.author?.isGM);
+}
+
+/** The DC or AC this user may know, else null, so a hidden result works like a roll with no DC. */
+export function shownTarget(message, roll, user = game.user) {
+  const known = isAttackMessage(message) ? resultKnown(user) : challengeKnown(message, user);
+  return known ? rollTarget(roll) : null;
+}
+
+/** Can this user see that the roll already succeeded? A hidden result keeps failure-only buttons, so nothing leaks. */
+export function visiblyPassed(message, roll, user = game.user) {
+  const target = rollTarget(roll);
+  if (target === null) return false;
+  if (isAttackMessage(message)) return resultKnown(user) && !misses(roll, target);
+  return challengeKnown(message, user) && roll.total >= target;
+}
+
 /** Does the roll miss this AC? dnd5e's own test (AttackMessageData#evaluatedTargets). */
 export function misses(roll, ac) {
   if (roll?.isCritical) return false;
@@ -137,16 +160,37 @@ function joinRoll(original, operator, extra, total) {
   return combined;
 }
 
+// Pending writes per message in this browser
+const locks = new Map();
+
+/** Run changes to one message one after another, so two clicks never both start from the same old rolls. */
+export function withRollLock(id, fn) {
+  const before = locks.get(id) ?? Promise.resolve();
+  const run = before.then(fn);
+  const tail = run.catch(() => {});
+  locks.set(id, tail);
+  tail.then(() => { if (locks.get(id) === tail) locks.delete(id); });
+  return run;
+}
+
+/** Wrap a writer that takes the message first, so it waits its turn for that message. */
+const locked = fn => (message, ...args) => withRollLock(message.id, () => fn(message, ...args));
+
+/** RSR's extra d20 (Always Roll Multiple Dice) belongs to the old d20, so a changed d20 drops it. */
+function dropAlternates(options) {
+  delete options.rsreforgedAlternates;
+}
+
 /** Add an evaluated bonus roll onto one roll of a message and save it with a used entry. */
-export async function addBonusToRoll(message, rollIndex, bonus, usedEntry) {
+export const addBonusToRoll = locked(async (message, rollIndex, bonus, usedEntry) => {
   const rolls = getRolls(message);
   const original = rolls[rollIndex];
   rolls[rollIndex] = joinRoll(original, "+", bonus, original.total + bonus.total);
   await saveRolls(message, rolls, usedEntry);
-}
+});
 
 /** Take an evaluated die off one roll, no lower than `floor`, recording what undo needs. */
-export async function subtractFromRoll(message, rollIndex, die, usedEntry, { floor = null } = {}) {
+export const subtractFromRoll = locked(async (message, rollIndex, die, usedEntry, { floor = null } = {}) => {
   const rolls = getRolls(message);
   const original = rolls[rollIndex];
   let total = original.total - die.total;
@@ -160,58 +204,72 @@ export async function subtractFromRoll(message, rollIndex, die, usedEntry, { flo
   };
   await saveRolls(message, rolls, entry);
   return entry;
-}
+});
 
 /** Put one roll back from its saved data and change a used entry, in one update. */
-export async function restoreRoll(message, rollIndex, rollData, entryIndex, changes) {
+export const restoreRoll = locked(async (message, rollIndex, rollData, entryIndex, changes) => {
   const rolls = getRolls(message);
   rolls[rollIndex] = Roll.fromData(rollData);
   const used = getUsedEntries(message);
   used[entryIndex] = { ...used[entryIndex], ...changes };
   await updateRollMessage(message, { ...rollsUpdate(message, rolls), [USED]: used });
-}
+});
 
 /** Replace the d20 with a fresh roll, so dnd5e reapplies advantage, Lucky and Reliable Talent. */
-export async function rerollD20(message, rollIndex, makeEntry, { bonus = null, advantage = false } = {}) {
-  const rolls = getRolls(message);
-  const original = rolls[rollIndex];
-  const RollClass = original.constructor;
-  const oldDie = original.terms[0];
-  if (!isD20(original) || oldDie?.faces !== 20) throw new Error("Not a roll that starts with a d20");
-
-  const options = foundry.utils.deepClone(original.options);
-  // RSR's saved pre-crit copy would bring back the old d20
-  delete options.rsreforgedCriticalBase;
-  if (advantage) {
-    // Advantage on the new roll cancels the original's Disadvantage, like dnd5e's own rule
-    const { ADV_MODE } = CONFIG.Dice.D20Roll;
-    options.advantageMode = options.advantageMode === ADV_MODE.DISADVANTAGE ? ADV_MODE.NORMAL : ADV_MODE.ADVANTAGE;
-  }
-
-  const fresh = new RollClass("1d20", {}, { ...options, configured: false });
+export const rerollD20 = locked(async (message, rollIndex, makeEntry, { bonus = null, advantage = false, keepHigher = false } = {}) => {
+  const first = getRolls(message)[rollIndex];
+  if (!isD20(first) || first.terms[0]?.faces !== 20) throw new Error("Not a roll that starts with a d20");
+  const RollClass = first.constructor;
+  const freshOptions = rerollOptions(first, advantage);
+  const fresh = new RollClass("1d20", {}, { ...freshOptions, configured: false });
   await fresh.evaluate();
   if (game.dice3d) await game.dice3d.showForRoll(fresh, game.user, true);
   const newDie = fresh.terms[0];
+
+  // Read again after the dice landed: another browser may have changed the roll meanwhile
+  const rolls = getRolls(message);
+  const original = rolls[rollIndex];
+  const oldDie = original?.terms?.[0];
+  if (!isD20(original) || oldDie?.faces !== 20) throw new Error("Not a roll that starts with a d20");
+  const options = rerollOptions(original, advantage);
 
   const previous = oldDie.total;
   const result = newDie.total;
   const total = original.total - previous + result + (bonus?.total ?? 0);
 
-  const terms = [newDie, ...original.terms.slice(1)];
-  if (bonus) terms.push(new foundry.dice.terms.OperatorTerm({ operator: "+" }), ...bonus.terms);
-  const combined = RollClass.fromTerms(terms, options);
-  // Foundry internals, as in joinRoll
-  combined._total = total;
-  combined._evaluated = true;
-  rolls[rollIndex] = combined;
+  // `keepHigher`: a feature shown on a hidden result that had already passed never makes it worse
+  const kept = keepHigher && total < original.total;
+  if (!kept) {
+    const terms = [newDie, ...original.terms.slice(1)];
+    if (bonus) terms.push(new foundry.dice.terms.OperatorTerm({ operator: "+" }), ...bonus.terms);
+    const combined = RollClass.fromTerms(terms, options);
+    // Foundry internals, as in joinRoll
+    combined._total = total;
+    combined._evaluated = true;
+    rolls[rollIndex] = combined;
+  }
 
-  const info = { previous, result, total };
+  const info = { previous, result, total: kept ? original.total : total, kept };
   await saveRolls(message, rolls, makeEntry(info));
   return info;
+});
+
+/** A reroll's options: no RSR copies of the old d20, and Countercharm's Advantage. */
+function rerollOptions(original, advantage) {
+  const options = foundry.utils.deepClone(original.options);
+  // RSR's saved pre-crit copy would bring back the old d20
+  delete options.rsreforgedCriticalBase;
+  dropAlternates(options);
+  if (advantage) {
+    // Advantage on the new roll cancels the original's Disadvantage, like dnd5e's own rule
+    const { ADV_MODE } = CONFIG.Dice.D20Roll;
+    options.advantageMode = options.advantageMode === ADV_MODE.DISADVANTAGE ? ADV_MODE.NORMAL : ADV_MODE.ADVANTAGE;
+  }
+  return options;
 }
 
 /** Make a failed d20 succeed by adding the gap to the DC as a number term. Keeps the old roll in the entry for an undo. */
-export async function succeedRoll(message, rollIndex, makeEntry, { flavor } = {}) {
+export const succeedRoll = locked(async (message, rollIndex, makeEntry, { flavor } = {}) => {
   const rolls = getRolls(message);
   const original = rolls[rollIndex];
   const dc = rollTarget(original);
@@ -223,10 +281,10 @@ export async function succeedRoll(message, rollIndex, makeEntry, { flavor } = {}
   const entry = { ...makeEntry({ previous: original.total, dc }), rollIndex, before: original.toJSON(), after: dc, afterFormula: combined.formula };
   await saveRolls(message, rolls, entry);
   return entry;
-}
+});
 
 /** Turn the kept d20 into a 20 and keep every other term. Sets _total and the term's results, Foundry internals. */
-export async function setD20(message, rollIndex, value, makeEntry) {
+export const setD20 = locked(async (message, rollIndex, value, makeEntry) => {
   const rolls = getRolls(message);
   const original = rolls[rollIndex];
   const die = original?.terms?.[0];
@@ -245,6 +303,7 @@ export async function setD20(message, rollIndex, value, makeEntry) {
   const options = foundry.utils.deepClone(original.options);
   // RSR's saved pre-crit copy would undo the change
   delete options.rsreforgedCriticalBase;
+  dropAlternates(options);
   const combined = original.constructor.fromTerms([term, ...original.terms.slice(1)], options);
   const total = original.total - previous + value;
   combined._total = total;
@@ -254,18 +313,36 @@ export async function setD20(message, rollIndex, value, makeEntry) {
   const entry = { ...makeEntry({ previous, result: value, total }), rollIndex, before: original.toJSON(), after: total, afterFormula: combined.formula };
   await saveRolls(message, rolls, entry);
   return entry;
-}
+});
 
 /** Add advantage or disadvantage to a posted d20. Opposite modes cancel and the first d20 stands. */
-export async function rollModeIntoD20(message, rollIndex, mode, makeEntry) {
+export const rollModeIntoD20 = locked(async (message, rollIndex, mode, makeEntry) => {
+  const first = getRolls(message)[rollIndex];
+  if (!isD20(first) || first.terms[0]?.faces !== 20) throw new Error("Not a roll that starts with a d20");
+  const { ADV_MODE } = CONFIG.Dice.D20Roll;
+  const wanted = mode > 0 ? ADV_MODE.ADVANTAGE : ADV_MODE.DISADVANTAGE;
+  if ((first.options?.advantageMode ?? ADV_MODE.NORMAL) === wanted) return null;
+
+  // A second d20 for a normal roll: RSR's stored extra die when there is one, as its own late advantage does
+  let added = null;
+  if ((first.options?.advantageMode ?? ADV_MODE.NORMAL) === ADV_MODE.NORMAL) {
+    const stored = first.options?.rsreforgedAlternates;
+    if (Array.isArray(stored) && stored.length) added = [{ ...stored[0], active: true }];
+    else {
+      const modifiers = (first.terms[0].modifiers ?? []).filter(m => !/^(adv|dis)\d*$/i.test(m) && !/^k[hl]\d*$/i.test(m));
+      const extra = await new Roll(`1d20${modifiers.join("")}`).evaluate();
+      if (game.dice3d) await game.dice3d.showForRoll(extra, game.user, true);
+      added = extra.terms[0].results.map(result => ({ ...result }));
+    }
+  }
+
+  // Read again after the dice landed: another browser may have changed the roll meanwhile
   const rolls = getRolls(message);
   const original = rolls[rollIndex];
   const die = original?.terms?.[0];
   if (!isD20(original) || die?.faces !== 20) throw new Error("Not a roll that starts with a d20");
-  const { ADV_MODE } = CONFIG.Dice.D20Roll;
   const had = original.options?.advantageMode ?? ADV_MODE.NORMAL;
-  const wanted = mode > 0 ? ADV_MODE.ADVANTAGE : ADV_MODE.DISADVANTAGE;
-  if (had === wanted) return null;
+  if (had === wanted || (had === ADV_MODE.NORMAL && !added)) return null;
 
   // dnd5e 6 marks advantage with its own adv/dis modifiers, older rolls with kh/kl
   const modifiers = (die.modifiers ?? []).filter(m => !/^(adv|dis)\d*$/i.test(m) && !/^k[hl]\d*$/i.test(m));
@@ -275,10 +352,7 @@ export async function rollModeIntoD20(message, rollIndex, mode, makeEntry) {
   let newMode;
 
   if (had === ADV_MODE.NORMAL) {
-    const extra = await new Roll(`1d20${modifiers.join("")}`).evaluate();
-    if (game.dice3d) await game.dice3d.showForRoll(extra, game.user, true);
-    const added = extra.terms[0].results.map(result => ({ ...result }));
-    info.rolled = extra.terms[0].total;
+    info.rolled = added.filter(result => result.active !== false).reduce((sum, result) => sum + (result.count ?? result.result), 0);
     const keepNew = mode < 0 ? info.rolled < previous : info.rolled > previous;
     for (const result of keepNew ? results : added) {
       if (result.active === false) continue;
@@ -290,11 +364,11 @@ export async function rollModeIntoD20(message, rollIndex, mode, makeEntry) {
     newMode = wanted;
   } else {
     // The two cancel: the first d20 rolled stands (the owner's rule)
-    const first = results.find(result => !result.rerolled);
+    const firstDie = results.find(result => !result.rerolled);
     for (const result of results) {
       if (result.rerolled) continue;
-      result.active = result === first;
-      result.discarded = result !== first;
+      result.active = result === firstDie;
+      result.discarded = result !== firstDie;
     }
     info.cancelled = true;
     newMode = ADV_MODE.NORMAL;
@@ -305,6 +379,7 @@ export async function rollModeIntoD20(message, rollIndex, mode, makeEntry) {
   const kept = results.filter(result => result.active !== false).reduce((sum, result) => sum + (result.count ?? result.result), 0);
   const options = foundry.utils.deepClone(original.options);
   delete options.rsreforgedCriticalBase;
+  dropAlternates(options);
   options.advantageMode = newMode;
   const combined = original.constructor.fromTerms([term, ...original.terms.slice(1)], options);
   combined._total = original.total - previous + kept;
@@ -315,10 +390,10 @@ export async function rollModeIntoD20(message, rollIndex, mode, makeEntry) {
 
   await saveRolls(message, rolls, makeEntry(info));
   return info;
-}
+});
 
 /** Add a whole new evaluated roll to a message with a used entry. Extra damage is always its own roll. */
-export async function addRollToMessage(message, roll, usedEntry) {
+export const addRollToMessage = locked(async (message, roll, usedEntry) => {
   const rolls = getRolls(message);
   rolls.push(roll);
   // Dice So Nice animates rolls added to message.rolls by itself. It doesn't watch RSR's flag.
@@ -328,7 +403,7 @@ export async function addRollToMessage(message, roll, usedEntry) {
   if (!game.dice3d || !rsrRethrows(message)) return;
   const whisper = message.whisper?.length ? message.whisper : null;
   await game.dice3d.showForRoll(roll, game.user, true, whisper, message.blind ?? false, message.id, message.speaker);
-}
+});
 
 /** RSR throws every roll on these again when Dice So Nice reacts to them: quick-roll children and checks with its extra d20. */
 function rsrRethrows(message) {
@@ -361,17 +436,17 @@ export async function saveRolls(message, rolls, usedEntry) {
 }
 
 /** Remember a modifier was used without changing the message's rolls. */
-export async function addUsedEntry(message, usedEntry) {
+export const addUsedEntry = locked(async (message, usedEntry) => {
   await updateRollMessage(message, { [USED]: [...getUsedEntries(message), usedEntry] });
-}
+});
 
 /** Change one used entry. `index` is its position in getUsedEntries(). */
-export async function updateUsedEntry(message, index, changes) {
+export const updateUsedEntry = locked(async (message, index, changes) => {
   const used = getUsedEntries(message);
   if (!used[index]) return;
   used[index] = { ...used[index], ...changes };
   await updateRollMessage(message, { [USED]: used });
-}
+});
 
 /** Every modifier used on this message. Never reorder it: refund buttons store an entry's index. */
 export function getUsedEntries(message) {

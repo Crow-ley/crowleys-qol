@@ -4,7 +4,7 @@ import { addRollToMessage, getUsedEntries, updateUsedEntry, isDamageMessage, rul
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { speakerToken } from "../distance.js";
 import { featureItem, profileEffect } from "../items.js";
-import { rollExtraDamage, attackFor, attackMissed, damageTypeLabel, struckToken, usedThisTurn, markUsedThisTurn, ownTurn } from "../damage-bonus.js";
+import { rollExtraDamage, attackFor, seenMiss, damageTypeLabel, struckToken, usedThisTurn, markUsedThisTurn, ownTurn } from "../damage-bonus.js";
 import { MARKS } from "../marks.js";
 import { recklessEffect, strengthAttack, skipKeyHeld } from "./reckless-attack.js";
 import { untilYourNextTurn, pushToken, pushBack } from "./weapon-masteries.js";
@@ -107,7 +107,7 @@ function brutalFor(actor, message) {
   if (!item) return null;
   const attack = attackFor(message)?.roll;
   // Not on a miss against a known AC
-  if (!attack || !brutalForgone(attack) || attackMissed(attack)) return null;
+  if (!attack || !brutalForgone(attack) || seenMiss(attack)) return null;
   return usedThisTurn(actor, TURN_FLAG) ? null : item;
 }
 

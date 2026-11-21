@@ -4,7 +4,7 @@ Reviewed on 2026-11-21 against the repo at commit 2caa2d6 (1.1.0 and its review 
 
 The review read every script by area and traced each finding through the module code, dnd5e 6 (`systems/dnd5e/dnd5e.mjs`), Foundry core and RSR. Nothing here was run in Foundry. Findings marked **(re-read)** were checked a second time against the source while this file was written. The bracketed ids (CORE, ADV, MAS, DMG, REA, CLS, TRN, SET) point to the full reports in the side-session notes folder `review-1.1.0`, outside the repo.
 
-**Status (2026-11-21):** B1 to B21 are fixed in 1.1.1 (How and Why 7zza), with smoke tests, and not checked in Foundry yet. R0, the risks and the nits are still open. The checklist below says "Now:" for the old behaviour; after 1.1.1 each of those lines should show the expected result instead.
+**Status (2026-11-21):** B1 to B21 are fixed as part of 1.1.0 (How and Why 7zza; the owner keeps the version at 1.1.0 until release). R2 to R15 are fixed too (How and Why 7zzb), R5 and R10 as the owner chose: buttons show on every roll while results are hidden, and Hunter's Prey asks for Colossus Slayer or Horde Breaker when added and after each rest. Shield now casts in one click with an undo. R1 is accepted (reason under R1). R0 is set by the owner when uploading. The nits are still open. Nothing is checked in Foundry yet. The checklist below says "Now:" for the old behaviour; after 1.1.0 each of those lines should show the expected result instead. The section "1.1.0 risk fixes and Shield" at the end adds lines for the newer fixes.
 
 Severity: **bug** is wrong behaviour players will hit, **risk** is a plausible failure, a hole a player could use, or a dependency nobody has confirmed, **nit** is minor.
 
@@ -86,6 +86,7 @@ Clicking Attack twice on one plain dnd5e card (Extra Attack), a Flurry with a hi
 
 **R1. GM handlers trust used entries a player can write on their own message** [CLS-5, DMG-7, MAS-12]
 `maneuvers.js:298-384` (`maneuverSave`, `maneuverMark`, `maneuverSweep`), `open-hand.js:182-203` (`openHandSave`), `brutal-strike.js:230-261`, `stunning-strike.js:104-131`, `heat-metal.js:126-162`, the mastery handlers, `cunningStrikeSave`, `eldritchSmiteProne`, `repellingBlast`. A player who appends an entry to their own damage message, or posts their own attack with no saved targets, can have the GM roll saves with Prone, Frightened, Stunned or Hamstrung on any token, or sweep damage, with no die or Focus Point spent and no once-per-hit limit. Heat Metal records no "done", so it repeats. Same class as the accepted `markUsed` and `ac5eOnce` risk.
+*Not fixed, accepted (1.1.0):* a player can create any chat message and edit their own, so the GM's browser has no record of which rolls really happened. The handlers already check what a player can't write (ownership, settings, saved targets, the GM's own notes, `pushBack()`'s token flags, done flags such as the new `heatMetalDone`). Closing the rest needs roll data the server vouches for, which Foundry doesn't keep for client-made messages. Every outcome shows in chat with the player's name, each feature has its own setting, and the cost equals a player telling the GM their target is Prone.
 
 **R2. `dropReport` trusts the player's damage numbers** [TRN-9]
 `damage-prompts.js:72-79`. The amount, radiant and crit values come from the player, and nothing limits one report per drop. A player who owns an Undead Fortitude creature can force DC 6 and report again and again.
@@ -328,3 +329,33 @@ Run each line as GM and as a player, on a plain dnd5e card (RSR off) and on an R
 - [ ] Reset then Save: every box back to its default.
 - [ ] Search "turn": only matching rows, Export and Import still visible.
 - [ ] Fresh world, first GM login: `game.settings.get("crowleys-qol","mockeryRulesAdded")` is true and Condition Rules fully ticked.
+
+## 1.1.0 risk fixes and Shield
+
+Run as GM and as a player, on a plain dnd5e card and an RSR quick-rolled card, unless the line says otherwise.
+
+- [ ] Shield, one click: a wizard with no 1st-level slots left and a 2nd-level slot clicks Shield under an attack. No dialog opens, the 2nd-level slot is spent, the card's AC goes up by 5 and the Shield effect is on the wizard.
+- [ ] Shield, pact slot last: a warlock-wizard with a regular slot and a pact slot spends the regular slot first; with only the pact slot left, it spends that.
+- [ ] Shield undo: right after the cast the marker in the button's place is an undo. Click it: the AC goes back, the Shield effect is gone, the slot is back, and the Shield button returns.
+- [ ] Shield undo refused: change the target's AC on that card by another means first (Parry, a second Shield), then undo: refused with a warning, nothing changes.
+- [ ] Shield undo from someone else: a player who doesn't own the wizard sees no undo; the GM's undo works.
+- [ ] Shield on RSR: with RSR's cast dialog setting on, the cast still opens no dialog.
+- [ ] R6: click Heroic Inspiration while a Countercharm reroll's dice are still rolling. Both rerolls show in the card in order, or the second is refused; never two markers with one reroll. Two bards Countercharm one save at once: one marker.
+- [ ] R7 (RSR Always Roll Multiple Dice on): after a reroll, Stroke of Luck or late Reckless the card shows at most two totals; late Advantage keeps RSR's second die and throws no new one; a Paralyzed creature's auto-failed Dex save shows two d20s.
+- [ ] R3: Warding Flare targeting a monster 40 ft away (or on another scene) is refused on the GM side: no mark on it, the player sees the Refused warning.
+- [ ] R4: push a goblin, move it by hand, the player clicks the Push undo: refused warning, goblin stays, marker is still an undo; the GM's Undo on the whispered note still moves it back.
+- [ ] R8: Nick an off-hand attack with a shortsword, then next turn quick-roll a normal shortsword attack: one-handed mode, ability modifier on damage, and the dialog preselects one-handed.
+- [ ] R9: hit A, keep A targeted, target B and click Cleave: the Cleave attack card lists only B with B's hit or miss, and its damage tray lists only B.
+- [ ] R2: a player drops their own Undead Fortitude zombie to 0, then sends `dropReport` again from F12: one prompt at DC 5 + the damage, the second report refused. Radiant damage from a card: no prompt.
+- [ ] R11: cast Cloudkill, recast it elsewhere: the first cloud vanishes, the second stays, and a creature ending its turn at the first spot gets no prompt.
+- [ ] R12: as GM place a Fireball (its card lists the creatures inside), then press a Cloud of Daggers damage prompt: the Fireball card keeps its own targets.
+- [ ] R13: two quick Next Turn clicks with PCs in a 2024 Moonbeam and a grouped mob: one turnEnd prompt per creature passed, no duplicates, none for the wrong creature, group mates' turn effects end on their own turn.
+- [ ] R14: the GM groups two summons a player owns; the player rolls the group's initiative: both members and the group show one value and take one turn (F12 on the player may still show dnd5e's group permission error).
+- [ ] R15: RSR Roll Damage Manually set to "all", `turnPromptsAutoSaves` on, Cloudkill prompt: the saves roll and the damage rolls once. With the setting at "never": RSR rolls the damage and the prompt adds none.
+- [ ] R5, damage buttons: Attack Roll Visibility "none", as a player, miss with a rogue and roll damage: Sneak Attack (and smites, maneuvers) still show. Flurry or Hew on a hidden miss still rolls its damage card. The GM still sees the miss and gets no buttons there.
+- [ ] R5, Open Hand: with results hidden, use Open Hand on a Flurry strike that missed: the GM side applies it (no refusal warning).
+- [ ] R5, failure-only buttons: Challenge Visibility hiding DCs, the GM rolls a Wis save for a fighter-bard that passed: Indomitable, Tactical Mind (on a check), Peerless Skill and Guarded Mind all show. Guarded Mind's hover names no DC; using it leaves the roll alone and spends the use, and its undo gives the use back. Indomitable rerolls and the total never drops. Tactical Mind and Peerless Skill spend the use with no "still failed" message.
+- [ ] R5, visible results: with DCs shown, none of those buttons appear on a save that passed.
+- [ ] R10: add Hunter's Prey to a ranger: a question asks Colossus Slayer or Horde Breaker. Pick Horde Breaker: no Colossus Slayer button on a hit against a hurt target. The Details tab has an "Option" dropdown; switch it to Colossus Slayer and the button is back.
+- [ ] R10, rests: finish a Short Rest, then a Long Rest, as the ranger's player: each asks whether to change the option, on that player's browser only. Cancel keeps the old choice.
+- [ ] R10, old characters: a ranger whose Hunter's Prey has no choice still gets the Colossus Slayer button.

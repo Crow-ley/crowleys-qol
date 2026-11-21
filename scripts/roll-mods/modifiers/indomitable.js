@@ -1,6 +1,6 @@
 import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
-import { rerollD20, isSavingThrow, rollTarget, sourceOf } from "../rolls.js";
+import { rerollD20, isSavingThrow, rollTarget, getRolls, visiblyPassed, sourceOf } from "../rolls.js";
 import { changeSpent } from "../items.js";
 
 // Indomitable (2024): reroll a failed save plus the Fighter level.
@@ -11,9 +11,7 @@ export const indomitable = {
   enabled: () => setting("indomitableEnabled"),
 
   findSource(actor, { message, roll }) {
-    if (!isSavingThrow(message)) return null;
-    const dc = rollTarget(roll);
-    if (dc !== null && roll.total >= dc) return null;
+    if (!isSavingThrow(message) || visiblyPassed(message, roll)) return null;
 
     const feature = actor.identifiedItems?.get("indomitable")?.first();
     const uses = feature?.system.uses?.value ?? 0;
@@ -32,6 +30,9 @@ export const indomitable = {
     if (!level) return;
 
     const bonus = await new Roll(String(level)).evaluate();
+    // Shown on hidden results too: a save that had already passed keeps the higher total
+    const dc = rollTarget(getRolls(message)[rollIndex]);
+    const passed = dc !== null && getRolls(message)[rollIndex]?.total >= dc;
     await rerollD20(message, rollIndex, ({ previous, result }) => ({
       id: this.id,
       name: feature.name,
@@ -41,7 +42,7 @@ export const indomitable = {
       result,
       bonus: level,
       itemUuid: feature.uuid
-    }), { bonus });
+    }), { bonus, keepHigher: passed });
 
     // Spent after the roll is saved, so a failure never costs a use
     await changeSpent(feature, 1);

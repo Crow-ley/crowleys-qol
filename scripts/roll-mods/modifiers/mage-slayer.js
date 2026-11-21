@@ -1,7 +1,7 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, guard, chatLog, escape } from "../../util.js";
 import {
-  getRolls, isSavingThrow, rollTarget, rulesVersion, succeedRoll, restoreRoll, sourceOf
+  getRolls, isSavingThrow, rollTarget, rulesVersion, succeedRoll, restoreRoll, sourceOf, addUsedEntry, visiblyPassed, challengeKnown
 } from "../rolls.js";
 import { featureItem, changeSpent } from "../items.js";
 
@@ -20,11 +20,13 @@ export const guardedMind = {
   findSource(actor, { message, roll }) {
     if (!isSavingThrow(message) || !MENTAL.includes(message.system?.ability ?? roll?.options?.ability)) return null;
     const dc = rollTarget(roll);
-    if (dc === null || roll.total >= dc) return null;
+    if (dc === null || visiblyPassed(message, roll)) return null;
     const feature = featureItem(actor, IDENTIFIER);
     const uses = feature?.system.uses?.value ?? 0;
     if (!feature || uses < 1) return null;
-    return sourceOf(feature, game.i18n.format(`${I18N}.MageSlayer.Use`, { name: escape(feature.name), dc }), { uses });
+    // A hidden DC stays hidden in the label
+    const key = challengeKnown(message) ? "Use" : "UseHidden";
+    return sourceOf(feature, game.i18n.format(`${I18N}.MageSlayer.${key}`, { name: escape(feature.name), dc }), { uses });
   },
 
   async use({ message, rollIndex, actor, source: feature }) {
@@ -33,9 +35,20 @@ export const guardedMind = {
       ui.notifications.warn(game.i18n.format(`${I18N}.MageSlayer.NoUses`, { name: feature.name }));
       return;
     }
-    await succeedRoll(message, rollIndex, ({ previous, dc }) => ({
-      id: this.id, name: feature.name, img: feature.img, text: `${previous}→${dc}`, previous, dc, refundable: true, refunded: false
-    }), { flavor: feature.name });
+    const hidden = !challengeKnown(message);
+    const original = getRolls(message)[rollIndex];
+    const target = rollTarget(original);
+    if (hidden && target !== null && original.total >= target) {
+      // Shown on a hidden save that had already passed: nothing to change, the use is still spent so nothing leaks
+      await addUsedEntry(message, {
+        id: this.id, name: feature.name, img: feature.img, text: `${original.total}→✓`, previous: original.total, hidden,
+        rollIndex, before: original.toJSON(), after: original.total, afterFormula: original.formula, refundable: true, refunded: false
+      });
+    } else {
+      await succeedRoll(message, rollIndex, ({ previous, dc }) => ({
+        id: this.id, name: feature.name, img: feature.img, text: hidden ? `${previous}→✓` : `${previous}→${dc}`, previous, dc, hidden, refundable: true, refunded: false
+      }), { flavor: feature.name });
+    }
     // Spent after the roll is saved, so a failure never costs a use
     await changeSpent(feature, 1);
   },
@@ -54,11 +67,13 @@ export const guardedMind = {
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.MageSlayer.Used`, { name: escape(entry.name), previous: entry.previous, dc: entry.dc });
+    const key = entry.hidden ? "UsedHidden" : "Used";
+    return game.i18n.format(`${I18N}.MageSlayer.${key}`, { name: escape(entry.name), previous: entry.previous, dc: entry.dc });
   },
 
   refundTooltip(entry) {
-    return game.i18n.format(`${I18N}.MageSlayer.Undo`, { name: escape(entry.name), previous: entry.previous, dc: entry.dc });
+    const key = entry.hidden ? "UndoHidden" : "Undo";
+    return game.i18n.format(`${I18N}.MageSlayer.${key}`, { name: escape(entry.name), previous: entry.previous, dc: entry.dc });
   }
 };
 

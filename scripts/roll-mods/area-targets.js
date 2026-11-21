@@ -34,6 +34,13 @@ function onAreaPlaced(activity, regions) {
   recordOnCard(card, tokens);
 }
 
+/** Called before this module targets creatures for another reason, such as a turn prompt. */
+export function stopFollowing() {
+  followed = null;
+  clearTimeout(pending);
+  pending = null;
+}
+
 /** One card write for a burst of target changes. */
 function onTargetChange(user) {
   if (!followed || !user?.isSelf || !setting("areaTargetsEnabled")) return;

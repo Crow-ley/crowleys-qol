@@ -1,6 +1,6 @@
 import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
-import { getRolls, rollBonus, addBonusToRoll, isAttackMessage, rollTarget, sourceOf, rolledEntry } from "../rolls.js";
+import { getRolls, rollBonus, addBonusToRoll, isAttackMessage, shownTarget, sourceOf, rolledEntry } from "../rolls.js";
 import { dieFromScale, promptForDie } from "../dice.js";
 import { findLinkedItem } from "../items.js";
 import { relentlessFree, spendDie } from "./maneuvers.js";
@@ -15,7 +15,7 @@ export const precisionAttack = {
   findSource(actor, { message, roll }) {
     if (!isAttackMessage(message)) return null;
     if (roll.isCritical === true || roll.isFumble === true) return null;
-    const dc = rollTarget(roll);
+    const dc = shownTarget(message, roll);
     if (dc !== null && roll.total >= dc) return null;
 
     const feature = actor.identifiedItems?.get("precision-attack")?.first();
@@ -51,7 +51,7 @@ export const precisionAttack = {
     if (!formula) return;
 
     const roll = getRolls(message)[rollIndex];
-    const ac = rollTarget(roll);
+    const ac = shownTarget(message, roll);
     const bonus = await rollBonus(formula, game.i18n.localize(`${I18N}.PrecisionAttack.Flavor`));
     await addBonusToRoll(message, rollIndex, bonus, rolledEntry(this.id, feature, bonus, { formula, itemUuid: dice?.uuid, relentless }));
 

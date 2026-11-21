@@ -35,6 +35,12 @@ function ready(actor, key) {
   return item;
 }
 
+/** The reactor has a token on the holder's scene within the table's feet. Not the item's range, which its owner can edit. */
+function holderInReach(key, reactor, holder) {
+  const near = nearestToken(reactor, holder);
+  return !!near && inReach(near.feet, DECLARED[key].feet);
+}
+
 function hasMark(actor, key) {
   return !!actor?.appliedEffects?.some(effect => !effect.disabled && markOf(effect)?.key === key);
 }
@@ -91,8 +97,7 @@ function checkUse(activity, usageConfig) {
     warn("NoShield", { feature: item.name, actor: reactor.name });
     return false;
   }
-  const near = nearestToken(reactor, holder);
-  if (!near || !inReach(near.feet, spec.feet)) {
+  if (!holderInReach(key, reactor, holder)) {
     warn("OutOfRange", { feature: item.name, actor: reactor.name, target: holder.name, feet: spec.feet });
     return false;
   }
@@ -131,9 +136,13 @@ registerSocketHandler("declaredMark", async ({ key, messageId, holder }, user) =
   if (!user.isGM && !reactor.testUserPermission(user, "OWNER")) return false;
   const token = typeof holder === "string" ? tokenDocument(holder) : null;
   if (!token?.actor || token.actor === reactor) return false;
+  const activity = card.getAssociatedActivity?.() ?? item.system.activities?.contents[0];
+  // Same checks as checkUse(): a reactor token on the holder's scene, in range, and Protection's shield
+  if (!holderInReach(key, reactor, token)) return false;
+  if (key === "protection" && !holdsShield(reactor)) return false;
   // Claim the card first, so one use places one mark
   await card.setFlag(MODULE_ID, "declaredMark", token.uuid);
-  await createMark(key, item, card.getAssociatedActivity?.() ?? item.system.activities?.contents[0], reactor, card, token.actor);
+  await createMark(key, item, activity, reactor, card, token.actor);
 });
 
 /* -------------------------------------------- */

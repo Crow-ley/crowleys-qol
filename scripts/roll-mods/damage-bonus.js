@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../constants.js";
-import { getRolls, isD20, misses, rollTarget } from "./rolls.js";
+import { getRolls, isD20, misses, rollTarget, resultKnown } from "./rolls.js";
 import { tokenDocument, userTargets, oneTarget } from "./distance.js";
 import { inheritDice } from "./damage-dice.js";
 import { sharesTurn } from "./initiative-groups.js";
@@ -51,10 +51,16 @@ export function attackMissed(roll) {
   return ac !== null && misses(roll, ac);
 }
 
-/** Did the attack behind this damage miss an AC dnd5e knew about? */
-export function knownMiss(message) {
+/** Did the attack behind this damage miss an AC dnd5e knew about, as `user` can see? Hidden results count as hits, so buttons give nothing away. */
+export function knownMiss(message, user = game.user) {
+  if (user && !resultKnown(user)) return false;
   const roll = attackFor(message)?.roll;
   return !!roll && attackMissed(roll);
+}
+
+/** attackMissed() for a miss this user can see. */
+export function seenMiss(roll, user = game.user) {
+  return !!roll && resultKnown(user) && attackMissed(roll);
 }
 
 /** Is this damage from an attack roll (a weapon swing or a spell attack)? */

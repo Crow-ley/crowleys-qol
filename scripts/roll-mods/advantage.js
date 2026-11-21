@@ -688,9 +688,13 @@ function onPostBuildAttack(process, config, index, { app } = {}) {
   }, 0);
 }
 
-/** Use up "once" effects and wrap evaluate() for rolls that auto-fail or auto-crit. */
+/** Use up "once" effects. */
 function onPostConfiguration(rolls) {
   consumeOnce(rolls).catch(err => console.error(`${MODULE_ID} | using up an AC5E "once" effect failed`, err));
+}
+
+/** Wrap evaluate() for rolls that auto-fail, auto-crit or auto-succeed. Runs after RSR's wrap, which skips a roll already wrapped. */
+export function wrapForcedRolls(rolls) {
   for (const roll of rolls ?? []) {
     const data = roll.options?.[MODULE_ID];
     const fail = data?.autoFail && !data.autoFail.off;
@@ -1074,7 +1078,9 @@ function toggleReason(app, index) {
 
 export function initAdvantage() {
   Hooks.on("dnd5e.preRollD20TestV2", guard("advantage reasons", onPreRoll));
-  Hooks.on("dnd5e.postD20TestRollConfiguration", guard("automatic save failure", onPostConfiguration));
+  Hooks.on("dnd5e.postD20TestRollConfiguration", guard("AC5E once effects", onPostConfiguration));
+  // The generic hook fires last, and on "ready" ours is added after RSR's own
+  Hooks.once("ready", () => Hooks.on("dnd5e.postRollConfiguration", guard("automatic save failure", wrapForcedRolls)));
   Hooks.on("dnd5e.postBuildAttackRollConfig", guard("attack mode change", onPostBuildAttack));
   Hooks.on("preUpdateChatMessage", guard("forced Critical Hit check", onPreUpdateMessage));
   initMarks();

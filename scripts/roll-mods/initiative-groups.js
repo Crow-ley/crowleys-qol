@@ -9,6 +9,7 @@ const ADD = "crowleys-qol-group-add";
 const RENAME = "crowleys-qol-group-rename";
 const WRAPPED = Symbol("crowleys-qol.sortCombatants");
 const WRAPPED_RESET = Symbol("crowleys-qol.resetAll");
+const WRAPPED_EVENTS = Symbol("crowleys-qol.manageTurnEvents");
 
 /** Marked combatant ids per combat. This browser only, so nothing is saved. */
 const marks = new Map();
@@ -20,6 +21,7 @@ const goneFrom = new Map();
 export function initInitiativeGroups() {
   wrapSort();
   wrapReset();
+  wrapTurnEvents();
   Hooks.on("combatTurn", guard("initiative group turn", (combat, data, options) => skipGroup(combat, data, options, true)));
   Hooks.on("combatRound", guard("initiative group round", (combat, data, options) => skipGroup(combat, data, options, false)));
   Hooks.on("combatTurnChange", guard("initiative group effects", expireGroupEffects));
@@ -98,15 +100,28 @@ const SYNC = `${MODULE_ID}.sync`;
  * The other members stay stale until a reload, so the roll is written onto them here.
  */
 export async function shareRoll(combatant, changed, options, userId) {
-  if (userId !== game.userId || !game.user.isGM || options?.[SYNC] || !changed || !("initiative" in changed)) return;
+  if (options?.[SYNC] || !changed || !("initiative" in changed) || !sharesFor(userId)) return;
   const group = groupOf(combatant);
   const combat = combatant.parent;
   if (!group || !combat) return;
   const value = changed.initiative;
   const stale = membersOf(combat, group).filter(member => member !== combatant && (member._source?.initiative ?? member.initiative) !== value);
-  if (!stale.length) return;
-  await combat.updateEmbeddedDocuments("Combatant", stale.map(member => ({ _id: member.id, initiative: value })),
-    { turnEvents: false, [SYNC]: true });
+  if (stale.length) {
+    await combat.updateEmbeddedDocuments("Combatant", stale.map(member => ({ _id: member.id, initiative: value })),
+      { turnEvents: false, [SYNC]: true });
+  }
+  // dnd5e's copy onto the group is refused for a player, who doesn't own it
+  if (userId !== game.userId && (group._source?.initiative ?? group.initiative) !== value) {
+    await group.update({ initiative: value }, { [SYNC]: true });
+  }
+}
+
+/** A GM's own update, or the active GM for a player's, since a player can't write the other members. */
+function sharesFor(userId) {
+  if (!game.user.isGM) return false;
+  if (userId === game.userId) return true;
+  const by = game.users.get?.(userId);
+  return !!by && !by.isGM && !!game.users.activeGM?.isSelf;
 }
 
 /** Ties between groups compare their leaders, so mixed groups stay together. No hook exists for this. */
@@ -215,16 +230,50 @@ function setTurn(combat, data, options, round, turn) {
 /* -------------------------------------------- */
 
 /** Core only expires the current or previous combatant's effects, so the GM ends group mates'. */
-async function expireGroupEffects(combat, previous, current) {
-  if (!game.users.activeGM?.isSelf || !combat?.started || !on() || !movedForward(previous, current, combat)) return;
+async function expireGroupEffects(combat, prior, now) {
+  if (!game.users.activeGM?.isSelf || !combat?.started || !on()) return;
+  const { previous, current } = turnStates(prior, now);
+  if (!movedForward(previous, current, combat)) return;
+  // Read before any await, since a fast second Next Turn moves combat.combatant
   const ended = previous.round >= 1 ? combat.combatants.get(previous.combatantId) : null;
-  if (groupOf(ended)) {
-    for (const member of turnMembers(combat, ended)) if (member !== ended) await expire(combat, member, "turnEnd");
-  }
-  const started = combat.combatant;
-  if (groupOf(started)) {
-    for (const member of turnMembers(combat, started)) if (member !== started) await expire(combat, member, "turnStart");
-  }
+  const started = combat.combatants.get(current.combatantId) ?? null;
+  const endMates = groupOf(ended) && claimTurn(combat, previous, "effects.turnEnd") ? turnMembers(combat, ended) : [];
+  const startMates = groupOf(started) && claimTurn(combat, current, "effects.turnStart") ? turnMembers(combat, started) : [];
+  for (const member of endMates) if (member !== ended) await expire(combat, member, "turnEnd");
+  for (const member of startMates) if (member !== started) await expire(combat, member, "turnStart");
+}
+
+/** Core's prior state for each turn change, keyed by its `current` object. Core reuses one `previous` object. */
+const priorStates = new WeakMap();
+
+/** Wraps core's internal _manageTurnEvents to record `previous` before a fast second change overwrites it. */
+export function wrapTurnEvents() {
+  const prototype = CONFIG.Combat?.documentClass?.prototype;
+  const original = prototype?._manageTurnEvents;
+  if (typeof original !== "function" || original[WRAPPED_EVENTS]) return;
+  const manage = function(...args) {
+    if (this.current && this.previous) priorStates.set(this.current, { ...this.previous });
+    return original.apply(this, args);
+  };
+  manage[WRAPPED_EVENTS] = true;
+  prototype._manageTurnEvents = manage;
+}
+
+/** The change a combatTurnChange hook reports, with the recorded prior state when there is one. */
+export function turnStates(previous, current) {
+  const recorded = current && typeof current === "object" ? priorStates.get(current) : null;
+  return { previous: recorded ?? (previous ? { ...previous } : previous), current: current ? { ...current } : current };
+}
+
+const claimed = new Set();
+
+/** True the first time `what` runs for this combat state, so one turn change is never handled twice. */
+export function claimTurn(combat, state, what) {
+  const key = [what, combat?.id, state?.round, state?.turn, state?.combatantId].join("|");
+  if (claimed.has(key)) return false;
+  if (claimed.size > 500) claimed.clear();
+  claimed.add(key);
+  return true;
 }
 
 /** Only forward moves count, so going back a turn repeats nothing. */

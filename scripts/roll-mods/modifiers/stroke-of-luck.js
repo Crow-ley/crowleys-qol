@@ -1,7 +1,7 @@
 import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import {
-  getRolls, isAttackMessage, isAbilityCheck, isSavingThrow, isSettledD20, rollTarget, resultKnown, misses,
+  getRolls, isAttackMessage, isAbilityCheck, isSavingThrow, isSettledD20, visiblyPassed,
   setD20, restoreRoll, sourceOf
 } from "../rolls.js";
 import { featureItem, changeSpent } from "../items.js";
@@ -22,7 +22,7 @@ export const strokeOfLuck = {
     if (!attack && !isAbilityCheck(message) && !isSavingThrow(message)) return null;
     // A natural 20 or a roll that already shows 20 has nothing to gain
     if (roll.isCritical === true || roll.d20?.total === 20) return null;
-    if (visiblyPassed(message, roll, attack)) return null;
+    if (visiblyPassed(message, roll)) return null;
 
     const feature = featureItem(actor, IDENTIFIER);
     const uses = feature?.system.uses?.value ?? 0;
@@ -65,11 +65,3 @@ export const strokeOfLuck = {
   }
 };
 
-/** Can this user see that the roll succeeded? When the result is hidden the button stays, so nothing leaks. */
-function visiblyPassed(message, roll, attack) {
-  const target = rollTarget(roll);
-  if (target === null) return false;
-  if (attack) return resultKnown() && !misses(roll, target);
-  const known = game.user.isGM || (message.shouldDisplayChallenge ?? true);
-  return known && roll.total >= target;
-}

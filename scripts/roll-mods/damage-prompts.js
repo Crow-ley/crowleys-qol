@@ -24,6 +24,7 @@ export function initDropPrompts() {
   Hooks.on("dnd5e.calculateDamage", guard("drop prompts", noteDamage));
   Hooks.on("dnd5e.preApplyDamage", guard("drop prompts", noteHitPoints));
   Hooks.on("dnd5e.applyDamage", guard("drop prompts", onApplyDamage));
+  Hooks.on("updateActor", guard("drop prompts", noteDrop));
   onPageClick(`.${BUTTON}`, guard("drop prompt click", pressPrompt("dropPrompt", `${I18N}.DropPrompts.Refused`)));
 }
 
@@ -62,20 +63,61 @@ async function onApplyDamage(actor, amount, options) {
     radiant: noted.types?.includes("radiant") ?? false,
     critical: fromCritical(options),
     // Damage past 0 that reaches the hit point maximum kills outright
-    overflow: amount - noted.before - noted.temp
+    overflow: amount - noted.before - noted.temp,
+    messageId: (options.origin ?? options.originatingMessage)?.id ?? null
   };
   if (game.user.isGM) await postDropPrompts(actor, report);
   else await askGM("dropReport", report);
 }
 
-/** A player's browser applied it. The report is checked against the actor as it is now. */
+/** Drops the active GM saw a player make, by actor uuid. Each one can be reported once. */
+const drops = new Map();
+
+/** dnd5e puts the hit points before the update into options.dnd5e.hp, which reach every client. */
+function noteDrop(actor, changed, options, userId) {
+  if (!game.users.activeGM?.isSelf || changed?.system?.attributes?.hp?.value === undefined) return;
+  const hp = actor.system?.attributes?.hp;
+  if (!hp) return;
+  if (hp.value > 0) return void drops.delete(actor.uuid);
+  const before = options?.dnd5e?.hp;
+  const by = game.users.get?.(userId);
+  if (!by || by.isGM || !(before?.value > 0)) return;
+  if (drops.size > 100) drops.clear();
+  const total = before.value + (before.temp ?? 0);
+  drops.set(actor.uuid, { before: total, lost: Math.max(0, total - hp.value - (hp.temp ?? 0)) });
+}
+
+/** The update can land a moment after the report, so it is looked for twice. */
+async function takeDrop(uuid) {
+  if (!drops.has(uuid)) await new Promise(resolve => setTimeout(resolve, 250));
+  const drop = drops.get(uuid) ?? null;
+  drops.delete(uuid);
+  return drop;
+}
+
+/** Radiant damage on the named card, unless the creature is immune to it. */
+function radiantOn(message, actor) {
+  if (actor.system?.traits?.di?.value?.has?.("radiant")) return false;
+  return getRolls(message).some(roll => isDamage(roll) && roll.options?.type === "radiant" && roll.total > 0);
+}
+
+/** A player's browser applied it. Only a drop the GM saw counts, once, and the player's numbers can only make it harder. */
 registerSocketHandler("dropReport", async (data, user) => {
   const actor = typeof data.actorUuid === "string" ? await fromUuid(data.actorUuid) : null;
   if (actor?.documentName !== "Actor" || !actor.testUserPermission(user, "OWNER")) return false;
   if ((actor.system?.attributes?.hp?.value ?? 1) > 0) return false;
-  const amount = Number(data.amount);
-  if (!Number.isFinite(amount) || amount <= 0) return false;
-  await postDropPrompts(actor, { amount, radiant: !!data.radiant, critical: !!data.critical, overflow: Number(data.overflow) || 0 });
+  const drop = await takeDrop(actor.uuid);
+  if (!drop) return false;
+  const message = typeof data.messageId === "string" ? game.messages.get(data.messageId) : null;
+  const reported = Number(data.amount);
+  const amount = Math.max(drop.lost, Number.isFinite(reported) ? reported : 0);
+  if (!(amount > 0)) return false;
+  await postDropPrompts(actor, {
+    amount,
+    radiant: !!data.radiant || (!!message && radiantOn(message, actor)),
+    critical: !!data.critical || (!!message && fromCritical({ origin: message })),
+    overflow: Math.max(Number.isFinite(Number(data.overflow)) ? Number(data.overflow) : 0, amount - drop.before)
+  });
 });
 
 /** Matched by the Rage item the effect came from. */

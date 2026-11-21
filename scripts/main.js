@@ -12,7 +12,7 @@ import { multiRay } from "./roll-mods/modifiers/multi-ray.js";
 import { chromaticOrb } from "./roll-mods/modifiers/chromatic-orb.js";
 import { divineSmite } from "./roll-mods/modifiers/divine-smite.js";
 import { huntersMark, hex } from "./roll-mods/modifiers/mark-and-hex.js";
-import { colossusSlayer } from "./roll-mods/modifiers/colossus-slayer.js";
+import { colossusSlayer, initColossusSlayer } from "./roll-mods/modifiers/colossus-slayer.js";
 import { savageAttacker } from "./roll-mods/modifiers/savage-attacker.js";
 import { peerlessSkill } from "./roll-mods/modifiers/peerless-skill.js";
 import { precisionAttack } from "./roll-mods/modifiers/precision-attack.js";
@@ -98,6 +98,7 @@ Hooks.once("init", () => {
   initDamageFeats();
   initMageSlayer();
   initGreatWeaponMaster();
+  initColossusSlayer();
   initMetamagic();
   initSpared();
   initTurnPrompts();

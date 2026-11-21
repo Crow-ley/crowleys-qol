@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "../constants.js";
 import { askGM, registerSocketHandler, visibleTo } from "../socket.js";
-import { USED, getRolls, getUsedEntries, isD20, isDamage, rollTarget, rollsUpdate, rulesVersion, updateRollMessage } from "./rolls.js";
+import { USED, getRolls, getUsedEntries, isD20, isDamage, rollTarget, rollsUpdate, rulesVersion, updateRollMessage, withRollLock } from "./rolls.js";
 import { speakerToken, gapIn, tokenDocument } from "./distance.js";
 
 // Reactions on someone else's roll (How and Why 7o). The fields are in CLAUDE.md.
@@ -289,8 +289,13 @@ registerSocketHandler("reaction", async ({ id, messageId, rollIndex, actorUuid, 
   if (BUSY.has(key)) return false;
   BUSY.add(key);
   try {
-    return await reaction.apply({
-      message, rollIndex, roll, rollType, actor, source, data: data && typeof data === "object" ? data : {}, user
+    // One reaction at a time per message, so a second one sees the first's entry (one Countercharm per save)
+    return await withRollLock(`reaction.${messageId}`, async () => {
+      const current = getRolls(message)[rollIndex];
+      if (!current) return false;
+      return reaction.apply({
+        message, rollIndex, roll: current, rollType, actor, source, data: data && typeof data === "object" ? data : {}, user
+      });
     });
   } finally {
     BUSY.delete(key);

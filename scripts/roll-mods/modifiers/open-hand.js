@@ -50,9 +50,9 @@ function techniqueActivity(feature, key) {
   return feature?.system?.activities?.find(activity => techniqueOf(activity) === key) ?? null;
 }
 
-/** A Flurry of Blows hit by this monk that hasn't missed a known AC. */
-function flurryHit(message) {
-  return isDamageMessage(message) && !!flurryCard(message) && !knownMiss(message);
+/** A Flurry of Blows hit that hasn't missed an AC `user` could see. The GM side passes the player, so a hidden miss isn't refused. */
+function flurryHit(message, user = game.user) {
+  return isDamageMessage(message) && !!flurryCard(message) && !knownMiss(message, user);
 }
 
 /** The newest save entry with no result yet. */
@@ -139,7 +139,7 @@ export const openHand = {
 /** What every request starts with: the monk owns a Flurry hit and has the feature. */
 function request(messageId, user) {
   const found = on() ? ownSpeaker(messageId, user) : null;
-  if (!found || !flurryHit(found.message)) return null;
+  if (!found || !flurryHit(found.message, user)) return null;
   const feature = featureItem(found.actor, IDENTIFIER);
   return feature ? { ...found, feature } : null;
 }
@@ -261,7 +261,8 @@ async function onSaveMessage(message) {
   const card = message.getOriginatingMessage?.();
   const damageId = card && card !== message ? card.getFlag(MODULE_ID, CARD_FLAG) : null;
   const damage = damageId ? game.messages.get(damageId) : null;
-  if (!damage || !flurryHit(damage)) return;
+  // Judged as the monk's player saw the hit
+  if (!damage || !flurryHit(damage, damage.author ?? game.user)) return;
   const activity = card.getAssociatedActivity?.();
   const technique = techniqueOf(activity);
   if (activity?.type !== "save" || activity.item?.system?.identifier !== IDENTIFIER || !SAVES.includes(technique)) return;
