@@ -4,7 +4,7 @@ Everything added since 0.8.1, the last version published to the manifest.
 
 ## 1.0.2
 
-- Pressing a turn prompt targets the creatures it names, so animation modules such as BLFX play on them instead of on whatever the GM had selected.
+- A turn prompt now targets the creatures it names when you press it, so BLFX and other animation modules play on those creatures. Before, the animation went to whatever token the GM had selected.
 
 ## 1.0.1
 
