@@ -18,6 +18,7 @@ export function initInitiativeGroups() {
   Hooks.on("combatTurn", guard("initiative group turn", (combat, data, options) => skipGroup(combat, data, options, true)));
   Hooks.on("combatRound", guard("initiative group round", (combat, data, options) => skipGroup(combat, data, options, false)));
   Hooks.on("combatTurnChange", guard("initiative group effects", expireGroupEffects));
+  Hooks.on("updateCombatant", guard("initiative group roll", shareRoll));
   Hooks.on("renderCombatTracker", guard("initiative group tracker", drawTracker));
   Hooks.on("deleteCombatant", guard("initiative group tidy", combatant => {
     if (game.users.activeGM?.isSelf) return tidy(combatant.parent);
@@ -81,6 +82,25 @@ export function averaged(values) {
   if (!setting("initiativeDexTiebreaker", "dnd5e")) return mean;
   const fraction = Math.max(...rolled.map(value => value - Math.floor(value)));
   return Math.round((mean + fraction) * 100) / 100;
+}
+
+/** Our own member updates carry this option, so shareRoll() ignores them. */
+const SYNC = `${MODULE_ID}.sync`;
+
+/**
+ * Roll All, Roll NPCs and a row's d20 roll one member, and dnd5e copies it onto the group only.
+ * The other members stay stale until a reload, so the roll is written onto them here.
+ */
+export async function shareRoll(combatant, changed, options, userId) {
+  if (userId !== game.userId || !game.user.isGM || options?.[SYNC] || !changed || !("initiative" in changed)) return;
+  const group = groupOf(combatant);
+  const combat = combatant.parent;
+  if (!group || !combat) return;
+  const value = changed.initiative;
+  const stale = membersOf(combat, group).filter(member => member !== combatant && (member._source?.initiative ?? member.initiative) !== value);
+  if (!stale.length) return;
+  await combat.updateEmbeddedDocuments("Combatant", stale.map(member => ({ _id: member.id, initiative: value })),
+    { turnEvents: false, [SYNC]: true });
 }
 
 /** Ties between groups compare their leaders, so mixed groups stay together. No hook exists for this. */

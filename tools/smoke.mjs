@@ -864,7 +864,7 @@ function groupCombat(started = true) {
     }
   };
   fight.add = (id, name, initiative = null, group = null) => {
-    const member = { id, name, initiative, group, flags: {}, isDefeated: false, actor: makeActor(`act-${id}`, name), token: null };
+    const member = { id, name, initiative, group, flags: {}, isDefeated: false, actor: makeActor(`act-${id}`, name), token: null, parent: fight };
     all.push(member);
     return member;
   };
@@ -976,6 +976,49 @@ await groupsApi.leaveGroup(rolledFight, [rolled[2]]);
 check("ungrouping one of three gives it back its roll and averages the other two again",
   trio.initiative === 12 && rolled[2].initiative === 18 && rolled[2].group === null && rolled[0].initiative === 12 && rolled[1].initiative === 12,
   `${trio.initiative} ${rolled.map(r => r.initiative)}`);
+
+// Roll NPCs on a group made before anyone rolled: dnd5e rolls the nominated member and copies it onto the group only
+const npcFight = groupCombat(false);
+const npcs = [npcFight.add("n1", "Goblin A"), npcFight.add("n2", "Goblin B"), npcFight.add("n3", "Goblin C")];
+const lone = npcFight.add("n4", "Ogre");
+const mob = await groupsApi.createGroup(npcFight, npcs);
+check("a group made before anyone rolled has no value", mob.initiative === null && npcs.every(each => each.initiative === null));
+const dnd5eRolls = (member, value, userId = "gm", options = { turnEvents: false }) => {
+  member.initiative = value;
+  mob.initiative = value;
+  Hooks.callAll("updateCombatant", member, { initiative: value }, options, userId);
+  return tick();
+};
+npcFight.calls.length = 0;
+await dnd5eRolls(npcs[0], 17);
+check("Roll NPCs on a group gives every member the rolled value", npcs.every(each => each.initiative === 17) && lone.initiative === null,
+  npcs.map(each => each.initiative).join(","));
+const shared = npcFight.calls.find(call => call.type === "Combatant");
+check("only the members that were behind are written", shared?.updates.length === 2 && !shared.updates.some(change => change._id === "n1"));
+npcFight.calls.length = 0;
+await dnd5eRolls(npcs[2], 9);
+check("rolling a different member's own row moves the whole group", npcs.every(each => each.initiative === 9));
+npcFight.calls.length = 0;
+await dnd5eRolls(npcs[1], 9);
+check("a roll the members already hold writes nothing", npcFight.calls.length === 0);
+await dnd5eRolls(npcs[0], 4, "gm", { turnEvents: false, "crowleys-qol.sync": true });
+check("our own member updates are not copied again", npcs[1].initiative === 9 && npcs[2].initiative === 9);
+await dnd5eRolls(npcs[0], 6, "p1");
+check("another user's roll is left to that user's client", npcs[1].initiative === 9);
+game.user = player;
+await dnd5eRolls(npcs[0], 7);
+game.user = gm;
+check("a player's client copies nothing", npcs[1].initiative === 9);
+await game.settings.set(MODULE_ID, "initiativeGroupsEnabled", false);
+await dnd5eRolls(npcs[0], 8);
+check("with the setting off a roll isn't copied", npcs[1].initiative === 9);
+await game.settings.set(MODULE_ID, "initiativeGroupsEnabled", true);
+await dnd5eRolls(npcs[0], 5);
+check("with the setting back on it copies again", npcs.every(each => each.initiative === 5));
+lone.initiative = 11;
+Hooks.callAll("updateCombatant", lone, { initiative: 11 }, { turnEvents: false }, "gm");
+await tick();
+check("a combatant outside any group is left alone", npcs.every(each => each.initiative === 5));
 
 // The tracker: Mark, Create and Add for the GM only
 const trackerFight = groupCombat(false);
