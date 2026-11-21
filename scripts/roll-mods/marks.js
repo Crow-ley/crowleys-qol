@@ -223,6 +223,7 @@ export async function useUpMarks(uuids) {
 }
 
 /** GM side: only once-only mark effects can be removed this way. */
+// Not tied to a roll: RSR rolls with create: false, so no message exists to check (accepted risk, How and Why 7zy).
 async function onGMMarkUsed(data) {
   for (const uuid of Array.isArray(data?.uuids) ? data.uuids.slice(0, 20) : []) {
     if (typeof uuid !== "string") continue;

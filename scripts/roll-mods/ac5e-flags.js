@@ -167,6 +167,7 @@ export async function consumeOnce(rolls) {
 }
 
 /** Only "once" grants. effects: any other sits on the roller, who owns it. */
+// Not tied to a roll: this runs before dnd5e posts the message (accepted risk, How and Why 7zy).
 async function onGMUseUp(data) {
   if (!ac5eFlagsOn()) return false;
   for (const uuid of Array.isArray(data?.uuids) ? data.uuids.slice(0, 20) : []) {

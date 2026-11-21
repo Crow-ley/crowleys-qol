@@ -724,6 +724,8 @@
         "Confirm": "Attack"
       },
       "UndoRequest": "Undo {name} on {target}: the GM's Foundry takes it back, and you can choose again.",
+      "Refused": "{name} wasn't applied. A GM must be connected, and for Push viewing the target's scene with no wall in the way. It may already be used on this attack.",
+      "UndoRefused": "{name} couldn't be undone. It may already be undone, or the GM's note for it is gone.",
       "GM": {
         "Missed": "{name} was used, but {actor}'s attack missed ({total} against AC {ac}).",
         "Hit": "{name} was used, but {actor}'s attack hit ({total} against AC {ac}), and Graze only works on a miss.",
@@ -953,6 +955,7 @@
       "NotApplied": "{name}: the die was added, but the effect could not be applied. A GM must be connected, and for a push viewing the scene.",
       "SweepNeedTarget": "{name}: target the second creature for Sweeping Attack first.",
       "SweepTooFar": "Sweeping Attack: {target} has to be within 5 feet of {first} and within your reach. Shift-click to use it anyway.",
+      "SweepRefused": "{name}: the GM's Foundry didn't apply Sweeping Attack, so no die was spent. A GM must be connected.",
       "Used": "{name}: +{formula} = {total} {type} damage on {target}.",
       "UsedSweep": "{name}: {formula} against {target}.",
       "UsedRelentless": "Relentless, no die spent.",
@@ -986,7 +989,8 @@
         "failed": "{target} failed the save.",
         "distracted": "The next attack against {target} by someone else has Advantage, until the start of your next turn.",
         "sweepMissed": "The attack total would miss {target}, so it takes no damage.",
-        "swept": "{target} takes {total} {type} damage."
+        "swept": "{target} takes {total} {type} damage.",
+        "refused": "The GM's Foundry didn't apply it, so no die was spent."
       },
       "Effect": {
         "distracting": "Distracted",

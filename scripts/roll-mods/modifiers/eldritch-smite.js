@@ -1,4 +1,4 @@
-import { I18N } from "../../constants.js";
+import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import { USED, isDamageMessage, addRollToMessage, getUsedEntries, updateUsedEntry, updateRollMessage, rulesVersion, sourceOf, rolledEntry } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
@@ -133,10 +133,13 @@ registerSocketHandler("eldritchSmiteProne", async ({ messageId, target }, user) 
     target: token.name,
     proneToken: token.uuid,
     smiteIndex: index,
+    // The Prone effect carries this message's id, and the undo removes only that one
+    flagged: true,
     refundable: true
   });
   await updateRollMessage(message, { [USED]: used });
-  await token.actor.toggleStatusEffect("prone", { active: true });
+  const effect = await token.actor.toggleStatusEffect("prone", { active: true });
+  if (effect?.documentName === "ActiveEffect") await effect.setFlag(MODULE_ID, "eldritchSmite", message.id);
 });
 
 /** The player's undo: take the Prone off again. The damage and the slot stay. */
@@ -147,8 +150,17 @@ registerSocketHandler("eldritchSmiteUndo", async ({ messageId, index }, user) =>
   const entry = getUsedEntries(message)[index];
   if (entry?.id !== "eldritchSmite" || entry.kind !== "prone" || entry.refunded) return false;
 
-  const token = tokenDocument(entry.proneToken) ?? await fromUuid(entry.proneToken);
-  if (token?.actor) await token.actor.toggleStatusEffect("prone", { active: false });
+  if (entry.flagged) {
+    // The entry is player-editable, so only a Prone this smite placed comes off
+    const token = tokenDocument(entry.proneToken) ?? await fromUuid(entry.proneToken);
+    const effect = token?.actor?.effects.find(each => each.getFlag(MODULE_ID, "eldritchSmite") === message.id);
+    if (effect) await effect.delete();
+  } else {
+    // Entries from older builds: at least a creature this damage was aimed at
+    const token = await requestedToken(message, entry.proneToken);
+    if (!token) return false;
+    await token.actor.toggleStatusEffect("prone", { active: false });
+  }
   const used = getUsedEntries(message);
   used[index] = { ...used[index], refunded: true };
   if (used[entry.smiteIndex]?.id === "eldritchSmite") used[entry.smiteIndex] = { ...used[entry.smiteIndex], proneResult: "undone" };

@@ -1,7 +1,7 @@
 import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
-import { addRollToMessage, addUsedEntry, rulesVersion, sourceOf } from "../rolls.js";
-import { askGM, registerSocketHandler } from "../../socket.js";
+import { addRollToMessage, addUsedEntry, getUsedEntries, updateUsedEntry, isDamageMessage, rulesVersion, sourceOf } from "../rolls.js";
+import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { tokenDocument, userTargets } from "../distance.js";
 import { damageTypeLabel, sizeAbove } from "../damage-bonus.js";
 import { profileEffect } from "../items.js";
@@ -34,7 +34,7 @@ export const cunningStrike = {
 
     const { number } = parseDice(sneak.formula);
     if (!availableStrikes(actor).some(strike => strike.usable && strike.cost <= number)) return null;
-    return sourceOf(feature, game.i18n.format(`${I18N}.CunningStrike.Use`, { name: feature.name, formula: sneak.formula, max: maxStrikes(actor) }));
+    return sourceOf(feature, game.i18n.format(`${I18N}.CunningStrike.Use`, { name: escape(feature.name), formula: sneak.formula, max: maxStrikes(actor) }));
   },
 
   /** Pick effects, roll the smaller Sneak Attack, then start each effect. */
@@ -70,9 +70,9 @@ export const cunningStrike = {
 
   usedTooltip(entry) {
     const strikes = (entry.strikes ?? []).join(", ");
-    if (!entry.formula) return game.i18n.format(`${I18N}.CunningStrike.UsedNoDamage`, { name: entry.name, strikes });
+    if (!entry.formula) return game.i18n.format(`${I18N}.CunningStrike.UsedNoDamage`, { name: escape(entry.name), strikes: escape(strikes) });
     return game.i18n.format(`${I18N}.CunningStrike.Used`, {
-      name: entry.name, formula: entry.formula, result: entry.result, type: damageTypeLabel(entry.type), strikes
+      name: escape(entry.name), formula: entry.formula, result: entry.result, type: damageTypeLabel(entry.type), strikes: escape(strikes)
     });
   }
 };
@@ -162,9 +162,7 @@ async function startStrike(strike, actor, message) {
   if (setting("cunningStrikeAutoSaves") && activity.type === "save") {
     const targets = targetUuids(message);
     if (targets.length) {
-      const sent = await askGM("cunningStrikeSave", {
-        actorUuid: actor.uuid, activityUuid: activity.uuid, strike: strike.key, targets
-      });
+      const sent = await askGM("cunningStrikeSave", { messageId: message.id, strike: strike.key, targets });
       if (sent) return;
     } else {
       ui.notifications.info(game.i18n.format(`${I18N}.CunningStrike.NoTarget`, { name: activity.name }));
@@ -174,35 +172,51 @@ async function startStrike(strike, actor, message) {
   await activity.use({ consume: false }, { configure: false }, {});
 }
 
-/** Who the strike hits: the tokens this user targets now, else the targets saved on the damage roll. */
+/** Who the strike hits: the targets saved on the damage roll, else the tokens this user targets now. */
 function targetUuids(message) {
-  const current = userTargets().map(token => token.uuid);
-  if (current.length) return current;
-  return (message.system?.targets ?? []).map(target => tokenDocument(target.token)?.uuid).filter(Boolean);
+  const saved = (message.system?.targets ?? []).map(target => tokenDocument(target.token)?.uuid).filter(Boolean);
+  return saved.length ? saved : userTargets().map(token => token.uuid);
 }
 
 /* -------------------------------------------- */
 /*  GM side of automatic saves                  */
 /* -------------------------------------------- */
 
-/** The user must own the rogue and the activity must be that rogue's own. The DC and ability come from the activity. */
-registerSocketHandler("cunningStrikeSave", async ({ actorUuid, activityUuid, strike, targets }, user) => {
+/** The strike's activity on the rogue, found by name as availableStrikes() does. */
+function strikeActivity(actor, definition) {
+  const item = actor.identifiedItems?.get(definition.item)?.first();
+  return item?.system.activities?.find(a => a.name?.toLowerCase() === definition.activity.toLowerCase()) ?? null;
+}
+
+/** Once per strike on a damage roll that used Cunning Strike for it. The DC and ability come from the rogue's activity. */
+registerSocketHandler("cunningStrikeSave", async ({ messageId, strike, targets }, user) => {
   if (!setting("cunningStrikeAutoSaves") || !setting("cunningStrikeEnabled") || rulesVersion() !== "modern") return false;
-  const actor = await fromUuid(actorUuid);
-  if (!actor?.testUserPermission?.(user, "OWNER")) return;
-  const activity = await fromUuid(activityUuid);
-  if (activity?.type !== "save" || activity.actor !== actor) return;
+  const found = ownSpeaker(messageId, user);
+  if (!found || !isDamageMessage(found.message)) return false;
+  const { message, actor } = found;
   const definition = STRIKES.find(entry => entry.key === strike);
-  if (!definition || !["cunning-strike", "devious-strikes"].includes(activity.item?.identifier)) return;
+  const activity = definition ? strikeActivity(actor, definition) : null;
+  if (activity?.type !== "save") return false;
+
+  const entries = getUsedEntries(message);
+  const index = entries.findLastIndex(entry => entry.id === "cunningStrike" && (entry.strikes ?? []).includes(activity.name));
+  if (index === -1 || (entries[index].saved ?? []).includes(strike)) return false;
 
   const ability = activity.save.ability?.first?.() ?? [...(activity.save.ability ?? [])][0];
   const dc = activity.save.dc.value;
-  if (!ability || !Number.isFinite(dc)) return;
+  if (!ability || !Number.isFinite(dc)) return false;
 
-  for (const uuid of (targets ?? []).slice(0, 10)) {
-    const document = await fromUuid(uuid);
-    const target = document?.actor ?? document;
-    if (!(target instanceof Actor)) continue;
+  const tokens = [];
+  for (const uuid of new Set(Array.isArray(targets) ? targets.slice(0, 10) : [])) {
+    const token = await requestedToken(message, uuid);
+    if (token) tokens.push(token);
+  }
+  if (!tokens.length) return false;
+  // Marked first, so a second request finds nothing to do
+  await updateUsedEntry(message, index, { saved: [...(entries[index].saved ?? []), strike] });
+
+  for (const token of tokens) {
+    const target = token.actor;
 
     // Trip only works on Large or smaller creatures
     if (definition.maxSize && sizeAbove(target, definition.maxSize)) {

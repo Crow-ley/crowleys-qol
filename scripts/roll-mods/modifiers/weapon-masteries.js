@@ -4,7 +4,7 @@ import { getRolls, isD20, isAttackMessage, rollTarget, rulesVersion, resultKnown
 import { rollFromCard, useQuietly, freeUse } from "../card-rolls.js";
 import { usedThisTurn, markUsedThisTurn, weaponOf, damageTypeLabel, sizeAbove } from "../damage-bonus.js";
 import { gapBetween, speakerToken, tokenDocument, tokenCenter, userTargets } from "../distance.js";
-import { askGM, registerSocketHandler, ownSpeaker, tokenFrom } from "../../socket.js";
+import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 
 // Weapon masteries (2024). GM-side handlers read the attack themselves and trust no sent numbers.
 
@@ -106,11 +106,19 @@ export function activeUse(message, id) {
 
 /** The player's undo for an effect mastery or Push. */
 function askUndo(key) {
-  return ({ message }) => askGM("masteryUndo", { messageId: message.id, key });
+  return async ({ message }) => {
+    const done = await askGM("masteryUndo", { messageId: message.id, key });
+    if (!done) ui.notifications.warn(game.i18n.format(`${I18N}.Masteries.UndoRefused`, { name: masteryName(key) }));
+    return done;
+  };
+}
+
+function refused(key) {
+  ui.notifications.warn(game.i18n.format(`${I18N}.Masteries.Refused`, { name: masteryName(key) }));
 }
 
 function undoTooltip(key) {
-  return entry => game.i18n.format(`${I18N}.Masteries.UndoRequest`, { name: masteryName(key), target: entry.target ?? "" });
+  return entry => game.i18n.format(`${I18N}.Masteries.UndoRequest`, { name: masteryName(key), target: escape(entry.target ?? "") });
 }
 
 function needTarget(key) {
@@ -241,7 +249,7 @@ export const topple = {
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.Masteries.Topple.Used`, { name: entry.name, dc: entry.dc, target: entry.target ?? "" });
+    return game.i18n.format(`${I18N}.Masteries.Topple.Used`, { name: escape(entry.name), dc: entry.dc, target: escape(entry.target ?? "") });
   }
 };
 
@@ -312,7 +320,7 @@ export const cleave = {
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.Masteries.Cleave.Used`, { name: entry.name, target: entry.target ?? "" });
+    return game.i18n.format(`${I18N}.Masteries.Cleave.Used`, { name: escape(entry.name), target: escape(entry.target ?? "") });
   }
 };
 
@@ -349,10 +357,11 @@ function effectMastery(key, marker) {
       if (!target) return needTarget(key);
       const sent = await askGM(`mastery${Key}`, { messageId: message.id, target: target.uuid });
       if (sent) await addUsedEntry(message, entryFor(this, key, marker, { target: target.name, refundable: true }));
+      else refused(key);
     },
 
     usedTooltip(entry) {
-      return game.i18n.format(`${I18N}.Masteries.${Key}.Used`, { name: entry.name, target: entry.target ?? "" });
+      return game.i18n.format(`${I18N}.Masteries.${Key}.Used`, { name: escape(entry.name), target: escape(entry.target ?? "") });
     },
 
     refund: askUndo(key),
@@ -396,12 +405,13 @@ export const push = {
 
     const sent = await askGM("masteryPush", { messageId: message.id, target: target.uuid, distance });
     if (sent) await addUsedEntry(message, entryFor(this, "push", feet(distance), { target: target.name, distance, refundable: true }));
+    else refused("push");
   },
 
   usedTooltip(entry) {
     // units is only on entries saved before Push switched to feet
     return game.i18n.format(`${I18N}.Masteries.Push.Used`, {
-      name: entry.name, target: entry.target ?? "",
+      name: escape(entry.name), target: escape(entry.target ?? ""),
       distance: entry.units ? `${entry.distance} ${entry.units}` : feet(entry.distance ?? "")
     });
   },
@@ -489,7 +499,7 @@ export const nick = {
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.Masteries.Nick.Used`, { name: masteryName("nick"), weapon: entry.text ?? "", target: entry.target ?? "" });
+    return game.i18n.format(`${I18N}.Masteries.Nick.Used`, { name: masteryName("nick"), weapon: escape(entry.text ?? ""), target: escape(entry.target ?? "") });
   }
 };
 
@@ -497,31 +507,46 @@ export const nick = {
 /*  GM side                                     */
 /* -------------------------------------------- */
 
-/** Shared checks for a mastery request. A miss still applies, and `missed` sends the GM an Undo. */
+/** Shared checks for a mastery request: the attack's own mastery, not done yet, aimed at a saved target. */
 async function checkRequest(key, { messageId, target }, user) {
   if (!masteryOn(key) || rulesVersion() !== "modern") return null;
   const found = ownSpeaker(messageId, user);
   if (!found || masteryOf(found.actor, found.message) !== key) return null;
   const { message, actor } = found;
-
-  const done = `${key}Done`;
-  if (message.getFlag(MODULE_ID, done)) return null;
-  const token = await tokenFrom(target);
+  if (message.getFlag(MODULE_ID, `${key}Done`)) return null;
+  const token = await requestedToken(message, target);
   if (!token) return null;
-  await updateRollMessage(message, { [`flags.${MODULE_ID}.${done}`]: true });
+  // A miss still applies, and `missed` sends the GM an Undo
   const missed = attackResult(getRolls(message).find(isD20)) === "miss";
   return { message, actor, weapon: weaponOf(message), target: token, missed };
 }
 
-registerSocketHandler("masteryTopple", async (data, user) => {
+/** Requests being carried out, so a double click can't apply a mastery twice before ${key}Done is saved. */
+const busy = new Set();
+
+/** A mastery handler: `apply` returns false when nothing was applied, and only then is the mastery left free. */
+function masteryHandler(key, apply) {
+  registerSocketHandler(`mastery${key.capitalize()}`, async (data, user) => {
+    const lock = `${data?.messageId}.${key}`;
+    if (busy.has(lock)) return false;
+    busy.add(lock);
+    try {
+      const request = await checkRequest(key, data, user);
+      if (!request || await apply(request, data) === false) return false;
+      await updateRollMessage(request.message, { [`flags.${MODULE_ID}.${key}Done`]: true });
+    } finally {
+      busy.delete(lock);
+    }
+  });
+}
+
+masteryHandler("topple", async ({ message, actor, target, missed }) => {
   if (!setting("masteryAutoSaves")) return false;
-  const request = await checkRequest("topple", data, user);
-  if (!request) return;
-  const { message, actor, target, missed } = request;
   const dc = toppleDC(actor, message);
   const rolls = await target.actor.rollSavingThrow({ ability: "con", target: dc }, { configure: false }, {});
   const roll = rolls?.[0];
-  const prone = !!roll && roll.total < dc && !target.actor.statuses?.has("prone");
+  if (!roll) return false;
+  const prone = roll.total < dc && !target.actor.statuses?.has("prone");
   if (prone) await target.actor.toggleStatusEffect("prone", { active: true });
   // Nothing to undo when the save succeeded or it was already Prone
   if (missed) await noteForGM(message, "topple", prone ? { kind: "topple", token: target.uuid } : null);
@@ -529,10 +554,7 @@ registerSocketHandler("masteryTopple", async (data, user) => {
 
 for (const key of ["slow", "sap", "vex"]) {
   const Key = key.capitalize();
-  registerSocketHandler(`mastery${Key}`, async (data, user) => {
-    const request = await checkRequest(key, data, user);
-    if (!request) return;
-    const { message, actor, weapon, target, missed } = request;
+  masteryHandler(key, async ({ message, actor, weapon, target, missed }) => {
     // Vex goes on the attacker and remembers who was hit, one per target. The others go on the target.
     const vexed = key === "vex";
     const effectData = {
@@ -554,8 +576,9 @@ for (const key of ["slow", "sap", "vex"]) {
     // None of them stacks: a second hit starts the same effect over
     const { effect, previous } = await placeEffect(vexed ? actor : target.actor, effectData, each =>
       each.getFlag(MODULE_ID, "mastery") === key && (!vexed || each.getFlag(MODULE_ID, "target") === target.uuid));
+    if (!effect) return false;
     // The GM gets an Undo for every use, hit or miss (the owner's choice)
-    const undo = effect ? { kind: "effect", holder: vexed ? actor.uuid : target.uuid, effect: effect.id, previous } : null;
+    const undo = { kind: "effect", holder: vexed ? actor.uuid : target.uuid, effect: effect.id, previous };
     await noteForGM(message, key, undo, { applied: !missed, target: target.name });
   });
 }
@@ -574,32 +597,28 @@ async function placeEffect(holder, effectData, matches) {
   return { effect: effect ?? null, previous };
 }
 
-registerSocketHandler("masteryPush", async (data, user) => {
-  const request = await checkRequest("push", data, user);
-  if (!request) return;
-  const { message, target, missed } = request;
-  if (sizeAbove(target.actor, "lg")) return;
-
+masteryHandler("push", async ({ message, target, missed }, data) => {
+  if (sizeAbove(target.actor, "lg")) return false;
   const attacker = speakerToken(message);
-  if (!attacker || attacker.parent !== target.parent) return;
+  if (!attacker || attacker.parent !== target.parent) return false;
 
   // The request is in feet (5 or 10). One grid space counts as 5 feet.
   const wanted = Math.min(2, Math.max(1, Math.round((Number(data.distance) || 0) / 5)));
   const pushed = await pushToken(attacker, target, wanted);
-  if (!pushed) return;
-  if (pushed.spaces) {
-    await announce(message, game.i18n.format(`${I18N}.Masteries.Push.Applied`, {
-      name: masteryName("push"), actor: attacker.name, target: target.name, distance: feet(pushed.spaces * 5)
-    }));
-    // An Undo for every Push, hit or miss, in case the player changes their mind
-    await noteForGM(message, "push", { kind: "push", token: target.uuid, from: pushed.from }, { applied: !missed, target: target.name });
-    return;
+  if (!pushed) return false;
+  if (!pushed.spaces) {
+    // Nothing moved, so the player keeps the button and no undo
+    await announce(message, game.i18n.format(`${I18N}.Masteries.Push.Blocked`, { name: masteryName("push"), target: target.name }));
+    return false;
   }
-  await announce(message, game.i18n.format(`${I18N}.Masteries.Push.Blocked`, { name: masteryName("push"), target: target.name }));
-  if (missed) await noteForGM(message, "push", null);
+  await announce(message, game.i18n.format(`${I18N}.Masteries.Push.Applied`, {
+    name: masteryName("push"), actor: attacker.name, target: target.name, distance: feet(pushed.spaces * 5)
+  }));
+  // An Undo for every Push, hit or miss, in case the player changes their mind
+  await noteForGM(message, "push", { kind: "push", token: target.uuid, from: pushed.from }, { applied: !missed, target: target.name });
 });
 
-/** GM side: push up to `wanted` spaces away, fewer at a wall. Saves the old spot for pushBack(). */
+/** GM side: push up to `wanted` spaces away, fewer at a wall. Saves both spots for pushBack(). */
 export async function pushToken(attacker, target, wanted) {
   const scene = target.parent;
   // Walls are checked on the canvas, so the GM has to be looking at that scene
@@ -631,8 +650,12 @@ export async function pushToken(attacker, target, wanted) {
 
     let position = { x: end.x - (target.width * grid.size) / 2, y: end.y - (target.height * grid.size) / 2 };
     if (!grid.isGridless) position = target.getSnappedPosition?.(position) ?? position;
+    const to = { x: Math.round(position.x), y: Math.round(position.y) };
     // "displace" is Foundry's forced movement: it doesn't use the target's own movement
-    await target.update({ x: position.x, y: position.y, action: "displace", [`flags.${MODULE_ID}.pushedFrom`]: from0 });
+    await target.update({
+      x: to.x, y: to.y, action: "displace",
+      [`flags.${MODULE_ID}.pushedFrom`]: from0, [`flags.${MODULE_ID}.pushedTo`]: to
+    });
     return { spaces, from: from0 };
   }
   return { spaces: 0, from: from0 };
@@ -642,9 +665,18 @@ export async function pushToken(attacker, target, wanted) {
 export async function pushBack(uuid, from, { trusted = false } = {}) {
   const token = typeof uuid === "string" ? await fromUuid(uuid) : null;
   if (token?.documentName !== "Token" || !from) return false;
-  const saved = token.getFlag(MODULE_ID, "pushedFrom");
-  if (!trusted && (saved?.x !== from.x || saved?.y !== from.y)) return false;
-  await token.update({ x: from.x, y: from.y, action: "displace", [`flags.${MODULE_ID}.pushedFrom`]: null });
+  if (!trusted) {
+    const saved = token.getFlag(MODULE_ID, "pushedFrom");
+    if (saved?.x !== from.x || saved?.y !== from.y) return false;
+    // Only while it still stands where it was pushed to. Older flags have no pushedTo.
+    const to = token.getFlag(MODULE_ID, "pushedTo");
+    const at = token._source ?? token;
+    if (to && (Math.abs(at.x - to.x) > 1 || Math.abs(at.y - to.y) > 1)) return false;
+  }
+  await token.update({
+    x: from.x, y: from.y, action: "displace",
+    [`flags.${MODULE_ID}.pushedFrom`]: null, [`flags.${MODULE_ID}.pushedTo`]: null
+  });
   return true;
 }
 
@@ -687,10 +719,10 @@ async function noteForGM(attack, key, undo, { applied = false, target = "" } = {
   if (undo && note) await updateRollMessage(attack, { [`flags.${MODULE_ID}.undoNote.${key}`]: note.id });
 }
 
-/** Undo from a note. Only one a GM wrote counts. */
+/** Undo from a note. Only one a GM wrote counts. False when there was nothing to undo. */
 async function runNoteUndo(note) {
   const flags = note?.flags?.[MODULE_ID];
-  if (!flags?.undo || flags.undone || !note.author?.isGM) return;
+  if (!flags?.undo || flags.undone || !note.author?.isGM) return false;
   await undoMastery(flags.undo);
   await note.update({
     content: `<p>${escape(flags.text)}</p><p><em>${game.i18n.localize(`${I18N}.Masteries.GM.Undone`)}</em></p>`,
@@ -707,12 +739,15 @@ async function runNoteUndo(note) {
   if (index !== -1) await updateUsedEntry(attack, index, { refunded: true });
 }
 
-/** The player clicked their undo marker. Only the note the GM's browser stored on that attack is undone. */
+/** The player clicked their undo marker. The note must name this attack and mastery, since undoNote is player-editable. */
 registerSocketHandler("masteryUndo", async ({ messageId, key }, user) => {
-  if (!["push", "slow", "sap", "vex"].includes(key)) return;
+  if (!["push", "slow", "sap", "vex"].includes(key)) return false;
   const found = ownSpeaker(messageId, user);
-  if (!found) return;
-  await runNoteUndo(game.messages.get(found.message.getFlag(MODULE_ID, `undoNote.${key}`)));
+  if (!found) return false;
+  const note = game.messages.get(found.message.getFlag(MODULE_ID, `undoNote.${key}`));
+  const undo = note?.flags?.[MODULE_ID]?.undo;
+  if (undo?.attack !== found.message.id || undo.key !== key) return false;
+  return runNoteUndo(note);
 });
 
 /** Take back what a mastery did, as described by a note's undo data. */

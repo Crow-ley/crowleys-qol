@@ -163,10 +163,16 @@ export const maneuver = {
     };
 
     // Sweeping deals its die to the second creature, on the GM's browser
+    // The die is spent only once the GM's browser took the request, so a refusal costs nothing
     if (chosen.sweep) {
       await addUsedEntry(message, { ...entry, text: `→ ${second.name}` });
-      await spend(actor, dice, relentless);
-      if (!await askGM("maneuverSweep", { messageId: message.id, target: second.uuid })) warn("NotApplied");
+      if (await askGM("maneuverSweep", { messageId: message.id, target: second.uuid })) {
+        await spend(actor, dice, relentless);
+        return;
+      }
+      const index = openEntry(message, "sweeping");
+      if (index !== -1) await updateUsedEntry(message, index, { result: "refused" });
+      warn("SweepRefused");
       return;
     }
 
@@ -368,7 +374,7 @@ registerSocketHandler("maneuverSweep", async ({ messageId, target }, user) => {
   await CONFIG.Dice.DamageRoll.toMessage([roll], {
     type: "damage",
     speaker: message.speaker,
-    flavor: chosen.item.name,
+    flavor: escape(chosen.item.name),
     whisper: message.whisper,
     blind: message.blind,
     system: { targets: describeTargets([token]) },

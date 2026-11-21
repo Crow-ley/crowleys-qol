@@ -373,6 +373,110 @@ bard.testUserPermission = user => user.id !== "p2";
 check("a user who doesn't own the roller is refused", (await ask("brutalUndo", { messageId: "d1", index: 0 }, { ...player, id: "p2" })) === false);
 bard.testUserPermission = () => true;
 
+// Review fixes: a mastery that did nothing answers false and stays free
+token.moves.length = 0;
+const pushAtk = makeMessage({ id: "pushatk", type: "attack", author: player, speaker: { actor: "a1" }, system: { mastery: "push", targets: [{ token: token.uuid }] } });
+const pushFirst = await ask("masteryPush", { messageId: "pushatk", target: token.uuid, distance: 10 });
+const pushAgain = await ask("masteryPush", { messageId: "pushatk", target: token.uuid, distance: 10 });
+check("masteryPush with no attacker token refuses and leaves pushDone unset, also on a retry",
+  pushFirst === false && pushAgain === false && !pushAtk.getFlag(MODULE_ID, "pushDone") && token.moves.length === 0, JSON.stringify({ pushFirst, pushAgain }));
+
+const other = flagged({ uuid: "Scene.s.Token.t2", documentName: "Token", name: "Ogre", flags: {}, actor: makeActor("o1", "Ogre") });
+docs.set(other.uuid, other);
+const slowAtk = makeMessage({ id: "slowatk", type: "attack", author: player, speaker: { actor: "a1" }, system: { mastery: "slow", targets: [{ token: token.uuid }] } });
+const slowBefore = created.length;
+check("masterySlow refuses a creature that isn't one of the attack's targets",
+  (await ask("masterySlow", { messageId: "slowatk", target: other.uuid })) === false && created.length === slowBefore && !slowAtk.getFlag(MODULE_ID, "slowDone"));
+const slowSent = await ask("masterySlow", { messageId: "slowatk", target: token.uuid });
+check("masterySlow on the attack's target places the effect, then sets slowDone",
+  slowSent === true && created.slice(slowBefore).some(c => c.effect?.flags?.[MODULE_ID]?.mastery === "slow") && slowAtk.getFlag(MODULE_ID, "slowDone") === true);
+check("masterySlow refuses a second request", (await ask("masterySlow", { messageId: "slowatk", target: token.uuid })) === false);
+
+// masteryUndo: the player's own attack pointed at a GM note for another attack
+token.moves.length = 0;
+makeMessage({ id: "n3", author: gm, flags: { [MODULE_ID]: { text: "x", undo: { kind: "push", token: token.uuid, from: { x: 1, y: 1 }, attack: "elsewhere", key: "push" } } } });
+const undoAtk = makeMessage({ id: "undoatk", type: "attack", author: player, speaker: { actor: "a1" }, flags: { [MODULE_ID]: { undoNote: { push: "n3" } } } });
+check("masteryUndo refuses a GM note that belongs to another attack",
+  (await ask("masteryUndo", { messageId: "undoatk", key: "push" })) === false && token.moves.length === 0);
+makeMessage({ id: "n4", author: gm, flags: { [MODULE_ID]: { text: "x", undo: { kind: "push", token: token.uuid, from: { x: 1, y: 1 }, attack: "undoatk", key: "push" } } } });
+undoAtk.flags[MODULE_ID].undoNote.slow = "n4";
+check("masteryUndo refuses a GM note for another mastery", (await ask("masteryUndo", { messageId: "undoatk", key: "slow" })) === false && token.moves.length === 0);
+
+// pushBack: a token that walked off after the push isn't snapped back
+const walked = makeMessage({ id: "d2", type: "damage", author: player, speaker: { actor: "a1" }, flags: { [MODULE_ID]: { used: [
+  { id: "repellingBlast", pushed: { token: token.uuid, from: { x: 9, y: 9 }, spaces: 2 }, refundable: true }
+] } } });
+token.flags[MODULE_ID] = { pushedFrom: { x: 9, y: 9 }, pushedTo: { x: 60, y: 60 } };
+token.x = 300; token.y = 300; token.moves.length = 0;
+await ask("repellingUndo", { messageId: "d2", index: 0 });
+check("repellingUndo won't move a token that has walked off the spot it was pushed to", token.moves.length === 0);
+token.x = 60; token.y = 60;
+walked.flags[MODULE_ID].used[0].refunded = false;
+await ask("repellingUndo", { messageId: "d2", index: 0 });
+check("repellingUndo moves it back while it still stands where it was pushed", token.moves.length === 1 && token.x === 9 && token.flags[MODULE_ID].pushedTo === null);
+
+// Eldritch Smite's undo removes only a Prone the smite placed
+await game.settings.set(MODULE_ID, "eldritchSmiteEnabled", true);
+token.actor.system.traits.size = "med";
+const smiteToggles = [];
+const proneDeleted = [];
+const proneOf = (flags = {}) => flagged({ id: "prone", flags, documentName: "ActiveEffect", async delete() { proneDeleted.push(this); },
+  async setFlag(scope, key, value) { setProperty(this.flags, `${scope}.${key}`, value); } });
+token.actor.toggleStatusEffect = async (id, { active }) => { smiteToggles.push({ id, active }); return active ? proneOf() : false; };
+token.actor.effects = [proneOf()];
+const forgedSmite = makeMessage({ id: "smite1", type: "damage", author: player, speaker: { actor: "a1" }, system: { targets: [{ token: other.uuid }] },
+  flags: { [MODULE_ID]: { used: [{ id: "eldritchSmite", kind: "prone", proneToken: token.uuid, refundable: true }] } } });
+check("eldritchSmiteUndo refuses an old-style entry naming a creature the damage wasn't aimed at",
+  (await ask("eldritchSmiteUndo", { messageId: "smite1", index: 0 })) === false && !smiteToggles.length);
+forgedSmite.flags[MODULE_ID].used[0].flagged = true;
+await ask("eldritchSmiteUndo", { messageId: "smite1", index: 0 });
+check("eldritchSmiteUndo leaves a Prone that this smite didn't place", !smiteToggles.length && !proneDeleted.length);
+// makeItem() is declared in section 6, after its counter, so these items are built by hand
+const ownItem = (identifier, activities = []) => {
+  const item = flagged({ uuid: `${bard.uuid}.Item.${identifier}`, name: identifier, img: "", actor: bard, flags: {}, system: { identifier, activities } });
+  for (const activity of activities) activity.item = item;
+  bard.identifiedItems.set(identifier, new Set([item]));
+};
+ownItem("eldritch-smite");
+token.actor.effects = [];
+const realSmite = makeMessage({ id: "smite2", type: "damage", author: player, speaker: { actor: "a1" }, system: { targets: [{ token: token.uuid }] },
+  flags: { [MODULE_ID]: { used: [{ id: "eldritchSmite", prone: true }] } } });
+const smiteProne = await ask("eldritchSmiteProne", { messageId: "smite2", target: token.uuid });
+const placedProne = smiteToggles.at(-1);
+check("eldritchSmiteProne knocks the target Prone and marks the entry flagged",
+  smiteProne === true && placedProne?.active === true && getProperty(realSmite.flags, `${MODULE_ID}.used`)[1]?.flagged === true);
+token.actor.effects = [proneOf({ [MODULE_ID]: { eldritchSmite: "smite2" } })];
+await ask("eldritchSmiteUndo", { messageId: "smite2", index: 1 });
+check("eldritchSmiteUndo deletes the Prone this smite placed", proneDeleted.length === 1 && getProperty(realSmite.flags, `${MODULE_ID}.used`)[1].refunded === true);
+token.actor.effects = [];
+bard.identifiedItems.delete("eldritch-smite");
+await game.settings.set(MODULE_ID, "eldritchSmiteEnabled", false);
+
+// Cunning Strike's automatic saves are tied to a damage roll that used the strike
+await game.settings.set(MODULE_ID, "cunningStrikeEnabled", true);
+await game.settings.set(MODULE_ID, "cunningStrikeAutoSaves", true);
+const tripActivity = { type: "save", name: "Trip", save: { ability: new Set(["dex"]), dc: { value: 14 } }, applicableEffects: [] };
+ownItem("cunning-strike", [tripActivity]);
+const strikeSaves = [];
+token.actor.rollSavingThrow = async config => { strikeSaves.push(config); return [{ total: 20 }]; };
+const strikeDmg = makeMessage({ id: "cs1", type: "damage", author: player, speaker: { actor: "a1" }, system: { targets: [{ token: token.uuid }] },
+  flags: { [MODULE_ID]: { used: [{ id: "cunningStrike", strikes: ["Trip"] }] } } });
+check("cunningStrikeSave refuses a request with no damage message (the old shape)",
+  (await ask("cunningStrikeSave", { actorUuid: bard.uuid, activityUuid: "x", strike: "trip", targets: [token.uuid] })) === false && !strikeSaves.length);
+check("cunningStrikeSave refuses a creature the damage wasn't aimed at",
+  (await ask("cunningStrikeSave", { messageId: "cs1", strike: "trip", targets: [other.uuid] })) === false && !strikeSaves.length);
+check("cunningStrikeSave refuses a strike the roll didn't use",
+  (await ask("cunningStrikeSave", { messageId: "cs1", strike: "poison", targets: [token.uuid] })) === false && !strikeSaves.length);
+const strikeSent = await ask("cunningStrikeSave", { messageId: "cs1", strike: "trip", targets: [token.uuid, token.uuid] });
+check("cunningStrikeSave rolls each saved target once, with the activity's DC",
+  strikeSent === true && strikeSaves.length === 1 && strikeSaves[0].ability === "dex" && strikeSaves[0].target === 14, JSON.stringify(strikeSaves));
+check("cunningStrikeSave refuses the same strike a second time",
+  (await ask("cunningStrikeSave", { messageId: "cs1", strike: "trip", targets: [token.uuid] })) === false && strikeSaves.length === 1);
+bard.identifiedItems.delete("cunning-strike");
+delete token.actor.rollSavingThrow;
+await game.settings.set(MODULE_ID, "cunningStrikeAutoSaves", false);
+await game.settings.set(MODULE_ID, "cunningStrikeEnabled", false);
+
 /* ---------- 5. escaping ---------- */
 const { escape } = await load("scripts/util.js");
 check("escape() neutralises markup in names", escape('<img src=x onerror="1">') === "&lt;img src=x onerror=&quot;1&quot;&gt;");
@@ -1682,6 +1786,35 @@ canvas.scene = null;
   await ask("maneuverSweep", { messageId: missHit.id, target: orcToken.uuid });
   check("maneuverSweep deals nothing when the attack total misses the second creature",
     swept.length === 1 && getProperty(missHit.flags, `${MODULE_ID}.used`)[0].result === "sweepMissed");
+
+  // Review fixes: the item name is escaped in the GM-written flavor
+  orc.system.attributes.ac.value = 14;
+  const sweepItem = fighter.identifiedItems.get("sweeping-attack").first();
+  sweepItem.name = "<img src=x>";
+  const markupHit = hitMsg();
+  markupHit.flags[MODULE_ID] = { used: [{ id: "maneuver", maneuver: "sweeping", formula: "1d8" }] };
+  await ask("maneuverSweep", { messageId: markupHit.id, target: orcToken.uuid });
+  check("maneuverSweep escapes the maneuver's name in the damage card's flavor", swept.at(-1)?.flavor === "&lt;img src=x&gt;", swept.at(-1)?.flavor);
+  sweepItem.name = "sweeping-attack";
+
+  // Review fixes: Sweeping Attack spends the die only once the GM's browser took it
+  api.DialogV2.wait = answer("sweeping");
+  game.user.targets = new Set([{ document: orcToken }]);
+  const spentBefore = spentCalls.length;
+  const refusedSweep = hitMsg();
+  game.users.activeGM = null;
+  await maneuver.use({ message: refusedSweep, rollIndex: 0, actor: fighter, event: { shiftKey: true } });
+  game.users.activeGM = gm;
+  check("a refused Sweeping Attack spends nothing and marks its entry refused",
+    spentCalls.length === spentBefore && getProperty(refusedSweep.flags, `${MODULE_ID}.used`)?.[0]?.result === "refused",
+    JSON.stringify({ spent: spentCalls.length - spentBefore, used: getProperty(refusedSweep.flags, `${MODULE_ID}.used`) }));
+  const takenSweep = hitMsg();
+  await maneuver.use({ message: takenSweep, rollIndex: 0, actor: fighter, event: { shiftKey: true } });
+  check("an accepted Sweeping Attack spends the die after the GM answers",
+    spentCalls.length === spentBefore + 1 && getProperty(takenSweep.flags, `${MODULE_ID}.used`)?.[0]?.result === "swept",
+    JSON.stringify({ spent: spentCalls.length - spentBefore, used: getProperty(takenSweep.flags, `${MODULE_ID}.used`) }));
+  game.user.targets = new Set();
+  api.DialogV2.wait = realWait;
   delete DamageRoll.toMessage;
 
   // Goading Attack: Disadvantage on the goaded creature's attacks against anyone but the fighter
