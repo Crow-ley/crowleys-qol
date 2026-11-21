@@ -286,6 +286,8 @@ When a fighter fails a save with a use left, a button rerolls it with the same A
 
 While the sheet's inspiration star is on, a button under any d20 roll rerolls the d20, keeps the roll's bonuses and turns the inspiration off. Not on initiative or death saves. Damage already rolled doesn't change, so a reroll that becomes a Critical Hit needs the damage rolled again.
 
+The button also shows on rolls the GM made for your character, such as a save the GM rolled from a card. The GM's browser does the reroll there, so a GM has to be connected.
+
 Settings: *Precision Attack Button*, *Indomitable Button*, *Heroic Inspiration Button*.
 
 ### Battle Master maneuvers (2024 rules)

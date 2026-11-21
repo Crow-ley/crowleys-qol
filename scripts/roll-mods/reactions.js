@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../constants.js";
-import { askGM, registerSocketHandler } from "../socket.js";
+import { askGM, registerSocketHandler, visibleTo } from "../socket.js";
 import { USED, getRolls, getUsedEntries, isD20, isDamage, rollTarget, rollsUpdate, rulesVersion, updateRollMessage } from "./rolls.js";
 import { speakerToken, gapIn, tokenDocument } from "./distance.js";
 
@@ -190,14 +190,6 @@ export async function restoreTargetAC(message, entryIndex, entry) {
   used[entryIndex] = { ...used[entryIndex], refunded: true };
   await updateRollMessage(message, { "system.targets": targets, ...rollUpdate, [USED]: used });
   return true;
-}
-
-/** Could this user see the message's roll? Blind rolls are hidden from players, whispers need the user. */
-function visibleTo(message, user) {
-  if (user.isGM) return true;
-  if (message.blind) return false;
-  const whisper = message.whisper ?? [];
-  return !whisper.length || whisper.includes(user.id);
 }
 
 /* -------------------------------------------- */

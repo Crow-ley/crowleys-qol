@@ -72,9 +72,10 @@ function decorateCard(element, message) {
   if (content.querySelector(`:scope > .${BOX}`)) return;
   if (!message.isContentVisible) return;
 
-  const actor = actorUserCanActFor(message);
+  const actor = ownedActor(message);
   if (!actor) return;
-  const buttons = findButtons(message, null, -1, "usage", getUsedEntries(message), actor);
+  const viaGM = !message.canUserModify(game.user, "update");
+  const buttons = findButtons(message, null, -1, "usage", getUsedEntries(message), actor, viaGM);
   if (!buttons.length) return;
 
   const row = document.createElement("div");
@@ -155,14 +156,17 @@ function decorateRoll(anchor, message, rollIndex, rollType, { replace = false } 
 
   const roll = getRolls(message)[rollIndex];
   const used = getUsedEntries(message);
-  const actor = actorUserCanActFor(message);
+  const owned = ownedActor(message);
+  const canEdit = !!owned && message.canUserModify(game.user, "update");
+  const actor = canEdit ? owned : null;
   // Each marker keeps its entry's place in the full list, which refund buttons store
   const markers = used.flatMap((entry, index) =>
     entryRollType(entry) === rollType ? [makeUsedMarker(entry, index, message, actor)] : []);
   const buttons = [];
   // A save that failed automatically can't be rescued by a bonus or a reroll
   if (!roll?.options?.[MODULE_ID]?.autoFail?.forced) {
-    if (actor) buttons.push(...findButtons(message, roll, rollIndex, rollType, used, actor));
+    // Without the right to edit, only modifiers the GM's browser carries out
+    if (owned) buttons.push(...findButtons(message, roll, rollIndex, rollType, used, owned, !canEdit));
     // Reactions need neither the roller's owner nor the right to edit the message
     for (const { reaction, actor: reactor, source } of reactionSources(message, roll, rollIndex, rollType, used)) {
       buttons.push(makeButton(reaction, message, rollIndex, source, { reaction: reaction.id, actorUuid: reactor.uuid }));
@@ -192,20 +196,20 @@ function rowExtras(message, roll, rollIndex, rollType) {
   return elements;
 }
 
-/** The roll's actor when this user owns it and may edit the message, else null. */
-function actorUserCanActFor(message) {
+/** The roll's actor when this user owns it, else null. */
+function ownedActor(message) {
   const actor = ChatMessage.getSpeakerActor(message.speaker);
-  if (!actor?.isOwner) return null;
-  return message.canUserModify(game.user, "update") ? actor : null;
+  return actor?.isOwner ? actor : null;
 }
 
-/** A button for every modifier this user could use on this roll. */
-function findButtons(message, roll, rollIndex, rollType, used, actor) {
+/** A button for every modifier this user could use on this roll. `viaGM` keeps only modifiers with that field. */
+function findButtons(message, roll, rollIndex, rollType, used, actor, viaGM = false) {
   const rules = rulesVersion();
   const context = { message, roll, rollIndex };
   const buttons = [];
   for (const modifier of MODIFIERS.values()) {
     if (rollTypeOf(modifier) !== rollType) continue;
+    if (viaGM && !modifier.viaGM) continue;
     if (modifier.rules && !modifier.rules.includes(rules)) continue;
     if (modifier.enabled && !modifier.enabled()) continue;
     if (modifier.oncePerRoll && used.some(entry => entry.id === modifier.id)) continue;

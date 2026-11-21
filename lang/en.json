@@ -618,6 +618,7 @@
       "Name": "Heroic Inspiration",
       "Use": "Use {name}: reroll this d20 and keep the new result. Your inspiration is used up.",
       "None": "You no longer have Heroic Inspiration.",
+      "Refused": "Heroic Inspiration couldn't be used on this roll. It may already be rerolled, or the inspiration is already spent.",
       "Used": "{name}: the d20 was {previous}, rerolled to {result}."
     },
     "GreatWeaponMaster": {

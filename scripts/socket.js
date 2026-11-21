@@ -52,6 +52,14 @@ export function ownSpeaker(messageId, user) {
   return actor?.testUserPermission(user, "OWNER") ? { message, actor } : null;
 }
 
+/** Whether `user` could see the message: blind is GM only, a whisper needs the user. */
+export function visibleTo(message, user) {
+  if (user.isGM) return true;
+  if (message.blind) return false;
+  const whisper = message.whisper ?? [];
+  return !whisper.length || whisper.includes(user.id);
+}
+
 /** The token a request names, when it has an actor. */
 export async function tokenFrom(uuid) {
   const token = typeof uuid === "string" ? tokenDocument(uuid) ?? await fromUuid(uuid) : null;

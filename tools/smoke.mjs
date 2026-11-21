@@ -2580,6 +2580,80 @@ canvas.scene = null;
   game.scenes.get = realScenes;
 }
 
+/* ---------- 24. Heroic Inspiration on rolls the GM made (1.1.0) ---------- */
+{
+  class HeroDie extends Term {}
+  const heroRoll = (total = 6) => {
+    const roll = new D20Roll("1d20", {}, { target: 14 });
+    roll.terms[0] = new HeroDie({ faces: 20, total, results: [{ result: total, active: true }], modifiers: [] });
+    roll._total = total;
+    return roll;
+  };
+  const hero = makeActor("hi", "Hero");
+  hero.system.attributes.inspiration = true;
+  const spends = [];
+  hero.update = async data => { spends.push(data); if ("system.attributes.inspiration" in data) hero.system.attributes.inspiration = data["system.attributes.inspiration"]; };
+  const gmRolled = (extra = {}) => {
+    const m = makeMessage({ id: `hi${++itemCount}`, type: "save", rolls: [heroRoll()], speaker: { actor: "hi" }, system: { ability: "dex", type: "ability" }, ...extra });
+    m.canUserModify = user => user.isGM;
+    return m;
+  };
+
+  // The engine draws the button for a player who can't edit the message
+  await game.settings.set(MODULE_ID, "bardicEnabled", true);
+  game.user = player;
+  const shownMsg = gmRolled();
+  const shownCard = card(shownMsg.id);
+  Hooks.callAll("dnd5e.renderChatMessage", shownMsg, shownCard);
+  const heroButton = shownCard.querySelector('[data-modifier="heroicInspiration"]');
+  check("a player sees Heroic Inspiration on a roll the GM made for their character", !!heroButton, shownCard.innerHTML);
+  const bardMsg = makeMessage({ id: `hi${++itemCount}`, type: "check", rolls: [heroRoll()], speaker: { actor: "a1" }, system: { type: "skill" } });
+  bardMsg.canUserModify = user => user.isGM;
+  bard.effects.forEach(e => { e.deleted = false; });
+  const bardCard = card(bardMsg.id);
+  Hooks.callAll("dnd5e.renderChatMessage", bardMsg, bardCard);
+  check("other modifiers stay hidden on a roll the player can't edit", !bardCard.querySelector('[data-modifier="bardicInspiration"]'));
+
+  // The click goes through the GM query, which rerolls and then spends
+  const shownUpdates = [];
+  const shownBase = shownMsg.update;
+  shownMsg.update = async data => { shownUpdates.push(data); return shownBase.call(shownMsg, data); };
+  click(heroButton);
+  await tick();
+  const heroEntry = shownUpdates[0]?.[`flags.${MODULE_ID}.used`]?.[0];
+  check("the player's click rerolls the d20 through the GM", Array.isArray(shownUpdates[0]?.rolls) && heroEntry?.id === "heroicInspiration" && heroEntry.previous === 6, JSON.stringify(shownUpdates[0]).slice(0, 200));
+  check("inspiration is spent after the roll is saved", hero.system.attributes.inspiration === false && spends.length === 1);
+  game.user = gm;
+
+  const send = (message, extra = {}, user = player) => ask("heroicInspiration", { messageId: message.id, rollIndex: 0, ...extra }, user);
+  check("the GM side refuses with no inspiration", (await send(gmRolled())) === false);
+  hero.system.attributes.inspiration = true;
+  check("the GM side refuses a roll already rerolled", (await send(shownMsg)) === false);
+  hero.testUserPermission = user => user.isGM;
+  check("the GM side refuses a player who doesn't own the character", (await send(gmRolled())) === false);
+  hero.testUserPermission = () => true;
+  const blind = gmRolled();
+  blind.blind = true;
+  check("the GM side refuses a roll the player can't see", (await send(blind)) === false);
+  const whispered = gmRolled({ whisper: ["gm"] });
+  check("the GM side refuses a roll whispered to someone else", (await send(whispered)) === false);
+  check("the GM side refuses a death save", (await send(gmRolled({ system: { type: "death" } }))) === false);
+  check("the GM side refuses initiative", (await send(gmRolled({ type: "check", system: { type: "initiative" } }))) === false);
+  check("the GM side refuses a roll index that isn't a d20", (await send(gmRolled(), { rollIndex: 3 })) === false && (await send(gmRolled(), { rollIndex: "0" })) === false);
+  const damage = gmRolled({ type: "damage" });
+  damage.rolls = [new Roll("1d6")];
+  check("the GM side refuses a damage roll", (await send(damage)) === false);
+  const forcedFail = gmRolled();
+  forcedFail.rolls[0].options[MODULE_ID] = { autoFail: { forced: true } };
+  check("the GM side refuses a save that failed automatically", (await send(forcedFail)) === false);
+  check("the GM side refuses a message that doesn't exist", (await send({ id: "nope" })) === false);
+  await game.settings.set(MODULE_ID, "heroicInspirationEnabled", false);
+  check("the GM side refuses with the setting off", (await send(gmRolled())) === false);
+  await game.settings.set(MODULE_ID, "heroicInspirationEnabled", true);
+  check("inspiration was never spent by a refused request", hero.system.attributes.inspiration === true && spends.length === 1);
+  check("a valid request is carried out", (await send(gmRolled())) === true && hero.system.attributes.inspiration === false);
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

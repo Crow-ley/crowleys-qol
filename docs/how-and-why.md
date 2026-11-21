@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 1.1.0 | Heroic Inspiration on rolls the GM made. `engine.js`: `actorUserCanActFor()` became `ownedActor()`, and `findButtons()` takes `viaGM`, so an owner who can't edit the message is shown only modifiers with the new field `viaGM: true` (cast card rows too). `heroic-inspiration.js`: `viaGM: true`, `use()` sends the GM query `heroicInspiration` (`{ messageId, rollIndex }`) when the user can't edit the message, shared `reroll()`. `visibleTo()` moved from `reactions.js` to `socket.js`. Lang key `HeroicInspiration.Refused`. Smoke section 24. See section 7zx. | Foundry lets only a message's author or a GM edit it, so a roll the GM made for a player's character (a request card button the GM pressed, a save tray, the sheet, our auto-save settings) showed the player no Heroic Inspiration button. |
 | 1.0.12 | Countercharm and Stroke of Luck. New `modifiers/countercharm.js` (reaction) and `modifiers/stroke-of-luck.js` (roll modifier). `advantage.js`: `appliesStatus(message, statuses)` exported, `frightensOnFail()` now calls it and also reads a posted save through `getOriginatingMessage()`. `rolls.js`: `setD20()` and an `advantage` option on `rerollD20()`. `reactions.js`: `offeredTo()` exported. Settings `countercharmEnabled` (Bard tab) and `strokeOfLuckEnabled` (Rogue tab). See section 7zw. | The PHB items for both features are a description plus an empty utility activity, so nothing rerolled the save or set the d20. |
 | 1.0.11 | Vicious Mockery and more turn prompts. `marks.js` row `viciousMockery` (on the mocked creature, Disadvantage, `once`), `MOCKERY_RULES`, chip text `Why.MarkMocked`. `turn-prompts.js`: `ADDED_TURN_PROMPTS` and eight `ROWS` (Cloud of Daggers, Evard's Black Tentacles, Wall of Thorns, Stinking Cloud, Insect Plague by region; Flaming Sphere by the new `find: "summon"`; Call Lightning and Aura of Vitality by the new `find: "own"`), row field `trigger` read by `promptActivity()`. `settings.js`: batches `mockeryRulesAdded` and `turnPromptsAdded`. See section 7zv. | The PHB Mocked effect has no changes, so nothing gave the Disadvantage. The PHB spell items roll nothing on their own at a turn's start or end, and Call Lightning's later bolts and Aura of Vitality's turn-start heal had no reminder. |
 | none (1.0.10 dropped) | Radiant Strikes checked and not built. | The PHB 3.0.0 Radiant Strikes item has a transfer effect with `system.bonuses.mwak.damage` = `1d8[radiant]`. dnd5e maps that key to `rolls.damage.mwak.bonus`, which applies to every melee weapon attack activity, Unarmed Strike included, and doubles on a crit. A button would add the damage twice. |
@@ -62,6 +63,34 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zx. Heroic Inspiration on rolls the GM made (1.1.0)
+
+Built on 2026-11-21. Not checked in Foundry yet. 2024 only.
+
+### What was wrong
+
+The engine drew a roller's buttons only when the user owned the speaker actor and could edit the message (`message.canUserModify(game.user, "update")`). Foundry allows that only for the message's author or a GM. Rolls a player clicks are theirs, so they worked. A roll the GM makes for a player's character is the GM's message, and the player saw no Heroic Inspiration button on it. That happens when the GM presses the character's button on a dnd5e request card (`RequestMessageData` shows every target's button to a GM, and the roll belongs to whoever pressed it), rolls a save from a card's save tray with the character selected, rolls from the character sheet, or one of our auto-save settings rolls the save on the GM's browser.
+
+### What changed
+
+- `engine.js`: `ownedActor()` returns the speaker when the user owns it. When the user can't edit the message, `findButtons()` runs with `viaGM` and keeps only modifiers that have the new field `viaGM: true`. Used markers and refunds still need the right to edit. Cast card rows follow the same rule.
+- `heroic-inspiration.js` sets `viaGM: true`. `use()` rerolls on the player's own browser as before when it can edit the message. Otherwise it sends `askGM("heroicInspiration", { messageId, rollIndex })` and warns when the GM side refuses.
+- The GM query refuses unless the setting is on and the rules are 2024, the sender owns the speaker actor (`ownSpeaker()`), could see the message (`visibleTo()`, moved to `socket.js` from `reactions.js` so both use it), the actor's inspiration is on, the message isn't initiative or a death save (`isSettledD20()`), the roll at that index is a `D20Roll` starting with a d20 that didn't fail automatically, and the message has no Heroic Inspiration entry yet. A set of message ids in progress stops two requests at once from rerolling twice. Then the shared `reroll()` calls `rerollD20()`, which saves through `updateRollMessage()`, and turns the inspiration off after the roll is saved.
+
+### Why only Heroic Inspiration
+
+The other roll modifiers spend items or effects on the player's side, and each would need its own GM handler with its own checks. `viaGM` lets a later modifier opt in once it has one.
+
+### Limits
+
+- A GM must be connected, as for every GM query.
+- A roll the GM made blind, or whispered only to GMs, shows the player no row, so there is no button.
+- Dice So Nice throws the new d20 from the GM's browser.
+
+### Tests
+
+Section 24 of `tools/smoke.mjs`: the button drawn for a player on a GM-authored save, Bardic Inspiration hidden there, the click going through the query with the used entry saved and the inspiration spent after, and refusals for no inspiration, a roll already rerolled, a sender who doesn't own the actor, a blind roll, a whisper to someone else, a death save, initiative, a bad roll index, a damage roll, an automatic failure, a missing message and the off setting, with nothing spent by any refused request.
 
 ## 7zw. Countercharm and Stroke of Luck (1.0.12)
 
