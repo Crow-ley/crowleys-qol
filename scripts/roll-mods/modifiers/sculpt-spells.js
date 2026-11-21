@@ -55,7 +55,7 @@ export const sculptSpells = {
     const spell = evocationOf(message);
     const item = spell ? featureItem(actor, IDENTIFIER) : null;
     if (!item || !creaturesFor(message, actor).length) return null;
-    return sourceOf(item, t("Use", { name: item.name, max: limitFor(spell) }));
+    return sourceOf(item, t("Use", { name: escape(item.name), max: limitFor(spell) }));
   },
 
   async use({ message, actor }) {

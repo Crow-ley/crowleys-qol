@@ -1,4 +1,5 @@
 import { MODULE_ID, I18N } from "../constants.js";
+import { escape } from "../util.js";
 import { RSR_ID, isD20, isDamage, usesRsrFlagRolls, getRolls, getUsedEntries, rulesVersion } from "./rolls.js";
 import { reactionSources, useReaction, undoReaction, canUndo, getReaction } from "./reactions.js";
 
@@ -238,25 +239,32 @@ function makeImage(src) {
   return img;
 }
 
+/** Tooltips are HTML (core draws data-tooltip that way), so an aria-label gets the plain text. */
+function plain(html) {
+  const box = document.createElement("template");
+  box.innerHTML = html;
+  return box.content.textContent;
+}
+
 /** A faded icon that only explains something on hover. */
 function makeReminder(source) {
-  const label = source.label ?? source.name;
+  const label = source.label ?? escape(source.name);
   const marker = document.createElement("span");
   marker.classList.add("crowleys-qol-mod-used", "crowleys-qol-mod-reminder");
   marker.dataset.tooltip = label;
-  marker.setAttribute("aria-label", label);
+  marker.setAttribute("aria-label", plain(label));
   marker.append(makeImage(source.img));
   return marker;
 }
 
 /** One image button, with a uses badge when the ability has one. `extra` adds more data- attributes. */
 function makeButton(modifier, message, rollIndex, source, extra = {}) {
-  const label = source.label ?? source.name;
+  const label = source.label ?? escape(source.name);
   const button = document.createElement("button");
   button.type = "button";
   button.classList.add(BUTTON);
   button.dataset.tooltip = label;
-  button.setAttribute("aria-label", label);
+  button.setAttribute("aria-label", plain(label));
 
   // The click reads everything from the button: dnd5e can copy a card's HTML, which drops listeners
   Object.assign(button.dataset, {
@@ -286,7 +294,7 @@ function makeUsedMarker(entry, index, message, actor) {
   const marker = document.createElement(canRefund ? "button" : "span");
   marker.classList.add("crowleys-qol-mod-used");
   marker.dataset.tooltip = (canRefund ? modifier.refundTooltip?.(entry) : modifier?.usedTooltip?.(entry))
-    ?? entry.name ?? "";
+    ?? escape(entry.name);
 
   const text = document.createElement("span");
   text.textContent = entry.text ?? "";
@@ -295,7 +303,7 @@ function makeUsedMarker(entry, index, message, actor) {
   if (canRefund) {
     marker.type = "button";
     marker.classList.add(REFUND);
-    marker.setAttribute("aria-label", marker.dataset.tooltip);
+    marker.setAttribute("aria-label", plain(marker.dataset.tooltip));
     Object.assign(marker.dataset, { action: "refund", modifier: modifier.id, messageId: message.id, entryIndex: String(index) });
 
     const icon = document.createElement("i");

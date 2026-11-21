@@ -1,5 +1,5 @@
 import { I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import { isDamageMessage, addRollToMessage, sourceOf, rolledEntry } from "../rolls.js";
 import { rollExtraDamage, isMeleeWeaponHit, knownMiss, damageTargets, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
 
@@ -20,7 +20,7 @@ export const divineSmite = {
     const spell = actor.identifiedItems?.get("divine-smite")?.first();
     if (!spell || usedThisTurn(actor, TURN_FLAG)) return null;
     if (!smiteOptions(actor, spell).length) return null;
-    return sourceOf(spell, game.i18n.format(`${I18N}.DivineSmite.Use`, { name: spell.name }));
+    return sourceOf(spell, game.i18n.format(`${I18N}.DivineSmite.Use`, { name: escape(spell.name) }));
   },
 
   async use({ message, rollIndex, actor, source: spell }) {
@@ -43,7 +43,7 @@ export const divineSmite = {
 
   usedTooltip(entry) {
     return game.i18n.format(`${I18N}.DivineSmite.Used`, {
-      name: entry.name, formula: entry.formula, result: entry.result, slot: entry.slot ?? ""
+      name: escape(entry.name), formula: entry.formula, result: entry.result, slot: entry.slot ?? ""
     });
   }
 };

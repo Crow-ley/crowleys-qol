@@ -89,7 +89,7 @@ function available(actor, place, test) {
 function buttonSource(actor, list) {
   const font = list[0].font;
   const holder = featureItem(actor, "metamagic") ?? font;
-  return sourceOf(holder, t("Use", { name: holder.name, left: pointsLeft(font) }), { uses: pointsLeft(font) });
+  return sourceOf(holder, t("Use", { name: escape(holder.name), left: pointsLeft(font) }), { uses: pointsLeft(font) });
 }
 
 /** The option picker, or the only option without asking. */

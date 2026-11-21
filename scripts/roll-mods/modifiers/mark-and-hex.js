@@ -1,5 +1,5 @@
 import { I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import { isDamageMessage, addRollToMessage, sourceOf, rolledEntry } from "../rolls.js";
 import { dieFromScale } from "../dice.js";
 import { featureItem } from "../items.js";
@@ -20,7 +20,7 @@ function concentrationDamage({ id, identifier, status, type, setting: key, i18n,
       if (!spell) return null;
       const targets = damageTargets(message);
       if (targets.length && !targets.some(target => hasEffectFrom(target, status, actor, spell))) return null;
-      return sourceOf(spell, game.i18n.format(`${I18N}.${i18n}.Use`, { name: spell.name, formula: die(actor) }));
+      return sourceOf(spell, game.i18n.format(`${I18N}.${i18n}.Use`, { name: escape(spell.name), formula: die(actor) }));
     },
 
     async use({ message, rollIndex, actor, source: spell }) {
@@ -29,7 +29,7 @@ function concentrationDamage({ id, identifier, status, type, setting: key, i18n,
     },
 
     usedTooltip(entry) {
-      return game.i18n.format(`${I18N}.${i18n}.Used`, { name: entry.name, formula: entry.formula, result: entry.result });
+      return game.i18n.format(`${I18N}.${i18n}.Used`, { name: escape(entry.name), formula: entry.formula, result: entry.result });
     }
   };
 }

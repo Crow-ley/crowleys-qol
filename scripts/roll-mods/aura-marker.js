@@ -168,6 +168,8 @@ async function refreshScene(scene, extra = []) {
   const actors = new Set(scene.tokens.map(token => token.actor).filter(Boolean));
   for (const actor of extra) if (actor) actors.add(actor);
   for (const actor of actors) {
+    // No marker and none wanted: syncMarker would do nothing, so skip the home scene lookup
+    if (!wanted.has(actor) && !extra.includes(actor) && !markerEffects(actor).length) continue;
     // A linked actor on several scenes is synced only by its home scene, so scenes never fight over it
     const home = homeScene(actor);
     if (home && home.id !== scene.id) {

@@ -163,7 +163,7 @@ function make(def) {
         uuid: feature.uuid,
         name: name(),
         img: feature.img,
-        label: game.i18n.format(`${I18N}.StrikeDice.Use`, { name: name(), dice })
+        label: game.i18n.format(`${I18N}.StrikeDice.Use`, { name: escape(name()), dice })
       };
     },
 
@@ -192,7 +192,7 @@ function make(def) {
     },
 
     usedTooltip(entry) {
-      return game.i18n.format(`${I18N}.StrikeDice.Used`, { name: entry.name, formula: entry.formula, result: entry.result });
+      return game.i18n.format(`${I18N}.StrikeDice.Used`, { name: escape(entry.name), formula: entry.formula, result: entry.result });
     }
   };
 }

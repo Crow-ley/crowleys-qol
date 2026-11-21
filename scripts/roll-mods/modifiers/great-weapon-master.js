@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import { isDamageMessage, addRollToMessage, addUsedEntry, rolledEntry } from "../rolls.js";
 import { featureItem } from "../items.js";
 import { userTargets } from "../distance.js";
@@ -32,7 +32,7 @@ export const heavyWeaponMastery = {
     if (!item || bonus < 1 || !heavyHit(actor, message)) return null;
     return {
       uuid: item.uuid, name: name("Heavy"), img: item.img,
-      label: game.i18n.format(`${I18N}.GreatWeaponMaster.Heavy.Use`, { name: name("Heavy"), bonus })
+      label: game.i18n.format(`${I18N}.GreatWeaponMaster.Heavy.Use`, { name: escape(name("Heavy")), bonus })
     };
   },
 
@@ -44,7 +44,7 @@ export const heavyWeaponMastery = {
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.GreatWeaponMaster.Heavy.Used`, { name: entry.name, result: entry.result });
+    return game.i18n.format(`${I18N}.GreatWeaponMaster.Heavy.Used`, { name: escape(entry.name), result: entry.result });
   }
 };
 
@@ -63,7 +63,7 @@ export const hew = {
     if (!roll?.isCritical && !droppedAny(message)) return null;
     return {
       uuid: item.uuid, name: name("Hew"), img: item.img,
-      label: game.i18n.format(`${I18N}.GreatWeaponMaster.Hew.Use`, { name: name("Hew"), weapon: weaponOf(message).name })
+      label: game.i18n.format(`${I18N}.GreatWeaponMaster.Hew.Use`, { name: escape(name("Hew")), weapon: escape(weaponOf(message).name) })
     };
   },
 
@@ -94,7 +94,7 @@ export const hew = {
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.GreatWeaponMaster.Hew.Used`, { name: entry.name, weapon: entry.weapon ?? "", target: entry.target ?? "" });
+    return game.i18n.format(`${I18N}.GreatWeaponMaster.Hew.Used`, { name: escape(entry.name), weapon: escape(entry.weapon ?? ""), target: escape(entry.target ?? "") });
   }
 };
 

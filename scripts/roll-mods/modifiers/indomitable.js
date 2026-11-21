@@ -1,5 +1,5 @@
 import { I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import { rerollD20, isSavingThrow, rollTarget, sourceOf } from "../rolls.js";
 import { changeSpent } from "../items.js";
 
@@ -19,7 +19,7 @@ export const indomitable = {
     const uses = feature?.system.uses?.value ?? 0;
     const level = fighterLevel(actor);
     if (!feature || uses < 1 || !level) return null;
-    return sourceOf(feature, game.i18n.format(`${I18N}.Indomitable.Use`, { name: feature.name, level, uses }), { uses });
+    return sourceOf(feature, game.i18n.format(`${I18N}.Indomitable.Use`, { name: escape(feature.name), level, uses }), { uses });
   },
 
   async use({ message, rollIndex, actor, source: feature }) {
@@ -49,7 +49,7 @@ export const indomitable = {
 
   usedTooltip(entry) {
     return game.i18n.format(`${I18N}.Indomitable.Used`, {
-      name: entry.name, previous: entry.previous, result: entry.result, level: entry.bonus
+      name: escape(entry.name), previous: entry.previous, result: entry.result, level: entry.bonus
     });
   }
 };

@@ -5,7 +5,7 @@ import { markOf } from "../marks.js";
 import { askGM, registerSocketHandler } from "../../socket.js";
 import { tokenDocument, userTargets } from "../distance.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
-import { profileEffect } from "../items.js";
+import { profileEffect, concentrationItem } from "../items.js";
 import { useQuietly, freeUse } from "../card-rolls.js";
 
 // Heat Metal (How and Why 7s): posts or GM-rolls the PHB "On Damage Save" that carries Heated Metal.
@@ -29,7 +29,7 @@ export const heatMetal = {
     if (item?.type !== "spell" || item.identifier !== IDENTIFIER) return null;
     if (message.getAssociatedActivity?.()?.type !== "damage") return null;
     if (!saveActivity(item)) return null;
-    return sourceOf(item, game.i18n.format(`${I18N}.HeatMetal.Use`, { name: item.name }));
+    return sourceOf(item, game.i18n.format(`${I18N}.HeatMetal.Use`, { name: escape(item.name) }));
   },
 
   async use({ message }) {
@@ -37,7 +37,7 @@ export const heatMetal = {
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.HeatMetal.${entry.auto ? "UsedAuto" : "Used"}`, { name: entry.name });
+    return game.i18n.format(`${I18N}.HeatMetal.${entry.auto ? "UsedAuto" : "Used"}`, { name: escape(entry.name) });
   }
 };
 
@@ -214,6 +214,10 @@ function onPreCreateEffect(effect) {
 /** The active GM removes every Heated Metal tied to a concentration effect that just ended. */
 function onDeleteEffect(effect) {
   if (!game.users.activeGM?.isSelf || !effect.statuses?.has(CONFIG.specialStatusEffects.CONCENTRATING)) return;
+  if (!ruleOn("heatMetal")) return;
+  // A missing item still scans, so an effect left behind by a deleted spell is cleaned up
+  const item = concentrationItem(effect.parent, effect);
+  if (item && item.identifier !== IDENTIFIER) return;
   const actors = new Set(game.actors.contents);
   for (const scene of game.scenes) for (const token of scene.tokens) if (token.actor) actors.add(token.actor);
   for (const actor of actors) {

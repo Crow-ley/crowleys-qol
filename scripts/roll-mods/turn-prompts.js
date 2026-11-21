@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../constants.js";
-import { setting, ticked, escape, guard, onPageClick } from "../util.js";
+import { setting, ticked, escape, guard, onPageClick, chatLog } from "../util.js";
 import { askGM, registerSocketHandler, tokenFrom } from "../socket.js";
 import { rulesVersion, isDamageMessage } from "./rolls.js";
 import { tokenDocument, tokenCenter, withinFeet, toFeet, describeTargets } from "./distance.js";
@@ -237,7 +237,7 @@ export function edgeDistance(points, { x, y }) {
 
 /** Heat Metal's object holder: the first saved target of the spell's newest damage roll. */
 function lastTargetOf(item) {
-  const recent = game.messages?.contents?.slice(-100) ?? [];
+  const recent = chatLog().slice(-100);
   for (let i = recent.length - 1; i >= 0; i--) {
     const message = recent[i];
     if (!isDamageMessage(message) || message.getAssociatedItem?.()?.uuid !== item.uuid) continue;
@@ -320,7 +320,7 @@ function targetUuids(data) {
 }
 
 function alreadyPosted(data) {
-  const recent = game.messages?.contents?.slice(-100) ?? [];
+  const recent = chatLog().slice(-100);
   const targets = targetUuids(data).join(",");
   return recent.some(message => {
     const old = message.flags?.[MODULE_ID]?.turnPrompt;

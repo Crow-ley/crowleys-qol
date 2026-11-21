@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../constants.js";
-import { setting, guard } from "../util.js";
+import { setting, guard, chatLog } from "../util.js";
 import { isHostile } from "./reactions.js";
 import { describeTargets } from "./distance.js";
 
@@ -95,7 +95,7 @@ function recordOnCard(card, tokens) {
 
 /** This user's newest cast card for the activity. */
 function usageCard(activity) {
-  const messages = game.messages.contents;
+  const messages = chatLog();
   for (let i = messages.length - 1; i >= Math.max(0, messages.length - 20); i--) {
     const message = messages[i];
     if (message.type !== "usage" || !message.isAuthor) continue;

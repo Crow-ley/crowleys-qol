@@ -26,6 +26,22 @@ export function forgetSettings() {
   cache.clear();
 }
 
+let logCopy = null;
+let logWatched = false;
+
+/** The chat log as an array. game.messages.contents copies the whole log, so one copy serves the rest of the tick. */
+export function chatLog() {
+  if (!logWatched) {
+    logWatched = true;
+    for (const name of ["createChatMessage", "deleteChatMessage"]) Hooks.on(name, () => { logCopy = null; });
+  }
+  if (!logCopy) {
+    logCopy = game.messages.contents;
+    setTimeout(() => { logCopy = null; }, 0);
+  }
+  return logCopy;
+}
+
 /** Names are player data, so escape them before they go into HTML. */
 export function escape(text) {
   return foundry.utils.escapeHTML(String(text ?? ""));

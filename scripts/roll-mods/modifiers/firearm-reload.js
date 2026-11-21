@@ -1,5 +1,5 @@
 import { I18N } from "../../constants.js";
-import { setting, escape } from "../../util.js";
+import { setting, escape, chatLog } from "../../util.js";
 import { isAttackMessage, addUsedEntry } from "../rolls.js";
 
 // Firearm reload (How and Why 7u): an icon under the newest attack of a gun with shots spent.
@@ -45,7 +45,7 @@ function isShotCard(message) {
 }
 
 function latestShotWith(item) {
-  const messages = game.messages.contents;
+  const messages = chatLog();
   const stop = Math.max(0, messages.length - LOOKBACK);
   for (let i = messages.length - 1; i >= stop; i--) {
     const message = messages[i];
@@ -65,16 +65,16 @@ function byActivation(activities, type) {
 }
 
 function labelFor(item, shots) {
-  const data = { name: item.name, loaded: shots.loaded, max: shots.max };
+  const data = { name: escape(item.name), loaded: shots.loaded, max: shots.max };
   if (shots.kind === "barrel") {
     return game.i18n.format(`${I18N}.FirearmReload.${setting("reloadWithoutAmmo") ? "UseBarrelFree" : "UseBarrel"}`, data);
   }
   const activities = reloadActivities(item);
   const action = byActivation(activities, "action");
   const bonus = byActivation(activities, "bonus");
-  if (action && bonus) return game.i18n.format(`${I18N}.FirearmReload.UseShift`, { ...data, action: action.name, bonus: bonus.name });
+  if (action && bonus) return game.i18n.format(`${I18N}.FirearmReload.UseShift`, { ...data, action: escape(action.name), bonus: escape(bonus.name) });
   const only = action ?? bonus ?? activities[0];
-  if (only) return game.i18n.format(`${I18N}.FirearmReload.UseActivity`, { ...data, activity: only.name });
+  if (only) return game.i18n.format(`${I18N}.FirearmReload.UseActivity`, { ...data, activity: escape(only.name) });
   return game.i18n.format(`${I18N}.FirearmReload.UseDirect`, data);
 }
 
@@ -133,7 +133,7 @@ export const firearmReload = {
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.FirearmReload.Used`, { name: entry.name, loaded: entry.loaded, max: entry.max });
+    return game.i18n.format(`${I18N}.FirearmReload.Used`, { name: escape(entry.name), loaded: entry.loaded, max: entry.max });
   }
 };
 

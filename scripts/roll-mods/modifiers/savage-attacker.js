@@ -1,5 +1,5 @@
 import { I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import { isDamageMessage, getRolls, saveRolls, sourceOf } from "../rolls.js";
 import { weaponOf, knownMiss, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
 
@@ -18,7 +18,7 @@ export const savageAttacker = {
     if (!isDamageMessage(message) || !weaponOf(message) || knownMiss(message)) return null;
     const feat = actor.identifiedItems?.get("savage-attacker")?.first();
     if (!feat || usedThisTurn(actor, TURN_FLAG)) return null;
-    return sourceOf(feat, game.i18n.format(`${I18N}.SavageAttacker.Use`, { name: feat.name }));
+    return sourceOf(feat, game.i18n.format(`${I18N}.SavageAttacker.Use`, { name: escape(feat.name) }));
   },
 
   async use({ message, rollIndex, actor, source: feat }) {
@@ -41,7 +41,7 @@ export const savageAttacker = {
 
   usedTooltip(entry) {
     return game.i18n.format(`${I18N}.SavageAttacker.Used`, {
-      name: entry.name, first: entry.first, second: entry.second, kept: Math.max(entry.first ?? 0, entry.second ?? 0)
+      name: escape(entry.name), first: entry.first, second: entry.second, kept: Math.max(entry.first ?? 0, entry.second ?? 0)
     });
   }
 };

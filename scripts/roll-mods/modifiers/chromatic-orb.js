@@ -1,5 +1,5 @@
 import { I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import { isDamageMessage, addUsedEntry, sourceOf } from "../rolls.js";
 import { rollFromCard } from "../card-rolls.js";
 
@@ -19,7 +19,7 @@ export const chromaticOrb = {
 
     const left = leapsLeft(message);
     if (!left) return null;
-    return sourceOf(item, game.i18n.format(`${I18N}.ChromaticOrb.Leap`, { name: item.name, left }), { uses: left });
+    return sourceOf(item, game.i18n.format(`${I18N}.ChromaticOrb.Leap`, { name: escape(item.name), left }), { uses: left });
   },
 
   async use({ message, source: item, event }) {
@@ -34,7 +34,7 @@ export const chromaticOrb = {
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.ChromaticOrb.Used`, { name: entry.name });
+    return game.i18n.format(`${I18N}.ChromaticOrb.Used`, { name: escape(entry.name) });
   }
 };
 

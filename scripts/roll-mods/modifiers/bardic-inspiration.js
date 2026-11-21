@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import { rollBonus, addBonusToRoll, sourceOf, rolledEntry } from "../rolls.js";
 import { normalizeDie, searchFlagsForDie, dieFromText, dieFromScale, promptForDie } from "../dice.js";
 
@@ -12,7 +12,7 @@ export const bardicInspiration = {
 
   findSource(actor) {
     const effect = inspirationEffect(actor);
-    return effect ? sourceOf(effect, game.i18n.format(`${I18N}.BardicInspiration.Use`, { name: effect.name })) : null;
+    return effect ? sourceOf(effect, game.i18n.format(`${I18N}.BardicInspiration.Use`, { name: escape(effect.name) })) : null;
   },
 
   /** Roll the die, add it to the roll and remove the effect. */
@@ -28,7 +28,7 @@ export const bardicInspiration = {
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.BardicInspiration.Used`, { name: entry.name, formula: entry.formula, result: entry.result });
+    return game.i18n.format(`${I18N}.BardicInspiration.Used`, { name: escape(entry.name), formula: entry.formula, result: entry.result });
   }
 };
 

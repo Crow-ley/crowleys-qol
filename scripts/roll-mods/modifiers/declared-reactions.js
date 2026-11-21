@@ -320,7 +320,7 @@ export const lateDeclared = {
   },
 
   refusedText(item) {
-    return game.i18n.format(`${I18N}.Declared.Late.Refused`, { name: item.name });
+    return game.i18n.format(`${I18N}.Declared.Late.Refused`, { name: escape(item.name) });
   }
 };
 

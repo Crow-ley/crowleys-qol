@@ -1,5 +1,5 @@
 import { I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import { getRolls, rollBonus, addBonusToRoll, isAttackMessage, rollTarget, sourceOf, rolledEntry } from "../rolls.js";
 import { dieFromScale, promptForDie } from "../dice.js";
 import { findLinkedItem, changeSpent } from "../items.js";
@@ -23,7 +23,7 @@ export const precisionAttack = {
     if (uses < 1) return null;
 
     const key = dc === null ? "UseNoAC" : "UseAC";
-    return sourceOf(feature, game.i18n.format(`${I18N}.PrecisionAttack.${key}`, { name: feature.name, uses }), { uses });
+    return sourceOf(feature, game.i18n.format(`${I18N}.PrecisionAttack.${key}`, { name: escape(feature.name), uses }), { uses });
   },
 
   async use({ message, rollIndex, actor, source: feature }) {
@@ -53,6 +53,6 @@ export const precisionAttack = {
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.PrecisionAttack.Used`, { name: entry.name, formula: entry.formula, result: entry.result });
+    return game.i18n.format(`${I18N}.PrecisionAttack.Used`, { name: escape(entry.name), formula: entry.formula, result: entry.result });
   }
 };

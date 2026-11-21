@@ -92,7 +92,7 @@ export const shield = {
   },
 
   refusedText(source) {
-    return game.i18n.format(`${I18N}.Shield.Refused`, { name: source.name });
+    return game.i18n.format(`${I18N}.Shield.Refused`, { name: escape(source.name) });
   }
 };
 

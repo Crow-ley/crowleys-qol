@@ -1,5 +1,5 @@
 import { I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import {
   getRolls, getUsedEntries, isAttackMessage, isAbilityCheck, isDamageMessage, isDamage, isHealing, rollTarget,
   rulesVersion, resultKnown, rollBonus, subtractFromRoll, restoreRoll, sourceOf, rolledEntry
@@ -42,7 +42,7 @@ export const cuttingWords = {
       const ready = readyToCut(actor, token, roller.token, used, rollType);
       if (!ready) continue;
       const { feature, uses } = ready;
-      const label = game.i18n.format(`${I18N}.CuttingWords.Use`, { name: feature.name, actor: actor.name, uses });
+      const label = game.i18n.format(`${I18N}.CuttingWords.Use`, { name: escape(feature.name), actor: escape(actor.name), uses });
       sources.push({ actor, source: sourceOf(feature, label, { uses }) });
     }
     return sources;
@@ -116,7 +116,7 @@ export const cuttingWords = {
 
 function tooltip(key, entry) {
   return game.i18n.format(`${I18N}.CuttingWords.${key}`, {
-    name: entry.name, actor: entry.actorName ?? "", formula: entry.formula, result: entry.result,
+    name: escape(entry.name), actor: escape(entry.actorName ?? ""), formula: entry.formula, result: entry.result,
     removed: entry.removed ?? entry.result
   });
 }

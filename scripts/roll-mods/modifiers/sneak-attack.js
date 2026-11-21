@@ -1,5 +1,5 @@
 import { I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import { isDamageMessage, addRollToMessage, getUsedEntries, sourceOf, rolledEntry } from "../rolls.js";
 import { dieFromScale } from "../dice.js";
 import { rollExtraDamage, attackFor, damageTypeLabel, usedThisTurn as usedThisTurnFor, markUsedThisTurn, currentTurnKey } from "../damage-bonus.js";
@@ -18,7 +18,7 @@ export const sneakAttack = {
     if (!sneak) return null;
     const { feature, formula } = sneak;
     return sourceOf(feature, game.i18n.format(`${I18N}.SneakAttack.${roll?.isCritical ? "UseCrit" : "Use"}`, {
-      name: feature.name, formula, type: damageTypeLabel(roll?.options?.type)
+      name: escape(feature.name), formula, type: damageTypeLabel(roll?.options?.type)
     }));
   },
 
@@ -36,7 +36,7 @@ export const sneakAttack = {
 
   usedTooltip(entry) {
     return game.i18n.format(`${I18N}.SneakAttack.Used`, {
-      name: entry.name, formula: entry.formula, result: entry.result, type: damageTypeLabel(entry.type)
+      name: escape(entry.name), formula: entry.formula, result: entry.result, type: damageTypeLabel(entry.type)
     });
   }
 };

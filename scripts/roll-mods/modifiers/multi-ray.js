@@ -1,5 +1,5 @@
 import { I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import { sourceOf } from "../rolls.js";
 import { rollFromCard } from "../card-rolls.js";
 
@@ -25,7 +25,7 @@ export const multiRay = {
     const state = rayState(message, actor);
     if (!state || state.left < 1) return null;
     const { item, spell, left, total } = state;
-    return sourceOf(item, game.i18n.format(`${I18N}.MultiRay.Next${spell.unit}`, { name: item.name, left, total }), { uses: left });
+    return sourceOf(item, game.i18n.format(`${I18N}.MultiRay.Next${spell.unit}`, { name: escape(item.name), left, total }), { uses: left });
   },
 
   async use({ message, actor, event }) {

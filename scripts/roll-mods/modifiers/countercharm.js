@@ -1,5 +1,5 @@
 import { I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import { getUsedEntries, isSavingThrow, rollTarget, rerollD20, sourceOf } from "../rolls.js";
 import { appliesStatus } from "../advantage.js";
 import { rollerOf, reactorsNear, nearestToken, inReach, offeredTo, cannotReact } from "../reactions.js";
@@ -28,7 +28,7 @@ export const countercharm = {
     const add = actor => {
       const feature = readyBard(actor);
       if (!feature) return;
-      sources.push({ actor, source: sourceOf(feature, game.i18n.format(`${I18N}.Countercharm.Use`, { name: feature.name, actor: actor.name })) });
+      sources.push({ actor, source: sourceOf(feature, game.i18n.format(`${I18N}.Countercharm.Use`, { name: escape(feature.name), actor: escape(actor.name) })) });
     };
 
     // The bard's own save, then every other bard within 30 ft
@@ -69,7 +69,7 @@ export const countercharm = {
 
   usedTooltip(entry) {
     return game.i18n.format(`${I18N}.Countercharm.Used`, {
-      name: entry.name, actor: entry.actorName ?? "", previous: entry.previous, result: entry.result
+      name: escape(entry.name), actor: escape(entry.actorName ?? ""), previous: entry.previous, result: entry.result
     });
   }
 };

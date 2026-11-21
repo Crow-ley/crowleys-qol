@@ -1,5 +1,5 @@
 import { I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import {
   getRolls, rollBonus, addBonusToRoll, updateUsedEntry, isAbilityCheck, isAttackMessage, rollTarget, sourceOf, rolledEntry
 } from "../rolls.js";
@@ -28,7 +28,7 @@ export const peerlessSkill = {
     if (uses < 1) return null;
 
     const key = dc === null ? "UseNoDC" : "UseDC";
-    return sourceOf(feature, game.i18n.format(`${I18N}.PeerlessSkill.${key}`, { name: feature.name, uses }), { uses });
+    return sourceOf(feature, game.i18n.format(`${I18N}.PeerlessSkill.${key}`, { name: escape(feature.name), uses }), { uses });
   },
 
   async use({ message, rollIndex, actor, source: feature }) {
@@ -70,10 +70,10 @@ export const peerlessSkill = {
 
   usedTooltip(entry) {
     const key = entry.refunded ? "Refunded" : entry.spent ? "Spent" : "NotSpent";
-    return game.i18n.format(`${I18N}.PeerlessSkill.${key}`, { name: entry.name, formula: entry.formula, result: entry.result });
+    return game.i18n.format(`${I18N}.PeerlessSkill.${key}`, { name: escape(entry.name), formula: entry.formula, result: entry.result });
   },
 
   refundTooltip(entry) {
-    return game.i18n.format(`${I18N}.PeerlessSkill.Refund`, { name: entry.name, formula: entry.formula, result: entry.result });
+    return game.i18n.format(`${I18N}.PeerlessSkill.Refund`, { name: escape(entry.name), formula: entry.formula, result: entry.result });
   }
 };

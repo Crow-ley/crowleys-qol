@@ -1,5 +1,5 @@
 import { I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import { isDamageMessage, addRollToMessage, rolledEntry } from "../rolls.js";
 import { rollExtraDamage, weaponOf, knownMiss, damageTargets, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
 
@@ -41,7 +41,7 @@ export const colossusSlayer = {
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.ColossusSlayer.Used`, { name: entry.name, formula: entry.formula, result: entry.result });
+    return game.i18n.format(`${I18N}.ColossusSlayer.Used`, { name: escape(entry.name), formula: entry.formula, result: entry.result });
   }
 };
 

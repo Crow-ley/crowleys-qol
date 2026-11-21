@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting, guard } from "../../util.js";
+import { setting, guard, chatLog, escape } from "../../util.js";
 import {
   getRolls, isSavingThrow, rollTarget, rulesVersion, succeedRoll, restoreRoll, sourceOf
 } from "../rolls.js";
@@ -24,7 +24,7 @@ export const guardedMind = {
     const feature = featureItem(actor, IDENTIFIER);
     const uses = feature?.system.uses?.value ?? 0;
     if (!feature || uses < 1) return null;
-    return sourceOf(feature, game.i18n.format(`${I18N}.MageSlayer.Use`, { name: feature.name, dc }), { uses });
+    return sourceOf(feature, game.i18n.format(`${I18N}.MageSlayer.Use`, { name: escape(feature.name), dc }), { uses });
   },
 
   async use({ message, rollIndex, actor, source: feature }) {
@@ -54,11 +54,11 @@ export const guardedMind = {
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.MageSlayer.Used`, { name: entry.name, previous: entry.previous, dc: entry.dc });
+    return game.i18n.format(`${I18N}.MageSlayer.Used`, { name: escape(entry.name), previous: entry.previous, dc: entry.dc });
   },
 
   refundTooltip(entry) {
-    return game.i18n.format(`${I18N}.MageSlayer.Undo`, { name: entry.name, previous: entry.previous, dc: entry.dc });
+    return game.i18n.format(`${I18N}.MageSlayer.Undo`, { name: escape(entry.name), previous: entry.previous, dc: entry.dc });
   }
 };
 
@@ -104,7 +104,7 @@ function markPrompt(message) {
 /** The Disadvantage chip for a concentration save, or none. Read from chat, so it needs no write by the roller. */
 export function breakerReasons(actor) {
   if (!setting("mageSlayerEnabled") || rulesVersion() !== "modern") return [];
-  const messages = game.messages.contents ?? [];
+  const messages = chatLog();
   for (let i = messages.length - 1; i >= Math.max(0, messages.length - SCAN); i--) {
     const message = messages[i];
     const marked = message.type === "prompt" ? message.getFlag(MODULE_ID, FLAG) : null;

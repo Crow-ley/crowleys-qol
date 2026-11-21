@@ -2011,6 +2011,7 @@ canvas.scene = null;
   check("the next concentration save gets a Disadvantage chip", reasons.length === 1 && reasons[0].mode === -1 && reasons[0].who === "breaker" && reasons[0].by === "Slayer", JSON.stringify(reasons));
   makeMessage({ id: "cbsave", type: "save", speaker: { actor: "cb" }, system: { ability: "con", type: "concentration" } });
   messages.contents = [...messages.values()];
+  await tick();
   check("a later concentration save answers the prompt, so the next one is normal", breakerReasons(caster).length === 0);
   messages.delete("cbsave");
   breakerPrompt.flags[MODULE_ID].concentrationBreaker = { by: "Actor.nobody", name: "Nobody" };
@@ -2785,6 +2786,48 @@ canvas.scene = null;
   await game.settings.set(MODULE_ID, "heroicInspirationEnabled", true);
   check("inspiration was never spent by a refused request", hero.system.attributes.inspiration === true && spends.length === 1);
   check("a valid request is carried out", (await send(gmRolled())) === true && hero.system.attributes.inspiration === false);
+}
+
+/* ---------- 1.1.0 review tidy-ups: Heat Metal early return, shared chat log copy ---------- */
+{
+  // Heat Metal: only the Heat Metal concentration ends in a scan of every actor and scene
+  let scans = 0;
+  const savedActors = game.actors;
+  game.actors = Object.defineProperty([], "contents", { get() { scans++; return []; } });
+  const heatItems = { hm: { identifier: "heat-metal" }, mb: { identifier: "moonbeam" } };
+  const conc = id => flagged({
+    uuid: `Actor.heat.ActiveEffect.${id}`, documentName: "ActiveEffect", statuses: new Set(["concentrating"]),
+    parent: { items: { get: key => heatItems[key] ?? null } }, flags: { dnd5e: { item: { id } } }
+  });
+  const ended = effect => { Hooks.callAll("deleteActiveEffect", effect, {}, "gm"); };
+  const heatRules = [...game.settings.get(MODULE_ID, "conditionRules")];
+  if (!heatRules.includes("heatMetal")) await game.settings.set(MODULE_ID, "conditionRules", [...heatRules, "heatMetal"]);
+  game.users.activeGM = gm;
+  ended(conc("mb"));
+  check("another spell's concentration ending doesn't scan actors", scans === 0, String(scans));
+  ended(conc("hm"));
+  check("Heat Metal's concentration ending still scans actors", scans === 1, String(scans));
+  await game.settings.set(MODULE_ID, "conditionRules", heatRules.filter(rule => rule !== "heatMetal"));
+  ended(conc("hm"));
+  check("with the Heat Metal rule off nothing is scanned", scans === 1, String(scans));
+  await game.settings.set(MODULE_ID, "conditionRules", heatRules);
+  game.actors = savedActors;
+
+  // chatLog(): one copy of the log per tick, a new one after a message arrives
+  const { chatLog } = await load("scripts/util.js");
+  let copies = 0;
+  const savedContents = Object.getOwnPropertyDescriptor(game.messages, "contents");
+  Object.defineProperty(game.messages, "contents", { configurable: true, get() { copies++; return [1, 2, 3]; } });
+  const first = chatLog();
+  const again = chatLog();
+  check("chatLog() makes one copy for repeated reads in a tick", first === again && copies === 1, String(copies));
+  Hooks.callAll("createChatMessage", {});
+  chatLog();
+  check("a new message makes chatLog() copy again", copies === 2, String(copies));
+  await tick();
+  chatLog();
+  check("chatLog() copies again after the tick", copies === 3, String(copies));
+  Object.defineProperty(game.messages, "contents", savedContents);
 }
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));

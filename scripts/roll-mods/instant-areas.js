@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../constants.js";
-import { setting, guard } from "../util.js";
+import { setting, guard, chatLog, escape } from "../util.js";
 import { askGM, registerSocketHandler, ownSpeaker } from "../socket.js";
 import { turnMembers, movedForward } from "./initiative-groups.js";
 
@@ -69,7 +69,7 @@ function markCard(activity, regionData) {
 
 /** This user's newest cast card for the activity. dnd5e posts it before the area is placed. */
 function castCard(activity) {
-  const messages = game.messages.contents;
+  const messages = chatLog();
   for (let i = messages.length - 1; i >= Math.max(0, messages.length - 20); i--) {
     const message = messages[i];
     if (message.type === "usage" && message.isAuthor && activityUuidOf(message) === activity.uuid) return message;
@@ -104,7 +104,7 @@ export const instantArea = {
       uuid: regions[0].uuid,
       name: item?.name ?? regions[0].name,
       img: IMG,
-      label: game.i18n.format(`${I18N}.InstantAreas.Use`, { name: item?.name ?? regions[0].name })
+      label: game.i18n.format(`${I18N}.InstantAreas.Use`, { name: escape(item?.name ?? regions[0].name) })
     };
   },
 

@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../constants.js";
-import { setting, ticked, ruleOn, guard } from "../util.js";
+import { setting, ticked, ruleOn, guard, escape } from "../util.js";
 import { rollTarget, rulesVersion } from "./rolls.js";
 import { gapIn, withinFeet, oneTarget } from "./distance.js";
 import { featureItem } from "./items.js";
@@ -946,7 +946,8 @@ function makeChip(kind, label, tooltip, { button = false, off = false } = {}) {
   if (button) chip.type = "button";
   chip.classList.add(CHIP, `${CHIP}-${kind}`);
   if (off) chip.classList.add(`${CHIP}-off`);
-  chip.dataset.tooltip = tooltip;
+  // Core draws data-tooltip as HTML, and these texts carry token and effect names
+  chip.dataset.tooltip = escape(tooltip);
   chip.setAttribute("aria-label", tooltip);
   const icon = document.createElement("i");
   icon.classList.add("fa-solid", CHIP_ICONS[kind] ?? "fa-circle-info");

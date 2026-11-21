@@ -1,5 +1,5 @@
 import { I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import {
   getRolls, isAttackMessage, isAbilityCheck, isSavingThrow, isSettledD20, rollTarget, resultKnown, misses,
   setD20, restoreRoll, sourceOf
@@ -27,7 +27,7 @@ export const strokeOfLuck = {
     const feature = featureItem(actor, IDENTIFIER);
     const uses = feature?.system.uses?.value ?? 0;
     if (!feature || uses < 1) return null;
-    return sourceOf(feature, game.i18n.format(`${I18N}.StrokeOfLuck.Use`, { name: feature.name }), { uses });
+    return sourceOf(feature, game.i18n.format(`${I18N}.StrokeOfLuck.Use`, { name: escape(feature.name) }), { uses });
   },
 
   async use({ message, rollIndex, source: feature }) {
@@ -57,11 +57,11 @@ export const strokeOfLuck = {
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.StrokeOfLuck.Used`, { name: entry.name, previous: entry.previous });
+    return game.i18n.format(`${I18N}.StrokeOfLuck.Used`, { name: escape(entry.name), previous: entry.previous });
   },
 
   refundTooltip(entry) {
-    return game.i18n.format(`${I18N}.StrokeOfLuck.Undo`, { name: entry.name, previous: entry.previous });
+    return game.i18n.format(`${I18N}.StrokeOfLuck.Undo`, { name: escape(entry.name), previous: entry.previous });
   }
 };
 
