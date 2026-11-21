@@ -22,7 +22,7 @@ export function initQuietUse() {
 }
 
 /** Another attack and damage linked to the card, spending nothing. Alt advantage, Ctrl disadvantage. */
-export async function rollFromCard(usage, { event, damage = {}, flags, targets } = {}) {
+export async function rollFromCard(usage, { event, attackConfig: extra = {}, damage = {}, flags, targets } = {}) {
   // The scaled activity knows the slot level the spell was cast with
   const activity = usage.getAssociatedActivity?.({ scaled: true });
   if (!activity) return false;
@@ -39,6 +39,7 @@ export async function rollFromCard(usage, { event, damage = {}, flags, targets }
 
   // Never pass the click event to dnd5e: it would read the card from the clicked element
   const attackConfig = {
+    ...extra,
     advantage: !!event?.altKey,
     disadvantage: !!(event?.ctrlKey || event?.metaKey)
   };

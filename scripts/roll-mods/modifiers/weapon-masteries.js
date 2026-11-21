@@ -1,7 +1,7 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, ticked, escape, guard, onPageClick, pickOption } from "../../util.js";
 import { getRolls, isD20, isAttackMessage, rollTarget, rulesVersion, resultKnown, addUsedEntry, getUsedEntries, updateUsedEntry, updateRollMessage } from "../rolls.js";
-import { rollFromCard } from "../card-rolls.js";
+import { rollFromCard, useQuietly, freeUse } from "../card-rolls.js";
 import { usedThisTurn, markUsedThisTurn, weaponOf, damageTypeLabel, sizeAbove } from "../damage-bonus.js";
 import { gapBetween, speakerToken, tokenDocument, tokenCenter, userTargets } from "../distance.js";
 import { askGM, registerSocketHandler, ownSpeaker, tokenFrom } from "../../socket.js";
@@ -414,19 +414,82 @@ export const push = {
 /*  Nick                                        */
 /* -------------------------------------------- */
 
+/** Other equipped Light weapons with an off-hand attack, for the Light property's extra attack. */
+function nickWeapons(actor, weapon) {
+  return actor.items.filter(item => item.type === "weapon" && item.id !== weapon.id && item.system.equipped
+    && item.system.properties?.has("lgt")
+    && item.system.attackModes?.some(mode => mode.value === "offhand")
+    && item.system.activities?.some(activity => activity.type === "attack"));
+}
+
 export const nick = {
   id: "masteryNick",
   rules: ["modern"],
   enabled: () => masteryOn("nick"),
+  oncePerRoll: true,
 
-  /** A reminder icon, nothing to click. */
+  /** A button while the extra attack is free, else the old reminder icon. */
   findSource(actor, { message }) {
     if (masteryOf(actor, message) !== "nick") return null;
     const weapon = weaponOf(message);
     if (!weapon) return null;
-    return sourceFor("nick", weapon, game.i18n.format(`${I18N}.Masteries.Nick.Info`, { name: masteryName("nick") }), {
-      passive: true
+    const name = masteryName("nick");
+    const free = weapon.system.properties?.has("lgt") && !message.getFlag(MODULE_ID, "nick")
+      && !usedThisTurn(actor, "nickTurn") && nickWeapons(actor, weapon).length;
+    if (!free) {
+      return sourceFor("nick", weapon, game.i18n.format(`${I18N}.Masteries.Nick.Info`, { name }), { passive: true });
+    }
+    return sourceFor("nick", weapon, game.i18n.format(`${I18N}.Masteries.Nick.Use`, { name }));
+  },
+
+  /** Attack the creature targeted now with another Light weapon, off-hand, as part of the Attack action. */
+  async use({ message, actor, source: weapon, event }) {
+    const name = masteryName("nick");
+    if (usedThisTurn(actor, "nickTurn")) {
+      ui.notifications.warn(game.i18n.format(`${I18N}.Masteries.Nick.AlreadyUsed`, { name }));
+      return;
+    }
+    const targets = userTargets();
+    if (targets.length !== 1) {
+      ui.notifications.warn(game.i18n.format(`${I18N}.Masteries.Nick.NeedTarget`, { name }));
+      return;
+    }
+
+    const weapons = nickWeapons(actor, weapon);
+    if (!weapons.length) return;
+    let chosen = weapons[0];
+    if (weapons.length > 1) {
+      const id = await pickOption({
+        title: name,
+        icon: "fa-hand",
+        intro: escape(game.i18n.format(`${I18N}.Masteries.Nick.Pick`, { target: targets[0].name })),
+        options: weapons.map(item => ({ value: item.id, label: item.name })),
+        confirm: game.i18n.localize(`${I18N}.Masteries.Nick.Confirm`)
+      });
+      chosen = weapons.find(item => item.id === id);
+      if (!chosen) return;
+    }
+
+    // Posts the weapon's card with nothing spent. Our own roll follows, unless the card already has one.
+    const activity = chosen.system.activities.find(each => each.type === "attack");
+    const posted = await useQuietly(activity, freeUse());
+    const card = posted?.message;
+    if (!card) return;
+
+    await addUsedEntry(message, entryFor(this, "nick", chosen.name, { target: targets[0].name }));
+    await markUsedThisTurn(actor, "nickTurn");
+    if (card.getAssociatedRolls?.("attack")?.length) return;
+    // Off-hand mode leaves the ability modifier off the damage unless it is negative (dnd5e)
+    await rollFromCard(card, {
+      event,
+      attackConfig: { attackMode: "offhand" },
+      damage: { attackMode: "offhand" },
+      flags: { [MODULE_ID]: { nick: true } }
     });
+  },
+
+  usedTooltip(entry) {
+    return game.i18n.format(`${I18N}.Masteries.Nick.Used`, { name: masteryName("nick"), weapon: entry.text ?? "", target: entry.target ?? "" });
   }
 };
 

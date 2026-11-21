@@ -303,11 +303,13 @@ Check first: Walled Templates 0.9.6 and Smart Target 4.0.3 are installed. Walled
 
 Fits: a new `area-targets.js`, its own enable setting.
 
-### 1.1.0 Battle Master maneuvers
+### 1.0.5 Battle Master maneuvers
 
-Planned as 0.11.0; 0.11.0 went to initiative groups (2026-11-17). Planned as 0.12.0 until the owner made area targeting 1.0.0 and moved maneuvers after it (2026-11-18). The release chat confirms the version number with the owner.
+Planned as 0.11.0; 0.11.0 went to initiative groups (2026-11-17). Planned as 0.12.0 until the owner made area targeting 1.0.0 and moved maneuvers after it (2026-11-18). Planned as 1.1.0 until the owner made every feature below a 1.0.x patch leading up to 1.1.0 (2026-11-20).
 
-**Model: Opus 5.5, high.** A large batch on the Cunning Strike picker, so a minor version.
+**Model: Opus 5.5, high.** A large batch on the Cunning Strike picker.
+
+**Built on 2026-11-20** in `modifiers/maneuvers.js` (How and Why 7zq), not checked in Foundry yet. The PHB has twenty maneuver items, Pushing Attack and Commanding Presence included. Owner's choices: every maneuver that adds the die goes in the picker (the eight on-hit ones plus Lunging, Feinting and Riposte as plain rows); saves post the PHB card and the GM's browser applies a failure, with setting `maneuverAutoSaves` for the GM rolling straight away; Relentless is a box in the picker, ticked and locked when no dice are left; Ambush also shows on Initiative and raises the tracker's value. Commanding Presence joined Ambush and Tactical Assessment as a d20 button. Sweeping Attack checks the attack total against the second creature's AC on the GM's side and posts a damage card for it.
 
 Combat Superiority already tracks the dice. Each maneuver is its own PHB item, and most roll the die as a separate card. Seven of the eighteen checked are complete as items; the rest leave a piece manual (Trip Attack's Prone isn't linked to its save, Evasive Footwork's effect has no AC change, the die for Ambush and Tactical Assessment is never added to the roll).
 
@@ -319,25 +321,48 @@ Fits: the Cunning Strike picker with GM saves, `precision-attack.js`, `marks.js`
 
 Files: new `modifiers/maneuvers.js`, `marks.js`.
 
+### The road to 1.1.0 (chosen 2026-11-20)
+
+The owner asked for a longer list on 2026-11-20 and took most of it. Every release is a 1.0.x patch in the order below, and the last one is 1.1.0 (owner, 2026-11-20). Left out: automatic cover, opportunity attacks, ammunition recovery after combat and the searchable status list. Polearm Master and Sentinel react to a creature moving, so they wait with opportunity attacks.
+
+Nothing below is built or checked against the installed PHB items yet. Each release chat reads the item first, as for earlier abilities, drops anything dnd5e or the PHB already does, and confirms the version number with the owner. One release per chat, as before, since each edits `main.js`, `settings.js`, `lang/en.json`, `module.json`, CLAUDE.md and the learning doc.
+
+| Version | Release | What is probably missing | Fits | Model |
+|---|---|---|---|---|
+| 1.0.4 | Nick extra attack button | Built on 2026-11-20 (How and Why change log, 3 smoke checks). Not checked in Foundry yet | `weapon-masteries.js`, `rollFromCard()` | Built |
+| 1.0.5 | Battle Master maneuvers | Built on 2026-11-20 (How and Why 7zq, 22 smoke checks). Not checked in Foundry yet | `modifiers/maneuvers.js`, `marks.js` | Built |
+| 1.0.6 | Great Weapon Master, Defensive Duelist, Mage Slayer | Great Weapon Master: proficiency bonus added to a Heavy weapon hit once per turn. Defensive Duelist: a reaction adds proficiency to AC against one melee attack. Mage Slayer: Disadvantage on the concentration save of a creature it damages, and Guarded Mind turns a failed Int, Wis or Cha save into a success. Dual Wielder and Tavern Brawler are only checked | `strike-dice.js` and its once per turn flags, Parry's `changeTargetAC()` and undo, a d20 button like Indomitable | Sonnet 5.5, high |
+| 1.0.7 | Sorcerer Metamagic | Empowered Spell rerolls damage dice, Heightened Spell gives Disadvantage on the first save, Careful Spell lets chosen creatures succeed. Quickened, Twinned and the rest are slot and action bookkeeping the PHB items may already do | Savage Attacker's reroll, a `who` chip like Reckless, Sorcery Points through `findLinkedItem()` | Opus 5.5, high |
+| 1.0.8 | Open Hand Technique | Addle, Push or Topple on a Flurry of Blows hit | Stunning Strike's icon, `pushToken()`, Topple in `weapon-masteries.js` | Sonnet 5.5, high |
+| 1.0.9 | Evoker Sculpt Spells | Chosen creatures in the area succeed on the save and take no damage | `area-targets.js`, a save chip | Opus 5.5, medium |
+| 1.0.10 | Radiant Strikes, Favored Foe (2014) | Extra dice on a hit. Radiant Strikes may already be an effect on the PHB item | The `strike-dice.js` table | Sonnet 5.5, medium |
+| 1.0.11 | Vicious Mockery and more turn prompts | Vicious Mockery's Disadvantage on the target's next attack. Turn prompt rows for Cloud of Daggers, Create Bonfire, Evard's Black Tentacles, Wall of Thorns, Sickening Radiance, Stinking Cloud and Insect Plague, checking which the PHB already rolls. A prompt on the caster's own turn for Flaming Sphere, Call Lightning and Aura of Vitality | A `marks.js` row with `keep` until used, the `ROWS` table in `turn-prompts.js` | Opus 5.5, medium |
+| 1.0.12 | Countercharm and Stroke of Luck | Countercharm: reroll with Advantage on a failed save against Charmed or Frightened, whose cause is hard to read from the card. Stroke of Luck (rogue 20): a failed d20 test becomes a 20 | Reaction engine and `rerollD20()`, the roll modifier engine | Sonnet 5.5, high |
+| 1.1.0 | Inspiration on GM-requested rolls | A player can only spend Heroic Inspiration from the chat card | `askGM()`, `heroic-inspiration.js` | Opus 5.5, medium |
+
+**Waiting for movement tracking:** opportunity attack prompts, Polearm Master, Sentinel, and area spells on entering mid-move. **Not now (owner, 2026-11-20):** automatic cover, opportunity attacks, ammunition recovery and the searchable status list.
+
 ## Parked: fits, not scheduled
 
 | Candidate | What is missing | Fits |
 |---|---|---|
-| Countercharm (bard 7) | Reroll with advantage on a failed save against Charmed or Frightened | Reaction engine and `rerollD20()`. The save's cause is hard to read from the card |
 | Silvery Barbs | Not in any pack | Reaction engine, a keep-the-lower `rerollD20()` |
 | Armor of Agathys, Fire Shield | The retaliation damage is a sheet activity nobody remembers | A reminder button for the target's owner on a melee hit. Armor of Agathys has no effect to detect |
 | Mirror Image | The d6 for each duplicate is rolled by hand | Same target-side button as Shield |
-| Stroke of Luck (rogue 20) | Turning the failed roll into a 20 | Roll modifier engine. Level 20 only |
 | Other smite spells in the smite picker | Searing and Wrathful Smite roll as separate cards | `divine-smite.js` |
 | Eldritch Hex | Description only | Advantage engine, low value |
-| Area spells on entering mid-move | Save when a creature walks into the area | The 0.10.0 prompt system plus movement tracking |
+| Area spells on entering mid-move | Save when a creature walks into the area | The 0.10.0 prompt system plus movement tracking, shared with opportunity attacks |
+| Opportunity attacks, Polearm Master, Sentinel | Nobody is told when a creature leaves or enters a reach | Movement tracking. Large, so a minor version of its own. Not now (owner, 2026-11-20) |
+| Automatic cover | Half and three-quarters cover from walls and tokens are applied by hand | dnd5e 6 has cover statuses. Reading wall and token lines is the hard part, and other modules may already do it. Not now (owner, 2026-11-20) |
+| Ammunition recovery after combat | Half the spent ammunition comes back by hand | Combat end hook, item quantity. Not now (owner, 2026-11-20) |
+| Searchable status list | A condition is found by scanning the token HUD's grid of icons | See Ideas below. Not now (owner, 2026-11-20) |
 | 2014 variants | Per ability, as CLAUDE.md already says | |
 
 ## Ideas, not decided
 
 The owner's ideas from 2026-11-11. They're on the roadmap but have no release yet.
 
-- **Status conditions in the right-click menu.** Rework the token's right-click status list so a condition can be found by searching instead of scanning the grid of icons. Check first what Foundry v14 and dnd5e 6 draw there, and whether another installed module already adds a search.
+- **Status conditions in the right-click menu.** Was scheduled for 1.1, then left out by the owner (2026-11-20). Rework the token's right-click status list so a condition can be found by searching instead of scanning the grid of icons. Check first what Foundry v14 and dnd5e 6 draw there, and whether another installed module already adds a search.
 - **Removing areas that are no longer needed.** Built: concentration areas in 0.10.2, instant areas in 1.0.0 (How and Why 7zm). Delete a spell's placed region when its concentration ends, and give an easy way to clear an area like Fireball's once it has been rolled. dnd5e 6.0.x places the region with `flags.dnd5e.activity`, `item` and `origin` but no `dependentOn`, so ending concentration leaves it on the map. Its own concentration cleanup (`getDependents()`) only covers documents linked that way.
 
 ## Decisions the owner made (2026-11-10)

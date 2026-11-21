@@ -17,6 +17,7 @@ import { savageAttacker } from "./roll-mods/modifiers/savage-attacker.js";
 import { peerlessSkill } from "./roll-mods/modifiers/peerless-skill.js";
 import { precisionAttack } from "./roll-mods/modifiers/precision-attack.js";
 import { indomitable } from "./roll-mods/modifiers/indomitable.js";
+import { maneuver, ambush, tacticalAssessment, commandingPresence, initManeuvers } from "./roll-mods/modifiers/maneuvers.js";
 import { heroicInspiration } from "./roll-mods/modifiers/heroic-inspiration.js";
 import { graze, topple, cleave, slow, push, sap, vex, nick, initMasteryNotes } from "./roll-mods/modifiers/weapon-masteries.js";
 import { registerReaction } from "./roll-mods/reactions.js";
@@ -47,14 +48,14 @@ import { instantArea, initInstantAreas } from "./roll-mods/instant-areas.js";
 
 /** Roll modifiers. Buttons appear in this order. */
 const MODIFIERS = [
-  bardicInspiration, tacticalMind,
+  bardicInspiration, tacticalMind, ambush, tacticalAssessment, commandingPresence,
   // Rerolls come after the d20 bonuses, so the bonuses can be added first
   peerlessSkill, precisionAttack, indomitable, heroicInspiration, recklessLate, studiedAttacks,
   // Masteries come after the bonuses, so a Graze waits until the attack has had its chance to hit
   nick, graze, topple, cleave, slow, push, sap, vex, repellingBlast,
   // Savage Attacker and Piercer reroll the weapon's own dice, so they come before the add-ons
   savageAttacker, piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical,
-  sneakAttack, cunningStrike, brutalStrike, stunningStrike, divineSmite, eldritchSmite, huntersMark, hex,
+  sneakAttack, cunningStrike, brutalStrike, stunningStrike, maneuver, divineSmite, eldritchSmite, huntersMark, hex,
   colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, combatOffense,
   chromaticOrb, multiRay, heatMetal, firearmReload, firearmReloadCard, instantArea
 ];
@@ -78,6 +79,7 @@ Hooks.once("init", () => {
   initDeclaredReactions();
   initAimedAttacks();
   initStunningStrike();
+  initManeuvers();
   initFirearmReload();
   initAdvantage();
   initDamageDice();

@@ -1450,6 +1450,217 @@ canvas.scene = null;
   delete game.dice3d;
 }
 
+/* ---------- 15. aura markers on a party spread over several scenes (1.0.3) ---------- */
+{
+  const grid = { isGridless: false, size: 100, distance: 5, units: "ft", getCenterPoint: p => p, measurePath: () => ({ distance: 0 }) };
+  const writes = { create: 0, delete: 0 };
+  const markerActor = (id, name) => {
+    const actor = makeActor(id, name);
+    actor.createEmbeddedDocuments = async (type, list) => {
+      await tick(5);
+      writes.create += list.length;
+      for (const data of list) actor.effects.push(flagged({ id: `e${writes.create}`, ...data }));
+    };
+    // Like the server: deleting an id that is already gone throws
+    actor.deleteEmbeddedDocuments = async (type, ids) => {
+      await tick(5);
+      for (const id of ids) if (!actor.effects.some(effect => effect.id === id)) throw new Error(`ActiveEffect "${id}" does not exist!`);
+      writes.delete += ids.length;
+      actor.effects = actor.effects.filter(effect => !ids.includes(effect.id));
+    };
+    return actor;
+  };
+  const deja = markerActor("deja", "Deja");
+  const paladin = markerActor("pal", "Aldric");
+  paladin.system.abilities.cha = { mod: 3 };
+  makeItem(paladin, "aura-of-protection");
+  const sceneOf = id => ({ id, grid, tokens: [] });
+  const place = (scene, actor) => scene.tokens.push({ id: `${scene.id}-${actor.id}`, actorLink: true, actorId: actor.id, actor, disposition: 1,
+    parent: scene, _source: {}, getOccupiedGridSpaceOffsets: () => [{ i: 0, j: 0 }] });
+  const [sa, sb, sc] = ["sa", "sb", "sc"].map(sceneOf);
+  for (const scene of [sa, sb, sc]) place(scene, deja);
+  const savedScenes = game.scenes;
+  game.scenes = Object.assign([sb, sc, sa], { get: id => [sa, sb, sc].find(s => s.id === id), active: null });
+  const refreshAll = async () => { Hooks.callAll("updateSetting", { key: `${MODULE_ID}.auraMarker` }); await tick(400); };
+  const before = errors.length;
+
+  deja.effects = [flagged({ id: "old", flags: { [MODULE_ID]: { auraMarker: true, auraKind: "protection", auraKey: "x" } } })];
+  await refreshAll();
+  check("a stale marker on an actor standing on three scenes is deleted once, with no error",
+    writes.delete === 1 && deja.effects.length === 0 && errors.length === before, errors.slice(before).join(" | "));
+
+  place(sa, paladin);
+  game.scenes.active = sa;
+  writes.create = writes.delete = 0;
+  await refreshAll();
+  await refreshAll();
+  const kept = deja.effects.filter(effect => effect.getFlag(MODULE_ID, "auraMarker"));
+  check("the active scene decides: scenes with no paladin leave its marker alone",
+    kept.length === 1 && writes.create === 2 && writes.delete === 0 && errors.length === before, JSON.stringify(writes));
+
+  game.scenes.active = sb;
+  writes.create = writes.delete = 0;
+  Hooks.callAll("updateScene", sb, { active: true });
+  await tick(400);
+  check("a new active scene with no paladin takes the marker off",
+    deja.effects.length === 0 && writes.delete === 1 && errors.length === before, JSON.stringify(writes));
+  game.scenes = savedScenes;
+}
+
+/* ---------- 16. Nick's extra attack button (1.0.4) ---------- */
+{
+  const { nick } = await load("scripts/roll-mods/modifiers/weapon-masteries.js");
+  const light = id => ({ id, name: id, type: "weapon", uuid: `Item.${id}`, system: {
+    equipped: true, properties: new Set(["lgt"]), attackModes: [{ value: "offhand" }], activities: [{ type: "attack" }] } });
+  const scimitar = light("scim");
+  const dagger = light("dag");
+  const fighter = makeActor("nickfighter", "Nick Fighter");
+  fighter.items = [scimitar, dagger];
+  const nickCard = (id, flags = {}) => {
+    const m = makeMessage({ id, type: "attack", speaker: { actor: "nickfighter" }, system: { mastery: "nick" }, flags });
+    m.getAssociatedItem = () => scimitar;
+    return m;
+  };
+  check("Nick is a button while another equipped Light weapon is free", nick.findSource(fighter, { message: nickCard("n1") })?.passive !== true);
+  check("Nick is only a reminder on the extra attack itself",
+    nick.findSource(fighter, { message: nickCard("n2", { [MODULE_ID]: { nick: true } }) })?.passive === true);
+  dagger.system.equipped = false;
+  check("Nick is only a reminder with no other equipped Light weapon", nick.findSource(fighter, { message: nickCard("n3") })?.passive === true);
+  dagger.system.equipped = true;
+}
+
+/* ---------- 17. Battle Master maneuvers (1.0.5) ---------- */
+{
+  const { maneuver, ambush, tacticalAssessment } = await load("scripts/roll-mods/modifiers/maneuvers.js");
+  const { addMarkReasons } = await load("scripts/roll-mods/marks.js");
+  const fighter = makeActor("bm", "Battle Master");
+  fighter.system.scale = { "battle-master": { superiority: { die: "d8", formula: "4d8" } } };
+  const spentCalls = [];
+  const dice = makeItem(fighter, "combat-superiority", { uses: { value: 2, spent: 2, max: 4 } });
+  dice.update = async data => { spentCalls.push(data); };
+  const save = (ability, dc) => ({ type: "save", save: { ability: new Set([ability]), dc: { value: dc } }, applicableEffects: [] });
+  makeItem(fighter, "trip-attack", { activities: [save("str", 15)] });
+  const distracting = makeItem(fighter, "distracting-strike", { activities: [{ type: "damage" }] });
+  makeItem(fighter, "sweeping-attack", { activities: [{ type: "damage" }] });
+  const goading = makeItem(fighter, "goading-attack", { activities: [save("wis", 15)] });
+  goading.documentName = "Item";
+  docs.set(goading.uuid, goading);
+  makeItem(fighter, "ambush");
+  makeItem(fighter, "tactical-assessment");
+
+  const goblinM = makeActor("gobm", "Goblin");
+  goblinM.system.attributes.ac = { value: 12 };
+  goblinM.system.traits.size = "sm";
+  const toggled = [];
+  goblinM.toggleStatusEffect = async (id, { active }) => { toggled.push({ id, active }); };
+  goblinM.rollSavingThrow = async () => [{ total: 5 }];
+  const orc = makeActor("orcm", "Orc");
+  orc.system.attributes.ac = { value: 14 };
+  const tok = (id, actor) => { const t = { documentName: "Token", id, uuid: `Scene.sm.Token.${id}`, name: actor.name, actor }; docs.set(t.uuid, t); return t; };
+  const gobToken = tok("gobm", goblinM);
+  const orcToken = tok("orcm", orc);
+  const fighterToken = tok("bm", fighter);
+
+  const weapon = { type: "weapon", name: "Longsword", system: { type: { value: "martialM" }, properties: new Set() } };
+  const attackRoll = new D20Roll("1d20", {}, {});
+  attackRoll._total = 15;
+  const attackMsg = makeMessage({ id: "mnvatk", type: "attack", rolls: [attackRoll], speaker: { actor: "bm" }, system: { mode: "oneHanded" } });
+  const usage = makeMessage({ id: "mnvuse", type: "usage", speaker: { actor: "bm" } });
+  usage.getAssociatedRolls = kind => (kind === "attack" ? [attackMsg] : []);
+  const hitMsg = () => {
+    const m = makeMessage({
+      id: `mnvdmg${++itemCount}`, type: "damage", rolls: [new DamageRoll("1d8", {}, { type: "slashing" })],
+      speaker: { actor: "bm" }, author: player, system: { targets: [{ token: gobToken.uuid, actor: goblinM.uuid }] }
+    });
+    m.getAssociatedItem = () => weapon;
+    m.getOriginatingMessage = () => usage;
+    return m;
+  };
+
+  const hit = hitMsg();
+  check("Maneuver shows under a Battle Master's weapon hit with dice left", maneuver.findSource(fighter, { message: hit })?.uses === 2);
+  attackMsg.flags[MODULE_ID] = { used: [{ id: "precisionAttack" }] };
+  check("Maneuver hides once Precision Attack was used on the attack (one per attack)", maneuver.findSource(fighter, { message: hit }) === null);
+  attackMsg.flags[MODULE_ID] = {};
+  dice.system.uses.value = 0;
+  check("Maneuver hides with no dice and no Relentless", maneuver.findSource(fighter, { message: hit }) === null);
+  makeItem(fighter, "relentless");
+  check("Relentless keeps the button with no dice left", !!maneuver.findSource(fighter, { message: hit }));
+  dice.system.uses.value = 2;
+
+  // pickOption's Relentless box
+  api.DialogV2.wait = answer("trip");
+  const pickedBox = await pickOption({ title: "M", icon: "fa-x", options: [{ value: "trip", label: "Trip" }], confirm: "Go", checkbox: { label: "R", checked: true, locked: true } });
+  check("pickOption with a locked box returns the value and the box's state", pickedBox?.value === "trip" && pickedBox.checked === true, JSON.stringify(pickedBox));
+  api.DialogV2.wait = realWait;
+
+  // GM side: automatic saves
+  const tripEntry = { id: "maneuver", maneuver: "trip", formula: "1d8", name: "trip-attack" };
+  const tripHit = hitMsg();
+  tripHit.flags[MODULE_ID] = { used: [{ ...tripEntry }] };
+  check("maneuverSave refuses while its setting is off", (await ask("maneuverSave", { messageId: tripHit.id, target: gobToken.uuid })) === false);
+  await game.settings.set(MODULE_ID, "maneuverAutoSaves", true);
+  fighter.testUserPermission = () => false;
+  check("maneuverSave refuses a user who doesn't own the fighter", (await ask("maneuverSave", { messageId: tripHit.id, target: gobToken.uuid })) === false);
+  fighter.testUserPermission = () => true;
+  check("maneuverSave refuses a creature that isn't the hit's target", (await ask("maneuverSave", { messageId: tripHit.id, target: orcToken.uuid })) === false);
+  const tripResult = await ask("maneuverSave", { messageId: tripHit.id, target: gobToken.uuid });
+  check("maneuverSave rolls the save and knocks a failed creature Prone",
+    tripResult === true && toggled.some(t => t.id === "prone" && t.active) && getProperty(tripHit.flags, `${MODULE_ID}.used`)[0].result === "prone",
+    JSON.stringify({ tripResult, toggled, used: getProperty(tripHit.flags, `${MODULE_ID}.used`) }));
+  check("maneuverSave refuses a second request for the same maneuver", (await ask("maneuverSave", { messageId: tripHit.id, target: gobToken.uuid })) === false);
+  await game.settings.set(MODULE_ID, "maneuverAutoSaves", false);
+
+  // Distracting Strike's mark
+  const distractHit = hitMsg();
+  distractHit.flags[MODULE_ID] = { used: [{ id: "maneuver", maneuver: "distracting", formula: "1d8" }] };
+  const before = created.length;
+  await ask("maneuverMark", { messageId: distractHit.id, target: gobToken.uuid });
+  const placed = created.slice(before).map(c => c.effect).find(Boolean);
+  check("maneuverMark places a Distracting Strike mark on the target",
+    placed?.flags?.[MODULE_ID]?.mark === "distractingStrike" && placed.system?.origin?.item === distracting.uuid, JSON.stringify(placed));
+  check("maneuverMark refuses without an open entry", (await ask("maneuverMark", { messageId: hitMsg().id, target: gobToken.uuid })) === false);
+
+  // Sweeping Attack on the GM's side
+  const swept = [];
+  DamageRoll.toMessage = async (rolls, data) => { swept.push(data); };
+  const sweepHit = hitMsg();
+  sweepHit.flags[MODULE_ID] = { used: [{ id: "maneuver", maneuver: "sweeping", formula: "1d12" }] };
+  check("maneuverSweep refuses a die that isn't the fighter's", (await ask("maneuverSweep", { messageId: sweepHit.id, target: orcToken.uuid })) === false && !swept.length);
+  sweepHit.flags[MODULE_ID].used[0].formula = "1d8";
+  check("maneuverSweep refuses the first target as the second creature", (await ask("maneuverSweep", { messageId: sweepHit.id, target: gobToken.uuid })) === false);
+  await ask("maneuverSweep", { messageId: sweepHit.id, target: orcToken.uuid });
+  check("maneuverSweep posts damage for a second creature the attack total would hit",
+    swept.length === 1 && swept[0].type === "damage" && swept[0].system.targets[0]?.token === orcToken.uuid
+      && getProperty(sweepHit.flags, `${MODULE_ID}.used`)[0].result === "swept", JSON.stringify(swept));
+  const missHit = hitMsg();
+  missHit.flags[MODULE_ID] = { used: [{ id: "maneuver", maneuver: "sweeping", formula: "1d8" }] };
+  orc.system.attributes.ac.value = 20;
+  await ask("maneuverSweep", { messageId: missHit.id, target: orcToken.uuid });
+  check("maneuverSweep deals nothing when the attack total misses the second creature",
+    swept.length === 1 && getProperty(missHit.flags, `${MODULE_ID}.used`)[0].result === "sweepMissed");
+  delete DamageRoll.toMessage;
+
+  // Goading Attack: Disadvantage on the goaded creature's attacks against anyone but the fighter
+  const goaded = flagged({
+    uuid: "Actor.gobm.ActiveEffect.goad", disabled: false, active: true, statuses: new Set(),
+    flags: { [MODULE_ID]: { mark: "goadingAttack" } }, system: { origin: { item: goading.uuid } }
+  });
+  goblinM.effects = [goaded];
+  const vsFighter = addMarkReasons([], goblinM, fighterToken, "attack");
+  const vsOrc = addMarkReasons([], goblinM, orcToken, "attack");
+  check("Goading Attack leaves attacks against the fighter alone", !vsFighter.some(r => r.key === "goadingAttack"), JSON.stringify(vsFighter));
+  check("Goading Attack gives Disadvantage against anyone else", vsOrc.some(r => r.key === "goadingAttack" && r.mode === -1), JSON.stringify(vsOrc));
+  goblinM.effects = [];
+
+  // Ambush and Tactical Assessment
+  const checkMsg = (skill, type = "ability") => makeMessage({ id: `mnvchk${++itemCount}`, type: "check", rolls: [new D20Roll("1d20")], speaker: { actor: "bm" }, system: { skill, type } });
+  check("Ambush shows on a Stealth check", !!ambush.findSource(fighter, { message: checkMsg("ste"), roll: new D20Roll("1d20") }));
+  check("Ambush shows on an Initiative roll", !!ambush.findSource(fighter, { message: checkMsg(null, "initiative"), roll: new D20Roll("1d20") }));
+  check("Ambush hides on an Athletics check", ambush.findSource(fighter, { message: checkMsg("ath"), roll: new D20Roll("1d20") }) === null);
+  check("Tactical Assessment shows on an Insight check", !!tacticalAssessment.findSource(fighter, { message: checkMsg("ins"), roll: new D20Roll("1d20") }));
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

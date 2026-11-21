@@ -1,7 +1,7 @@
 import { MODULE_ID, I18N } from "./constants.js";
 import { forgetSettings } from "./util.js";
 import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES } from "./roll-mods/advantage.js";
-import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES } from "./roll-mods/marks.js";
+import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES } from "./roll-mods/marks.js";
 import { TURN_PROMPTS } from "./roll-mods/turn-prompts.js";
 import { DROP_PROMPTS } from "./roll-mods/damage-prompts.js";
 import { registerSettingsMenu } from "./settings-menu.js";
@@ -13,7 +13,7 @@ export const GROUPS = [
   { id: "barbarian", keys: ["brutalStrikeEnabled"] },
   { id: "bard", keys: ["bardicEnabled", "bardicEffectNames", "peerlessSkillEnabled", "cuttingWordsEnabled", "combatInspirationEnabled"] },
   { id: "clericDruid", keys: ["divineStrikeEnabled", "primalStrikeEnabled", "potentSpellcastingEnabled"] },
-  { id: "fighter", keys: ["tacticalMindEnabled", "indomitableEnabled", "precisionAttackEnabled"] },
+  { id: "fighter", keys: ["tacticalMindEnabled", "indomitableEnabled", "precisionAttackEnabled", "maneuversEnabled", "maneuverAutoSaves", "maneuverChecksEnabled"] },
   { id: "monk", keys: ["stunningStrikeEnabled", "stunningStrikeAutoSaves"] },
   { id: "paladin", keys: ["divineSmiteEnabled", "auraOfProtection", "auraOfCourage", "auraMarker"] },
   { id: "ranger", keys: ["huntersMarkEnabled", "colossusSlayerEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled"] },
@@ -49,6 +49,8 @@ export function registerSettings() {
     "colossusSlayerEnabled", "savageAttackerEnabled", "brutalStrikeEnabled", "stunningStrikeEnabled"
   ]);
   toggles(["stunningStrikeAutoSaves"], false);
+  toggles(["maneuversEnabled", "maneuverChecksEnabled"]);
+  toggles(["maneuverAutoSaves"], false);
   toggles([
     "eldritchSmiteEnabled", "repellingBlastEnabled", "divineStrikeEnabled", "primalStrikeEnabled",
     "dreadfulStrikesEnabled", "dreadAmbusherEnabled", "potentSpellcastingEnabled", "greatWeaponFightingEnabled",
@@ -121,7 +123,8 @@ export const ADDED_CHOICES = [
   { flag: "aimedRulesAdded", setting: "conditionRules", keys: AIMED_RULES },
   { flag: "brutalRulesAdded", setting: "conditionRules", keys: BRUTAL_RULES },
   { flag: "stunningRulesAdded", setting: "conditionRules", keys: STUNNING_RULES },
-  { flag: "criticalRulesAdded", setting: "conditionRules", keys: CRITICAL_RULES }
+  { flag: "criticalRulesAdded", setting: "conditionRules", keys: CRITICAL_RULES },
+  { flag: "maneuverRulesAdded", setting: "conditionRules", keys: MANEUVER_RULES }
 ];
 
 /** Run on "ready" by the active GM. Each batch's flag stops a repeat, so a later untick sticks. */

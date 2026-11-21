@@ -140,8 +140,25 @@ async function syncMarker(actor, wanted) {
     if (!keep) create.push(data);
     else if (keep.getFlag(MODULE_ID, "auraKey") !== data.flags[MODULE_ID].auraKey) await keep.update(data);
   }
-  if (remove.length) await actor.deleteEmbeddedDocuments("ActiveEffect", remove);
+  await deleteMarkers(actor, remove);
   if (create.length) await actor.createEmbeddedDocuments("ActiveEffect", create);
+}
+
+/** Delete markers by id, skipping any someone else already deleted. */
+async function deleteMarkers(actor, ids) {
+  const present = ids.filter(id => actor.effects.has?.(id) ?? actor.effects.some(effect => effect.id === id));
+  if (present.length) await actor.deleteEmbeddedDocuments("ActiveEffect", present);
+}
+
+function standsOn(scene, actor) {
+  return !!scene?.tokens.some(token => token.actorLink && token.actorId === actor.id);
+}
+
+/** The one scene that decides an actor's markers: its token's, else the active scene, else the first it stands on. */
+function homeScene(actor) {
+  if (actor.isToken) return actor.token?.parent ?? null;
+  if (standsOn(game.scenes.active, actor)) return game.scenes.active;
+  return game.scenes.find(scene => standsOn(scene, actor)) ?? null;
 }
 
 /** Bring a scene's markers up to date. `extra` holds linked actors that just lost a token here. */
@@ -151,10 +168,10 @@ async function refreshScene(scene, extra = []) {
   const actors = new Set(scene.tokens.map(token => token.actor).filter(Boolean));
   for (const actor of extra) if (actor) actors.add(actor);
   for (const actor of actors) {
-    // A linked actor that left this scene may still stand in an aura on another one
-    const gone = !actor.isToken && !scene.tokens.some(token => token.actor === actor);
-    if (gone && game.scenes.some(other => other !== scene && other.tokens.some(token => token.actorLink && token.actorId === actor.id))) {
-      scheduleActor(actor);
+    // A linked actor on several scenes is synced only by its home scene, so scenes never fight over it
+    const home = homeScene(actor);
+    if (home && home.id !== scene.id) {
+      if (extra.includes(actor)) schedule(home);
       continue;
     }
     try {
@@ -172,8 +189,13 @@ async function refreshScene(scene, extra = []) {
 /** One debounced refresh per scene, plus the actors waiting to be cleared. */
 const pending = new Map();
 
-/** The refresh running for each scene, so two never overlap and both create a marker. */
-const running = new Map();
+/** Every marker write, for all scenes, runs one after another, since one actor can stand on several scenes. */
+let queue = Promise.resolve();
+
+function enqueue(task, failed) {
+  queue = queue.then(task).catch(err => console.error(`${MODULE_ID} | ${failed}`, err));
+  return queue;
+}
 
 /** Refresh a scene a moment from now. A dragged token sends several updates, which become one refresh. */
 function schedule(scene, extra = null) {
@@ -184,10 +206,7 @@ function schedule(scene, extra = null) {
     entry.run = foundry.utils.debounce(() => {
       const actors = [...entry.actors];
       entry.actors.clear();
-      const before = running.get(scene.id) ?? Promise.resolve();
-      const next = before.then(() => refreshScene(game.scenes.get(scene.id) ?? scene, actors))
-        .catch(err => console.error(`${MODULE_ID} | aura markers failed`, err));
-      running.set(scene.id, next);
+      enqueue(() => refreshScene(game.scenes.get(scene.id) ?? scene, actors), "aura markers failed");
     }, 150);
     pending.set(scene.id, entry);
   }
@@ -213,8 +232,7 @@ async function clearOrphans() {
   for (const actor of game.actors) {
     const markers = markerEffects(actor);
     if (!markers.length) continue;
-    const placed = game.scenes.some(scene => scene.tokens.some(token => token.actorLink && token.actorId === actor.id));
-    if (!placed) await actor.deleteEmbeddedDocuments("ActiveEffect", markers.map(effect => effect.id));
+    if (!game.scenes.some(scene => standsOn(scene, actor))) await deleteMarkers(actor, markers.map(effect => effect.id));
   }
 }
 
@@ -345,14 +363,18 @@ function onSettingChange(changed) {
   if (!SETTING_KEYS.has(changed.key) || !isMarkerGM()) return;
   scheduleAll();
   // Turned off: also clear actors that have no token anywhere
-  if (!markersOn()) clearOrphans().catch(err => console.error(`${MODULE_ID} | clearing aura markers failed`, err));
+  if (!markersOn()) enqueue(clearOrphans, "clearing aura markers failed");
 }
 
 export function initAuraMarker() {
   Hooks.once("ready", () => {
     if (!isMarkerGM()) return;
     scheduleAll();
-    clearOrphans().catch(err => console.error(`${MODULE_ID} | clearing old aura markers failed`, err));
+    enqueue(clearOrphans, "clearing old aura markers failed");
+  });
+  // The active scene is a linked actor's home, so a new one moves markers
+  Hooks.on("updateScene", (scene, changes) => {
+    if (isMarkerGM() && "active" in changes) scheduleAll();
   });
   // The GM opening a scene, or a new active GM taking over
   Hooks.on("canvasReady", canvas => schedule(canvas.scene));

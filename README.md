@@ -229,6 +229,19 @@ While the sheet's inspiration star is on, a button under any d20 roll rerolls th
 
 Settings: *Precision Attack Button*, *Indomitable Button*, *Heroic Inspiration Button*.
 
+### Battle Master maneuvers (2024 rules)
+
+A Maneuver button under a Battle Master's weapon hit lists the maneuvers they know that add the Superiority Die: Disarming, Distracting, Goading, Maneuvering, Menacing, Pushing, Sweeping and Trip, plus Lunging, Feinting and Riposte for when you used them. Picking one adds the die to the hit and spends it, one maneuver per attack.
+
+- Trip, Menacing, Goading, Pushing and Disarming post their save card. When the target fails, the GM's Foundry applies Prone, Frightened or Goaded, or pushes it 15 feet.
+- Distracting Strike gives the next attack against the target by someone else Advantage. A Goaded creature has Disadvantage on attacks against anyone but you.
+- Sweeping Attack deals the die to a second creature you target, if the attack total would hit it.
+- Relentless shows as a box in the list, for its free d8 once per turn.
+
+Ambush, Tactical Assessment and Commanding Presence get a button under the checks they cover. On an Initiative roll, Ambush also raises your place in the combat tracker.
+
+Settings: *Battle Master Maneuvers Button*, *Maneuvers: Roll Saves Automatically*, *Ambush, Tactical Assessment and Commanding Presence Buttons*.
+
 ### Sneak Attack
 
 A button under Finesse or Ranged weapon damage adds your Sneak Attack dice, doubled on a Critical Hit. Once per turn in a combat your character is in, with no limit outside combat. Hidden when the attack had Disadvantage or missed a known AC. Whether an ally is next to the target is up to you. The Player's Handbook 3.0.0 feature's per-turn use is marked spent too.

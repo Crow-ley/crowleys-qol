@@ -35,7 +35,10 @@ export const MARKS = [
   { key: "stunningStrike", identifier: "stunning-strike", activities: ["Xto99a8Zt46VLwaR"], flagOnly: true, on: "target", mode: ADVANTAGE, once: true, keep: true },
   // flagOnly, since the PHB Crushed effect sits on the feat's owner
   { key: "crusher", identifier: "crusher", id: "phbftCrusher0000", flagOnly: true, on: "target", mode: ADVANTAGE },
-  { key: "slasher", identifier: "slasher", id: "phbftSlasher0000", flagOnly: true, on: "self", mode: DISADVANTAGE }
+  { key: "slasher", identifier: "slasher", id: "phbftSlasher0000", flagOnly: true, on: "self", mode: DISADVANTAGE },
+  // Battle Master maneuvers (maneuvers.js). notVs: not against the fighter who placed it
+  { key: "distractingStrike", identifier: "distracting-strike", id: "phbmnvDistractin", on: "target", mode: ADVANTAGE, once: true, others: true },
+  { key: "goadingAttack", identifier: "goading-attack", id: "phbmnvGoadingAtt", on: "self", mode: DISADVANTAGE, notVs: true }
 ];
 
 // Condition Rules keys by the release that added them. settings.js ticks each batch once.
@@ -44,8 +47,9 @@ export const AIMED_RULES = ["reckless", "steadyAim", "studiedAttacks"];
 export const BRUTAL_RULES = ["staggeringBlow", "sunderingBlow"];
 export const STUNNING_RULES = ["stunningStrike"];
 export const CRITICAL_RULES = ["crusher", "slasher"];
+export const MANEUVER_RULES = ["distractingStrike", "goadingAttack"];
 export const MARK_RULES = MARKS.map(mark => mark.key)
-  .filter(key => ![...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES, ...CRITICAL_RULES].includes(key));
+  .filter(key => ![...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES, ...CRITICAL_RULES, ...MANEUVER_RULES].includes(key));
 
 /** Does the next attack use this mark up? Protection lasts a round in 2024 and one attack in 2014. */
 function usedUpBy(mark) {
@@ -157,6 +161,8 @@ export function addMarkReasons(reasons, actor, target, kind) {
     if (mark.noInvisible) outlined.self = spellName(effect);
     if (mark.on !== "self" || !fits(mark)) continue;
     if (mark.vsTarget && !aimedAt(effect, target)) continue;
+    // Goading Attack: only attacks against someone other than the fighter, so a known target is needed
+    if (mark.notVs && (!target?.actor || usedBy(effect)?.uuid === target.actor.uuid)) continue;
     const reason = { key: mark.key, mode: mark.mode, who: "mark", spell: spellName(effect) };
     if (mark.vsTarget) Object.assign(reason, { target: target.name, studied: true });
     const by = usedBy(effect);

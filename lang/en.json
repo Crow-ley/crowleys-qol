@@ -129,7 +129,9 @@
         "SunderingBlow": "Sundering Blow (2024)",
         "StunningStrike": "Stunning Strike (2024)",
         "Crusher": "Crusher",
-        "Slasher": "Slasher"
+        "Slasher": "Slasher",
+        "DistractingStrike": "Distracting Strike (2024)",
+        "GoadingAttack": "Goading Attack (2024)"
       },
       "AutoFailSaves": {
         "Name": "Automatic Strength and Dexterity Save Failures",
@@ -186,6 +188,18 @@
       "StunningStrikeAutoSaves": {
         "Name": "Stunning Strike: Roll Saves Automatically",
         "Hint": "On: the GM's browser rolls the save right away. Off: posts the save card and applies the result when it is rolled."
+      },
+      "ManeuversEnabled": {
+        "Name": "Battle Master Maneuvers Button",
+        "Hint": "2024. A Maneuver button under a Battle Master's weapon hit lists the maneuvers they know that add the Superiority Die. Picking one adds the die to the hit, spends it, and starts the save, push or mark. Relentless offers its free d8 once per turn."
+      },
+      "ManeuverAutoSaves": {
+        "Name": "Maneuvers: Roll Saves Automatically",
+        "Hint": "On: the GM's browser rolls the maneuver's save right away. Off: posts the save card and applies a failure when it is rolled."
+      },
+      "ManeuverChecksEnabled": {
+        "Name": "Ambush, Tactical Assessment and Commanding Presence Buttons",
+        "Hint": "2024. A button under the Stealth, Initiative, History, Investigation, Insight, Intimidation, Performance or Persuasion check of a Battle Master who knows the maneuver. It adds the Superiority Die. On Initiative, Ambush also raises the combat tracker's value."
       },
       "EldritchSmiteEnabled": {
         "Name": "Eldritch Smite Button",
@@ -600,7 +614,13 @@
         "ViewScene": "Handy Haversack: open the scene {scene} to push {target}. Walls are checked on the scene you are viewing."
       },
       "Nick": {
-        "Info": "{name}: the extra attack from the Light property can be made as part of the Attack action instead of a Bonus Action, once per turn."
+        "Info": "{name}: the extra attack from the Light property can be made as part of the Attack action instead of a Bonus Action, once per turn.",
+        "Use": "{name}: target the creature you want to attack, then click to make the Light property's extra attack with another Light weapon, as part of the Attack action. Once per turn.",
+        "Used": "{name}: extra attack with {weapon} against {target}.",
+        "NeedTarget": "{name}: target exactly one creature first.",
+        "AlreadyUsed": "{name} was already used this turn.",
+        "Pick": "Extra attack against {target} with:",
+        "Confirm": "Attack"
       },
       "UndoRequest": "Undo {name} on {target}: the GM's Foundry takes it back, and you can choose again.",
       "GM": {
@@ -649,7 +669,9 @@
         "MarkSteady": "you used {spell} this turn.",
         "MarkStunning": "{target} succeeded on the save against {spell}.",
         "MarkCrusher": "{target} took a Critical Hit from {spell}.",
-        "MarkSlasher": "{by} landed a Critical Hit on you with {spell}."
+        "MarkSlasher": "{by} landed a Critical Hit on you with {spell}.",
+        "MarkDistracting": "{target} was hit by {spell}, so the next attack by someone else has Advantage.",
+        "MarkGoading": "{by} goaded you with {spell}, so your attacks against anyone else have Disadvantage."
       },
       "ProneNear": "{target}: Prone, close",
       "ProneFar": "{target}: Prone, far",
@@ -755,6 +777,59 @@
       "Effect": {
         "stunned": "Stunned",
         "slowed": "Stunning Strike"
+      }
+    },
+    "Maneuvers": {
+      "Title": "Maneuver",
+      "Use": "Maneuver: add a Superiority Die to this hit with one of the maneuvers you know ({uses} left). One maneuver per attack.",
+      "Pick": "Superiority Dice left: {left}. Pick one maneuver:",
+      "Confirm": "Use maneuver",
+      "Relentless": "Relentless: roll a d8 instead, no Superiority Die spent (once per turn)",
+      "NoDice": "{name}: no Superiority Dice left.",
+      "NeedTarget": "{name}: target the creature you hit first.",
+      "NotApplied": "{name}: the die was added, but the effect could not be applied. A GM must be connected, and for a push viewing the scene.",
+      "SweepNeedTarget": "{name}: target the second creature for Sweeping Attack first.",
+      "SweepTooFar": "Sweeping Attack: {target} has to be within 5 feet of {first} and within your reach. Shift-click to use it anyway.",
+      "Used": "{name}: +{formula} = {total} {type} damage on {target}.",
+      "UsedSweep": "{name}: {formula} against {target}.",
+      "UsedRelentless": "Relentless, no die spent.",
+      "CheckUse": "Use {name}: spend a Superiority Die and add it to this check ({uses} left). Shift-click to use Relentless's d8 instead while it's free.",
+      "CheckUsed": "{name}: {formula} added {result}.",
+      "InitiativeNotOwner": "Ambush: the die was added to the roll, but you can't change this combatant's initiative. Ask the GM to update the tracker.",
+      "Detail": {
+        "disarming": "Str save or drop an object",
+        "distracting": "next attack by another has Advantage",
+        "goading": "Wis save or Disadvantage against others",
+        "maneuvering": "an ally moves half its Speed",
+        "menacing": "Wis save or Frightened",
+        "pushing": "Str save or pushed 15 ft",
+        "sweeping": "die to a second creature",
+        "trip": "Str save or Prone",
+        "lunging": "after a Dash, 5 ft straight",
+        "feinting": "after the bonus action feint",
+        "riposte": "the reaction attack"
+      },
+      "Result": {
+        "tooBig": "{target} is larger than Large, so there is no save.",
+        "saved": "{target} succeeded on the save.",
+        "disarmed": "{target} failed the save and drops one object of your choice.",
+        "pushed": "{target} failed the save and was pushed.",
+        "blocked": "{target} failed the save, but a wall stopped the push.",
+        "pushFailed": "{target} failed the save. The push needs the GM viewing the scene, so move it by hand.",
+        "alreadyProne": "{target} failed the save and was already Prone.",
+        "prone": "{target} failed the save and is Prone.",
+        "frightened": "{target} failed the save and is Frightened until the end of your next turn.",
+        "goaded": "{target} failed the save. Until the end of your next turn it has Disadvantage on attacks against anyone but you.",
+        "failed": "{target} failed the save.",
+        "distracted": "The next attack against {target} by someone else has Advantage, until the start of your next turn.",
+        "sweepMissed": "The attack total would miss {target}, so it takes no damage.",
+        "swept": "{target} takes {total} {type} damage."
+      },
+      "Effect": {
+        "distracting": "Distracted",
+        "goading": "Goaded",
+        "menacing": "Menaced",
+        "trip": "Tripped"
       }
     },
     "StrikeDice": {

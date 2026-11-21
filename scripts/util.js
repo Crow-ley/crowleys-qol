@@ -31,16 +31,23 @@ export function escape(text) {
   return foundry.utils.escapeHTML(String(text ?? ""));
 }
 
-/** A single-choice menu in Divine Smite's layout. `intro` is escaped HTML. Returns the value or null. */
-export async function pickOption({ title, icon, intro = "", options, confirm, initial = options[0]?.value }) {
+/**
+ * A single-choice menu in Divine Smite's layout. `intro` is escaped HTML. Returns the value or null.
+ * With `checkbox` ({ label, checked, locked }) it returns { value, checked } instead.
+ */
+export async function pickOption({ title, icon, intro = "", options, confirm, initial = options[0]?.value, checkbox = null }) {
   const rows = options.map(option => `<label class="crowleys-qol-strike">
       <input type="radio" name="pick" value="${escape(option.value)}" ${option.value === initial ? "checked" : ""}>
       <span>${escape(option.label)}</span>
       ${option.detail ? `<span class="crowleys-qol-strike-cost">${escape(option.detail)}</span>` : ""}
     </label>`).join("");
+  const box = checkbox ? `<label class="crowleys-qol-strike">
+      <input type="checkbox" name="extra" ${checkbox.checked ? "checked" : ""} ${checkbox.locked ? "disabled" : ""}>
+      <span>${escape(checkbox.label)}</span>
+    </label>` : "";
   const picked = await foundry.applications.api.DialogV2.wait({
     window: { title, icon: `fa-solid ${icon}` },
-    content: `${intro ? `<p>${intro}</p>` : ""}<div class="crowleys-qol-strikes">${rows}</div>`,
+    content: `${intro ? `<p>${intro}</p>` : ""}<div class="crowleys-qol-strikes">${rows}</div>${box}`,
     rejectClose: false,
     buttons: [
       {
@@ -48,12 +55,19 @@ export async function pickOption({ title, icon, intro = "", options, confirm, in
         label: confirm,
         icon: `fa-solid ${icon}`,
         default: true,
-        callback: (event, button) => button.form.querySelector('input[name="pick"]:checked')?.value ?? null
+        callback: (event, button) => ({
+          value: button.form.querySelector('input[name="pick"]:checked')?.value ?? null,
+          checked: !!button.form.querySelector('input[name="extra"]')?.checked
+        })
       },
       { action: "cancel", label: game.i18n.localize(`${I18N}.Picker.Cancel`) }
     ]
   });
-  return options.find(option => String(option.value) === picked)?.value ?? null;
+  const raw = picked && typeof picked === "object" ? picked.value : picked;
+  const value = options.find(option => String(option.value) === String(raw))?.value ?? null;
+  if (!checkbox) return value;
+  // A locked box keeps the state it was drawn with
+  return value === null ? null : { value, checked: checkbox.locked ? !!checkbox.checked : picked.checked };
 }
 
 /** Wrap a hook handler so an error is logged and never stops the roll that called the hook. */
