@@ -9,7 +9,7 @@ import { breakerReasons } from "./modifiers/mage-slayer.js";
 import { metamagicSaveReasons, distantCovers } from "./modifiers/metamagic.js";
 import { sculptSaveReasons } from "./modifiers/sculpt-spells.js";
 import { damageDiceReasons } from "./damage-dice.js";
-import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, addMarkReasons, useUpMarks, initMarks, aimedAt } from "./marks.js";
+import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, addMarkReasons, useUpMarks, initMarks, aimedAt } from "./marks.js";
 import { declaredOffers, spendOffers } from "./modifiers/declared-reactions.js";
 import { recklessReasons, asksReckless, onRecklessRoll } from "./modifiers/reckless-attack.js";
 import { onStudiedRoll } from "./modifiers/aimed-attacks.js";
@@ -26,7 +26,7 @@ export const CONDITION_RULES = [
   "paralyzed", "petrified", "stunned", "unconscious", "exhaustion", "encumbered",
   "dodging", "hiding", "proneDistance", "autoCrit", "longRange", "nearbyFoe",
   "sharpshooter", "packTactics",
-  ...MARK_RULES, ...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES, ...CRITICAL_RULES, ...MANEUVER_RULES
+  ...MARK_RULES, ...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES, ...CRITICAL_RULES, ...MANEUVER_RULES, ...MOCKERY_RULES
 ];
 
 // Rules added after 0.6.0. settings.js ticks each batch once in worlds with an older saved list.
@@ -889,7 +889,7 @@ function markTooltip(reason) {
   if (reason.part) return text("MarkBonusWhy", { ...values, bonus: signed(reason.part) });
   const named = {
     stunningStrike: "MarkStunning", crusher: "MarkCrusher", slasher: "MarkSlasher", reckless: "MarkReckless", steadyAim: "MarkSteady",
-    distractingStrike: "MarkDistracting", goadingAttack: "MarkGoading"
+    distractingStrike: "MarkDistracting", goadingAttack: "MarkGoading", viciousMockery: "MarkMocked"
   };
   let why;
   if (reason.guard) why = text("Why.MarkGuard", values);

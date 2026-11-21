@@ -204,6 +204,13 @@ In combat, when a creature's turn starts or ends in a spell's effect, the GM and
 - Searing Smite: damage and save at the start of the turn.
 - Heat Metal: Reheat at the start of the caster's turn.
 - Regeneration: heals at the start of the monster's turn while it has at least 1 Hit Point.
+- Cloud of Daggers: damage when a creature ends its turn in the cube.
+- Evard's Black Tentacles and Insect Plague: ends its turn in the area.
+- Wall of Thorns: the Traversal Save when it ends its turn in the wall.
+- Stinking Cloud: starts its turn in the cloud.
+- Flaming Sphere: ends its turn within 5 feet of the sphere.
+- Call Lightning: at the start of the caster's turn, a button posts another bolt's save card. Target the creatures near the point first.
+- Aura of Vitality: at the start of the caster's turn, a button rolls the healing to apply to one creature in the aura.
 - Heroic Warrior (2024 rules): Heroic Inspiration at the start of the turn, with no button.
 
 Area spells count while the caster concentrates. With the 2014 rules, Spirit Guardians, Moonbeam and Cloudkill prompt at the start of the turn. Prompts about a hidden creature go to the GM only. Needs a GM.
@@ -366,11 +373,12 @@ Spell effects:
 - Shining Smite: Advantage on attacks against it.
 - Blur: Disadvantage on attacks against the caster while they concentrate.
 - Protection from Evil and Good: aberrations, celestials, elementals, fey, fiends and undead have Disadvantage attacking the target.
+- Vicious Mockery: Disadvantage on the mocked creature's next attack before the end of its next turn.
 - Heat Metal: Disadvantage on the holder's attacks and ability checks. A save button under the spell's damage applies it on a failed save. *Heat Metal: Roll Saves Automatically* and *Heat Metal: Save When the Damage Is Rolled* automate that, and a failed automatic save gets an "It dropped the object" button.
 
 Whether the attacker can see the target is up to you: click the chip off.
 
-When an update adds rules to *Condition Rules* or *Weapon Mastery Buttons*, the GM's Foundry ticks the new ones once in worlds that saved the list before. Untick any you don't want and they stay off.
+When an update adds rules to *Condition Rules*, *Weapon Mastery Buttons* or *Turn Prompts*, the GM's Foundry ticks the new ones once in worlds that saved the list before. Untick any you don't want and they stay off.
 
 ### Effects from DDB Importer (AC5E flags)
 

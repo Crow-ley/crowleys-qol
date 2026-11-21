@@ -1,8 +1,8 @@
 import { MODULE_ID, I18N } from "./constants.js";
 import { forgetSettings } from "./util.js";
 import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES } from "./roll-mods/advantage.js";
-import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES } from "./roll-mods/marks.js";
-import { TURN_PROMPTS } from "./roll-mods/turn-prompts.js";
+import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES } from "./roll-mods/marks.js";
+import { TURN_PROMPTS, ADDED_TURN_PROMPTS } from "./roll-mods/turn-prompts.js";
 import { DROP_PROMPTS } from "./roll-mods/damage-prompts.js";
 import { METAMAGIC } from "./roll-mods/modifiers/metamagic.js";
 import { registerSettingsMenu } from "./settings-menu.js";
@@ -132,7 +132,9 @@ export const ADDED_CHOICES = [
   { flag: "brutalRulesAdded", setting: "conditionRules", keys: BRUTAL_RULES },
   { flag: "stunningRulesAdded", setting: "conditionRules", keys: STUNNING_RULES },
   { flag: "criticalRulesAdded", setting: "conditionRules", keys: CRITICAL_RULES },
-  { flag: "maneuverRulesAdded", setting: "conditionRules", keys: MANEUVER_RULES }
+  { flag: "maneuverRulesAdded", setting: "conditionRules", keys: MANEUVER_RULES },
+  { flag: "mockeryRulesAdded", setting: "conditionRules", keys: MOCKERY_RULES },
+  { flag: "turnPromptsAdded", setting: "turnPrompts", keys: ADDED_TURN_PROMPTS }
 ];
 
 /** Run on "ready" by the active GM. Each batch's flag stops a repeat, so a later untick sticks. */

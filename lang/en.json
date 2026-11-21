@@ -131,7 +131,8 @@
         "Crusher": "Crusher",
         "Slasher": "Slasher",
         "DistractingStrike": "Distracting Strike (2024)",
-        "GoadingAttack": "Goading Attack (2024)"
+        "GoadingAttack": "Goading Attack (2024)",
+        "ViciousMockery": "Vicious Mockery"
       },
       "AutoFailSaves": {
         "Name": "Automatic Strength and Dexterity Save Failures",
@@ -308,6 +309,14 @@
         "SearingSmite": "Searing Smite",
         "HeatMetal": "Heat Metal (Reheat)",
         "Regeneration": "Regeneration (monsters)",
+        "CloudOfDaggers": "Cloud of Daggers",
+        "BlackTentacles": "Evard's Black Tentacles",
+        "WallOfThorns": "Wall of Thorns",
+        "StinkingCloud": "Stinking Cloud",
+        "InsectPlague": "Insect Plague",
+        "FlamingSphere": "Flaming Sphere",
+        "CallLightning": "Call Lightning (caster's turn)",
+        "AuraOfVitality": "Aura of Vitality (caster's turn)",
         "HeroicWarrior": "Heroic Warrior (2024)"
       },
       "TurnPromptsAutoSaves": {
@@ -743,7 +752,8 @@
         "MarkCrusher": "{target} took a Critical Hit from {spell}.",
         "MarkSlasher": "{by} landed a Critical Hit on you with {spell}.",
         "MarkDistracting": "{target} was hit by {spell}, so the next attack by someone else has Advantage.",
-        "MarkGoading": "{by} goaded you with {spell}, so your attacks against anyone else have Disadvantage."
+        "MarkGoading": "{by} goaded you with {spell}, so your attacks against anyone else have Disadvantage.",
+        "MarkMocked": "{by} hit you with {spell}, so your next attack before the end of your next turn has Disadvantage."
       },
       "ProneNear": "{target}: Prone, close",
       "ProneFar": "{target}: Prone, far",
@@ -1090,7 +1100,11 @@
         "SearedGroup": "{targets} start their turn burning from {caster}'s {spell}. Each takes the fire damage, then makes the Constitution save to end it.",
         "Reheat": "{caster} is still concentrating on {spell}. As a Bonus Action it can deal the damage to {target} again.",
         "Regeneration": "{caster} starts its turn with at least 1 Hit Point. {spell} heals it unless damage it took stops that.",
-        "HeroicWarrior": "Heroic Warrior: {caster} starts its turn with Heroic Inspiration."
+        "HeroicWarrior": "Heroic Warrior: {caster} starts its turn with Heroic Inspiration.",
+        "FlamingSphere": "{target} ends its turn within 5 feet of {caster}'s {spell}.",
+        "FlamingSphereGroup": "{targets} end their turn within 5 feet of {caster}'s {spell}.",
+        "CallLightning": "{caster} is still concentrating on {spell}. As a Magic action it can call down another bolt. Target the creatures within 5 feet of the point first.",
+        "AuraOfVitality": "{caster} starts its turn with {spell} up. It can restore Hit Points to one creature in the aura."
       },
       "Button": {
         "Save": "Post the save",

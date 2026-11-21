@@ -13,8 +13,14 @@ import { turnMembers, movedForward } from "./initiative-groups.js";
 const BUTTON = "crowleys-qol-turn-prompt";
 const HEAT_REHEAT = "YPEmwJHX7g68307N";
 
+// 1.0.11's rows, ticked once in older worlds by migrateSettings()
+export const ADDED_TURN_PROMPTS = [
+  "cloudOfDaggers", "blackTentacles", "wallOfThorns", "stinkingCloud", "insectPlague", "flamingSphere", "callLightning", "auraOfVitality"
+];
+
 export const TURN_PROMPTS = [
-  "spiritGuardians", "moonbeam", "cloudkill", "wallOfFire", "hungerOfHadar", "searingSmite", "heatMetal", "regeneration", "heroicWarrior"
+  "spiritGuardians", "moonbeam", "cloudkill", "wallOfFire", "hungerOfHadar", "searingSmite", "heatMetal", "regeneration",
+  ...ADDED_TURN_PROMPTS, "heroicWarrior"
 ];
 
 // 2014 area spells hit at the start of a turn, 2024 ones at the end
@@ -23,6 +29,7 @@ const START = { modern: "turnStart", legacy: "turnStart" };
 const END = { modern: "turnEnd", legacy: "turnEnd" };
 
 // find: where the creature and caster come from. use: "save" posts the save card, the rest roll damage or healing.
+// trigger: prefer the activity with no activation type, the one the PHB keeps for later turns.
 const ROWS = [
   { key: "spiritGuardians", identifier: "spirit-guardians", find: "emanation", feet: 15, when: IN_AREA, use: "save", text: "InArea" },
   { key: "moonbeam", identifier: "moonbeam", find: "region", when: IN_AREA, use: "save", text: "InArea" },
@@ -32,7 +39,16 @@ const ROWS = [
   { key: "hungerOfHadar", identifier: "hunger-of-hadar", find: "region", when: END, use: "save", text: "InArea" },
   { key: "searingSmite", identifier: "searing-smite", find: "effect", when: START, use: "save", text: "Seared" },
   { key: "heatMetal", identifier: "heat-metal", find: "caster", when: START, use: "reheat", text: "Reheat" },
-  { key: "regeneration", identifier: "regeneration", find: "self", when: START, use: "heal", text: "Regeneration" }
+  { key: "regeneration", identifier: "regeneration", find: "self", when: START, use: "heal", text: "Regeneration" },
+  { key: "cloudOfDaggers", identifier: "cloud-of-daggers", find: "region", when: IN_AREA, use: "damage", text: "InArea" },
+  { key: "blackTentacles", identifier: "black-tentacles", find: "region", when: IN_AREA, use: "save", text: "InArea" },
+  { key: "wallOfThorns", identifier: "wall-of-thorns", find: "region", when: END, use: "save", trigger: true, text: "InArea" },
+  { key: "stinkingCloud", identifier: "stinking-cloud", find: "region", when: START, use: "save", text: "InArea" },
+  { key: "insectPlague", identifier: "insect-plague", find: "region", when: IN_AREA, use: "save", text: "InArea" },
+  { key: "flamingSphere", identifier: "flaming-sphere", find: "summon", feet: 5, when: END, use: "save", text: "FlamingSphere" },
+  // On the caster's own turn, while concentrating
+  { key: "callLightning", identifier: "call-lightning", find: "own", when: START, use: "save", text: "CallLightning" },
+  { key: "auraOfVitality", identifier: "aura-of-vitality", find: "own", when: START, use: "heal", trigger: true, text: "AuraOfVitality" }
 ];
 
 export function initTurnPrompts() {
@@ -75,7 +91,12 @@ export function findSources(row, token, actor) {
   switch (row.find) {
     case "emanation": return inEmanation(row, token);
     case "region": return inRegion(row, token);
+    case "summon": return nearSummon(row, token);
     case "effect": return fromEffect(row, token, actor);
+    case "own": {
+      const held = concentratingOn(actor, row.identifier);
+      return held ? [{ caster: actor, ...held, target: null }] : [];
+    }
     case "caster": {
       const held = concentratingOn(actor, row.identifier);
       return held ? [{ caster: actor, ...held, target: lastTargetOf(held.item) }] : [];
@@ -145,6 +166,24 @@ function inRegion(row, token) {
   return found;
 }
 
+/** Flaming Sphere: near a token dnd5e summoned from the spell, while its caster concentrates on it. */
+function nearSummon(row, token) {
+  const found = [];
+  const seen = new Set();
+  const own = token.actor?.flags?.dnd5e?.summon?.origin;
+  for (const other of token.parent?.tokens ?? []) {
+    const origin = other.actor?.flags?.dnd5e?.summon?.origin;
+    if (other === token || typeof origin !== "string" || origin === own || seen.has(origin)) continue;
+    const item = fromUuidSync(origin, { strict: false });
+    if (identifierOf(item) !== row.identifier) continue;
+    const held = concentratingOn(item.actor, row.identifier);
+    if (held?.item !== item || !withinFeet(other, token, row.feet)) continue;
+    seen.add(origin);
+    found.push({ caster: item.actor, ...held, target: token });
+  }
+  return found;
+}
+
 /** Searing Smite: an effect from the spell on this creature. */
 function fromEffect(row, token, actor) {
   const found = [];
@@ -209,9 +248,10 @@ function lastTargetOf(item) {
 }
 
 // Picked by type, since PHB 2.2.0 and 3.0.0 name and number activities differently
-export function promptActivity(item, use) {
+export function promptActivity(item, use, { trigger = false } = {}) {
   const activities = [...(item?.system?.activities ?? [])];
-  const ofType = type => activities.find(activity => activity.type === type);
+  const ofType = type => (trigger && activities.find(activity => activity.type === type && !activity.activation?.type))
+    || activities.find(activity => activity.type === type);
   switch (use) {
     case "save": return ofType("save") ?? null;
     // 2.2.0 Wall of Fire has no damage activity, so its save rolls the damage
@@ -294,7 +334,7 @@ function listOf(names) {
 }
 
 async function postPrompt(row, { caster, item, scaling, targets }, { combat, at, timing }) {
-  const activity = promptActivity(item, row.use);
+  const activity = promptActivity(item, row.use, row);
   if (!activity) return;
   const uuids = targets.map(target => target.uuid);
   const data = {

@@ -558,7 +558,7 @@ game.combats.length = 0;
 /* ---------- 7. turn prompts (0.10.0) ---------- */
 const { findSources, promptActivity, edgeDistance } = await load("scripts/roll-mods/turn-prompts.js");
 check("turnPrompt GM query registered", queries.includes("turnPrompt"));
-check("turnPrompts default ticks every feature", registry.get(`${MODULE_ID}.turnPrompts`)?.default.length === 9);
+check("turnPrompts default ticks every feature", registry.get(`${MODULE_ID}.turnPrompts`)?.default.length === 17);
 
 // A gridless scene: 100 px squares of 5 ft
 const scene = { grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [], regions: [] };
@@ -2255,6 +2255,141 @@ canvas.scene = null;
   check("Sculpt Spells is off with its setting", !sculptSpells.enabled() && sculptSaveReasons(ally, fromCard(fireballCard)).length === 0 && halfFor(ally) === 0.5);
   await game.settings.set(MODULE_ID, "sculptSpellsEnabled", true);
   api.DialogV2.wait = realWait;
+}
+
+/* ---------- 22. Vicious Mockery and more turn prompts (1.0.11) ---------- */
+{
+  const { addMarkReasons, useUpMarks, markOf } = await load("scripts/roll-mods/marks.js");
+  const { findSources, promptActivity, ADDED_TURN_PROMPTS } = await load("scripts/roll-mods/turn-prompts.js");
+  const { ADDED_CHOICES } = await load("scripts/settings.js");
+
+  check("older worlds get the new turn prompts and the Vicious Mockery rule ticked once",
+    ADDED_CHOICES.some(b => b.setting === "turnPrompts" && b.keys.length === 8 && b.keys.every(k => ADDED_TURN_PROMPTS.includes(k)))
+    && ADDED_CHOICES.some(b => b.setting === "conditionRules" && b.keys.includes("viciousMockery")));
+
+  // Vicious Mockery: the PHB Mocked effect on the target, matched by its source item
+  const bard = makeActor("vm-bard", "Bard");
+  const mockery = makeItem(bard, "vicious-mockery");
+  Object.assign(mockery, { documentName: "Item", name: "Vicious Mockery" });
+  docs.set(mockery.uuid, mockery);
+  const ogre = makeActor("vm-ogre", "Ogre");
+  const deleted = [];
+  const mocked = flagged({
+    uuid: "Actor.vm-ogre.ActiveEffect.mock", disabled: false, active: true, isOwner: true, statuses: new Set(), flags: {},
+    system: { origin: { item: mockery.uuid } }, async delete() { deleted.push(this.uuid); }
+  });
+  ogre.effects = [mocked];
+  check("the Mocked effect is read as the viciousMockery mark", markOf(mocked)?.key === "viciousMockery");
+  const onAttack = addMarkReasons([], ogre, null, "attack");
+  const reason = onAttack.find(r => r.key === "viciousMockery");
+  check("Vicious Mockery gives the mocked creature's attack Disadvantage, used up by it",
+    reason?.mode === -1 && reason.effect === mocked.uuid && reason.by === "Bard", JSON.stringify(onAttack));
+  check("Vicious Mockery leaves checks and saves alone",
+    !addMarkReasons([], ogre, null, "check").length && !addMarkReasons([], ogre, null, "save").length);
+  docs.set(mocked.uuid, mocked);
+  await useUpMarks([mocked.uuid]);
+  check("the attack deletes the Mocked effect", deleted.includes(mocked.uuid));
+  ogre.effects = [];
+
+  // A scene of 5 ft squares, 100 px each
+  const scn = { grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [], regions: [] };
+  const place = (id, actor, x, y, disposition = -1) => {
+    const t = flagged({ uuid: `Scene.s2.Token.${id}`, id, documentName: "Token", name: actor.name, actor, parent: scn, x, y, width: 1, height: 1, disposition, hidden: false, flags: {} });
+    t._source = { x, y, width: 1, height: 1 };
+    scn.tokens.push(t);
+    docs.set(t.uuid, t);
+    return t;
+  };
+  const castSpell = (actor, identifier, activities, level) => {
+    const item = makeItem(actor, identifier, { activities });
+    Object.assign(item, { type: "spell", identifier, name: identifier, documentName: "Item" });
+    item.system.level = level;
+    item.scaledClone = () => ({ system: { activities: { get: id => activities.find(a => a.id === id) } } });
+    for (const activity of activities) Object.assign(activity, { uuid: `${item.uuid}.Activity.${activity.id}`, actor });
+    for (const activity of activities) docs.set(activity.uuid, activity);
+    docs.set(item.uuid, item);
+    return item;
+  };
+  const hold = (actor, ...items) => {
+    actor.items = Object.assign([...items], { get: id => items.find(i => i.id === id) });
+    actor.concentration = { effects: new Set(items.map(item => flagged({ flags: { dnd5e: { item: { id: item.id }, scaling: 0 } } }))) };
+  };
+
+  // Activities: the later-turn one when the PHB keeps the cast one first
+  const thornActs = [{ id: "cw", type: "save", activation: { type: "action" } }, { id: "tv", type: "save", activation: { type: "" } }];
+  const vitalityActs = [{ id: "ca", type: "heal", activation: { type: "action" } }, { id: "st", type: "heal", activation: { type: "" } }];
+  check("Wall of Thorns prompts its Traversal Save, not the Create Wall save", promptActivity({ system: { activities: thornActs } }, "save", { trigger: true })?.id === "tv");
+  check("Aura of Vitality rolls its Start of Turn Heal", promptActivity({ system: { activities: vitalityActs } }, "heal", { trigger: true })?.id === "st");
+  check("rows without trigger keep the first activity of the type", promptActivity({ system: { activities: thornActs } }, "save")?.id === "cw");
+
+  // Region spells
+  const mage = makeActor("vm-mage", "Mage");
+  const imp = makeActor("vm-imp", "Imp");
+  const impToken = place("imp", imp, 0, 0);
+  const tentacles = castSpell(mage, "black-tentacles", [{ id: "bt", type: "save" }], 4);
+  const cloud = castSpell(mage, "stinking-cloud", [{ id: "sv", type: "save" }], 3);
+  hold(mage, tentacles, cloud);
+  scn.regions.push({ flags: { dnd5e: { item: tentacles.uuid } }, tokens: new Set([impToken]), polygons: [] });
+  scn.regions.push({ flags: { dnd5e: { item: cloud.uuid } }, tokens: new Set([impToken]), polygons: [] });
+  check("Evard's Black Tentacles: a creature in its region is found",
+    findSources({ identifier: "black-tentacles", find: "region" }, impToken, imp).some(f => f.item === tentacles));
+  check("Stinking Cloud: a creature in its region is found",
+    findSources({ identifier: "stinking-cloud", find: "region" }, impToken, imp).some(f => f.item === cloud));
+
+  // Flaming Sphere: within 5 ft of the summoned sphere
+  const druid = makeActor("vm-druid", "Druid");
+  place("druid", druid, 900, 900, 1);
+  const sphereSpell = castSpell(druid, "flaming-sphere", [{ id: "sm", type: "summon" }, { id: "fs", type: "save" }], 2);
+  hold(druid, sphereSpell);
+  const sphere = makeActor("vm-sphere", "Flaming Sphere");
+  sphere.flags = { dnd5e: { summon: { origin: sphereSpell.uuid } } };
+  const sphereToken = place("sphere", sphere, 100, 0, 1);
+  const sphereRow = { identifier: "flaming-sphere", find: "summon", feet: 5 };
+  check("Flaming Sphere: a creature within 5 ft of the sphere is found", findSources(sphereRow, impToken, imp).some(f => f.caster === druid && f.target === impToken));
+  const farImp = place("farimp", makeActor("vm-far", "Far Imp"), 400, 0);
+  check("Flaming Sphere: a creature 15 ft away is not", findSources(sphereRow, farImp, farImp.actor).length === 0);
+  check("Flaming Sphere: the sphere itself is not", findSources(sphereRow, sphereToken, sphere).length === 0);
+  check("Flaming Sphere: the save activity is prompted, not the summon", promptActivity(sphereSpell, "save")?.id === "fs");
+
+  // Caster's own turn: Call Lightning and Aura of Vitality while concentrating
+  const stormUses = [];
+  const healRolls = [];
+  const strikeCard = makeMessage({ id: "vm-strike", type: "usage" });
+  const strike = { id: "ls", type: "save", save: { ability: new Set(["dex"]), dc: { value: 15 } }, damage: { parts: [{}] },
+    async use(usage, dialog, message) { stormUses.push({ usage, message }); return { message: strikeCard }; } };
+  const cleric = makeActor("vm-cleric", "Cleric");
+  const clericToken = place("cleric", cleric, 2000, 2000, 1);
+  const lightning = castSpell(cleric, "call-lightning", [strike, { id: "cs", type: "utility" }], 3);
+  const heal = { id: "st", type: "heal", activation: { type: "" }, async rollDamage(config, dialog, message) { healRolls.push(message); return [new DamageRoll("2d6")]; } };
+  const vitality = castSpell(cleric, "aura-of-vitality", [{ id: "ca", type: "heal", activation: { type: "action" } }, heal], 3);
+  hold(cleric, lightning, vitality);
+  const own = findSources({ identifier: "call-lightning", find: "own" }, clericToken, cleric);
+  check("Call Lightning: the concentrating caster is found, with no target", own.length === 1 && own[0].caster === cleric && own[0].target === null);
+  check("a caster not concentrating on the spell gets nothing", findSources({ identifier: "call-lightning", find: "own" }, impToken, imp).length === 0);
+
+  const before = created.length;
+  const cbt = new Map([["vmI", { id: "vmI", token: impToken, actor: imp }], ["vmC", { id: "vmC", token: clericToken, actor: cleric }]]);
+  const fight = { id: "vm-cb", started: true, round: 1, turn: 1, combatants: cbt, combatant: cbt.get("vmC") };
+  Hooks.callAll("combatTurnChange", fight, { round: 1, turn: 0, combatantId: "vmI" }, { round: 1, turn: 1, combatantId: "vmC" });
+  await tick();
+  messages.contents = [...messages.values()];
+  const posted = created.slice(before).map(data => data.flags?.[MODULE_ID]?.turnPrompt).filter(Boolean);
+  const keys = posted.map(p => `${p.key}:${p.timing}`);
+  check("turn end in the Black Tentacles posts its prompt, the start-of-turn Stinking Cloud does not", keys.includes("blackTentacles:turnEnd") && !keys.includes("stinkingCloud:turnEnd"), keys.join(","));
+  check("turn end near the Flaming Sphere posts its prompt", keys.includes("flamingSphere:turnEnd"), keys.join(","));
+  check("the caster's turn start posts Call Lightning and Aura of Vitality prompts with no target",
+    posted.some(p => p.key === "callLightning" && p.timing === "turnStart" && !p.targets.length)
+    && posted.some(p => p.key === "auraOfVitality" && p.activity === heal.uuid), JSON.stringify(posted));
+
+  const promptFor = key => [...messages.values()].find(m => m.flags?.[MODULE_ID]?.turnPrompt?.key === key && m.flags[MODULE_ID].turnPrompt.combat === "vm-cb");
+  check("Call Lightning's press posts the strike's save card, spending nothing",
+    (await ask("turnPrompt", { messageId: promptFor("callLightning")?.id })) === true && stormUses[0]?.usage.consume === false
+    && stormUses[0].usage.create.measuredTemplate === false && stormUses[0].message.data.system.targets.length === 0, JSON.stringify(stormUses[0]?.usage));
+  check("Aura of Vitality's press rolls the healing", (await ask("turnPrompt", { messageId: promptFor("auraOfVitality")?.id })) === true && healRolls.length === 1);
+
+  await game.settings.set(MODULE_ID, "turnPrompts", new Set(["moonbeam"]));
+  check("an unticked row's prompt is refused", (await ask("turnPrompt", { messageId: promptFor("flamingSphere")?.id })) === false);
+  await game.settings.set(MODULE_ID, "turnPrompts", new Set(registry.get(`${MODULE_ID}.turnPrompts`).default));
 }
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));

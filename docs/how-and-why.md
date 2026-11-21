@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 1.0.11 | Vicious Mockery and more turn prompts. `marks.js` row `viciousMockery` (on the mocked creature, Disadvantage, `once`), `MOCKERY_RULES`, chip text `Why.MarkMocked`. `turn-prompts.js`: `ADDED_TURN_PROMPTS` and eight `ROWS` (Cloud of Daggers, Evard's Black Tentacles, Wall of Thorns, Stinking Cloud, Insect Plague by region; Flaming Sphere by the new `find: "summon"`; Call Lightning and Aura of Vitality by the new `find: "own"`), row field `trigger` read by `promptActivity()`. `settings.js`: batches `mockeryRulesAdded` and `turnPromptsAdded`. See section 7zv. | The PHB Mocked effect has no changes, so nothing gave the Disadvantage. The PHB spell items roll nothing on their own at a turn's start or end, and Call Lightning's later bolts and Aura of Vitality's turn-start heal had no reminder. |
 | none (1.0.10 dropped) | Radiant Strikes checked and not built. | The PHB 3.0.0 Radiant Strikes item has a transfer effect with `system.bonuses.mwak.damage` = `1d8[radiant]`. dnd5e maps that key to `rolls.damage.mwak.bonus`, which applies to every melee weapon attack activity, Unarmed Strike included, and doubles on a crit. A button would add the damage twice. |
 | 1.0.9 | Evoker Sculpt Spells (2024). New `modifiers/sculpt-spells.js`: usage modifier `sculptSpells` on the cast card of an Evocation spell (`system.school` "evo") with a save activity, for a caster with the `sculpt-spells` feature, while a target other than the caster hasn't saved. The picker allows 1 plus the cast level (the scaled item's `getRollData().item.level`) and starts with the creatures on the caster's side ticked. `sculptSaveReasons()`, called from `onPreRoll()` in `advantage.js`, gives a chosen creature's save from the card a `who: "sculpt"` chip with `succeed: true`, which `forceSucceed()` already applies. Careful Spell's card helpers moved from `metamagic.js` into the new shared `roll-mods/spared.js` (`castCard()`, `unrolledTargets()`, `pickCreatures()` with texts and pre-ticked rows passed in, `trustedEntries()`, `namedOn()` taking a matcher), and its `dnd5e.preCalculateDamage` hook became `initSpared()`, which zeroes half damage for any registered feature (`registerSpared()`: Careful and Sculpt). `initMetamagic()` is gone. Setting `sculptSpellsEnabled` (on), new Wizard tab. 14 new smoke checks (section 21). See section 7zu. | The PHB Sculpt Spells item is description only, so the evoker told the GM which allies were spared and the GM changed saves and damage by hand. Careful Spell already did the same two things for a sorcerer, so the code is shared instead of copied. |
 | 1.0.8 | Flurry of Blows and Open Hand Technique (2024). New `modifiers/flurry-of-blows.js`: a `dnd5e.postUseActivity` hook sees either Flurry of Blows activity on Monk's Focus (PHB ids or name), posts the actor's Unarmed Strike card with `useQuietly(activity, freeUse())` and flag `flurry` (`{ total, from }`), and rolls the first strike with `rollFromCard()` at a single target unless RSR already did. Usage modifier `flurryStrike` rolls the rest (2, or 3 for Heightened), counted from the card's attack rolls; Shift rolls all. Strikes carry flag `flurryFrom`. New `modifiers/open-hand.js`: damage modifier `openHand` under a Flurry hit opens a picker of Addle, Push and Topple, one per hit. GM queries `openHandAddle` (copy of the PHB Addled effect until the target's next turn start, refundable), `openHandSave` (setting `openHandAutoSaves`), `openHandUndo` (Addle off, or `pushBack()`); saves rolled from the posted card are applied by the active GM on `createChatMessage`. A failed Push asks 5, 10 or 15 ft on the GM's browser and uses `pushToken()`; a failed Topple sets Prone. `pickPushDistance()` takes a list of distances. Settings `flurryOfBlowsEnabled`, `openHandEnabled` (on), `openHandAutoSaves` (off), Monk tab. 20 new smoke checks (section 20). See section 7zt. | The PHB Flurry of Blows only spends a Focus Point, and the Open Hand Technique activities need a manual trigger: Addle places an effect with no changes, Push moves nothing, and Topple's Prone needs a click in the tray. dnd5e can't tell a Flurry strike from any other Unarmed Strike, so the module marks the strikes it rolls. |
@@ -60,6 +61,73 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zv. Vicious Mockery and more turn prompts (1.0.11)
+
+Built on 2026-11-21. Not checked in Foundry yet. 1.0.10 was dropped with no code (Radiant Strikes), and the owner kept the number 1.0.11 to match the roadmap.
+
+### What the PHB items already do
+
+I read every item from a copy of the PHB spells pack with Foundry's `classic-level`, as in 7ze.
+
+- Vicious Mockery (`vicious-mockery`, `phbsplViciousMoc`): a save activity that applies an empty effect, "Mocked", with dnd5e's pseudo expiry `targetEnd`. dnd5e removes it at the end of the target's next turn (`PSEUDO_EXPIRIES` in `ActiveEffect5e`), but nothing reads it, so the Disadvantage was never given.
+- Cloud of Daggers: one damage activity, no save.
+- Evard's Black Tentacles (identifier `black-tentacles`, not `evards-black-tentacles`): one Strength save activity that applies Restrained on a failure.
+- Wall of Thorns: two cast saves (Create Wall, Create Circle) for the piercing damage, then "Traversal Save" (`dMiM7Qec4keU3w7B`), whose activation type is empty, for the slashing damage on later turns.
+- Stinking Cloud: a Create Cloud utility activity and a "Start of Turn Save" with the Stinking Poison effect.
+- Insect Plague: one Constitution save activity.
+- Flaming Sphere: a summon activity and a save activity. The sphere is a summoned token, and dnd5e writes `flags.dnd5e.summon.origin` (the spell's uuid) onto its actor.
+- Call Lightning: "Lightning Strike", "Cast Spell" and "Lightning Strike (Storm)". The item's note says later strikes spend no slot.
+- Aura of Vitality: "Create Aura" and "Start of Turn Heal" (empty activation type), both 2d6 healing.
+
+None of them rolls anything when a turn starts or ends. Every area spell has an item-level template, so dnd5e places a region with `flags.dnd5e.item`, which `inRegion()` already reads.
+
+Create Bonfire and Sickening Radiance are Xanathar's spells and aren't in the installed PHB. The owner chose to drop them.
+
+### Vicious Mockery
+
+One row in `MARKS`: `on: "self"`, Disadvantage, `once`. The effect sits on the mocked creature, so the row adds a reason to that creature's own attack, the way Warding Flare does. It matches by the source item's identifier (dnd5e's effects tray copies the effect with `system.origin` and `_stats.duplicateSource`), or the PHB id in those uuids. `once` puts the effect's uuid on the reason, and `useUpMarks()` deletes the effect after the attack, through the GM query `markUsed` when the roller doesn't own it. A mocked creature that makes no attack loses the effect at the end of its next turn through dnd5e's expiry. The chip reads `Why.MarkMocked`. New `conditionRules` key `viciousMockery` (`MOCKERY_RULES`), ticked once in older worlds by the `mockeryRulesAdded` batch.
+
+### New turn prompt rows
+
+| Row | Find | When (2024) | Use |
+|---|---|---|---|
+| `cloudOfDaggers` | region | turn end | damage |
+| `blackTentacles` | region | turn end | save |
+| `wallOfThorns` | region | turn end | save, `trigger` |
+| `stinkingCloud` | region | turn start | save |
+| `insectPlague` | region | turn end | save |
+| `flamingSphere` | summon, 5 ft | turn end | save |
+| `callLightning` | own | caster's turn start | save |
+| `auraOfVitality` | own | caster's turn start | heal, `trigger` |
+
+The region rows use the existing `IN_AREA` timing, except Wall of Thorns (always turn end) and Stinking Cloud (always turn start), whose texts say so in both rule sets.
+
+`trigger: true` makes `promptActivity()` pick the activity of the right type whose activation type is empty first, since the PHB keeps the cast activity first and the later-turn one after it. Without `trigger` a row still takes the first activity of its type, so the older rows are unchanged.
+
+`find: "summon"` (`nearSummon()`): every token on the scene whose actor has `flags.dnd5e.summon.origin` pointing at an item with the row's identifier, while that item's actor concentrates on it, within `row.feet` of the creature (`withinFeet()`). The sphere itself and other tokens summoned by the same spell are skipped.
+
+`find: "own"`: the creature whose turn it is concentrates on the spell. The prompt has no target. Call Lightning's press posts the Lightning Strike save card with `freeUse()`, so no area is placed and nothing is spent; the player targets the creatures within 5 ft of the point and rolls from the card. Aura of Vitality's press rolls the healing, which the player applies to one creature from the card. A spell cast during the caster's turn first prompts at the start of the next one, which is what both spells say.
+
+### Settings
+
+Eight new `turnPrompts` keys (`ADDED_TURN_PROMPTS`), ticked once in older worlds by the `turnPromptsAdded` batch in `ADDED_CHOICES`. There was no earlier batch for `turnPrompts`, so this is the first.
+
+### Owner's choices (2026-11-21)
+
+Version 1.0.11. Create Bonfire and Sickening Radiance dropped. Flaming Sphere prompts creatures that end their turn near the sphere, not a button on the caster's turn. Call Lightning and Aura of Vitality prompt at the start of each of the caster's turns while concentrating, and Call Lightning's card is posted with no area and no targets.
+
+### Limits
+
+- Wall of Thorns, Cloud of Daggers, Black Tentacles and Insect Plague also hit a creature that enters the area. Movement isn't tracked (parked with the movement group).
+- "Only once per turn" isn't tracked. A creature that entered and took the damage earlier in its turn still gets the turn-end prompt; the GM skips it.
+- Flaming Sphere ramming (the caster's bonus action) is left to the PHB save activity on the sheet.
+- Call Lightning's storm version isn't prompted. The strike is always the plain one.
+- Stinking Cloud's Poisoned lasts "until the end of the current turn" through the PHB effect's own `turnEnd` expiry.
+
+### Tests
+
+Section 22 of `tools/smoke.mjs` (22 checks): the migration batches; the Mocked effect read as the mark, Disadvantage on the mocked creature's attack and nothing on its checks or saves, and the effect deleted after the attack; `trigger` picking Traversal Save and Start of Turn Heal while other rows keep the first activity; Black Tentacles and Stinking Cloud regions; Flaming Sphere near, far and the sphere itself; Call Lightning's `own` find; a turn change posting the turn-end rows and not the turn-start one, and the caster's turn-start prompts with no target; Call Lightning's press posting a free save card with no area; Aura of Vitality's press rolling the heal; and a press refused once its row is unticked. Section 7's count of `turnPrompts` keys is now 17.
 
 ## 7zu. Evoker Sculpt Spells (1.0.9)
 

@@ -38,7 +38,9 @@ export const MARKS = [
   { key: "slasher", identifier: "slasher", id: "phbftSlasher0000", flagOnly: true, on: "self", mode: DISADVANTAGE },
   // Battle Master maneuvers (maneuvers.js). notVs: not against the fighter who placed it
   { key: "distractingStrike", identifier: "distracting-strike", id: "phbmnvDistractin", on: "target", mode: ADVANTAGE, once: true, others: true },
-  { key: "goadingAttack", identifier: "goading-attack", id: "phbmnvGoadingAtt", on: "self", mode: DISADVANTAGE, notVs: true }
+  { key: "goadingAttack", identifier: "goading-attack", id: "phbmnvGoadingAtt", on: "self", mode: DISADVANTAGE, notVs: true },
+  // The PHB Mocked effect ends itself at the target's turn end (dnd5e's targetEnd expiry)
+  { key: "viciousMockery", identifier: "vicious-mockery", id: "phbsplViciousMoc", on: "self", mode: DISADVANTAGE, once: true }
 ];
 
 // Condition Rules keys by the release that added them. settings.js ticks each batch once.
@@ -48,8 +50,10 @@ export const BRUTAL_RULES = ["staggeringBlow", "sunderingBlow"];
 export const STUNNING_RULES = ["stunningStrike"];
 export const CRITICAL_RULES = ["crusher", "slasher"];
 export const MANEUVER_RULES = ["distractingStrike", "goadingAttack"];
-export const MARK_RULES = MARKS.map(mark => mark.key)
-  .filter(key => ![...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES, ...CRITICAL_RULES, ...MANEUVER_RULES].includes(key));
+export const MOCKERY_RULES = ["viciousMockery"];
+export const MARK_RULES = MARKS.map(mark => mark.key).filter(key => ![
+  ...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES, ...CRITICAL_RULES, ...MANEUVER_RULES, ...MOCKERY_RULES
+].includes(key));
 
 /** Does the next attack use this mark up? Protection lasts a round in 2024 and one attack in 2014. */
 function usedUpBy(mark) {
