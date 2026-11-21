@@ -344,6 +344,17 @@
       "StudiedAutomatic": {
         "Name": "Studied Attacks: Automatic When Hidden",
         "Hint": "When hit or miss is hidden from players, Studied Attacks misses are marked automatically instead of waiting for a button click."
+      },
+      "Metamagic": {
+        "Name": "Metamagic",
+        "Hint": "2024. Which Sorcerer Metamagic options get a Metamagic button. Each one spends Sorcery Points from Font of Magic.",
+        "Empowered": "Empowered Spell (under spell damage)",
+        "Transmuted": "Transmuted Spell (under spell damage)",
+        "Seeking": "Seeking Spell (under a missed spell attack)",
+        "Distant": "Distant Spell (under an out-of-range spell attack)",
+        "Heightened": "Heightened Spell (on the cast card)",
+        "Careful": "Careful Spell (on the cast card)",
+        "Extended": "Extended Spell (on the cast card)"
       }
     },
     "SettingsMenu": {
@@ -377,7 +388,8 @@
         "weapons": "Weapons",
         "advantage": "Advantage and Conditions",
         "areas": "Areas and Turn Prompts",
-        "combat": "Combat"
+        "combat": "Combat",
+        "sorcerer": "Sorcerer"
       }
     },
     "RollMods": {
@@ -764,7 +776,13 @@
       "BrutalWhy": "{feature}: click to give up every Advantage on this attack for Brutal Strike, and roll it normal. This also declares Reckless Attack. On a hit, the damage gets a Brutal Strike icon. The attack can't have Disadvantage.",
       "MarkBonusWhy": "{bonus} to this attack from {spell} on {target}. This attack uses the effect up.",
       "Breaker": "{feature}: Disadvantage ({by})",
-      "BreakerWhy": "Disadvantage: {by} damaged you with {feature}, so this concentration save has Disadvantage."
+      "BreakerWhy": "Disadvantage: {by} damaged you with {feature}, so this concentration save has Disadvantage.",
+      "OutOfRangeDistant": "{feature} would cover it: use the Metamagic button under the attack.",
+      "MetamagicHeightenedWhy": "Disadvantage: {feature} gives you Disadvantage on saves against {spell}.",
+      "MetamagicCarefulWhy": "{feature}: you were chosen to be spared from {spell}, so this save succeeds automatically, and damage you would take half of becomes none.",
+      "MetamagicCarefulRolled": "The roll totalled {rolled} before that.",
+      "MetamagicExtendedWhy": "Advantage: {feature} doubled the duration of {spell}, so saves to keep Concentration on it have Advantage.",
+      "MetamagicDistantWhy": "{feature}: {target} is {distance} away, past the range of {limit} but inside the doubled range."
     },
     "AuraMarker": {
       "ProtectionName": "In {feature} ({paladin}) {bonus}",
@@ -800,10 +818,26 @@
       "Confirm": "Strike",
       "Cancel": "Cancel",
       "Blows": {
-        "forceful": { "Name": "Forceful Blow", "Short": "Push 15 ft", "Text": "push it 15 feet straight away from you. You can then move up to half your Speed toward it without provoking Opportunity Attacks." },
-        "hamstring": { "Name": "Hamstring Blow", "Short": "Speed -15 ft", "Text": "its Speed drops by 15 feet until the start of your next turn." },
-        "staggering": { "Name": "Staggering Blow", "Short": "Disadvantage on next save", "Text": "Disadvantage on its next saving throw, and it can't make Opportunity Attacks, until the start of your next turn." },
-        "sundering": { "Name": "Sundering Blow", "Short": "+5 to the next attack", "Text": "before the start of your next turn, the next attack roll against it by another creature gets +5." }
+        "forceful": {
+          "Name": "Forceful Blow",
+          "Short": "Push 15 ft",
+          "Text": "push it 15 feet straight away from you. You can then move up to half your Speed toward it without provoking Opportunity Attacks."
+        },
+        "hamstring": {
+          "Name": "Hamstring Blow",
+          "Short": "Speed -15 ft",
+          "Text": "its Speed drops by 15 feet until the start of your next turn."
+        },
+        "staggering": {
+          "Name": "Staggering Blow",
+          "Short": "Disadvantage on next save",
+          "Text": "Disadvantage on its next saving throw, and it can't make Opportunity Attacks, until the start of your next turn."
+        },
+        "sundering": {
+          "Name": "Sundering Blow",
+          "Short": "+5 to the next attack",
+          "Text": "before the start of your next turn, the next attack roll against it by another creature gets +5."
+        }
       }
     },
     "Stunning": {
@@ -884,10 +918,18 @@
       "NoUses": "{name} has no uses left.",
       "Pick": "Choose the damage type for {name} ({dice}).",
       "Confirm": "Add damage",
-      "divineStrike": { "Name": "Divine Strike" },
-      "primalStrike": { "Name": "Primal Strike" },
-      "dreadfulStrikes": { "Name": "Dreadful Strikes" },
-      "dreadAmbusher": { "Name": "Dread Ambusher" }
+      "divineStrike": {
+        "Name": "Divine Strike"
+      },
+      "primalStrike": {
+        "Name": "Primal Strike"
+      },
+      "dreadfulStrikes": {
+        "Name": "Dreadful Strikes"
+      },
+      "dreadAmbusher": {
+        "Name": "Dread Ambusher"
+      }
     },
     "DamageDice": {
       "GreatWeaponFighting": {
@@ -1040,6 +1082,46 @@
       "Saved": "{name} succeeds and has {hp} hit points.",
       "Failed": "{name} fails and stays at 0 hit points.",
       "Refused": "That prompt was already used, its setting is off, the creature is no longer at 0 hit points, or you can't run it."
+    },
+    "Metamagic": {
+      "Title": "Metamagic",
+      "Use": "{name}: pick a Metamagic option for this spell. {left} Sorcery Points left.",
+      "Pick": "{left} Sorcery Points left. Pick an option:",
+      "Cost": "{cost} SP",
+      "Confirm": "Use",
+      "NoPoints": "{name}: not enough Sorcery Points left.",
+      "OnePerCast": "This casting already used a Metamagic option. Only Empowered Spell and Seeking Spell can be added to another one.",
+      "NeedTargets": "{name}: target the creatures the spell affects first, or every target has already rolled its save.",
+      "Empowered": {
+        "Pick": "Reroll the lowest damage dice, up to {max}. The new rolls stand.",
+        "Count": "{count} lowest",
+        "Confirm": "Reroll"
+      },
+      "Transmuted": {
+        "Pick": "Change this {type} damage to:",
+        "Confirm": "Change"
+      },
+      "Heightened": {
+        "Pick": "Which creature has Disadvantage on its saves against the spell?",
+        "Confirm": "Choose"
+      },
+      "Careful": {
+        "Pick": "Choose up to {max} creatures. Each succeeds on its save against the spell, and takes no damage where it would take half.",
+        "Confirm": "Protect",
+        "TooMany": "Choose no more than {max} creatures."
+      },
+      "Extended": {
+        "Name": "Extended Spell"
+      },
+      "Used": {
+        "empowered": "{name}: rerolled {count} dice, {from} became {to}. {cost} Sorcery Point spent.",
+        "transmuted": "{name}: the damage is now {type}. {cost} Sorcery Point spent.",
+        "seeking": "{name}: the d20 was {previous}, rerolled to {result}. {cost} Sorcery Point spent.",
+        "distant": "{name}: the spell's range is doubled for this attack. {cost} Sorcery Point spent.",
+        "heightened": "{name}: {targets} has Disadvantage on saves against the spell. {cost} Sorcery Points spent.",
+        "careful": "{name}: {targets} succeed on their saves and take no damage where they would take half. {cost} Sorcery Point spent.",
+        "extended": "{name}: the spell's duration is doubled (adjust it by hand), and saves to keep Concentration on it have Advantage. {cost} Sorcery Point spent."
+      }
     }
   }
 }

@@ -1895,6 +1895,171 @@ canvas.scene = null;
   messages.contents = [...messages.values()];
 }
 
+/* ---------- 19. Sorcerer Metamagic (1.0.7) ---------- */
+{
+  const { metamagicDamage, metamagicAttack, metamagicCast, metamagicSaveReasons, distantCovers } = await load("scripts/roll-mods/modifiers/metamagic.js");
+  const Die = foundry.dice.terms.Die;
+  // A damage roll whose dice survive a copy through toJSON and fromData
+  class SpellRoll extends DamageRoll {
+    toJSON() { return { ...super.toJSON(), dice: this.terms.map(t => ({ faces: t.faces, results: t.results.map(r => ({ ...r })), modifiers: t.modifiers ?? [] })) }; }
+    static fromData(data) {
+      const r = new SpellRoll(data.formula, {}, foundry.utils.deepClone(data.options));
+      r._total = data.total;
+      r.terms = data.dice.map(d => new Die({ ...d }));
+      return r;
+    }
+  }
+  const spellRoll = (values, type = "fire") => {
+    const r = new SpellRoll("4d6", {}, { type });
+    r.terms = [new Die({ faces: 6, results: values.map(result => ({ result, active: true })), modifiers: [] })];
+    r._total = values.reduce((a, b) => a + b, 0);
+    return r;
+  };
+  // Answers for each dialog in turn
+  const queue = [];
+  const queued = async config => (queue.length ? answer(queue.shift())(config) : null);
+  api.DialogV2.wait = queued;
+  // Rerolled dice come up 5, one term per die in the formula
+  const RealRoll = globalThis.Roll;
+  globalThis.Roll = class extends RealRoll {
+    constructor(formula, ...rest) {
+      super(formula, ...rest);
+      this.terms = String(formula).split("+").map(part => part.trim()).filter(Boolean)
+        .map(part => new Term({ faces: Number(part.split("d")[1]) || 0, total: 5, results: [{ result: 5, active: true }] }));
+    }
+  };
+
+  const sorc = makeActor("sorc7", "Sorcerer");
+  sorc.system.abilities.cha = { mod: 3 };
+  const font = makeItem(sorc, "font-of-magic", { uses: { value: 5, max: 5, spent: 0 } });
+  const fontUpdates = [];
+  font.update = async data => { fontUpdates.push(data); };
+  for (const id of ["empowered-spell", "transmuted-spell", "seeking-spell", "distant-spell", "heightened-spell", "careful-spell", "extended-spell"]) makeItem(sorc, id);
+  const fireball = { id: "fb7", type: "spell", name: "Fireball", system: { duration: { units: "inst" } } };
+  const spellMessage = (id, type, rolls, extra = {}) => {
+    const m = makeMessage({ id, type, rolls, speaker: { actor: "sorc7" }, author: player, ...extra });
+    m.getAssociatedItem = () => fireball;
+    m.getAssociatedActor = () => sorc;
+    const saved = [];
+    m.update = async data => { saved.push(data); if (data[`flags.${MODULE_ID}.used`]) setProperty(m.flags, `${MODULE_ID}.used`, data[`flags.${MODULE_ID}.used`]); };
+    m.saved = saved;
+    return m;
+  };
+
+  /* Empowered and Transmuted under spell damage */
+  const fire = spellRoll([1, 5, 2, 6]);
+  const dmg = spellMessage("mm-dmg", "damage", [fire]);
+  const dmgSource = metamagicDamage.findSource(sorc, { message: dmg, roll: fire });
+  check("Metamagic shows under spell damage with the Sorcery Points as a badge", dmgSource?.uses === 5, JSON.stringify(dmgSource));
+  const weaponHit = spellMessage("mm-w", "damage", [fire]);
+  weaponHit.getAssociatedItem = () => ({ type: "weapon" });
+  check("Metamagic hides under weapon damage", metamagicDamage.findSource(sorc, { message: weaponHit, roll: fire }) === null);
+  queue.push("empowered", "2");
+  await metamagicDamage.use({ message: dmg, rollIndex: 0, actor: sorc });
+  const empowered = dmg.saved[0];
+  const empEntry = empowered?.[`flags.${MODULE_ID}.used`]?.[0];
+  check("Empowered Spell rerolls the chosen number of lowest dice and the new rolls stand",
+    empowered?.rolls?.[0]?.total === 21 && empEntry?.option === "empowered" && empEntry.from === "1, 2" && empEntry.to === "5, 5", JSON.stringify(empowered).slice(0, 300));
+  check("Empowered Spell spends 1 Sorcery Point after saving the roll", fontUpdates[0]?.["system.uses.spent"] === 1, JSON.stringify(fontUpdates));
+
+  const fire2 = spellRoll([3, 3]);
+  const dmg2 = spellMessage("mm-dmg2", "damage", [fire2]);
+  queue.push("transmuted", "cold");
+  await metamagicDamage.use({ message: dmg2, rollIndex: 0, actor: sorc });
+  check("Transmuted Spell changes the roll's damage type", dmg2.saved[0]?.rolls?.[0]?.options?.type === "cold", JSON.stringify(dmg2.saved[0]).slice(0, 200));
+
+  const radiant = spellMessage("mm-dmg3", "damage", [spellRoll([2], "radiant")]);
+  const shown = [];
+  api.DialogV2.wait = async config => { shown.push(config.content); return null; };
+  await metamagicDamage.use({ message: radiant, rollIndex: 0, actor: sorc });
+  check("Transmuted Spell isn't offered for radiant damage", !shown.join("").includes('value="transmuted"'), shown.join("").slice(0, 300));
+  api.DialogV2.wait = queued;
+
+  /* Seeking and Distant under a spell attack */
+  const missRoll = new D20Roll("1d20", {}, { target: 15 });
+  missRoll._total = 8;
+  const missed = spellMessage("mm-atk", "attack", [missRoll]);
+  check("Seeking Spell is offered under a missed spell attack", !!metamagicAttack.findSource(sorc, { message: missed, roll: missRoll }));
+  const hitRoll7 = new D20Roll("1d20", {}, { target: 15 });
+  hitRoll7._total = 18;
+  check("Seeking Spell hides under a hit", metamagicAttack.findSource(sorc, { message: spellMessage("mm-hit", "attack", [hitRoll7]), roll: hitRoll7 }) === null);
+  const outReason = gap => ({ key: "longRange", mode: 0, who: "range", out: true, target: "Goblin", distance: `${gap} ft`, limit: "60 ft", gap, long: 60, units: "ft", touch: false });
+  const farRoll = new D20Roll("1d20", {}, { target: 15, [MODULE_ID]: { reasons: [outReason(100)] } });
+  farRoll._total = 18;
+  const far = spellMessage("mm-far", "attack", [farRoll]);
+  check("Distant Spell is offered when the target is inside twice the range", !!metamagicAttack.findSource(sorc, { message: far, roll: farRoll }));
+  check("the out-of-range warning names Distant Spell when it would cover it",
+    distantCovers(sorc, { item: fireball }, outReason(100))?.system?.identifier === "distant-spell" && distantCovers(sorc, { item: fireball }, outReason(130)) === null);
+  const tooFar = new D20Roll("1d20", {}, { target: 15, [MODULE_ID]: { reasons: [outReason(130)] } });
+  tooFar._total = 18;
+  check("Distant Spell hides past twice the range", metamagicAttack.findSource(sorc, { message: spellMessage("mm-far2", "attack", [tooFar]), roll: tooFar }) === null);
+  await metamagicAttack.use({ message: far, rollIndex: 0, actor: sorc });
+  const distantReason = far.saved[0]?.rolls?.[0]?.options?.[MODULE_ID]?.reasons?.[0];
+  check("Distant Spell turns the out-of-range chip into a Distant Spell chip", distantReason?.distant === true && distantReason.feature === "distant-spell", JSON.stringify(far.saved[0]).slice(0, 300));
+
+  /* Careful, Heightened and Extended on the cast card */
+  const goblin = makeActor("gob7", "Goblin");
+  const orc = makeActor("orc7", "Orc");
+  const castCard = id => {
+    const m = spellMessage(id, "usage", [], { system: { targets: [{ actor: goblin.uuid, token: "Scene.s.Token.g", name: "Goblin" }, { actor: orc.uuid, token: "Scene.s.Token.o", name: "Orc" }] } });
+    m.getAssociatedActivity = () => ({ type: "save", duration: { units: "inst" } });
+    m.getAssociatedRolls = () => [];
+    return m;
+  };
+  const careful = castCard("mm-card");
+  check("Metamagic shows on a save spell's cast card", !!metamagicCast.findSource(sorc, { message: careful }));
+  queue.push("careful", "0");
+  await metamagicCast.use({ message: careful, actor: sorc });
+  const carefulEntry = careful.saved[0]?.[`flags.${MODULE_ID}.used`]?.[0];
+  check("Careful Spell records the chosen creatures on the card", carefulEntry?.option === "careful" && carefulEntry.targets?.length === 1 && carefulEntry.targets[0].actor === goblin.uuid, JSON.stringify(careful.saved));
+  check("one Metamagic option per casting: the card offers no more", metamagicCast.findSource(sorc, { message: careful }) === null);
+  const fromCard = card => ({ data: { system: { origin: card.id } } });
+  const carefulReasons = metamagicSaveReasons(goblin, fromCard(careful));
+  check("a Careful creature's save from the card succeeds automatically", carefulReasons.length === 1 && carefulReasons[0].succeed === true, JSON.stringify(carefulReasons));
+  check("a creature that wasn't chosen gets no Careful chip", metamagicSaveReasons(orc, fromCard(careful)).length === 0);
+
+  const failing = new D20Roll("1d20", {}, { target: 15, [MODULE_ID]: { reasons: carefulReasons } });
+  Hooks.callAll("dnd5e.postD20TestRollConfiguration", [failing]);
+  await failing.evaluate();
+  check("the save's total is raised to the DC", failing.total === 15 && failing.options[MODULE_ID].reasons[0].rolled === 4, String(failing.total));
+
+  const hit = makeMessage({ id: "mm-cdmg", type: "damage" });
+  hit.getOriginatingMessage = () => careful;
+  const halfFor = actor => { const options = { multiplier: 0.5, origin: hit }; Hooks.call("dnd5e.preCalculateDamage", actor, [], options); return options.multiplier; };
+  check("a Careful creature takes no damage where it would take half", halfFor(goblin) === 0 && halfFor(orc) === 0.5);
+
+  sorc.testUserPermission = () => false;
+  check("Careful entries on a card its author couldn't have spent are ignored", metamagicSaveReasons(goblin, fromCard(careful)).length === 0 && halfFor(goblin) === 0.5);
+  sorc.testUserPermission = () => true;
+
+  const heightened = castCard("mm-card2");
+  queue.push("heightened", orc.uuid);
+  await metamagicCast.use({ message: heightened, actor: sorc });
+  const heightReasons = metamagicSaveReasons(orc, fromCard(heightened));
+  check("Heightened Spell gives the chosen creature Disadvantage on saves from the card", heightReasons.length === 1 && heightReasons[0].mode === -1, JSON.stringify(heightReasons));
+  check("Heightened Spell costs 2 Sorcery Points", fontUpdates.at(-1)?.["system.uses.spent"] === 2, JSON.stringify(fontUpdates));
+
+  const longSpell = { id: "hp7", type: "spell", name: "Hold Person", system: { duration: { units: "minute" } } };
+  const concentrating = flagged({ id: "conc", name: "Concentrating", flags: { dnd5e: { item: { id: "hp7" } } } });
+  sorc.items = Object.assign([longSpell], { get: id => (id === "hp7" ? longSpell : null) });
+  sorc.concentration = { effects: new Set([concentrating]) };
+  const extendCard = castCard("mm-card3");
+  extendCard.getAssociatedItem = () => longSpell;
+  extendCard.getAssociatedActivity = () => ({ type: "utility", duration: { units: "minute" } });
+  queue.push("extended");
+  await metamagicCast.use({ message: extendCard, actor: sorc });
+  const extendedReasons = metamagicSaveReasons(sorc, {}, { concentration: true });
+  check("Extended Spell marks the concentration, and concentration saves get Advantage",
+    concentrating.flags[MODULE_ID]?.extended === "mm-card3" && extendedReasons.length === 1 && extendedReasons[0].mode === 1, JSON.stringify(extendedReasons));
+  check("an ordinary save gets no Extended chip", metamagicSaveReasons(sorc, {}).length === 0);
+
+  await game.settings.set(MODULE_ID, "metamagic", []);
+  check("Metamagic is off with nothing ticked", !metamagicDamage.enabled() && metamagicSaveReasons(goblin, fromCard(careful)).length === 0);
+  await game.settings.set(MODULE_ID, "metamagic", ["empowered", "transmuted", "seeking", "distant", "heightened", "careful", "extended"]);
+  globalThis.Roll = RealRoll;
+  api.DialogV2.wait = realWait;
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

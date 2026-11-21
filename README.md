@@ -158,6 +158,17 @@ The 2024 feats.
 
 Settings: *Great Weapon Master Buttons*, *Defensive Duelist Button*, *Mage Slayer Buttons*.
 
+### Metamagic (2024 rules)
+
+A Metamagic button opens a picker of the options the sorcerer knows and can pay for, and spends the Sorcery Points from Font of Magic.
+
+- Under spell damage: Empowered Spell rerolls the lowest damage dice, as many as you pick up to your Charisma modifier. Transmuted Spell changes Acid, Cold, Fire, Lightning, Poison or Thunder damage to another of those types.
+- Under a spell attack: Seeking Spell rerolls the d20 of a miss. Distant Spell covers a target that was out of range but inside twice the range (30 feet for a Touch spell), and the out-of-range warning tells you when it would.
+- On the spell's card, before the saves: Heightened Spell gives one target Disadvantage on its saves from that card. Careful Spell picks creatures that succeed on their saves automatically and take no damage where they would take half. Extended Spell gives Concentration saves for the spell Advantage. Doubling the duration is up to you.
+- One option per casting, as the rules say. Empowered and Seeking can be added to another.
+
+Settings: *Metamagic* (one box per option).
+
 ### Firearm Reload
 
 Once a gun has shots spent, a bullets button shows under its newest attack, or at the bottom of its card for a gun with no attack roll like a Blunderbuss with Spread Fire. The number is the shots still loaded. Click it to reload.

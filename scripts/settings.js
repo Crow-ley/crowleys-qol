@@ -4,6 +4,7 @@ import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES } from "./roll-mods/advanta
 import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES } from "./roll-mods/marks.js";
 import { TURN_PROMPTS } from "./roll-mods/turn-prompts.js";
 import { DROP_PROMPTS } from "./roll-mods/damage-prompts.js";
+import { METAMAGIC } from "./roll-mods/modifiers/metamagic.js";
 import { registerSettingsMenu } from "./settings-menu.js";
 
 const MASTERIES = ["graze", "topple", "cleave", "slow", "push", "sap", "vex", "nick"];
@@ -18,6 +19,7 @@ export const GROUPS = [
   { id: "paladin", keys: ["divineSmiteEnabled", "auraOfProtection", "auraOfCourage", "auraMarker"] },
   { id: "ranger", keys: ["huntersMarkEnabled", "colossusSlayerEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled"] },
   { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic"] },
+  { id: "sorcerer", keys: ["metamagic"] },
   { id: "warlock", keys: ["hexEnabled", "eldritchSmiteEnabled", "repellingBlastEnabled"] },
   { id: "spells", keys: ["multiRayEnabled", "chromaticOrbEnabled", "shieldEnabled", "heatMetalAutoSaves", "heatMetalOnDamage"] },
   {
@@ -59,6 +61,7 @@ export function registerSettings() {
   ]);
   toggles(["damageFeatsAutoCritical", "slasherAllSpeeds"], false);
   toggles(["greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled"]);
+  choices("metamagic", METAMAGIC, key => `${I18N}.Settings.Metamagic.${key.capitalize()}`);
   toggles(["firearmReloadEnabled"]);
   toggles(["reloadWithoutAmmo"], false);
   choices("turnPrompts", TURN_PROMPTS, key => `${I18N}.Settings.TurnPrompts.${key.capitalize()}`);

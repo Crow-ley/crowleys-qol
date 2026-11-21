@@ -38,6 +38,7 @@ import { divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher } from "./ro
 import { heavyWeaponMastery, hew } from "./roll-mods/modifiers/great-weapon-master.js";
 import { defensiveDuelist } from "./roll-mods/modifiers/defensive-duelist.js";
 import { guardedMind, initMageSlayer } from "./roll-mods/modifiers/mage-slayer.js";
+import { metamagicDamage, metamagicAttack, metamagicCast, initMetamagic } from "./roll-mods/modifiers/metamagic.js";
 import { initDamageDice } from "./roll-mods/damage-dice.js";
 import { piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical, initDamageFeats } from "./roll-mods/modifiers/damage-type-feats.js";
 import { initTurnPrompts } from "./roll-mods/turn-prompts.js";
@@ -53,14 +54,14 @@ import { instantArea, initInstantAreas } from "./roll-mods/instant-areas.js";
 const MODIFIERS = [
   bardicInspiration, tacticalMind, ambush, tacticalAssessment, commandingPresence,
   // Rerolls come after the d20 bonuses, so the bonuses can be added first
-  peerlessSkill, precisionAttack, indomitable, guardedMind, heroicInspiration, recklessLate, studiedAttacks,
+  peerlessSkill, precisionAttack, indomitable, guardedMind, metamagicAttack, heroicInspiration, recklessLate, studiedAttacks,
   // Masteries come after the bonuses, so a Graze waits until the attack has had its chance to hit
   nick, graze, topple, cleave, slow, push, sap, vex, repellingBlast,
   // Savage Attacker and Piercer reroll the weapon's own dice, so they come before the add-ons
-  savageAttacker, piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical,
+  savageAttacker, metamagicDamage, piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical,
   sneakAttack, cunningStrike, brutalStrike, stunningStrike, maneuver, divineSmite, eldritchSmite, huntersMark, hex,
   colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, heavyWeaponMastery, hew, combatOffense,
-  chromaticOrb, multiRay, heatMetal, firearmReload, firearmReloadCard, instantArea
+  chromaticOrb, multiRay, heatMetal, firearmReload, firearmReloadCard, metamagicCast, instantArea
 ];
 
 /** Reactions on someone else's roll, drawn after the roller's own buttons. */
@@ -88,6 +89,7 @@ Hooks.once("init", () => {
   initDamageDice();
   initDamageFeats();
   initMageSlayer();
+  initMetamagic();
   initTurnPrompts();
   initQuietUse();
   initSelfEmanations();

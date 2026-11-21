@@ -6,6 +6,7 @@ import { featureItem } from "./items.js";
 import { ac5eReasons, consumeOnce, initAc5eFlags } from "./ac5e-flags.js";
 import { potentReasons } from "./modifiers/potent-spellcasting.js";
 import { breakerReasons } from "./modifiers/mage-slayer.js";
+import { metamagicSaveReasons, distantCovers } from "./modifiers/metamagic.js";
 import { damageDiceReasons } from "./damage-dice.js";
 import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, addMarkReasons, useUpMarks, initMarks, aimedAt } from "./marks.js";
 import { declaredOffers, spendOffers } from "./modifiers/declared-reactions.js";
@@ -302,7 +303,11 @@ function distanceReasons(actor, target, activity, mode, token) {
     if (range && gap !== null) {
       const distance = formatDistance(gap, range.units);
       if (gap > range.long + 0.01) {
-        reasons.push({ key: "longRange", mode: 0, who: "range", out: true, target: target.name, distance, limit: formatDistance(range.long, range.units) });
+        // The numbers let Distant Spell check its doubled range later
+        reasons.push({
+          key: "longRange", mode: 0, who: "range", out: true, target: target.name, distance, limit: formatDistance(range.long, range.units),
+          gap, long: range.long, units: range.units, touch: activity?.item?.type !== "weapon" && activity?.range?.units === "touch"
+        });
       } else if (gap > range.normal + 0.01 && isRangedAttack(activity, mode)) {
         const normal = formatDistance(range.normal, range.units);
         if (sharpshooterApplies(actor, activity)) {
@@ -532,8 +537,12 @@ function onPreRoll(config, dialog, message) {
     actor = config.subject;
     if (actor?.documentName !== "Actor") return;
     autoFail = autoFailFor(actor, config.ability);
-    const breaker = names.has("concentration") || config.isConcentration ? breakerReasons(actor) : [];
-    const own = [...auraReasons(actor), ...courageImmuneReasons(actor, message), ...breaker, ...ac5eReasons("save", actor)];
+    const concentration = names.has("concentration") || !!config.isConcentration;
+    const breaker = concentration ? breakerReasons(actor) : [];
+    const own = [
+      ...auraReasons(actor), ...courageImmuneReasons(actor, message), ...breaker, ...metamagicSaveReasons(actor, message, { concentration }),
+      ...ac5eReasons("save", actor)
+    ];
     reasons = addMarkReasons(own, actor, null, "save");
   } else if (names.has("abilitycheck")) {
     actor = config.subject;
@@ -614,9 +623,10 @@ function reasonsForAttack(activity, ability, mode) {
 function warnOutOfRange(reasons, activity) {
   const out = reasons.find(reason => reason.out);
   if (!out) return;
-  ui.notifications?.warn(game.i18n.format(`${I18N}.Advantage.OutOfRangeWarn`, {
-    target: out.target ?? "", distance: out.distance ?? "", limit: out.limit ?? "", item: activity?.item?.name ?? ""
-  }));
+  const values = { target: out.target ?? "", distance: out.distance ?? "", limit: out.limit ?? "", item: activity?.item?.name ?? "" };
+  const distant = distantCovers(activity?.actor, activity, out);
+  const warning = text("OutOfRangeWarn", values);
+  ui.notifications?.warn(distant ? `${warning} ${text("OutOfRangeDistant", { feature: distant.name })}` : warning);
 }
 
 /** Same reason, for keeping a click when the list is worked out again. */
@@ -673,12 +683,15 @@ function onPostConfiguration(rolls) {
     const data = roll.options?.[MODULE_ID];
     const fail = data?.autoFail && !data.autoFail.off;
     const crit = data?.reasons?.some(reason => reason.who === "crit" && !reason.off);
-    if (!fail && !crit) continue;
+    const succeed = data?.reasons?.some(reason => reason.succeed && !reason.off);
+    if (!fail && !crit && !succeed) continue;
     const evaluate = roll.evaluate;
     roll.evaluate = async function(...args) {
       const result = await evaluate.apply(this, args);
       if (fail) forceFail(this);
       if (crit) forceCrit(this);
+      // After forceFail, so Careful Spell wins over an automatic failure
+      if (succeed) forceSucceed(this);
       return result;
     };
   }
@@ -705,6 +718,16 @@ function forceFail(roll) {
   fail.forced = true;
   const dc = rollTarget(roll);
   if (dc !== null && roll.total >= dc) roll._total = dc - 1;
+}
+
+/** Raise a failed save's total to its DC (Careful Spell). Sets _total, a Foundry internal. */
+function forceSucceed(roll) {
+  const reason = roll.options?.[MODULE_ID]?.reasons?.find(reason => reason.succeed && !reason.off);
+  const dc = rollTarget(roll);
+  if (!reason || dc === null || roll.total >= dc) return;
+  reason.rolled = roll.total;
+  reason.forced = true;
+  roll._total = dc;
 }
 
 /** dnd5e.rollAttackV2: the attack was rolled, so what it used up comes off. */
@@ -810,8 +833,10 @@ function chipText(reason, { card = false } = {}) {
     case "reckless": return feature;
     case "brutal": return text(card ? "BrutalUsed" : "Brutal", { feature });
     case "breaker": return text("Breaker", { feature, by: reason.by ?? "" });
+    case "metamagic": return feature;
     case "crit": return game.i18n.localize(`${I18N}.Advantage.${card ? "CritHit" : "CritIfHit"}`);
   }
+  if (reason.distant) return feature;
   if (reason.key === "proneDistance") return text(reason.near ? "ProneNear" : "ProneFar", { target: reason.target ?? "" });
   const name = conditionName(reason.status);
   return reason.who === "target" ? text("Target", { target: reason.target ?? "", condition: name }) : name;
@@ -835,10 +860,12 @@ function chipTooltip(reason) {
     case "reckless": return text(reason.ask ? "RecklessAsk" : "RecklessWhy", { feature });
     case "brutal": return text("BrutalWhy", { feature });
     case "breaker": return text("BreakerWhy", { feature, by: reason.by ?? "" });
+    case "metamagic": return metamagicTooltip(reason);
     // Reasons that change no advantage say only why
     case "feat": return text(`Sharpshooter${reason.kind === "foe" ? "Foe" : "Long"}Why`, { target, distance, normal: reason.normal ?? "", foe: reason.foe ?? "" });
     case "crit": return text("CritWhy", { target, condition: conditionName(reason.status) });
   }
+  if (reason.distant) return text("MetamagicDistantWhy", { feature, target, distance, limit: reason.limit ?? "" });
   if (reason.out) return text("OutOfRangeWhy", { target, distance, limit: reason.limit ?? "" });
 
   let why;
@@ -877,6 +904,14 @@ function markTooltip(reason) {
   return parts.join(" ");
 }
 
+function metamagicTooltip(reason) {
+  const values = { feature: reason.feature ?? "", spell: reason.spell ?? "" };
+  if (reason.key === "heightened") return text("MetamagicHeightenedWhy", values);
+  if (reason.key === "extended") return text("MetamagicExtendedWhy", values);
+  const why = text("MetamagicCarefulWhy", values);
+  return Number.isFinite(reason.rolled) ? `${why} ${text("MetamagicCarefulRolled", { rolled: reason.rolled })}` : why;
+}
+
 function failText(fail) {
   return text("AutoFail", { condition: conditionName(fail.status) });
 }
@@ -887,6 +922,7 @@ function chipKind(reason) {
   if (reason.who === "courage" || reason.who === "immune" || reason.who === "feat" || reason.who === "brutal") return "ward";
   if (reason.part || reason.who === "dice") return "bonus";
   if (reason.who === "mark" && !reason.mode) return "ward";
+  if (reason.distant || reason.succeed) return "ward";
   if (reason.out) return "warn";
   return reason.mode > 0 ? "adv" : "dis";
 }

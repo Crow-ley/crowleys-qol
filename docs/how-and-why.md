@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 1.0.7 | Sorcerer Metamagic (2024). New `modifiers/metamagic.js` with three roll modifiers that open one picker each, like the maneuver picker: `metamagicDamage` under spell damage (Empowered Spell rerolls the lowest dice, the player picks how many up to the Charisma modifier; Transmuted Spell changes Acid, Cold, Fire, Lightning, Poison or Thunder to another of those), `metamagicAttack` under a spell attack (Seeking Spell rerolls the d20 of a miss with `rerollD20()`; Distant Spell turns an out-of-range chip into a Distant Spell chip when the target is inside twice the range, or 30 ft for Touch) and `metamagicCast` on the cast card (Heightened Spell names one target, Careful Spell up to the Charisma modifier, Extended Spell flags the caster's concentration effect). Points come off Font of Magic with `changeSpent()`. One casting option per spell is enforced across the card and the rolls made from it; Empowered and Seeking stack. `advantage.js`: the save branch of `onPreRoll()` adds `metamagicSaveReasons()` (Heightened Disadvantage and Careful's `succeed` reason from the save's cast card, Extended Advantage on a concentration save), `onPostConfiguration()` runs the new `forceSucceed()` after `forceFail()`, the out-of-range reason now also carries `gap`, `long`, `units` and `touch`, and the out-of-range warning names Distant Spell when it would cover the attack (`distantCovers()`). A `dnd5e.preCalculateDamage` hook turns a Careful creature's half damage into none. Setting `metamagic` (multi-select, all ticked), new Sorcerer tab. 25 new smoke checks (section 19). See section 7zs. | The PHB Metamagic items are utility activities that only spend Sorcery Points. None of the rules effects happen, so the player rerolled dice, changed damage types and told the GM about Careful and Heightened by hand. The owner asked for a picker like the maneuvers, Empowered on the lowest dice with a count, and Seeking, Extended, Transmuted and Distant added to the plan. |
 | 1.0.6 (fix) | Roll NPCs, Roll All and a row's d20 button now give every member of an initiative group the rolled value. `initiative-groups.js` has a new `updateCombatant` hook, `shareRoll()`: when the updating GM's client sees an `initiative` change on a member of one of our groups, it writes that value onto the members whose source initiative differs, in one `updateEmbeddedDocuments` call with `turnEvents: false` and the option `crowleys-qol.sync` (which `shareRoll()` ignores, so it can't loop). It never touches the saved `ownInitiative` flags. Smoke checks: a group made before anyone rolled, Roll NPCs on it, a roll from another member's row, a roll the members already hold (writes nothing), our own sync option, another user's roll, a player's client, the setting off and on, and a combatant outside any group. | The owner pressed Roll NPCs with a group present and saw one monster roll while the others showed no number. `Combat5e#rollNPC()` and `rollAll()` replace a grouped combatant with `group.activeCombatant`, so only that one is rolled. `Combatant5e._onUpdateOperation()` then copies its value onto the group, but core's `Combatant#_prepareGroup()` (which gives members the group's initiative) only runs when a member is prepared, and nothing prepares the others after a group update (`Combat#_onUpdateDescendantDocuments()` ignores the `groups` collection). So the members kept `null` in the database and on screen until a reload, and the tracker sorted them last. Section 7zi said members get the group's value, which was true only for the rolled one. |
 | 1.0.6 | Great Weapon Master, Defensive Duelist and Mage Slayer (2024). New `modifiers/great-weapon-master.js`: damage modifiers `heavyWeaponMastery` (adds `@prof` as an extra damage roll of the weapon's own type under a Heavy weapon hit on the owner's turn, every hit, no once-per-turn limit) and `hew` (a button under a melee weapon hit that is a Critical Hit or whose target is already at 0 hit points; posts the same weapon's attack card with `useQuietly(activity, freeUse())`, then `rollFromCard()`, once per turn through actor flag `hewTurn`, and says in its hover that it takes the bonus action). New `modifiers/defensive-duelist.js`: reaction `defensiveDuelist` for the owner of a targeted creature holding an equipped Finesse weapon, raising the saved AC by the proficiency bonus with `changeTargetAC()` (undo with `restoreTargetAC()`) and placing a copy of the feat's own effect until the creature's next turn, tagged `flags.crowleys-qol.defensiveDuelist` with the attack's id. New `modifiers/mage-slayer.js`: roll modifier `guardedMind` (a failed Int, Wis or Cha save becomes a success, spends the feat's use, refundable) and Concentration Breaker (a Disadvantage chip on the concentration save). New `succeedRoll()` in `rolls.js`, `isMelee()` exported from `parry.js`, `breakerReasons()` called from `onPreRoll()` in `advantage.js` with a `who: "breaker"` chip. Settings `greatWeaponMasterEnabled`, `defensiveDuelistEnabled`, `mageSlayerEnabled`. | The PHB Great Weapon Master item only has a manual "Heavy Weapon Damage" activity and Hew is text. Defensive Duelist's activity places an AC effect after the attack was rolled, so it never changes the attack that triggered it. Mage Slayer's Guard Mind activity spends the use and does nothing else, and Concentration Breaker is description only. See section 7zr. |
 | 1.0.5 | Battle Master maneuvers. New `modifiers/maneuvers.js`: roll modifier `maneuver` (`rollType: "damage"`) under a weapon hit lists the maneuvers the fighter knows that add the Superiority Die (`MANEUVERS`: Disarming, Distracting, Goading, Maneuvering, Menacing, Pushing, Sweeping, Trip, Lunging, Feinting, Riposte; Sweeping, Lunging and Riposte melee only), adds the die to the hit with `rollExtraDamage()`, spends it with `changeSpent()`, then posts the PHB save card (flag `maneuverFrom`, saves caught on `createChatMessage` by the active GM) or with setting `maneuverAutoSaves` asks GM query `maneuverSave`. Failures: Prone, Frightened and Goaded copied from the activity's effects (Frightened and Goaded until the end of the fighter's next turn), Pushing moves 15 ft with `pushToken()`, Disarming records the drop. GM query `maneuverMark` places the Distracting Strike mark, `maneuverSweep` rolls the die against a second creature when the attack total beats its AC and posts a damage card for it. Relentless (`relentless`, actor flag `relentlessTurn`) is a box in the picker, ticked and locked when no dice are left. d20 buttons `ambush` (Stealth and Initiative, raising the combatant's initiative), `tacticalAssessment` (History, Investigation, Insight) and `commandingPresence` (Intimidation, Performance, Persuasion); Shift uses Relentless. `marks.js`: rows `distractingStrike` and `goadingAttack` (new `notVs`), `MANEUVER_RULES`, flag `maneuverRulesAdded`. `util.js`: `pickOption()` takes an optional `checkbox`. Settings `maneuversEnabled`, `maneuverAutoSaves`, `maneuverChecksEnabled`. 22 new smoke checks (section 17). See section 7zq. Not checked in Foundry yet. | Twenty maneuvers are PHB items. Each on-hit one rolls the die as its own damage card that the player has to remember, and its save activity is a second card. Trip and Menacing apply their effect from that card's tray, while Goading, Disarming and Pushing leave the result to the table. Distracting Strike and Feinting Attack carry tracker effects whose own Foundry notes say the Advantage isn't automated. Ambush, Tactical Assessment and Commanding Presence only roll the die. The owner's choices on 2026-11-20: every maneuver that adds the die in the picker, the card plus an automatic setting, Relentless as a box ticked when out of dice, Ambush raising the tracker. |
@@ -56,6 +57,79 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zs. Sorcerer Metamagic (1.0.7)
+
+Built on 2026-11-20. Not checked in Foundry yet. Setup: a 2024 sorcerer from the Player's Handbook module with Font of Magic and some Metamagic options.
+
+### What the PHB items already do
+
+I read the Metamagic items from the PHB classes pack. Each of the ten options is a feat with one utility activity whose only job is an `itemUses` consumption of `feat:font-of-magic` (1 point, 2 for Heightened and Quickened). The activation condition text says when to use it, and nothing else happens. Font of Magic holds the points (`uses.max` is `@scale.sorcerer.points`, all back on a Long Rest). So every option leaves its effect to the table.
+
+Quickened, Twinned, Subtle and the slot conversions need nothing more: they change casting time, the slot level or components, which the PHB activity's spend already covers. The other seven get buttons.
+
+### One picker per place
+
+Like the maneuvers, each place gets one Metamagic button that opens a picker of the options the sorcerer knows (`featureItem()` by identifier), has ticked in the setting and can pay for. A single option skips the picker. The button's badge is the Sorcery Points left, read from Font of Magic through `findLinkedItem()` on the option's consumption target.
+
+| Place | Modifier | Options |
+|---|---|---|
+| Under spell damage | `metamagicDamage` (`rollType: "damage"`) | Empowered, Transmuted |
+| Under a spell attack | `metamagicAttack` (d20) | Seeking, Distant |
+| Cast card | `metamagicCast` (`rollType: "usage"`) | Heightened, Careful, Extended |
+
+A spell is an item of type `spell` on the message (`getAssociatedItem()`). Healing rolls never get the damage options.
+
+Points are spent with `changeSpent()` after the roll is saved, as everywhere else. Each used entry carries `option` and `cost`.
+
+### One option per casting
+
+The PHB allows one Metamagic option per spell, except Empowered and Seeking. `castEntries()` collects the Metamagic entries on the cast card and on every attack and damage message made from it (`getAssociatedRolls()`), and `castUsed()` hides the casting options (Transmuted, Distant, Heightened, Careful, Extended) once one is there. A roll that came from no cast card has nothing to check against, so it can't enforce the rule.
+
+### Empowered Spell
+
+`lowestDice()` lists the roll's active `Die` results, lowest first, ties to the bigger die. The first picker step asks how many to reroll, from the Charisma modifier (minimum one) down to one, and each row shows the dice that would go. The rerolled dice are evaluated in one `Roll` so Dice So Nice throws them once, each with its term's modifiers so Elemental Adept's `min2` still counts. The old results are marked inactive and rerolled, the new ones added, and `_total` is set by hand (a Foundry internal, as in Piercer).
+
+### Transmuted Spell
+
+Changes `options.type` on the one damage roll, which is how dnd5e applies damage. Offered only when that roll's type is in the list.
+
+### Seeking Spell
+
+Shown under a spell attack that missed a known AC, has no AC, or whose result the player can't see (Attack Roll Visibility "none"). `rerollD20()` replaces the d20 and the new roll stands.
+
+### Distant Spell
+
+Out of range is only a warning in this module, so the attack has already rolled when Distant matters. The out-of-range reason in `distanceReasons()` now saves its numbers (`gap`, `long`, `units`, and `touch` for a Touch spell, which `attackRange()` treats as 5 ft). `withinDistant()` allows twice the long range, or 30 ft for Touch. Picking Distant marks that reason `distant` on the saved roll, so the grey out-of-range chip becomes a Distant Spell chip, and spends the point. Before the roll, `warnOutOfRange()` adds a line naming Distant Spell when `distantCovers()` says it would reach. Reasons saved before 1.0.7 have no numbers, so old cards never offer it.
+
+### Heightened and Careful Spell
+
+Both need the targets named before they roll. The cast card's picker lists the card's `system.targets` (or the user's targets when the card saved none), leaving out creatures that already rolled a save from that card. Heightened picks one, Careful up to the Charisma modifier in a checkbox dialog (more than that refuses, so the player picks again). The chosen creatures are saved in the used entry as `{ actor, token, name }`.
+
+When a creature rolls a save from that card, `onPreRoll()` finds the card through the save's `system.origin`, as Aura of Courage's "Immune to Frightened" chip does, and `metamagicSaveReasons()` adds:
+
+- Heightened: a Disadvantage chip (`who: "metamagic"`, mode -1). The 2024 text says saves against the spell, so every save rolled from that card counts. Later saves posted from a new card (a turn prompt, for example) are not covered.
+- Careful: a chip with `succeed: true`. `onPostConfiguration()` wraps `evaluate()` and `forceSucceed()` raises a total under the DC to the DC, keeping what was rolled for the tooltip. It runs after `forceFail()`, so Careful wins over a Paralyzed creature's automatic failure.
+
+dnd5e's damage tray halves damage for a creature whose save from the card succeeded (`#saveMultiplier()` reads the card's `outcomes`, which come from the save total). Careful says no damage instead of half, so a `dnd5e.preCalculateDamage` hook sets `options.multiplier` from 0.5 to 0 when the damage card's cast card names that actor in a Careful entry. The tray passes the damage card as `origin` when applying and as `originatingMessage` when it works out its preview, and the hook reads either.
+
+The entries sit on the caster's cast card, which its author can edit. They are only read when the card's author is a GM or owns the caster, so a player can't name creatures for someone else's spell. The caster's own player could still write an entry without spending points; the GM can click the chip off in the save dialog.
+
+### Extended Spell
+
+Offered on the cast card of a spell whose duration is a minute or longer. It sets `flags.crowleys-qol.extended` (the card id) on the caster's concentration effect for that spell (`concentrationItem()`), and a concentration save while such an effect exists gets an Advantage chip. The doubled duration is left to the table, as the used marker says.
+
+### Settings
+
+One multi-select, `metamagic`, with all seven options ticked, on a new Sorcerer tab. 2024 rules only, since the 2014 options read differently.
+
+### Owner's choices (2026-11-20)
+
+One Metamagic button per place with a picker, as the maneuvers have. Empowered rerolls the lowest dice and asks how many. Seeking, Extended, Transmuted and Distant join the release. Distant works after the roll as described above. The one-option-per-casting rule is enforced.
+
+### Tests
+
+Section 19 of `tools/smoke.mjs` (25 checks): the damage button's badge and spell check, Empowered's lowest dice and spend, Transmuted's type change and its absence for radiant damage, Seeking on a miss and not a hit, Distant inside and outside twice the range and its chip, the warning helper, Careful's entry, forced success and zero damage, the one-option-per-casting rule, the trust check on the card's author, Heightened's chip and cost, Extended's concentration flag and chip, and the setting.
 
 ## 7zr. Great Weapon Master, Defensive Duelist and Mage Slayer (1.0.6)
 
