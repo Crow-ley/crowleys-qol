@@ -4,7 +4,7 @@ import { isDamageMessage, addRollToMessage, rolledEntry } from "../rolls.js";
 import { featureItem, changeSpent, activityAvailable } from "../items.js";
 import {
   rollExtraDamage, weaponOf, isAttackDamage, knownMiss, damageTargets,
-  usedThisTurn, markUsedThisTurn, currentTurnKey
+  usedThisTurn, markUsedThisTurn, currentTurnKey, ownTurn
 } from "../damage-bonus.js";
 
 // Strike dice into the hit's own roll (How and Why 7z). `scale` and `byLevel` are PHB 2.2.0 fallbacks.
@@ -14,13 +14,13 @@ const DEFINITIONS = [
     id: "divineStrike", setting: "divineStrikeEnabled", icon: "fa-cross",
     identifiers: ["divine-strike", "blessed-strikes-divine-strike"], scale: "scale.cleric.divine-strike",
     byLevel: { class: "cleric", steps: [[1, "1d8"], [14, "2d8"]] },
-    types: ["necrotic", "radiant"], flag: "divineStrikeTurn", hit: weaponHit
+    types: ["necrotic", "radiant"], flag: "divineStrikeTurn", hit: weaponHit, yourTurn: true
   },
   {
     id: "primalStrike", setting: "primalStrikeEnabled", icon: "fa-bolt",
     identifiers: ["primal-strike", "elemental-fury-primal-strike"], scale: "scale.druid.elemental-fury",
     byLevel: { class: "druid", steps: [[1, "1d8"], [15, "2d8"]] },
-    types: ["cold", "fire", "lightning", "thunder"], flag: "primalStrikeTurn", hit: attackHit
+    types: ["cold", "fire", "lightning", "thunder"], flag: "primalStrikeTurn", hit: attackHit, yourTurn: true
   },
   {
     id: "dreadfulStrikes", setting: "dreadfulStrikesEnabled", icon: "fa-ghost",
@@ -156,6 +156,8 @@ function make(def) {
 
     findSource(actor, { message }) {
       if (!isDamageMessage(message) || !def.hit(message) || knownMiss(message)) return null;
+      // "Once on each of your turns"
+      if (def.yourTurn && !ownTurn(actor)) return null;
       const { feature, dice, holder } = strikeInfo(actor, def.id) ?? {};
       if (!dice || spentThisTurn(def, actor, message)) return null;
       if (def.spends && !(holder?.uses?.value > 0)) return null;

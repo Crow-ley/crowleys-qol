@@ -8,19 +8,25 @@ const CREATE = "crowleys-qol-group-create";
 const ADD = "crowleys-qol-group-add";
 const RENAME = "crowleys-qol-group-rename";
 const WRAPPED = Symbol("crowleys-qol.sortCombatants");
+const WRAPPED_RESET = Symbol("crowleys-qol.resetAll");
 
 /** Marked combatant ids per combat. This browser only, so nothing is saved. */
 const marks = new Map();
 
+/** Group id of each deleted combatant that was in one of ours, read by movedForward(). */
+const goneFrom = new Map();
+
 /** Called from main.js during "init", after dnd5e set CONFIG.Combat. */
 export function initInitiativeGroups() {
   wrapSort();
+  wrapReset();
   Hooks.on("combatTurn", guard("initiative group turn", (combat, data, options) => skipGroup(combat, data, options, true)));
   Hooks.on("combatRound", guard("initiative group round", (combat, data, options) => skipGroup(combat, data, options, false)));
   Hooks.on("combatTurnChange", guard("initiative group effects", expireGroupEffects));
   Hooks.on("updateCombatant", guard("initiative group roll", shareRoll));
   Hooks.on("renderCombatTracker", guard("initiative group tracker", drawTracker));
   Hooks.on("deleteCombatant", guard("initiative group tidy", combatant => {
+    noteGone(combatant);
     if (game.users.activeGM?.isSelf) return tidy(combatant.parent);
   }));
   onPageClick(`.${MARK}`, guard("initiative group mark", onMark));
@@ -122,6 +128,31 @@ export function wrapSort() {
   prototype._sortCombatants = sort;
 }
 
+/** Reset Initiative clears only the combatants, so our groups are cleared first. */
+export function wrapReset() {
+  const prototype = CONFIG.Combat?.documentClass?.prototype;
+  const original = prototype?.resetAll;
+  if (typeof original !== "function" || original[WRAPPED_RESET]) return;
+  const resetAll = async function(...args) {
+    try {
+      await clearGroups(this);
+    } catch (err) {
+      console.error(`${MODULE_ID} | initiative group reset failed`, err);
+    }
+    return original.apply(this, args);
+  };
+  resetAll[WRAPPED_RESET] = true;
+  prototype.resetAll = resetAll;
+}
+
+/** Core copies a group's value onto its members, and dnd5e's Roll All skips a member that has one. */
+export async function clearGroups(combat) {
+  if (!game.user.isGM || !combat) return;
+  const stale = [...(combat.groups ?? [])].filter(group => isOurs(group) && (group._source?.initiative ?? group.initiative) != null);
+  if (!stale.length) return;
+  await combat.updateEmbeddedDocuments("CombatantGroup", stale.map(group => ({ _id: group.id, initiative: null })), { [SYNC]: true });
+}
+
 /* -------------------------------------------- */
 /*  One turn per group                          */
 /* -------------------------------------------- */
@@ -185,7 +216,7 @@ function setTurn(combat, data, options, round, turn) {
 
 /** Core only expires the current or previous combatant's effects, so the GM ends group mates'. */
 async function expireGroupEffects(combat, previous, current) {
-  if (!game.users.activeGM?.isSelf || !combat?.started || !on() || !movedForward(previous, current)) return;
+  if (!game.users.activeGM?.isSelf || !combat?.started || !on() || !movedForward(previous, current, combat)) return;
   const ended = previous.round >= 1 ? combat.combatants.get(previous.combatantId) : null;
   if (groupOf(ended)) {
     for (const member of turnMembers(combat, ended)) if (member !== ended) await expire(combat, member, "turnEnd");
@@ -197,9 +228,26 @@ async function expireGroupEffects(combat, previous, current) {
 }
 
 /** Only forward moves count, so going back a turn repeats nothing. */
-export function movedForward(previous, current) {
+export function movedForward(previous, current, combat = null) {
   if (!previous || !current) return false;
-  return current.round > previous.round || (current.round === previous.round && current.turn > previous.turn);
+  if (current.round > previous.round || (current.round === previous.round && current.turn > previous.turn)) return true;
+  return !!combat && replacedCurrent(combat, previous, current);
+}
+
+/** Deleting the current combatant starts the next one's turn in the same round, often at the same index. */
+function replacedCurrent(combat, previous, current) {
+  if (current.round !== previous.round || !previous.combatantId || !current.combatantId) return false;
+  if (current.combatantId === previous.combatantId || combat.combatants?.get?.(previous.combatantId)) return false;
+  // A group mate taking over is still the group's turn
+  const group = groupOf(combat.combatants?.get?.(current.combatantId));
+  return !group || goneFrom.get(previous.combatantId) !== group.id;
+}
+
+function noteGone(combatant) {
+  const group = groupOf(combatant);
+  if (!group) return;
+  if (goneFrom.size > 100) goneFrom.clear();
+  goneFrom.set(combatant.id, group.id);
 }
 
 /** The combatant an effect's timing follows, worked out the way core does. */

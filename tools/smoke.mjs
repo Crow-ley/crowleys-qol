@@ -53,7 +53,7 @@ globalThis.foundry = {
     class DataField { constructor(o = {}) { Object.assign(this, o); } }
     return { DataField, SetField: class extends DataField { constructor(e) { super(); this.element = e; } }, StringField: class extends DataField {}, BooleanField: class extends DataField {} };
   })() },
-  dice: { terms: { OperatorTerm: class extends Term {}, Die: class extends Term {} } },
+  dice: { terms: { OperatorTerm: class extends Term {}, Die: class extends Term {}, NumericTerm: class extends Term { get total() { return this.number; } } } },
   applications: { api: { DialogV2: { wait: async () => null }, CategoryBrowser: class {} } }
 };
 
@@ -410,6 +410,7 @@ token.flags[MODULE_ID] = { pushedFrom: { x: 9, y: 9 }, pushedTo: { x: 60, y: 60 
 token.x = 300; token.y = 300; token.moves.length = 0;
 await ask("repellingUndo", { messageId: "d2", index: 0 });
 check("repellingUndo won't move a token that has walked off the spot it was pushed to", token.moves.length === 0);
+check("a refused repellingUndo leaves the push used", walked.flags[MODULE_ID].used[0].refunded !== true);
 token.x = 60; token.y = 60;
 walked.flags[MODULE_ID].used[0].refunded = false;
 await ask("repellingUndo", { messageId: "d2", index: 0 });
@@ -1881,7 +1882,14 @@ canvas.scene = null;
   const critSource = hew.findSource(brute, swing(maul, { critical: true }));
   check("Hew shows on a melee Critical Hit and says it takes the bonus action", critSource?.label?.includes("bonus action"), JSON.stringify(critSource));
   foe.system.attributes.hp.value = 0;
-  check("Hew shows when the target is already at 0 hit points", !!hew.findSource(brute, swing(maul)));
+  check("Hew hides when the target was already at 0 hit points", hew.findSource(brute, swing(maul)) === null);
+  // The damage is rolled first, then the tray drops the creature
+  const killingBlow = swing(maul);
+  killingBlow.message.timestamp -= 5;
+  Hooks.callAll("updateActor", foe, { system: { attributes: { hp: { value: 0 } } } }, {}, "gm");
+  check("Hew shows once the target drops to 0 after the damage", !!hew.findSource(brute, killingBlow));
+  // The redraw read chatLog(), whose copy lasts until the next tick
+  await tick();
   foe.system.attributes.hp.value = 20;
   check("Hew hides on a ranged weapon hit", hew.findSource(brute, (() => { const s = swing(maul, { critical: true }); s.message.getOriginatingMessage = () => ({ getAssociatedRolls: () => [{ system: { mode: "ranged" }, rolls: [new D20Roll("1d20")] }] }); return s; })()) === null);
   game.user.targets = new Set();
@@ -2828,6 +2836,560 @@ canvas.scene = null;
   chatLog();
   check("chatLog() copies again after the tick", copies === 3, String(copies));
   Object.defineProperty(game.messages, "contents", savedContents);
+}
+
+/* ---------- 1.1.1 fixes: card rolls, hit checks, turn keys, reactions ---------- */
+{
+  const { freeUse, quickRolled, rollFromCard } = await load("scripts/roll-mods/card-rolls.js");
+  check("freeUse() stops dnd5e rolling the card's attack by itself", freeUse().subsequentActions === false);
+  check("quickRolled() reads RSR's quick roll flag",
+    quickRolled(flagged({ flags: { rsreforged: { quickRoll: true } } })) && !quickRolled(flagged({ flags: {} })));
+
+  // rollFromCard() uses dnd5e's hit test: a natural 20 hits, a natural 1 misses
+  const cardAttack = (total, extra = {}) => {
+    const state = { damaged: 0 };
+    const roll = Object.assign(new D20Roll("1d20", {}, { target: 15 }), { _total: total, ...extra });
+    state.usage = { id: "u111", getAssociatedActivity: () => ({
+      type: "attack", rollAttack: async () => [roll], rollDamage: async () => { state.damaged++; return [new DamageRoll("1d6")]; }
+    }) };
+    return state;
+  };
+  const nat20 = cardAttack(12, { isCritical: true });
+  await rollFromCard(nat20.usage);
+  check("a natural 20 below the AC still rolls damage from the card", nat20.damaged === 1);
+  const nat1 = cardAttack(16, { isFumble: true });
+  await rollFromCard(nat1.usage);
+  check("a natural 1 at the AC rolls no damage from the card", nat1.damaged === 0);
+  const miss = cardAttack(10);
+  const hit = cardAttack(15);
+  await rollFromCard(miss.usage);
+  await rollFromCard(hit.usage);
+  check("an ordinary miss rolls no damage from the card and a hit does", miss.damaged === 0 && hit.damaged === 1);
+
+  // attackFor(): the attack made before the damage, not the newest on the card
+  const { attackFor, knownMiss, currentTurnKey } = await load("scripts/roll-mods/damage-bonus.js");
+  const attackAt = (id, timestamp, total, extra = {}) => Object.assign(
+    makeMessage({ id, type: "attack", rolls: [Object.assign(new D20Roll("1d20", {}, { target: 15 }), { _total: total, ...extra })] }), { timestamp });
+  const origin111 = makeMessage({ id: "o111", type: "usage" });
+  const firstHit = attackAt("a111", 1000, 18);
+  const secondMiss = attackAt("b111", 3000, 5);
+  origin111.getAssociatedRolls = () => [firstHit, secondMiss];
+  const damageAt = timestamp => {
+    const m = Object.assign(makeMessage({ id: `d111-${timestamp}`, type: "damage" }), { timestamp });
+    m.getOriginatingMessage = () => origin111;
+    return m;
+  };
+  check("attackFor() picks the attack made before the damage", attackFor(damageAt(2000))?.message === firstHit && attackFor(damageAt(4000))?.message === secondMiss);
+  check("knownMiss() judges each damage by its own attack", !knownMiss(damageAt(2000)) && knownMiss(damageAt(4000)));
+  origin111.getAssociatedRolls = () => [attackAt("c111", 5000, 12, { isCritical: true })];
+  check("knownMiss() counts a natural 20 below the AC as a hit", !knownMiss(damageAt(6000)));
+
+  // The once-per-turn key follows the acting combatant, not the turn index
+  const fighter = makeActor("turnkey", "Fighter");
+  const savedCombats = game.combats;
+  const savedTime = game.time;
+  game.time ??= { worldTime: 0 };
+  const combat = {
+    id: "cmb", started: true, round: 2, turn: 3, combatant: { id: "cbF", actor: fighter }, combatants: [{ actor: fighter }],
+    getCombatantsByActor: actor => (actor === fighter ? [{ id: "cbF" }] : [])
+  };
+  game.combats = [combat];
+  const keyBefore = currentTurnKey(fighter);
+  combat.turn = 2;
+  check("the turn key stays the same when an earlier combatant is deleted mid-turn", keyBefore === currentTurnKey(fighter) && keyBefore.includes("cbF"), keyBefore);
+  const { untilYourNextTurn } = await load("scripts/roll-mods/modifiers/weapon-masteries.js");
+  check("untilYourNextTurn() in combat counts turns", untilYourNextTurn(fighter, "turnStart").duration.units === "turns");
+  combat.combatant = { id: "cbG", actor: makeActor("turnkey2", "Other") };
+  check("the next creature's turn gives a new key", currentTurnKey(fighter) !== keyBefore);
+  game.combats = [];
+  check("untilYourNextTurn() outside combat lasts one round of world time", untilYourNextTurn(fighter, "turnStart").duration.units === "rounds");
+  game.combats = savedCombats;
+  game.time = savedTime;
+
+  // Bardic Inspiration stays off rolls dnd5e already counted
+  const { bardicInspiration } = await load("scripts/roll-mods/modifiers/bardic-inspiration.js");
+  const { setting } = await load("scripts/util.js");
+  const inspired = makeActor("bi111", "Inspired");
+  inspired.effects.push(flagged({ name: setting("bardicEffectNames").split(",")[0].trim(), flags: {} }));
+  const plainSave = makeMessage({ id: "bsave111", type: "save", system: {} });
+  const deathSave = makeMessage({ id: "bdeath111", type: "save", system: { type: "death" } });
+  const initiative = makeMessage({ id: "binit111", type: "check", system: { type: "initiative" } });
+  check("Bardic Inspiration is offered on an ordinary save", !!bardicInspiration.findSource(inspired, { message: plainSave }));
+  check("Bardic Inspiration isn't offered on a death save or initiative",
+    bardicInspiration.findSource(inspired, { message: deathSave }) === null && bardicInspiration.findSource(inspired, { message: initiative }) === null);
+
+  // An attack rolled before Shield or Defensive Duelist went up
+  const { predatesBonus } = await load("scripts/roll-mods/reactions.js");
+  const wizard = makeActor("wiz111", "Wizard");
+  wizard.system.attributes.ac = { value: 18 };
+  const earlier = makeMessage({ id: "early111", type: "attack", system: { targets: [{ actor: wizard.uuid, ac: 13 }] } });
+  const later = makeMessage({ id: "late111", type: "attack", system: { targets: [{ actor: wizard.uuid, ac: 18 }] } });
+  check("an attack whose saved AC lacks the +5 is found", predatesBonus(earlier, wizard, 5) === true);
+  check("an attack rolled after the bonus went up is left alone", predatesBonus(later, wizard, 5) === false);
+}
+
+/* ---------- 1.1.1 forced Critical Hit recheck, every mark effect, ability change in the attack dialog ---------- */
+{
+  const { recheckForcedCrit } = await load("scripts/roll-mods/advantage.js");
+  const { addMarkReasons } = await load("scripts/roll-mods/marks.js");
+  const savedRules = [...game.settings.get(MODULE_ID, "conditionRules")];
+  await game.settings.set(MODULE_ID, "conditionRules", [...new Set([...savedRules, "autoCrit", "studiedAttacks", "reckless"])]);
+
+  // ADV-1: a saved attack roll with the auto-crit chip, as rollsUpdate() writes it
+  const critRoll = ({ natural, total, target = 15, threshold = 20, off = false }) => ({
+    class: "D20Roll", formula: "1d20 + 5", total, evaluated: true,
+    options: { target, criticalSuccess: threshold, criticalFailure: 1, [MODULE_ID]: { reasons: [{ key: "autoCrit", mode: 0, who: "crit", status: "paralyzed", ...(off ? { off: true } : {}) }] } },
+    terms: [{ class: "D20Die", faces: 20, number: 1, options: { criticalSuccess: threshold }, results: [{ result: natural, active: true }] }]
+  });
+  const critOf = data => data.terms[0].options.criticalSuccess;
+  const reasonOf = data => data.options[MODULE_ID].reasons[0];
+
+  const missed = critRoll({ natural: 8, total: 13 });
+  recheckForcedCrit(missed);
+  check("a miss is no forced Critical Hit and keeps its threshold", critOf(missed) === 20 && !reasonOf(missed).forced && reasonOf(missed).before === 20, JSON.stringify(missed.options));
+  // Precision Attack: the bonus lifts the total over the AC
+  missed.total = 17;
+  const critMessage = makeMessage({ id: "adv111crit", type: "attack" });
+  const raised = { rolls: [JSON.stringify(missed)] };
+  Hooks.call("preUpdateChatMessage", critMessage, raised, {}, "gm");
+  const lifted = JSON.parse(raised.rolls[0]);
+  check("a miss turned into a hit by a module write becomes a Critical Hit",
+    critOf(lifted) === 8 && lifted.options.criticalSuccess === 8 && reasonOf(lifted).forced === true, JSON.stringify(lifted.options));
+  // Cutting Words: the total drops below the AC again
+  lifted.total = 12;
+  const lowered = { rolls: [JSON.stringify(lifted)] };
+  Hooks.call("preUpdateChatMessage", critMessage, lowered, {}, "gm");
+  const dropped = JSON.parse(lowered.rolls[0]);
+  check("a forced Critical Hit pushed below the AC loses it and gets its old threshold back",
+    critOf(dropped) === 20 && dropped.options.criticalSuccess === 20 && reasonOf(dropped).forced === false, JSON.stringify(dropped.options));
+
+  const champion = critRoll({ natural: 12, total: 13, threshold: 19 });
+  recheckForcedCrit(champion);
+  champion.total = 16;
+  recheckForcedCrit(champion);
+  const championForced = critOf(champion) === 12;
+  champion.total = 14;
+  recheckForcedCrit(champion);
+  check("a lower threshold (Improved Critical) comes back when the forced crit is cleared", championForced && critOf(champion) === 19, JSON.stringify(champion.options));
+
+  const fumble = critRoll({ natural: 1, total: 30 });
+  recheckForcedCrit(fumble);
+  check("a natural 1 is never forced critical", critOf(fumble) === 20 && !reasonOf(fumble).forced);
+  const natural = critRoll({ natural: 20, total: 25 });
+  recheckForcedCrit(natural);
+  check("a natural 20 stays an ordinary Critical Hit", critOf(natural) === 20 && !reasonOf(natural).forced);
+  const clickedOff = critRoll({ natural: 8, total: 17, off: true });
+  check("a crit chip clicked off changes nothing", recheckForcedCrit(clickedOff) === false && critOf(clickedOff) === 20);
+
+  const plain = JSON.stringify({ class: "D20Roll", total: 17, options: { target: 15 }, terms: [{ faces: 20, options: {}, results: [{ result: 12, active: true }] }] });
+  const plainChanges = { rolls: [plain] };
+  Hooks.call("preUpdateChatMessage", critMessage, plainChanges, {}, "gm");
+  check("rolls with no auto-crit chip pass through untouched", plainChanges.rolls[0] === plain);
+  const rsrRoll = critRoll({ natural: 9, total: 16 });
+  Hooks.call("preUpdateChatMessage", critMessage, { flags: { rsreforged: { rolls: [rsrRoll] } } }, {}, "gm");
+  check("rolls kept in RSR's flag get the same check", critOf(rsrRoll) === 9 && reasonOf(rsrRoll).forced === true, JSON.stringify(rsrRoll.options));
+
+  // The evaluate wrap uses the same check (the stub d20 rolls a 4)
+  const wrapped = new D20Roll("1d20", {}, { target: 4, criticalSuccess: 20, [MODULE_ID]: { reasons: [{ key: "autoCrit", mode: 0, who: "crit" }] } });
+  Hooks.call("dnd5e.postD20TestRollConfiguration", [wrapped]);
+  await wrapped.evaluate();
+  check("the evaluate wrap forces a Critical Hit on a hit",
+    wrapped.options.criticalSuccess === 4 && wrapped.terms[0].options.criticalSuccess === 4 && wrapped.options[MODULE_ID].reasons[0].forced === true, JSON.stringify(wrapped.options));
+
+  // ADV-2: two Studied Attacks marks, one per missed creature
+  const fighter = makeActor("adv111-ftr", "Fighter");
+  const tokenA = { uuid: "Scene.s.Token.ga", name: "Goblin A", actor: makeActor("adv111-ga", "Goblin A") };
+  const tokenB = { uuid: "Scene.s.Token.gb", name: "Goblin B", actor: makeActor("adv111-gb", "Goblin B") };
+  const studied = (id, token) => flagged({
+    uuid: `Actor.adv111-ftr.ActiveEffect.${id}`, disabled: false, active: true, statuses: new Set(), system: {},
+    flags: { [MODULE_ID]: { mark: "studiedAttacks", target: token.uuid, targetActor: token.actor.uuid } }
+  });
+  const markA = studied("sa", tokenA);
+  const markB = studied("sb", tokenB);
+  fighter.effects = [markA, markB];
+  const vsB = addMarkReasons([], fighter, tokenB, "attack").filter(r => r.key === "studiedAttacks");
+  check("a second Studied Attacks mark counts against its own creature", vsB.length === 1 && vsB[0].effect === markB.uuid, JSON.stringify(vsB));
+  const vsA = addMarkReasons([], fighter, tokenA, "attack").filter(r => r.key === "studiedAttacks");
+  check("the first Studied Attacks mark still counts against the first creature", vsA.length === 1 && vsA[0].effect === markA.uuid, JSON.stringify(vsA));
+  fighter.effects = [markA, markB, studied("sb2", tokenB)];
+  const twice = addMarkReasons([], fighter, tokenB, "attack").filter(r => r.key === "studiedAttacks");
+  check("two matching effects of one mark row still give one reason", twice.length === 1 && twice[0].effect === markB.uuid, JSON.stringify(twice));
+  fighter.effects = [];
+
+  // ADV-3: switching the dialog's ability redoes the Reckless chip
+  const barbarian = makeActor("adv111-brb", "Barbarian");
+  barbarian.effects = [flagged({ uuid: "Actor.adv111-brb.ActiveEffect.rk", disabled: false, active: true, statuses: new Set(), system: {}, flags: { [MODULE_ID]: { mark: "reckless" } } })];
+  const rapier = { actor: barbarian, item: { name: "Rapier", type: "weapon", system: { properties: new Set(), range: {} } }, ability: "str", range: {}, getActionType: () => "mwak" };
+  const pre = { hookNames: ["attack", "d20Test"], subject: rapier, ability: "str", rolls: [{ options: {} }] };
+  Hooks.call("dnd5e.preRollD20TestV2", pre, {}, {});
+  const data = pre.rolls[0].options[MODULE_ID];
+  check("a Strength attack with Reckless on gets Advantage and remembers its ability",
+    data?.ability === "str" && data.reasons.some(r => r.who === "reckless" && r.mode === 1), JSON.stringify(data));
+  const app = { config: { rolls: pre.rolls }, render: async () => {} };
+  const build = ability => {
+    const built = { options: { attackMode: data.mode, ability } };
+    Hooks.callAll("dnd5e.postBuildAttackRollConfig", pre, built, 0, { app });
+    return built;
+  };
+  build("str");
+  check("an unchanged ability leaves the attack reasons alone", data.reasons.some(r => r.who === "reckless") && pre.rolls[0].options.advantage === true);
+  const toDex = build("dex");
+  check("switching the dialog to Dexterity drops the Reckless Advantage",
+    data.ability === "dex" && !data.reasons.some(r => r.who === "reckless") && pre.rolls[0].options.advantage === false && toDex.options[MODULE_ID]?.ability === "dex", JSON.stringify(data));
+  build("str");
+  check("switching back to Strength brings Reckless back", data.reasons.some(r => r.who === "reckless" && r.mode === 1) && pre.rolls[0].options.advantage === true, JSON.stringify(data));
+  await tick();
+  barbarian.effects = [];
+  await game.settings.set(MODULE_ID, "conditionRules", savedRules);
+}
+
+/* ---------- 1.1.1 Reset Initiative, a deleted current combatant, Call Lightning's targets ---------- */
+{
+  const groupsApi = await load("scripts/roll-mods/initiative-groups.js");
+  const savedCombat = CONFIG.Combat;
+
+  // Reset Initiative: our groups are cleared first, so core can't copy their old value back
+  const order = [];
+  const Base = class { async resetAll() { order.push("core"); for (const each of this.combatants) each.initiative = null; return this; } };
+  CONFIG.Combat = { documentClass: Base };
+  groupsApi.wrapReset();
+  groupsApi.wrapReset();
+  const ourGroup = { id: "rg1", initiative: 14, flags: { [MODULE_ID]: { group: true } } };
+  const otherGroup = { id: "rg2", initiative: 9, flags: {} };
+  const resetFight = Object.assign(new Base(), {
+    groups: [ourGroup, otherGroup], combatants: [{ id: "r1", initiative: 14 }, { id: "r2", initiative: 14 }], calls: [],
+    async updateEmbeddedDocuments(type, updates, options) {
+      order.push(type);
+      this.calls.push({ type, updates, options });
+      for (const change of updates) Object.assign(this.groups.find(group => group.id === change._id), change);
+    }
+  });
+  await resetFight.resetAll();
+  const groupCall = resetFight.calls[0];
+  check("Reset Initiative clears our group first, once, as our own write",
+    order.join() === "CombatantGroup,core" && ourGroup.initiative === null && groupCall?.updates.length === 1
+    && groupCall.options[`${MODULE_ID}.sync`] === true && resetFight.combatants.every(each => each.initiative === null), order.join());
+  check("Reset Initiative leaves another module's group alone", otherGroup.initiative === 9);
+  order.length = 0;
+  await resetFight.resetAll();
+  check("a group already cleared writes nothing on the next reset", order.join() === "core", order.join());
+  ourGroup.initiative = 14;
+  order.length = 0;
+  game.user = player;
+  await resetFight.resetAll();
+  game.user = gm;
+  check("a player's client leaves the group to the GM", ourGroup.initiative === 14 && order.join() === "core", order.join());
+  CONFIG.Combat = savedCombat;
+
+  // movedForward(): a deleted current combatant hands the turn on in the same round
+  const { movedForward } = groupsApi;
+  const live = new Map([["n", { id: "n" }], ["p", { id: "p" }]]);
+  const turnFight = { combatants: live };
+  check("deleting the current combatant counts as a forward move",
+    movedForward({ round: 2, turn: 1, combatantId: "gone" }, { round: 2, turn: 1, combatantId: "n" }, turnFight)
+    && movedForward({ round: 2, turn: 3, combatantId: "gone" }, { round: 2, turn: 1, combatantId: "n" }, turnFight));
+  check("without the combat the old rule stands", !movedForward({ round: 2, turn: 1, combatantId: "gone" }, { round: 2, turn: 1, combatantId: "n" }));
+  check("Previous Turn is still not forward", !movedForward({ round: 2, turn: 1, combatantId: "n" }, { round: 2, turn: 0, combatantId: "p" }, turnFight));
+  check("a new current combatant while the old one is still there is not forward",
+    !movedForward({ round: 2, turn: 1, combatantId: "p" }, { round: 2, turn: 1, combatantId: "n" }, turnFight));
+  const mob = { id: "s111-mob", flags: { [MODULE_ID]: { group: true } } };
+  live.set("ma2", { id: "ma2", group: mob });
+  Hooks.callAll("deleteCombatant", { id: "ma1", group: mob, parent: turnFight }, {}, "gm");
+  await tick();
+  check("a group mate taking over after a deletion is still the group's turn",
+    !movedForward({ round: 2, turn: 3, combatantId: "ma1" }, { round: 2, turn: 3, combatantId: "ma2" }, turnFight));
+
+  // Turn prompts after the current combatant is deleted
+  const scn = { documentName: "Scene", grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [], regions: [] };
+  const place = (id, actor, x, hidden = false) => {
+    const t = flagged({ uuid: `Scene.s111.Token.${id}`, id, documentName: "Token", name: actor.name, actor, parent: scn, x, y: 0, width: 1, height: 1, disposition: -1, hidden, flags: {} });
+    t._source = { x, y: 0, width: 1, height: 1 };
+    scn.tokens.push(t);
+    docs.set(t.uuid, t);
+    return t;
+  };
+  const uses = [];
+  const strikeCard = makeMessage({ id: "s111-card", type: "usage" });
+  const strike = { id: "ls", type: "save", save: { ability: new Set(["dex"]), dc: { value: 15 } }, damage: { parts: [{}] },
+    async use(usage, dialog, message) { uses.push(message); return { message: strikeCard }; } };
+  const druid = makeActor("s111-druid", "Storm Champion");
+  makeItem(druid, "heroic-warrior");
+  const lightning = makeItem(druid, "call-lightning", { activities: [strike] });
+  Object.assign(lightning, { type: "spell", identifier: "call-lightning", name: "Call Lightning", documentName: "Item" });
+  lightning.system.level = 3;
+  Object.assign(strike, { uuid: `${lightning.uuid}.Activity.ls`, actor: druid });
+  docs.set(strike.uuid, strike);
+  docs.set(lightning.uuid, lightning);
+  druid.items = Object.assign([lightning], { get: id => (id === lightning.id ? lightning : undefined) });
+  druid.concentration = { effects: new Set([flagged({ flags: { dnd5e: { item: { id: lightning.id }, scaling: 0 } } })]) };
+  druid.update = async data => { druid.system.attributes.inspiration = data["system.attributes.inspiration"]; };
+  const druidToken = place("druid", druid, 0);
+  const cbt = new Map([["s111D", { id: "s111D", token: druidToken, actor: druid }]]);
+  const fight = { id: "s111-cb", started: true, round: 2, turn: 1, combatants: cbt, combatant: cbt.get("s111D") };
+  const before = created.length;
+  Hooks.callAll("combatTurnChange", fight, { round: 2, turn: 1, combatantId: "s111-gone" }, { round: 2, turn: 1, combatantId: "s111D" });
+  await tick();
+  messages.contents = [...messages.values()];
+  const posted = created.slice(before).map(data => data.flags?.[MODULE_ID]?.turnPrompt).filter(Boolean);
+  check("after the current combatant is deleted, the next one's turn start prompts are posted",
+    posted.some(p => p.key === "callLightning" && p.timing === "turnStart"), JSON.stringify(posted));
+  check("after the current combatant is deleted, Heroic Warrior still fires", druid.system.attributes.inspiration === true);
+
+  // Call Lightning: the presser's own targets go on the card
+  const promptMsg = [...messages.values()].find(m => m.flags?.[MODULE_ID]?.turnPrompt?.key === "callLightning" && m.flags[MODULE_ID].turnPrompt.combat === "s111-cb");
+  const data = promptMsg?.flags[MODULE_ID].turnPrompt ?? {};
+  const wolf = place("wolf", makeActor("s111-wolf", "Wolf"), 300);
+  const lurker = place("lurker", makeActor("s111-lurker", "Lurker"), 400, true);
+  const loose = flagged({ uuid: "Actor.s111-loose.Token.x", documentName: "Token", name: "Loose", actor: makeActor("s111-loose", "Loose"), parent: null });
+  docs.set(loose.uuid, loose);
+  let aimed = null;
+  canvas.tokens.setTargets = ids => { aimed = [...ids]; };
+  canvas.scene = scn;
+  const sent = await ask("turnPrompt", { messageId: promptMsg?.id, targets: [wolf.uuid, wolf.uuid, lurker.uuid, loose.uuid, 7, "Actor.nobody"] });
+  const tokensOn = n => (uses[n]?.data.system.targets ?? []).map(t => t.token).join();
+  check("Call Lightning's press targets the presser's tokens on a scene, once each, without a player's hidden ones",
+    sent === true && tokensOn(0) === wolf.uuid && JSON.stringify(aimed) === JSON.stringify(["wolf"]), tokensOn(0));
+  const gmCopy = makeMessage({ id: "s111-gm", author: gm, whisper: ["gm", "p1"], flags: { [MODULE_ID]: { turnPrompt: { ...data, done: false } } } });
+  await ask("turnPrompt", { messageId: gmCopy.id, targets: [wolf.uuid, lurker.uuid] }, gm);
+  check("a GM's press keeps a hidden token the GM targeted", tokensOn(1) === `${wolf.uuid},${lurker.uuid}`, tokensOn(1));
+  const savedCopy = makeMessage({ id: "s111-saved", author: gm, whisper: ["gm", "p1"],
+    flags: { [MODULE_ID]: { turnPrompt: { ...data, done: false, target: lurker.uuid, targets: [lurker.uuid] } } } });
+  await ask("turnPrompt", { messageId: savedCopy.id, targets: [wolf.uuid] }, gm);
+  check("a prompt that names its creatures ignores the presser's targets", tokensOn(2) === lurker.uuid, tokensOn(2));
+  canvas.scene = null;
+}
+
+/* ---------- 1.1.1 fixes: rerolled saves, carried Metamagic, Precision Attack's Relentless, Heat Metal targets ---------- */
+{
+  const { precisionAttack } = await load("scripts/roll-mods/modifiers/precision-attack.js");
+  const { metamagicDamage, metamagicAttack } = await load("scripts/roll-mods/modifiers/metamagic.js");
+  const { openHand } = await load("scripts/roll-mods/modifiers/open-hand.js");
+  const tok = (id, actor) => { const t = flagged({ documentName: "Token", id, uuid: `Scene.cls.Token.${id}`, name: actor.name, actor, flags: {} }); docs.set(t.uuid, t); return t; };
+  const failedSave = total => { const r = new D20Roll("1d20", {}, { target: 15 }); r._total = total; return r; };
+  const usedOf = message => getProperty(message.flags, `${MODULE_ID}.used`) ?? [];
+
+  /* B7: a maneuver's failed save that a reroll turns into a success */
+  const fighter = makeActor("cls-bm", "Battle Master");
+  makeItem(fighter, "combat-superiority", { uses: { value: 2, spent: 2, max: 4 } });
+  makeItem(fighter, "menacing-attack", { activities: [{ type: "save", save: { ability: new Set(["wis"]), dc: { value: 15 } }, applicableEffects: [] }] });
+  const ogre = makeActor("cls-ogre", "Ogre");
+  const ogreToken = tok("cls-ogre", ogre);
+  const deletedIds = [];
+  ogre.deleteEmbeddedDocuments = async (type, ids) => { deletedIds.push(...ids); ogre.effects = ogre.effects.filter(e => !ids.includes(e.id)); };
+  ogre.toggleStatusEffect = async id => {
+    const made = flagged({ id: `st-${id}`, statuses: new Set([id]), flags: {}, async update(data) { for (const [k, v] of Object.entries(data)) setProperty(this, k, v); } });
+    ogre.effects.push(made);
+    return made;
+  };
+  let saveMsg = null;
+  ogre.rollSavingThrow = async (config, dialog, message) => {
+    const roll = failedSave(9);
+    saveMsg = makeMessage({ id: `cls-save${++itemCount}`, type: "save", rolls: [roll], author: gm, speaker: { actor: "cls-ogre" }, flags: message?.data?.flags ?? {} });
+    messages.contents = [...messages.values()];
+    return [roll];
+  };
+  const menaceHit = makeMessage({
+    id: "cls-menace", type: "damage", rolls: [new DamageRoll("1d8", {}, { type: "slashing" })], author: player, speaker: { actor: "cls-bm" },
+    system: { targets: [{ token: ogreToken.uuid, actor: ogre.uuid }] }, flags: { [MODULE_ID]: { used: [{ id: "maneuver", maneuver: "menacing", formula: "1d8" }] } }
+  });
+  await game.settings.set(MODULE_ID, "maneuverAutoSaves", true);
+  await tick();
+  await ask("maneuverSave", { messageId: menaceHit.id, target: ogreToken.uuid });
+  const menaceEntry = usedOf(menaceHit)[0];
+  check("a GM-rolled maneuver save links back to its entry",
+    saveMsg?.getFlag(MODULE_ID, "maneuverSaveFor")?.damage === menaceHit.id && menaceEntry?.result === "frightened" && menaceEntry.holder === ogre.uuid,
+    JSON.stringify({ flags: saveMsg?.flags, menaceEntry }));
+  check("the Frightened we turned on carries the damage message's flag", ogre.effects[0]?.flags?.[MODULE_ID]?.maneuverFrom === menaceHit.id);
+  saveMsg.rolls[0]._total = 17;
+  Hooks.callAll("updateChatMessage", saveMsg, { rolls: [] });
+  await tick();
+  check("a reroll that succeeds takes Frightened back and records it",
+    deletedIds.includes("st-frightened") && usedOf(menaceHit)[0].result === "rerolled" && usedOf(menaceHit)[0].failedWith === "frightened",
+    JSON.stringify({ deletedIds, entry: usedOf(menaceHit)[0] }));
+  Hooks.callAll("updateChatMessage", saveMsg, { rolls: [] });
+  await tick();
+  check("the take-back happens once", deletedIds.length === 1, JSON.stringify(deletedIds));
+
+  // A save the player wrote can't claim the GM's link
+  const forgedHit = makeMessage({
+    id: "cls-forged", type: "damage", author: player, speaker: { actor: "cls-bm" },
+    flags: { [MODULE_ID]: { used: [{ id: "maneuver", maneuver: "menacing", result: "frightened", holder: ogre.uuid, dc: 15 }] } }
+  });
+  ogre.effects.push(flagged({ id: "kept", flags: { [MODULE_ID]: { maneuver: "menacing", maneuverFrom: "cls-forged" } } }));
+  const forgedSave = makeMessage({ id: "cls-fsave", type: "save", rolls: [failedSave(20)], author: player, flags: { [MODULE_ID]: { maneuverSaveFor: { damage: "cls-forged", index: 0 } } } });
+  Hooks.callAll("updateChatMessage", forgedSave, { rolls: [] });
+  await tick();
+  check("a player-written save with a copied link takes nothing back", !deletedIds.includes("kept") && usedOf(forgedHit)[0].result === "frightened");
+  await game.settings.set(MODULE_ID, "maneuverAutoSaves", false);
+
+  /* B7: Open Hand Topple in card mode, then a reroll that succeeds */
+  const monk = makeActor("cls-monk", "Monk");
+  const bandit = makeActor("cls-bandit", "Bandit");
+  const banditToken = tok("cls-bandit", bandit);
+  let prone = null;
+  bandit.toggleStatusEffect = async id => {
+    prone = flagged({ id: "bandit-prone", statuses: new Set([id]), flags: {}, deleted: false,
+      async update(data) { for (const [k, v] of Object.entries(data)) setProperty(this, k, v); }, async delete() { this.deleted = true; } });
+    return prone;
+  };
+  bandit.effects = Object.assign([], { get: id => (prone?.id === id ? prone : null) });
+  const toppleActivity = { id: "5Qgc0K3TfuonkPIG", type: "save", name: "Topple", save: { ability: new Set(["dex"]), dc: { value: 15 } } };
+  makeItem(monk, "open-hand-technique", { activities: [toppleActivity] });
+  toppleActivity.actor = monk;
+  const flurry = makeMessage({ id: "cls-flurry", type: "usage", speaker: { actor: "cls-monk" }, flags: { [MODULE_ID]: { flurry: { total: 2 } } } });
+  flurry.getAssociatedItem = () => ({ identifier: "unarmed-strike" });
+  const strike = makeMessage({
+    id: "cls-strike", type: "damage", rolls: [new DamageRoll("1d6", {}, { type: "bludgeoning" })], author: player, speaker: { actor: "cls-monk" },
+    system: { targets: [{ token: banditToken.uuid, actor: bandit.uuid }] },
+    flags: { [MODULE_ID]: { flurryFrom: "cls-flurry", used: [{ id: "openHand", technique: "topple", name: "Topple" }] } }
+  });
+  const toppleCard = makeMessage({ id: "cls-topple", type: "usage", author: player, speaker: { actor: "cls-monk" },
+    system: { targets: [{ token: banditToken.uuid, actor: bandit.uuid }] }, flags: { [MODULE_ID]: { openHandFrom: "cls-strike" } } });
+  toppleCard.getAssociatedActivity = () => toppleActivity;
+  const banditSave = makeMessage({ id: "cls-bsave", type: "save", rolls: [failedSave(8)], author: player, speaker: { actor: "cls-bandit" } });
+  banditSave.getOriginatingMessage = () => toppleCard;
+  Hooks.callAll("createChatMessage", banditSave);
+  await tick();
+  const toppled = usedOf(strike)[0];
+  check("a failed Topple save from the card knocks Prone and remembers the save",
+    toppled?.result === "prone" && toppled.saveId === "cls-bsave" && prone?.flags?.[MODULE_ID]?.openHandTopple === "cls-strike", JSON.stringify(toppled));
+  banditSave.rolls[0]._total = 16;
+  Hooks.callAll("updateChatMessage", banditSave, { rolls: [] });
+  await tick();
+  check("Countercharm-style success on the same save takes the Prone back",
+    prone.deleted === true && usedOf(strike)[0].result === "rerolled" && usedOf(strike)[0].refundable === false, JSON.stringify(usedOf(strike)[0]));
+  check("the hit still counts as its one technique", openHand.findSource(monk, { message: strike }) === null);
+
+  /* B16: Precision Attack with Relentless */
+  const master = makeActor("cls-pa", "Precision");
+  master.system.scale = { "battle-master": { superiority: { die: "d8", formula: "4d8" } } };
+  const paFeature = makeItem(master, "precision-attack");
+  const paDice = makeItem(master, "combat-superiority", { uses: { value: 0, spent: 4, max: 4 } });
+  const paSpent = [];
+  paDice.update = async data => { paSpent.push(data); };
+  const paMiss = () => {
+    const r = failedSave(10);
+    return { roll: r, message: makeMessage({ id: `cls-pa${++itemCount}`, type: "attack", rolls: [r], author: player, speaker: { actor: "cls-pa" } }) };
+  };
+  const first = paMiss();
+  check("Precision Attack hides with no dice and no Relentless", precisionAttack.findSource(master, first) === null);
+  makeItem(master, "relentless");
+  const relentSource = precisionAttack.findSource(master, first);
+  check("Relentless offers Precision Attack with no dice left", !!relentSource && relentSource.uses === 0, JSON.stringify(relentSource));
+  const fight = { id: "cls-fight", started: true, round: 1, turn: 0, combatant: { id: "cx" }, combatants: [{ actor: master }] };
+  game.combats.push(fight);
+  await precisionAttack.use({ message: first.message, rollIndex: 0, actor: master, source: paFeature, event: {} });
+  const paEntry = first.message.updates.at(-1)?.[`flags.${MODULE_ID}.used`]?.at(-1);
+  check("Relentless rolls a d8, spends no die and uses up the turn",
+    paEntry?.relentless === true && paEntry.formula === "1d8" && !paSpent.length && master.getFlag(MODULE_ID, "relentlessTurn") === "cls-fight.1.cx",
+    JSON.stringify({ paEntry, paSpent }));
+  check("Relentless is once per turn for Precision Attack too", precisionAttack.findSource(master, paMiss()) === null);
+  paDice.system.uses.value = 2;
+  master.flags[MODULE_ID].relentlessTurn = null;
+  const shifted = paMiss();
+  await precisionAttack.use({ message: shifted.message, rollIndex: 0, actor: master, source: paFeature, event: { shiftKey: true } });
+  check("Shift-click uses Relentless while dice are left", !paSpent.length && shifted.message.updates.at(-1)?.[`flags.${MODULE_ID}.used`]?.at(-1)?.relentless === true);
+  const plain = paMiss();
+  await precisionAttack.use({ message: plain.message, rollIndex: 0, actor: master, source: paFeature, event: {} });
+  check("a plain click still spends a Superiority Die", paSpent.length === 1, JSON.stringify(paSpent));
+  game.combats.splice(game.combats.indexOf(fight), 1);
+
+  /* B11: Transmuted and Distant carry to every ray of the casting */
+  const sorc = makeActor("cls-sorc", "Sorcerer");
+  sorc.system.abilities.cha = { mod: 3 };
+  const font = makeItem(sorc, "font-of-magic", { uses: { value: 5, max: 5, spent: 0 } });
+  const fontSpent = [];
+  font.update = async data => { fontSpent.push(data); };
+  for (const id of ["transmuted-spell", "distant-spell"]) makeItem(sorc, id);
+  const ray = { id: "sr", type: "spell", name: "Scorching Ray" };
+  const castingCard = () => {
+    const c = makeMessage({ id: `cls-raycard${++itemCount}`, type: "usage", speaker: { actor: "cls-sorc" } });
+    c.damage = [];
+    c.attacks = [];
+    c.getAssociatedRolls = kind => (kind === "damage" ? c.damage : kind === "attack" ? c.attacks : []);
+    return c;
+  };
+  let rayCard = castingCard();
+  const rayMessage = (type, rolls) => {
+    const m = makeMessage({ id: `cls-ray${++itemCount}`, type, rolls, author: player, speaker: { actor: "cls-sorc" } });
+    const from = rayCard;
+    m.getAssociatedItem = () => ray;
+    m.getOriginatingMessage = () => from;
+    (type === "damage" ? from.damage : from.attacks).push(m);
+    return m;
+  };
+  const fireRoll = () => new DamageRoll("2d6", {}, { type: "fire" });
+  const ray1 = rayMessage("damage", [fireRoll()]);
+  const ray2 = rayMessage("damage", [fireRoll()]);
+  api.DialogV2.wait = answer("cold");
+  await metamagicDamage.use({ message: ray2, rollIndex: 0, actor: sorc });
+  api.DialogV2.wait = realWait;
+  const carried1 = ray1.updates.at(-1);
+  check("Transmuted on one ray converts the rays already rolled, at no cost",
+    carried1?.rolls?.[0]?.options?.type === "cold" && carried1[`flags.${MODULE_ID}.used`]?.at(-1)?.carried === true && fontSpent.length === 1,
+    JSON.stringify({ carried1, fontSpent }).slice(0, 300));
+  game.user = player;
+  const ray3 = rayMessage("damage", [fireRoll()]);
+  Hooks.callAll("createChatMessage", ray3);
+  await tick();
+  const carried3 = ray3.updates.at(-1);
+  check("a later ray's damage is converted when it is posted", carried3?.rolls?.[0]?.options?.type === "cold" && carried3[`flags.${MODULE_ID}.used`]?.at(-1)?.cost === 0,
+    JSON.stringify(carried3).slice(0, 300));
+  check("the carried entry has its own hover text", metamagicDamage.usedTooltip(carried3[`flags.${MODULE_ID}.used`].at(-1)).includes("No Sorcery Point"));
+  const updatesBefore = ray3.updates.length;
+  Hooks.callAll("updateChatMessage", ray3, { rolls: [] });
+  await tick();
+  check("a converted ray isn't converted again", ray3.updates.length === updatesBefore);
+  game.user = gm;
+
+  const outReason = gap => ({ key: "longRange", mode: 0, who: "range", out: true, gap, long: 60, units: "ft", touch: false });
+  const farAttack = () => { const r = new D20Roll("1d20", {}, { target: 15, [MODULE_ID]: { reasons: [outReason(100)] } }); r._total = 18; return r; };
+  // One option per casting, so Distant gets a casting of its own
+  rayCard = castingCard();
+  const atk1 = rayMessage("attack", [farAttack()]);
+  await metamagicAttack.use({ message: atk1, rollIndex: 0, actor: sorc });
+  game.user = player;
+  const atk2 = rayMessage("attack", [farAttack()]);
+  Hooks.callAll("createChatMessage", atk2);
+  await tick();
+  const atk2Reason = atk2.updates.at(-1)?.rolls?.[0]?.options?.[MODULE_ID]?.reasons?.[0];
+  check("Distant on one ray covers a later ray's attack", atk2Reason?.distant === true && fontSpent.length === 2, JSON.stringify({ atk2Reason, fontSpent }));
+  game.user = gm;
+
+  /* B12: Heat Metal's GM side never uses the GM's own targets, and rolls once */
+  const heatRules = [...game.settings.get(MODULE_ID, "conditionRules")];
+  await game.settings.set(MODULE_ID, "conditionRules", [...heatRules, "heatMetal"]);
+  await game.settings.set(MODULE_ID, "heatMetalAutoSaves", true);
+  const caster = makeActor("cls-heat", "Caster");
+  const heatItem = { uuid: "Actor.cls-heat.Item.hm", identifier: "heat-metal" };
+  const heatSave = { uuid: "Actor.cls-heat.Item.hm.Activity.s", type: "save", item: heatItem, actor: caster, save: { ability: new Set(["con"]), dc: { value: 14 } }, applicableEffects: [] };
+  docs.set(heatSave.uuid, heatSave);
+  const heatRolls = [];
+  const saver = name => {
+    const actor = Object.setPrototypeOf(makeActor(`cls-${name}`, name), Actor.prototype);
+    actor.rollSavingThrow = async () => { heatRolls.push(name); return [{ total: 20 }]; };
+    return tok(`cls-${name}`, actor);
+  };
+  const tokenA = saver("A");
+  const tokenB = saver("B");
+  const heatDamage = (targets = []) => {
+    const m = makeMessage({ id: `cls-heatdmg${++itemCount}`, type: "damage", author: player, speaker: { actor: "cls-heat" }, system: { targets } });
+    m.getAssociatedItem = () => heatItem;
+    return m;
+  };
+  gm.targets = new Set([{ document: tokenB }]);
+  const unsaved = heatDamage();
+  const heatSent = await ask("heatMetalSave", { messageId: unsaved.id, activityUuid: heatSave.uuid, targets: [tokenA.uuid] });
+  check("with no saved targets the player's list is used, never the GM's targets", heatSent === true && heatRolls.join() === "A", heatRolls.join());
+  check("a second request for the same damage roll is refused",
+    (await ask("heatMetalSave", { messageId: unsaved.id, activityUuid: heatSave.uuid, targets: [tokenA.uuid] })) === false && heatRolls.length === 1);
+  check("an actor uuid in the request isn't taken as a token",
+    (await ask("heatMetalSave", { messageId: heatDamage().id, activityUuid: heatSave.uuid, targets: [tokenA.actor.uuid] })) === false && heatRolls.length === 1);
+  await ask("heatMetalSave", { messageId: heatDamage([{ token: tokenB.uuid }]).id, activityUuid: heatSave.uuid, targets: [tokenA.uuid] });
+  check("the damage roll's saved targets win over the request's list", heatRolls.join() === "A,B", heatRolls.join());
+  gm.targets = new Set();
+  await game.settings.set(MODULE_ID, "heatMetalAutoSaves", false);
+  await game.settings.set(MODULE_ID, "conditionRules", heatRules);
 }
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));

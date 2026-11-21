@@ -1,11 +1,11 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting, escape } from "../../util.js";
+import { setting, escape, chatLog, guard } from "../../util.js";
 import { isDamageMessage, addRollToMessage, addUsedEntry, rolledEntry } from "../rolls.js";
 import { featureItem } from "../items.js";
 import { userTargets } from "../distance.js";
-import { rollFromCard, useQuietly, freeUse } from "../card-rolls.js";
+import { rollFromCard, useQuietly, freeUse, quickRolled } from "../card-rolls.js";
 import {
-  rollExtraDamage, weaponOf, knownMiss, isAttackDamage, isMeleeWeaponHit, damageTargets,
+  rollExtraDamage, weaponOf, attackFor, knownMiss, isAttackDamage, isMeleeWeaponHit, damageTargets,
   ownTurn, usedThisTurn, markUsedThisTurn
 } from "../damage-bonus.js";
 
@@ -58,9 +58,10 @@ export const hew = {
 
   findSource(actor, { message, roll }) {
     const item = feat(actor);
-    if (!item || usedThisTurn(actor, HEW_FLAG)) return null;
+    // A bonus action, so only on the owner's turn
+    if (!item || usedThisTurn(actor, HEW_FLAG) || !ownTurn(actor)) return null;
     if (!isDamageMessage(message) || !isMeleeWeaponHit(message) || knownMiss(message)) return null;
-    if (!roll?.isCritical && !droppedAny(message)) return null;
+    if (!roll?.isCritical && attackFor(message)?.roll.isCritical !== true && !droppedAny(message)) return null;
     return {
       uuid: item.uuid, name: name("Hew"), img: item.img,
       label: game.i18n.format(`${I18N}.GreatWeaponMaster.Hew.Use`, { name: escape(name("Hew")), weapon: escape(weaponOf(message).name) })
@@ -83,13 +84,13 @@ export const hew = {
     if (!activity) return;
 
     // Posts the weapon's card with nothing spent. Our own roll follows, unless the card already has one.
-    const posted = await useQuietly(activity, freeUse());
+    const posted = await useQuietly(activity, freeUse(), { data: { flags: { [MODULE_ID]: { hew: true } } } });
     const card = posted?.message;
     if (!card) return;
 
     await addUsedEntry(message, { id: this.id, name: name("Hew"), img: item.img, text: weapon.name, weapon: weapon.name, target: targets[0].name });
     await markUsedThisTurn(actor, HEW_FLAG);
-    if (card.getAssociatedRolls?.("attack")?.length) return;
+    if (quickRolled(card) || card.getAssociatedRolls?.("attack")?.length) return;
     await rollFromCard(card, { event, flags: { [MODULE_ID]: { hew: true } } });
   },
 
@@ -98,17 +99,45 @@ export const hew = {
   }
 };
 
-/** A Heavy weapon hit on the owner's turn, from an attack that didn't miss a known AC. */
+/** A Heavy weapon hit on the owner's turn, from an attack that didn't miss a known AC. Hew's own attack isn't the Attack action. */
 function heavyHit(actor, message) {
   const weapon = isDamageMessage(message) ? weaponOf(message) : null;
   if (!weapon || !weapon.system.properties?.has("hvy") || !isAttackDamage(message)) return false;
+  if (message.getOriginatingMessage?.()?.getFlag?.(MODULE_ID, "hew")) return false;
   return !knownMiss(message) && ownTurn(actor);
 }
 
-/** Is a creature this damage is aimed at already at 0 hit points when the card is drawn? */
+// When each actor last dropped to 0 hit points in this browser, by uuid
+const drops = new Map();
+
+/** Did a creature this damage is aimed at drop to 0 after the damage was rolled? */
 function droppedAny(message) {
   return damageTargets(message).some(target => {
     const hp = target.system?.attributes?.hp;
-    return !!hp && Number.isFinite(hp.max) && hp.max > 0 && hp.value <= 0;
+    if (!hp || !(hp.max > 0) || hp.value > 0) return false;
+    const at = drops.get(target.uuid);
+    return at !== undefined && (!Number.isFinite(message.timestamp) || at >= message.timestamp);
   });
+}
+
+/** Note drops to 0 and redraw recent damage cards against that creature, since the damage tray doesn't touch the card. */
+function onActorUpdate(actor, changes) {
+  const value = foundry.utils.getProperty(changes, "system.attributes.hp.value");
+  if (value === undefined || value > 0 || !setting("greatWeaponMasterEnabled")) return;
+  drops.set(actor.uuid, Date.now());
+  const redrawn = new Set();
+  for (const message of chatLog().slice(-30)) {
+    if (!isDamageMessage(message) || !damageTargets(message).some(target => target.uuid === actor.uuid)) continue;
+    const row = document.querySelector(`[data-message-id="${message.id}"]`);
+    const id = row?.closest(".chat-message[data-message-id]")?.dataset.messageId;
+    const card = id && game.messages.get(id);
+    if (card && !redrawn.has(id)) {
+      redrawn.add(id);
+      ui.chat?.updateMessage(card);
+    }
+  }
+}
+
+export function initGreatWeaponMaster() {
+  Hooks.on("updateActor", guard("Hew drop check", onActorUpdate));
 }

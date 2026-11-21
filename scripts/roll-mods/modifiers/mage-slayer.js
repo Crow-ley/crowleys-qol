@@ -35,7 +35,7 @@ export const guardedMind = {
     }
     await succeedRoll(message, rollIndex, ({ previous, dc }) => ({
       id: this.id, name: feature.name, img: feature.img, text: `${previous}→${dc}`, previous, dc, refundable: true, refunded: false
-    }));
+    }), { flavor: feature.name });
     // Spent after the roll is saved, so a failure never costs a use
     await changeSpent(feature, 1);
   },

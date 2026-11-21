@@ -57,6 +57,13 @@ export function isHostile(a, b) {
   return pair.includes(FRIENDLY) && pair.includes(HOSTILE);
 }
 
+/** Was this attack rolled before an AC bonus that is up now? True when every saved AC for the actor is `bonus` or more below its AC today. */
+export function predatesBonus(message, actor, bonus) {
+  const now = actor.system?.attributes?.ac?.value;
+  const saved = targetIndexesOf(message, actor).map(index => message.system.targets[index]?.ac).filter(Number.isFinite);
+  return Number.isFinite(now) && bonus > 0 && saved.length > 0 && saved.every(ac => ac + bonus <= now);
+}
+
 /** Incapacitated or dead creatures take no reaction. */
 export function cannotReact(actor) {
   return !!actor.statuses?.has("incapacitated") || !!actor.statuses?.has("dead");

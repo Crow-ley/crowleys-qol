@@ -126,14 +126,13 @@ function guardHolds(effect, target) {
   return near && inReach(near.feet, 5) ? protector : null;
 }
 
-/** Active marks on an actor whose rule is ticked. */
+/** Every active mark effect on an actor whose rule is ticked. addMarkReasons() keeps one per row. */
 function marksOn(actor) {
   const found = [];
   for (const effect of actor?.appliedEffects ?? []) {
     if (effect.disabled || effect.active === false || effect.getFlag?.(MODULE_ID, "markSpent")) continue;
     const mark = markOf(effect);
-    // Two effects from one spell (a hand-enabled item effect and our copy) give one reason
-    if (mark && ruleOn(mark.key) && !found.some(each => each.mark === mark)) found.push({ mark, effect });
+    if (mark && ruleOn(mark.key)) found.push({ mark, effect });
   }
   return found;
 }
@@ -160,13 +159,16 @@ export function addMarkReasons(reasons, actor, target, kind) {
   const added = [];
   const outlined = { self: null, target: null };
   const fits = mark => kind === "attack" ? !mark.savesOnly : kind === "check" ? !!mark.checks : !!mark.savesOnly;
+  // One reason per row, from the first effect that passes the row's checks (two effects of one spell give one)
+  const seen = new Set();
 
   for (const { mark, effect } of marksOn(actor)) {
-    if (mark.noInvisible) outlined.self = spellName(effect);
-    if (mark.on !== "self" || !fits(mark)) continue;
+    if (mark.noInvisible) outlined.self ??= spellName(effect);
+    if (mark.on !== "self" || !fits(mark) || seen.has(mark.key)) continue;
     if (mark.vsTarget && !aimedAt(effect, target)) continue;
     // Goading Attack: only attacks against someone other than the fighter, so a known target is needed
     if (mark.notVs && (!target?.actor || usedBy(effect)?.uuid === target.actor.uuid)) continue;
+    seen.add(mark.key);
     const reason = { key: mark.key, mode: mark.mode, who: "mark", spell: spellName(effect) };
     if (mark.vsTarget) Object.assign(reason, { target: target.name, studied: true });
     const by = usedBy(effect);
@@ -177,8 +179,8 @@ export function addMarkReasons(reasons, actor, target, kind) {
 
   const victim = kind === "attack" ? target?.actor : null;
   for (const { mark, effect } of marksOn(victim)) {
-    if (mark.noInvisible) outlined.target = spellName(effect);
-    if (mark.on !== "target") continue;
+    if (mark.noInvisible) outlined.target ??= spellName(effect);
+    if (mark.on !== "target" || seen.has(mark.key)) continue;
     if (mark.types && !mark.types.includes(creatureType(actor))) continue;
     // Sundering Blow: only someone other than the barbarian gets the bonus
     if (mark.others && usedBy(effect) === actor) continue;
@@ -189,6 +191,7 @@ export function addMarkReasons(reasons, actor, target, kind) {
       if (!protector || protector === actor) continue;
       reason.guard = protector.name;
     }
+    seen.add(mark.key);
     if (mark.types) reason.type = creatureType(actor);
     if (usedUpBy(mark)) reason.effect = effect.uuid;
     added.push(reason);

@@ -525,6 +525,7 @@
     },
     "Shield": {
       "Use": "{name} ({actor}): cast it as a reaction. Your AC against this attack goes from {ac} to {after}, and stays +5 until the start of your next turn.",
+      "UseUp": "{name} ({actor}) is already up, and this attack was rolled before it. Click to make its AC {after} instead of {ac}. No slot is spent.",
       "Used": "{name} ({actor}): cast as a reaction, AC {before} became {after} against this attack.",
       "UsedNoAC": "{name} ({actor}): cast as a reaction, +{bonus} AC against this attack.",
       "CannotCast": "{name} ({actor}) can't be cast on this attack now: no slot left, not prepared, already up, or already cast on it.",
@@ -637,6 +638,7 @@
     },
     "DefensiveDuelist": {
       "Use": "{name} ({actor}): use it as a reaction. AC against this attack goes from {ac} to {after} (+{bonus}), and the feat's effect lasts until your next turn.",
+      "UseUp": "{name} ({actor}) is already up, and this melee attack was rolled before it. Click to make its AC {after} instead of {ac}. No reaction is spent.",
       "Used": "{name} ({actor}): AC {before} became {after} against this attack.",
       "UsedNoAC": "{name} ({actor}): +{bonus} AC against this attack.",
       "Undo": "{name} ({actor}): AC {before} became {after} against this attack. Click to undo it and remove the effect.",
@@ -676,7 +678,11 @@
       "PromptTitle": "Precision Attack",
       "Used": "{name}: {formula} rolled {result}. A Superiority Die was spent.",
       "StillMissed": "{name}: the attack still misses. The Superiority Die is spent anyway.",
-      "NoUses": "{name}: no Superiority Dice left."
+      "NoUses": "{name}: no Superiority Dice left.",
+      "UseRelentless": "Use {name}: no Superiority Dice left, so roll Relentless's d8 and add it to this missed attack (once per turn).",
+      "RelentlessShift": "Shift-click to roll Relentless's d8 instead (once per turn).",
+      "UsedRelentless": "{name}: Relentless's {formula} rolled {result}. No Superiority Die was spent.",
+      "StillMissedRelentless": "{name}: the attack still misses. Relentless is used up for this turn anyway."
     },
     "Masteries": {
       "NeedTarget": "{name}: target the creature you hit first.",
@@ -941,7 +947,9 @@
         "notPushed": "{name}: {target} failed the save. The GM chose not to push it.",
         "pushFailed": "{name}: {target} failed the save, but the push couldn't be made. Move it by hand.",
         "prone": "{name}: {target} failed the save and is Prone.",
-        "alreadyProne": "{name}: {target} failed the save. It was already Prone."
+        "alreadyProne": "{name}: {target} failed the save. It was already Prone.",
+        "rerolled": "{name}: {target} failed the save, then succeeded on a reroll, so the effect was taken back.",
+        "rerolledMoved": "{name}: {target} failed the save, then succeeded on a reroll. It moved after the push, so move it back by hand."
       }
     },
     "Maneuvers": {
@@ -990,7 +998,9 @@
         "distracted": "The next attack against {target} by someone else has Advantage, until the start of your next turn.",
         "sweepMissed": "The attack total would miss {target}, so it takes no damage.",
         "swept": "{target} takes {total} {type} damage.",
-        "refused": "The GM's Foundry didn't apply it, so no die was spent."
+        "refused": "The GM's Foundry didn't apply it, so no die was spent.",
+        "rerolled": "{target} failed the save, then succeeded on a reroll, so the effect was taken back.",
+        "rerolledMoved": "{target} failed the save, then succeeded on a reroll. It moved after the push, so move it back by hand."
       },
       "Effect": {
         "distracting": "Distracted",
@@ -1100,7 +1110,8 @@
       "Used": "{name}: {target} was pushed {distance} feet.",
       "Blocked": "{name}: a wall stopped {target} from moving.",
       "BlockedShort": "blocked",
-      "UndoRequest": "{name}: {target} was pushed. Click to move it back."
+      "UndoRequest": "{name}: {target} was pushed. Click to move it back.",
+      "UndoRefused": "{name} couldn't be undone. The creature has moved since it was pushed, or no GM is connected."
     },
     "Aimed": {
       "Effect": {
@@ -1213,6 +1224,10 @@
         "heightened": "{name}: {targets} has Disadvantage on saves against the spell. {cost} Sorcery Points spent.",
         "careful": "{name}: {targets} succeed on their saves and take no damage where they would take half. {cost} Sorcery Point spent.",
         "extended": "{name}: the spell's duration is doubled (adjust it by hand), and saves to keep Concentration on it have Advantage. {cost} Sorcery Point spent."
+      },
+      "Carried": {
+        "transmuted": "{name}: the damage is now {type}, like the rest of this casting. No Sorcery Point spent here.",
+        "distant": "{name}: the spell's range is doubled for this attack too, like the rest of this casting. No Sorcery Point spent here."
       }
     },
     "SculptSpells": {

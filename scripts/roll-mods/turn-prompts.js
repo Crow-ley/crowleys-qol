@@ -2,7 +2,7 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { setting, ticked, escape, guard, onPageClick, chatLog } from "../util.js";
 import { askGM, registerSocketHandler, tokenFrom } from "../socket.js";
 import { rulesVersion, isDamageMessage } from "./rolls.js";
-import { tokenDocument, tokenCenter, withinFeet, toFeet, describeTargets } from "./distance.js";
+import { tokenDocument, tokenCenter, withinFeet, toFeet, describeTargets, userTargets } from "./distance.js";
 import { featureItem, concentrationItem } from "./items.js";
 import { sourceItem } from "./marks.js";
 import { rollFromCard, useQuietly, freeUse } from "./card-rolls.js";
@@ -53,7 +53,12 @@ const ROWS = [
 
 export function initTurnPrompts() {
   Hooks.on("combatTurnChange", guard("turn prompts", onTurnChange));
-  onPageClick(`.${BUTTON}`, guard("turn prompt click", pressPrompt("turnPrompt", `${I18N}.TurnPrompts.Refused`)));
+  onPageClick(`.${BUTTON}`, guard("turn prompt click", pressPrompt("turnPrompt", `${I18N}.TurnPrompts.Refused`, presserTargets)));
+}
+
+/** The presser's targets go along, for rows like Call Lightning that name no creature. */
+function presserTargets() {
+  return { targets: userTargets().map(token => token.uuid) };
 }
 
 /* -------------------------------------------- */
@@ -61,7 +66,7 @@ export function initTurnPrompts() {
 /* -------------------------------------------- */
 
 async function onTurnChange(combat, previous, current) {
-  if (!game.users.activeGM?.isSelf || !combat?.started || !movedForward(previous, current)) return;
+  if (!game.users.activeGM?.isSelf || !combat?.started || !movedForward(previous, current, combat)) return;
   const ended = previous.round >= 1 ? combat.combatants.get(previous.combatantId) : null;
   if (ended) await promptsFor(combat, turnMembers(combat, ended), "turnEnd", previous);
   if (combat.combatant) await promptsFor(combat, turnMembers(combat, combat.combatant), "turnStart", current);
@@ -273,13 +278,13 @@ export function recipients(actor, tokens) {
   return game.users.filter(user => user.isGM || (!hidden && actor.testUserPermission(user, "OWNER"))).map(user => user.id);
 }
 
-/** Click handler for a prompt button: the active GM runs it. */
-export function pressPrompt(query, refusedKey) {
+/** Click handler for a prompt button: the active GM runs it. `extra` adds data read on the presser's browser. */
+export function pressPrompt(query, refusedKey, extra = null) {
   return async button => {
     const messageId = button.closest("[data-message-id]")?.dataset.messageId;
     if (!messageId) return;
     button.disabled = true;
-    if (await askGM(query, { messageId })) return;
+    if (await askGM(query, { ...(extra?.() ?? {}), messageId })) return;
     button.disabled = false;
     ui.notifications.warn(game.i18n.localize(refusedKey));
   };
@@ -371,7 +376,7 @@ async function heroicWarrior(actor) {
   });
 }
 
-registerSocketHandler("turnPrompt", async ({ messageId }, user) => {
+registerSocketHandler("turnPrompt", async ({ messageId, targets }, user) => {
   const { note, data } = openPrompt(messageId, "turnPrompt") ?? {};
   if (!note || !ticked("turnPrompts", data.key)) return false;
   const activity = typeof data.activity === "string" ? await fromUuid(data.activity) : null;
@@ -379,7 +384,8 @@ registerSocketHandler("turnPrompt", async ({ messageId }, user) => {
   if (!caster || !mayPress(user, caster, note)) return false;
 
   return runOnce(note, async () => {
-    if (!(await runPrompt(data, activity))) return false;
+    const pressed = targetUuids(data).length ? [] : await pressedTargets(targets, user);
+    if (!(await runPrompt(data, activity, pressed))) return false;
     const by = game.i18n.format(`${I18N}.TurnPrompts.Done`, { user: user.name });
     await note.update({
       content: `<p>${escape(data.text)}</p><p><em>${escape(by)}</em></p>`,
@@ -389,9 +395,17 @@ registerSocketHandler("turnPrompt", async ({ messageId }, user) => {
   });
 });
 
-async function runPrompt(data, activity) {
+/** Tokens the presser targeted, when each is on a scene. A player's hidden ones are dropped. */
+async function pressedTargets(uuids, user) {
+  if (!Array.isArray(uuids)) return [];
+  const unique = [...new Set(uuids.filter(uuid => typeof uuid === "string"))].slice(0, 50);
+  const tokens = await Promise.all(unique.map(tokenFrom));
+  return tokens.filter(token => token?.parent?.documentName === "Scene" && (user.isGM || !token.hidden));
+}
+
+async function runPrompt(data, activity, pressed = []) {
   const uuids = targetUuids(data).filter(uuid => typeof uuid === "string");
-  const tokens = (await Promise.all(uuids.map(tokenFrom))).filter(Boolean);
+  const tokens = uuids.length ? (await Promise.all(uuids.map(tokenFrom))).filter(Boolean) : pressed;
   const targets = describeTargets(tokens);
   aimAt(tokens);
   const scaling = Number.isFinite(data.scaling) && data.scaling > 0 ? data.scaling : 0;

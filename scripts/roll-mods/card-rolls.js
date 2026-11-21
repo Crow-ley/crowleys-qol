@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../constants.js";
+import { misses, rollTarget } from "./rolls.js";
 
 // Using activities without dialogs, and extra rolls from a card that was already used.
 
@@ -7,9 +8,15 @@ export function useQuietly(activity, usage = {}, message = {}) {
   return activity.use({ ...usage, [MODULE_ID]: { quiet: true } }, { configure: false }, message);
 }
 
-/** Usage that spends nothing, places no area and begins no concentration. */
+/** Usage that spends nothing, places no area, begins no concentration and rolls nothing by itself. */
 export function freeUse() {
-  return { consume: false, create: { measuredTemplate: false }, concentration: { begin: false } };
+  // dnd5e would open its own attack or damage roll after posting the card
+  return { consume: false, create: { measuredTemplate: false }, concentration: { begin: false }, subsequentActions: false };
+}
+
+/** Did RSR quick-roll this card? Its rolls land after activity.use() returns. */
+export function quickRolled(card) {
+  return !!card?.getFlag?.("rsreforged", "quickRoll");
 }
 
 // Registered on "ready" so it runs after RSR's own init-time hook
@@ -47,8 +54,9 @@ export async function rollFromCard(usage, { event, attackConfig: extra = {}, dam
   const attack = attackRolls?.[0];
   if (!attack) return false;
 
-  // No damage on a miss against a known AC
-  if (attack.isFailure === true) return true;
+  // No damage on a miss against a known AC, by dnd5e's own test (a natural 20 hits)
+  const ac = rollTarget(attack);
+  if (ac !== null && misses(attack, ac)) return true;
   await activity.rollDamage({ ...damage, isCritical: attack.isCritical === true }, dialog, message);
   return true;
 }

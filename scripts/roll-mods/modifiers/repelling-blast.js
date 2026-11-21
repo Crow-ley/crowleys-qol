@@ -66,8 +66,10 @@ export const repellingBlast = {
     return game.i18n.format(`${I18N}.Repelling.${entry.pushed?.spaces ? "Used" : "Blocked"}`, values);
   },
 
-  refund({ message, entryIndex }) {
-    return askGM("repellingUndo", { messageId: message.id, index: entryIndex });
+  async refund({ message, entryIndex, entry }) {
+    const done = await askGM("repellingUndo", { messageId: message.id, index: entryIndex });
+    if (!done) ui.notifications.warn(game.i18n.format(`${I18N}.Repelling.UndoRefused`, { name: entry.name }));
+    return done;
   },
 
   refundTooltip(entry) {
@@ -113,6 +115,7 @@ registerSocketHandler("repellingUndo", async ({ messageId, index }, user) => {
   if (!found) return false;
   const entry = getUsedEntries(found.message)[index];
   if (entry?.id !== "repellingBlast" || !entry.pushed?.spaces || entry.refunded) return false;
-  await pushBack(entry.pushed.token, entry.pushed.from);
+  // A token that walked off since stays put, and the push stays used
+  if (!(await pushBack(entry.pushed.token, entry.pushed.from))) return false;
   await updateUsedEntry(found.message, index, { refunded: true });
 });

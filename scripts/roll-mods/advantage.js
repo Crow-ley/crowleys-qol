@@ -528,13 +528,15 @@ function onPreRoll(config, dialog, message) {
   let reasons = [];
   let autoFail = null;
   let mode;
+  let ability;
   if (names.has("attack")) {
     actor = config.subject?.actor;
     if (actor?.documentName !== "Actor") return;
     const picked = pickAttackMode(config.subject, config.attackMode ?? null);
     if (picked) config.attackMode = picked;
     mode = config.attackMode ?? config.rolls?.[0]?.options?.attackMode ?? null;
-    reasons = reasonsForAttack(config.subject, config.ability ?? config.subject?.ability, mode);
+    ability = config.ability ?? config.subject?.ability ?? null;
+    reasons = reasonsForAttack(config.subject, ability, mode);
     warnOutOfRange(reasons, config.subject);
     reasons.push(...ac5eReasons("attack", actor, oneTarget()));
     // Open the dialog to ask about Reckless or Brutal Strike, even on an RSR quick roll
@@ -568,7 +570,7 @@ function onPreRoll(config, dialog, message) {
       reasons: foundry.utils.deepClone(reasons),
       base,
       ...(autoFail ? { autoFail: { ...autoFail } } : {}),
-      ...(mode !== undefined ? { mode } : {})
+      ...(mode !== undefined ? { mode, ability } : {})
     };
     applyReasons(roll.options);
     applyParts(roll);
@@ -650,17 +652,21 @@ function setAdvantageMode(options, config) {
     : disadvantage && !advantage ? ADV_MODE.DISADVANTAGE : ADV_MODE.NORMAL;
 }
 
-/** The attack mode changed in the dialog, so the range reasons are redone, keeping clicks. */
+/** The attack mode or ability changed in the dialog, so the reasons are redone, keeping clicks. */
 function onPostBuildAttack(process, config, index, { app } = {}) {
   if (!app) return;
   const source = app.config?.rolls?.[index];
   const data = source?.options?.[MODULE_ID];
   const mode = config.options?.attackMode ?? null;
-  if (!data || !("mode" in data) || data.mode === mode) return;
+  // Same fallback as onPreRoll, so an unchanged ability never counts as a change
+  const ability = config.options?.ability ?? process.ability ?? process.subject?.ability ?? null;
+  if (!data || !("mode" in data)) return;
+  const sameAbility = !("ability" in data) || data.ability === ability;
+  if (data.mode === mode && sameAbility) return;
 
   // AC5E reasons don't depend on the mode and their parts are already in the roll
   const reasons = [
-    ...reasonsForAttack(process.subject, config.options?.ability ?? process.ability, mode),
+    ...reasonsForAttack(process.subject, ability, mode),
     ...(data.reasons ?? []).filter(reason => reason.who === "ac5e")
   ];
   for (const reason of reasons) {
@@ -668,7 +674,7 @@ function onPostBuildAttack(process, config, index, { app } = {}) {
     if (old) reason.off = old.off;
   }
   if (!data.reasons?.some(reason => reason.out)) warnOutOfRange(reasons, process.subject);
-  Object.assign(data, { reasons, mode });
+  Object.assign(data, { reasons, mode, ability });
   applyReasons(source.options);
   setAdvantageMode(source.options, app.config);
 
@@ -695,7 +701,7 @@ function onPostConfiguration(rolls) {
     roll.evaluate = async function(...args) {
       const result = await evaluate.apply(this, args);
       if (fail) forceFail(this);
-      if (crit) forceCrit(this);
+      if (crit) recheckForcedCrit(this);
       // After forceFail, so Careful Spell and Sculpt Spells win over an automatic failure
       if (succeed) forceSucceed(this);
       return result;
@@ -703,17 +709,49 @@ function onPostConfiguration(rolls) {
   }
 }
 
-/** A hit against a known AC becomes a Critical Hit. A miss or natural 1 is left alone. */
-function forceCrit(roll) {
-  const reason = roll.options?.[MODULE_ID]?.reasons?.find(reason => reason.who === "crit" && !reason.off);
-  if (!reason || roll.isCritical || roll.isFumble) return;
+/** The kept result of a d20 term, from a Roll or its saved JSON, or null. */
+function keptD20(term) {
+  if (term?.faces !== 20 || !Array.isArray(term.results)) return null;
+  const kept = term.results.filter(result => result.active !== false);
+  if (!kept.length) return null;
+  const total = kept.reduce((sum, result) => sum + Number(result.count ?? result.result), 0);
+  return Number.isFinite(total) ? total : null;
+}
+
+/** Auto-crit on a Roll or its saved JSON: a hit is a Critical Hit, a miss or natural 1 isn't. True when it changed. */
+export function recheckForcedCrit(roll) {
+  const reason = roll?.options?.[MODULE_ID]?.reasons?.find(reason => reason.who === "crit" && !reason.off);
+  const d20 = roll?.terms?.[0];
+  const natural = keptD20(d20);
+  if (!reason || natural === null) return false;
+  // The threshold before any forcing; cards forced by older builds fall back to 20
+  if (!("before" in reason)) reason.before = reason.forced ? null : (roll.options.criticalSuccess ?? null);
+  const base = Number(reason.before) || 20;
   const ac = rollTarget(roll);
-  const d20 = roll.d20 ?? roll.terms?.[0];
-  if (ac === null || roll.total < ac || !Number.isFinite(d20?.total)) return;
-  roll.options.criticalSuccess = d20.total;
+  const fumble = natural <= (Number(d20.options?.criticalFailure ?? roll.options.criticalFailure) || 1);
+  const force = ac !== null && !fumble && roll.total >= ac && natural < base;
+  const threshold = force ? natural : base;
   d20.options ??= {};
-  d20.options.criticalSuccess = d20.total;
-  reason.forced = true;
+  const changed = roll.options.criticalSuccess !== threshold || d20.options.criticalSuccess !== threshold || !!reason.forced !== force;
+  roll.options.criticalSuccess = threshold;
+  d20.options.criticalSuccess = threshold;
+  reason.forced = force;
+  return changed;
+}
+
+/** Every module write to a roll message (bonus, reroll, Cutting Words, undo) redoes the forced Critical Hit. */
+function onPreUpdateMessage(message, changes) {
+  for (const path of ["rolls", "flags.rsreforged.rolls"]) {
+    const list = changes?.[path] ?? foundry.utils.getProperty(changes ?? {}, path);
+    if (!Array.isArray(list)) continue;
+    list.forEach((entry, index) => {
+      const text = typeof entry === "string" ? entry : null;
+      // Cheap skip for rolls with no auto-crit reason
+      if (text !== null && !text.includes('"who":"crit"')) return;
+      const data = text !== null ? JSON.parse(text) : entry;
+      if (recheckForcedCrit(data) && text !== null) list[index] = JSON.stringify(data);
+    });
+  }
 }
 
 /** Lower an evaluated save's total to one below its DC. Sets _total, a Foundry internal. */
@@ -1038,6 +1076,7 @@ export function initAdvantage() {
   Hooks.on("dnd5e.preRollD20TestV2", guard("advantage reasons", onPreRoll));
   Hooks.on("dnd5e.postD20TestRollConfiguration", guard("automatic save failure", onPostConfiguration));
   Hooks.on("dnd5e.postBuildAttackRollConfig", guard("attack mode change", onPostBuildAttack));
+  Hooks.on("preUpdateChatMessage", guard("forced Critical Hit check", onPreUpdateMessage));
   initMarks();
   Hooks.on("dnd5e.rollAttackV2", guard("using up Sap, Vex, Hiding or a mark", onRollAttack));
   Hooks.on("dnd5e.rollSavingThrow", guard("using up a save mark", onRollSave));

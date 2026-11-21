@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting, escape, guard, pickOption } from "../../util.js";
+import { setting, escape, guard, pickOption, chatLog } from "../../util.js";
 import {
   getRolls, isDamageMessage, isSavingThrow, addRollToMessage, addUsedEntry, getUsedEntries, updateUsedEntry,
   rollBonus, addBonusToRoll, rollTarget, rulesVersion, sourceOf, rolledEntry
@@ -12,7 +12,7 @@ import {
 } from "../damage-bonus.js";
 import { userTargets, tokenDocument, describeTargets, speakerToken, gapBetween } from "../distance.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken, tokenFrom } from "../../socket.js";
-import { untilYourNextTurn, pushToken } from "./weapon-masteries.js";
+import { untilYourNextTurn, pushToken, pushBack } from "./weapon-masteries.js";
 import { iconFor } from "./cunning-strike.js";
 
 // Battle Master maneuvers (How and Why 7zq): the on-hit picker, the check dice and Relentless.
@@ -34,8 +34,12 @@ const MANEUVERS = [
 ];
 
 const RELENTLESS_FLAG = "relentlessTurn";
-/** Flag on a posted save card: the damage message it came from. */
+/** Flag on a posted save card and on the effects an outcome placed: the damage message it came from. */
 const CARD_FLAG = "maneuverFrom";
+/** Flag on a save the GM rolled with maneuverAutoSaves: `{ damage, index }` of the entry it decides. */
+const SAVE_FLAG = "maneuverSaveFor";
+/** Results that put something on the target, which a later success takes back. */
+const FAILED = ["disarmed", "pushed", "prone", "frightened", "goaded"];
 
 function on() {
   return setting("maneuversEnabled") && rulesVersion() === "modern";
@@ -56,7 +60,7 @@ function diceLeft(item) {
 }
 
 /** Relentless (fighter 15): a d8 in place of a die, once per turn. */
-function relentlessFree(actor) {
+export function relentlessFree(actor) {
   return !!featureItem(actor, "relentless") && !usedThisTurn(actor, RELENTLESS_FLAG);
 }
 
@@ -93,7 +97,7 @@ function openEntry(message, key) {
 }
 
 /** Spend the die, or Relentless's turn. */
-async function spend(actor, dice, relentless) {
+export async function spendDie(actor, dice, relentless) {
   if (relentless) await markUsedThisTurn(actor, RELENTLESS_FLAG);
   else await changeSpent(dice, 1);
 }
@@ -167,7 +171,7 @@ export const maneuver = {
     if (chosen.sweep) {
       await addUsedEntry(message, { ...entry, text: `→ ${second.name}` });
       if (await askGM("maneuverSweep", { messageId: message.id, target: second.uuid })) {
-        await spend(actor, dice, relentless);
+        await spendDie(actor, dice, relentless);
         return;
       }
       const index = openEntry(message, "sweeping");
@@ -181,7 +185,7 @@ export const maneuver = {
     if (chosen.maxSize && target && sizeAbove(target.actor, chosen.maxSize)) entry.result = "tooBig";
     // Saved before spending, so a failure never costs the die
     await addRollToMessage(message, roll, entry);
-    await spend(actor, dice, relentless);
+    await spendDie(actor, dice, relentless);
     if (entry.result) return;
 
     if (chosen.save) await startSave(chosen, message, target);
@@ -238,32 +242,41 @@ async function startSave(chosen, message, target) {
 /*  Outcomes, on the GM's browser               */
 /* -------------------------------------------- */
 
-/** A failed save: Prone, Frightened, Goaded, pushed or disarmed. Returns the result key for the entry. */
+/** A failed save: Prone, Frightened, Goaded, pushed or disarmed. Returns the entry's new fields. */
 async function applyOutcome(chosen, activity, fighter, token, card) {
   const target = token.actor;
+  const holder = target.uuid;
   switch (chosen.key) {
-    case "disarming": return "disarmed";
+    case "disarming": return { result: "disarmed" };
     case "pushing": {
       const attacker = speakerToken(card) ?? fighter.getActiveTokens?.(false, true)?.[0];
-      if (!attacker || attacker.parent !== token.parent) return "pushFailed";
+      if (!attacker || attacker.parent !== token.parent) return { result: "pushFailed" };
       // 15 feet is three grid spaces, as Push counts them
       const pushed = await pushToken(attacker, token, 3);
-      return pushed?.spaces ? "pushed" : pushed ? "blocked" : "pushFailed";
+      if (!pushed) return { result: "pushFailed" };
+      if (!pushed.spaces) return { result: "blocked" };
+      return { result: "pushed", pushed: { token: token.uuid, from: pushed.from, spaces: pushed.spaces } };
     }
     case "trip":
-      if (target.statuses?.has("prone")) return "alreadyProne";
+      if (target.statuses?.has("prone")) return { result: "alreadyProne" };
       await placeEffects(chosen, activity, fighter, target, card, null);
-      if (!target.statuses?.has("prone")) await target.toggleStatusEffect("prone", { active: true });
-      return "prone";
+      if (!target.statuses?.has("prone")) await markStatus(await target.toggleStatusEffect("prone", { active: true }), chosen, card);
+      return { result: "prone", holder };
     case "menacing":
       await placeEffects(chosen, activity, fighter, target, card, "turnEnd");
-      if (!target.statuses?.has("frightened")) await target.toggleStatusEffect("frightened", { active: true });
-      return "frightened";
+      if (!target.statuses?.has("frightened")) await markStatus(await target.toggleStatusEffect("frightened", { active: true }), chosen, card);
+      return { result: "frightened", holder };
     case "goading":
       await placeEffects(chosen, activity, fighter, target, card, "turnEnd");
-      return "goaded";
+      return { result: "goaded", holder };
   }
-  return "failed";
+  return { result: "failed" };
+}
+
+/** A status we turned on carries the same flags as the copied effects, so a take-back finds it. */
+async function markStatus(effect, chosen, card) {
+  if (!effect?.update || !card) return;
+  await effect.update({ [`flags.${MODULE_ID}.maneuver`]: chosen.key, [`flags.${MODULE_ID}.${CARD_FLAG}`]: card.id });
 }
 
 /** Copy the activity's effects onto the target like dnd5e's tray, lasting until the fighter's next turn when `until` is set. */
@@ -285,6 +298,7 @@ async function placeEffects(chosen, activity, fighter, target, card, until) {
     if (source) foundry.utils.setProperty(data, `_stats.${sourceKey}`, source.uuid);
     foundry.utils.setProperty(data, "system.origin", { item: chosen.item?.uuid ?? null, activity: activity?.uuid ?? null, message: card?.uuid ?? null });
     foundry.utils.setProperty(data, `flags.${MODULE_ID}.maneuver`, chosen.key);
+    if (card) foundry.utils.setProperty(data, `flags.${MODULE_ID}.${CARD_FLAG}`, card.id);
     if (chosen.mark) foundry.utils.setProperty(data, `flags.${MODULE_ID}.mark`, chosen.mark);
     // A new use starts the old one over
     const old = target.effects.filter(effect => effect.getFlag(MODULE_ID, "maneuver") === chosen.key
@@ -329,10 +343,15 @@ registerSocketHandler("maneuverSave", async ({ messageId, target }, user) => {
   if (!ability || !Number.isFinite(dc)) return false;
   // Marked first, so a second request finds nothing to do
   await updateUsedEntry(message, index, { rolling: true });
-  const roll = (await token.actor.rollSavingThrow({ ability, target: dc }, { configure: false }, {}))?.[0];
+  // The save remembers its entry, so a reroll that succeeds can take the outcome back
+  const link = { data: { flags: { [MODULE_ID]: { [SAVE_FLAG]: { damage: message.id, index } } } } };
+  const roll = (await token.actor.rollSavingThrow({ ability, target: dc }, { configure: false }, link))?.[0];
   if (!roll) return false;
-  const result = roll.total >= dc ? "saved" : await applyOutcome(chosen, activity, actor, token, message);
-  await updateUsedEntry(message, index, { result });
+  const outcome = roll.total >= dc ? { result: "saved" } : await applyOutcome(chosen, activity, actor, token, message);
+  await updateUsedEntry(message, index, { ...outcome, dc });
+  // A reroll may have landed while the outcome was applied
+  const save = chatLog().findLast(each => each.getFlag?.(MODULE_ID, SAVE_FLAG)?.damage === message.id && each.getFlag(MODULE_ID, SAVE_FLAG).index === index);
+  if (save) await retract(save);
 });
 
 /** Distracting Strike: the next attack against the target by someone else has Advantage. */
@@ -412,8 +431,63 @@ async function onSaveMessage(message) {
   if (!roll || !token || !Number.isFinite(dc)) return;
 
   await card.setFlag(MODULE_ID, "maneuverDone", [...done, saver.uuid]);
-  const result = roll.total >= dc ? "saved" : await applyOutcome({ ...chosen, item: activity.item }, activity, fighter, token, damage);
-  await updateUsedEntry(damage, index, { result });
+  const outcome = roll.total >= dc ? { result: "saved" } : await applyOutcome({ ...chosen, item: activity.item }, activity, fighter, token, damage);
+  await updateUsedEntry(damage, index, { ...outcome, dc, saveId: message.id });
+  // A reroll may have landed while the outcome was applied
+  await retract(game.messages.get(message.id) ?? message);
+}
+
+/* -------------------------------------------- */
+/*  A failed save that later succeeds           */
+/* -------------------------------------------- */
+
+/** The damage message and entry this save decided, or null. A GM-rolled save links itself, a card-mode save through its card. */
+function decidedBy(message) {
+  const link = message.author?.isGM ? message.getFlag(MODULE_ID, SAVE_FLAG) : null;
+  if (link) {
+    const damage = game.messages.get(link.damage);
+    const entry = damage ? getUsedEntries(damage)[link.index] : null;
+    return entry?.id === "maneuver" ? { damage, index: link.index, entry } : null;
+  }
+  const card = message.getOriginatingMessage?.();
+  const damageId = card && card !== message ? card.getFlag(MODULE_ID, CARD_FLAG) : null;
+  const damage = damageId ? game.messages.get(damageId) : null;
+  if (!damage) return null;
+  const index = getUsedEntries(damage).findIndex(entry => entry.id === "maneuver" && entry.saveId === message.id);
+  return index === -1 ? null : { damage, index, entry: getUsedEntries(damage)[index] };
+}
+
+const retracting = new Set();
+
+/** Countercharm, Indomitable and the like turned the failure into a success: take the outcome back, once. */
+async function retract(message) {
+  if (!game.users.activeGM?.isSelf || !on() || !message || retracting.has(message.id)) return;
+  const found = decidedBy(message);
+  if (!found || !FAILED.includes(found.entry.result)) return;
+  const { damage, index, entry } = found;
+  const roll = getRolls(message)[0];
+  const dc = rollTarget(roll) ?? entry.dc;
+  if (!roll || !Number.isFinite(dc) || roll.total < dc) return;
+
+  retracting.add(message.id);
+  try {
+    // pushBack() checks the token still stands where the push left it
+    const movedBack = entry.pushed?.spaces ? await pushBack(entry.pushed.token, entry.pushed.from) : true;
+    const holder = entry.holder ? await fromUuid(entry.holder) : null;
+    const ids = (holder?.effects ?? []).filter(effect => effect.getFlag?.(MODULE_ID, CARD_FLAG) === damage.id
+      && effect.getFlag(MODULE_ID, "maneuver") === entry.maneuver).map(effect => effect.id);
+    if (ids.length) await holder.deleteEmbeddedDocuments("ActiveEffect", ids);
+    await updateUsedEntry(damage, index, { result: movedBack ? "rerolled" : "rerolledMoved", failedWith: entry.result });
+  } finally {
+    retracting.delete(message.id);
+  }
+}
+
+/** updateChatMessage: only a change to the save's rolls can turn it into a success. */
+function onSaveUpdate(message, changes) {
+  if (!isSavingThrow(message)) return;
+  if (!("rolls" in (changes ?? {})) && !foundry.utils.hasProperty(changes ?? {}, "flags.rsreforged.rolls")) return;
+  return retract(message);
 }
 
 /* -------------------------------------------- */
@@ -460,7 +534,7 @@ function checkManeuver({ id, identifier, skills, initiative = false }) {
       const before = getRolls(message)[rollIndex]?.total;
       const bonus = await rollBonus(formula, feature.name);
       await addBonusToRoll(message, rollIndex, bonus, rolledEntry(this.id, feature, bonus, { formula, relentless }));
-      await spend(actor, dice, relentless);
+      await spendDie(actor, dice, relentless);
       if (message.system?.type === "initiative") await raiseInitiative(message, actor, before, bonus.total);
     },
 
@@ -494,4 +568,5 @@ export const commandingPresence = checkManeuver({ id: "commandingPresence", iden
 /** Watch saves rolled from posted maneuver cards. Called from main.js during "init". */
 export function initManeuvers() {
   Hooks.on("createChatMessage", guard("Maneuvers: applying the save result", onSaveMessage));
+  Hooks.on("updateChatMessage", guard("Maneuvers: taking back a rerolled save", onSaveUpdate));
 }

@@ -1,6 +1,8 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting, escape, guard, pickOption } from "../../util.js";
-import { isDamageMessage, isSavingThrow, addUsedEntry, getUsedEntries, updateUsedEntry, rulesVersion, sourceOf } from "../rolls.js";
+import { setting, escape, guard, pickOption, chatLog } from "../../util.js";
+import {
+  getRolls, isDamageMessage, isSavingThrow, addUsedEntry, getUsedEntries, updateUsedEntry, rollTarget, rulesVersion, sourceOf
+} from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { knownMiss, struckToken } from "../damage-bonus.js";
 import { featureItem, profileEffect } from "../items.js";
@@ -21,6 +23,12 @@ const TECHNIQUES = [
   { key: "topple", id: "5Qgc0K3TfuonkPIG", type: "save", ability: "dex" }
 ];
 const SAVES = ["push", "topple"];
+/** Flag on a save the GM rolled with openHandAutoSaves: `{ damage, index }` of the entry it decides. */
+const SAVE_FLAG = "openHandSaveFor";
+/** Flag on a Prone that Topple turned on: the damage message it came from. */
+const TOPPLE_FLAG = "openHandTopple";
+/** Results a later success takes back. */
+const FAILED = ["pushed", "prone"];
 
 function on() {
   return setting("openHandEnabled") && rulesVersion() === "modern";
@@ -196,18 +204,26 @@ registerSocketHandler("openHandSave", async ({ messageId, target }, user) => {
   if (!ability || !Number.isFinite(dc)) return false;
   // Marked first, so a second request finds nothing to do
   await updateUsedEntry(message, index, { rolling: true });
-  const roll = (await token.actor.rollSavingThrow({ ability, target: dc }, { configure: false }, {}))?.[0];
+  // The save remembers its entry, so a reroll that succeeds can take the outcome back
+  const link = { data: { flags: { [MODULE_ID]: { [SAVE_FLAG]: { damage: message.id, index } } } } };
+  const roll = (await token.actor.rollSavingThrow({ ability, target: dc }, { configure: false }, link))?.[0];
   if (!roll) return false;
   const outcome = roll.total >= dc ? { result: "saved" } : await applyOutcome(entry.technique, activity, token, message);
-  await updateUsedEntry(message, index, outcome);
+  await updateUsedEntry(message, index, { ...outcome, dc });
+  // A reroll may have landed while the GM picked the distance
+  const save = chatLog().findLast(each => each.getFlag?.(MODULE_ID, SAVE_FLAG)?.damage === message.id && each.getFlag(MODULE_ID, SAVE_FLAG).index === index);
+  if (save) await retract(save);
 });
 
 /** A failed save: pushed up to 15 feet (the GM picks), or Prone. Returns the entry's new fields. */
 async function applyOutcome(technique, activity, token, message) {
   if (technique === "topple") {
     if (token.actor.statuses?.has("prone")) return { result: "alreadyProne" };
-    await token.actor.toggleStatusEffect("prone", { active: true });
-    return { result: "prone" };
+    const prone = await token.actor.toggleStatusEffect("prone", { active: true });
+    if (!prone?.update) return { result: "prone" };
+    // Flagged, so a take-back removes only this Prone
+    await prone.update({ [`flags.${MODULE_ID}.${TOPPLE_FLAG}`]: message.id });
+    return { result: "prone", placed: { holder: token.actor.uuid, id: prone.id } };
   }
   const attacker = speakerToken(message);
   if (!attacker || attacker.parent !== token.parent) return { result: "pushFailed" };
@@ -269,10 +285,68 @@ async function onSaveMessage(message) {
 
   await card.setFlag(MODULE_ID, "openHandDone", [...done, saver.uuid]);
   const outcome = roll.total >= dc ? { result: "saved" } : await applyOutcome(technique, activity, token, damage);
-  await updateUsedEntry(damage, index, outcome);
+  await updateUsedEntry(damage, index, { ...outcome, dc, saveId: message.id });
+  // A reroll may have landed while the GM picked the distance
+  await retract(game.messages.get(message.id) ?? message);
+}
+
+/* -------------------------------------------- */
+/*  A failed save that later succeeds           */
+/* -------------------------------------------- */
+
+/** The damage message and entry this save decided, or null. A GM-rolled save links itself, a card-mode save through its card. */
+function decidedBy(message) {
+  const link = message.author?.isGM ? message.getFlag(MODULE_ID, SAVE_FLAG) : null;
+  if (link) {
+    const damage = game.messages.get(link.damage);
+    const entry = damage ? getUsedEntries(damage)[link.index] : null;
+    return entry?.id === ID ? { damage, index: link.index, entry } : null;
+  }
+  const card = message.getOriginatingMessage?.();
+  const damageId = card && card !== message ? card.getFlag(MODULE_ID, CARD_FLAG) : null;
+  const damage = damageId ? game.messages.get(damageId) : null;
+  if (!damage) return null;
+  const index = getUsedEntries(damage).findIndex(entry => entry.id === ID && entry.saveId === message.id);
+  return index === -1 ? null : { damage, index, entry: getUsedEntries(damage)[index] };
+}
+
+const retracting = new Set();
+
+/** Countercharm, Heroic Inspiration and the like turned the failure into a success: take the outcome back, once. */
+async function retract(message) {
+  if (!game.users.activeGM?.isSelf || !on() || !message || retracting.has(message.id)) return;
+  const found = decidedBy(message);
+  if (!found || !FAILED.includes(found.entry.result) || found.entry.refunded) return;
+  const { damage, index, entry } = found;
+  const roll = getRolls(message)[0];
+  const dc = rollTarget(roll) ?? entry.dc;
+  if (!roll || !Number.isFinite(dc) || roll.total < dc) return;
+
+  retracting.add(message.id);
+  try {
+    // pushBack() checks the token still stands where the push left it
+    const movedBack = entry.pushed?.spaces ? await pushBack(entry.pushed.token, entry.pushed.from) : true;
+    if (entry.placed) {
+      const holder = await fromUuid(entry.placed.holder);
+      const effect = holder?.effects?.get(entry.placed.id);
+      // Only the Prone this hit turned on
+      if (effect?.getFlag(MODULE_ID, TOPPLE_FLAG) === damage.id) await effect.delete();
+    }
+    await updateUsedEntry(damage, index, { result: movedBack ? "rerolled" : "rerolledMoved", failedWith: entry.result, refundable: false });
+  } finally {
+    retracting.delete(message.id);
+  }
+}
+
+/** updateChatMessage: only a change to the save's rolls can turn it into a success. */
+function onSaveUpdate(message, changes) {
+  if (!isSavingThrow(message)) return;
+  if (!("rolls" in (changes ?? {})) && !foundry.utils.hasProperty(changes ?? {}, "flags.rsreforged.rolls")) return;
+  return retract(message);
 }
 
 /** Watch saves rolled from the posted cards. Called from main.js during "init". */
 export function initOpenHand() {
   Hooks.on("createChatMessage", guard("Open Hand Technique: applying the save result", onSaveMessage));
+  Hooks.on("updateChatMessage", guard("Open Hand Technique: taking back a rerolled save", onSaveUpdate));
 }

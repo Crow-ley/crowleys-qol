@@ -1,7 +1,7 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import { getUsedEntries, isAttackMessage, attackVisibility, resultKnown, misses, sourceOf } from "../rolls.js";
-import { reactorsAmongTargets, targetIndexesOf, changeTargetAC, cannotReact } from "../reactions.js";
+import { reactorsAmongTargets, targetIndexesOf, changeTargetAC, cannotReact, predatesBonus } from "../reactions.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 
 // Shield (How and Why 7q): the GM raises the caster's saved AC on the attack by 5.
@@ -25,14 +25,14 @@ export const shield = {
     const sources = [];
     // The GM gets the button on player characters too (the owner's choice)
     for (const { actor, indexes } of reactorsAmongTargets(message, user, hasShield, { allForGM: true })) {
-      const ready = readyToShield(actor, used);
+      const ready = readyToShield(actor, used) ?? stillUp(actor, message, used);
       if (!ready) continue;
       const targets = indexes.map(index => message.system.targets[index]).filter(target => Number.isFinite(target?.ac));
       if (!targets.length) continue;
       // Already missed, and this user can see that
       if (known && targets.every(target => misses(roll, target.ac))) continue;
       const ac = targets[0].ac;
-      const label = game.i18n.format(`${I18N}.Shield.Use`, {
+      const label = game.i18n.format(`${I18N}.Shield.${ready.up ? "UseUp" : "Use"}`, {
         name: escape(ready.spell.name), actor: escape(actor.name), ac, after: ac + BONUS
       });
       sources.push({ actor, source: sourceOf(ready.spell, label) });
@@ -47,11 +47,14 @@ export const shield = {
       ui.notifications.warn(game.i18n.localize(`${I18N}.Socket.NoGM`));
       return null;
     }
-    const ready = readyToShield(actor, getUsedEntries(message));
+    const used = getUsedEntries(message);
+    const ready = readyToShield(actor, used) ?? stillUp(actor, message, used);
     if (!ready || ready.spell.id !== source.id) {
       ui.notifications.warn(game.i18n.format(`${I18N}.Shield.CannotCast`, { name: source.name, actor: actor.name }));
       return null;
     }
+    // Already cast on an earlier attack this round: nothing to cast again
+    if (ready.up) return { up: true };
     const results = await ready.activity.use();
     if (!results) return null;
     await applySpellEffects(ready.activity, actor, results.message);
@@ -62,9 +65,10 @@ export const shield = {
   /** A Shield card must have been posted for this caster after the attack, and be unclaimed. */
   async apply({ message, actor, source, data }) {
     if (source.type !== "spell" || source.system?.identifier !== IDENTIFIER) return false;
-    if (cannotReact(actor)) return false;
     if (alreadyShielded(actor, getUsedEntries(message))) return false;
-    const cast = castCard(data.castId, message, actor, source);
+    if (data?.up) return coverEarlierAttack(message, actor, source);
+    if (cannotReact(actor)) return false;
+    const cast = castCard(data?.castId, message, actor, source);
     if (!cast) return false;
     const indexes = targetIndexesOf(message, actor);
     if (!indexes.length) return false;
@@ -121,6 +125,31 @@ function readyToShield(actor, used) {
     return { spell, activity };
   }
   return null;
+}
+
+/** { spell, up: true } when Shield is already up and this attack was rolled before it, so its saved AC lacks the +5. */
+function stillUp(actor, message, used) {
+  if (alreadyShielded(actor, used) || !predatesBonus(message, actor, BONUS)) return null;
+  const spell = shieldSpells(actor).find(each => shieldUp(actor, each));
+  return spell ? { spell, up: true } : null;
+}
+
+/** GM side: Shield covers attacks until the caster's next turn, so an attack rolled before the cast gets the +5 too. */
+async function coverEarlierAttack(message, actor, source) {
+  if (!shieldUp(actor, source) || !predatesBonus(message, actor, BONUS)) return false;
+  const indexes = targetIndexesOf(message, actor);
+  if (!indexes.length) return false;
+  const entry = await changeTargetAC(message, indexes, BONUS, {
+    id: shield.id,
+    name: source.name,
+    img: source.img,
+    text: `+${BONUS}`,
+    rollType: "d20",
+    actorUuid: actor.uuid,
+    actorName: actor.name,
+    up: true
+  });
+  return !!entry;
 }
 
 function alreadyShielded(actor, used) {

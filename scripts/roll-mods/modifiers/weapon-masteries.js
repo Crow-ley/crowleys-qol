@@ -1,7 +1,7 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, ticked, escape, guard, onPageClick, pickOption } from "../../util.js";
 import { getRolls, isD20, isAttackMessage, rollTarget, rulesVersion, resultKnown, addUsedEntry, getUsedEntries, updateUsedEntry, updateRollMessage } from "../rolls.js";
-import { rollFromCard, useQuietly, freeUse } from "../card-rolls.js";
+import { rollFromCard, useQuietly, freeUse, quickRolled } from "../card-rolls.js";
 import { usedThisTurn, markUsedThisTurn, weaponOf, damageTypeLabel, sizeAbove } from "../damage-bonus.js";
 import { gapBetween, speakerToken, tokenDocument, tokenCenter, userTargets } from "../distance.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
@@ -488,7 +488,7 @@ export const nick = {
 
     await addUsedEntry(message, entryFor(this, "nick", chosen.name, { target: targets[0].name }));
     await markUsedThisTurn(actor, "nickTurn");
-    if (card.getAssociatedRolls?.("attack")?.length) return;
+    if (quickRolled(card) || card.getAssociatedRolls?.("attack")?.length) return;
     // Off-hand mode leaves the ability modifier off the damage unless it is negative (dnd5e)
     await rollFromCard(card, {
       event,
@@ -835,6 +835,7 @@ export function untilYourNextTurn(actor, expiry) {
       turn: combat.turn,
       time: game.time.worldTime
     } : { time: game.time.worldTime },
-    duration: { value: expiry === "turnEnd" ? 2 : 1, units: "turns", expiry }
+    // Turns mean nothing outside combat (core's turnTime is 0), so one round of world time instead
+    duration: combat ? { value: expiry === "turnEnd" ? 2 : 1, units: "turns", expiry } : { value: 1, units: "rounds", expiry }
   };
 }

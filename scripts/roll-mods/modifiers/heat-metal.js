@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, ruleOn, escape, guard, onPageClick } from "../../util.js";
-import { isDamageMessage, addUsedEntry, getUsedEntries, rulesVersion, sourceOf } from "../rolls.js";
+import { isDamageMessage, addUsedEntry, getUsedEntries, rulesVersion, sourceOf, updateRollMessage } from "../rolls.js";
 import { markOf } from "../marks.js";
 import { askGM, registerSocketHandler } from "../../socket.js";
 import { tokenDocument, userTargets } from "../distance.js";
@@ -14,6 +14,9 @@ const IDENTIFIER = "heat-metal";
 const DROP = "crowleys-qol-heat-drop";
 /** Flag on a Heated Metal copy: the caster's concentration effect it ends with. */
 const FROM = "heatMetalFrom";
+/** Flag on a damage message the GM already rolled the saves for. */
+const DONE_FLAG = "heatMetalDone";
+const heatBusy = new Set();
 
 export const heatMetal = {
   id: "heatMetalSave",
@@ -112,9 +115,14 @@ function saveActivity(item) {
   return item?.system?.activities?.find(activity => activity.type === "save" && activity.effects?.length) ?? null;
 }
 
-/** Saved targets first, else the tokens this user targets now. */
+/** The token uuids the damage roll saved. */
+function savedTargets(message) {
+  return (message.system?.targets ?? []).map(target => tokenDocument(target.token)?.uuid).filter(Boolean);
+}
+
+/** Saved targets first, else the tokens this user targets now. Client side only. */
 function targetUuids(message) {
-  const saved = (message.system?.targets ?? []).map(target => tokenDocument(target.token)?.uuid).filter(Boolean);
+  const saved = savedTargets(message);
   return saved.length ? saved : userTargets().map(token => token.uuid);
 }
 
@@ -136,30 +144,44 @@ registerSocketHandler("heatMetalSave", async ({ messageId, activityUuid, targets
   const ability = activity.save.ability?.first?.() ?? [...(activity.save.ability ?? [])][0];
   const dc = activity.save.dc.value;
   if (!ability || !Number.isFinite(dc)) return false;
+  // Once per damage roll, also against a second click from another browser
+  if (message.getFlag(MODULE_ID, DONE_FLAG) || heatBusy.has(message.id)) return false;
 
-  // The saved targets win. A request's own list only counts when the roll saved none.
-  const saved = targetUuids(message);
-  const list = saved.length ? saved : (Array.isArray(targets) ? targets.filter(uuid => typeof uuid === "string") : []);
+  // The saved targets win. A request's own list only counts when the roll saved none, never the GM's own targets.
+  const saved = savedTargets(message);
+  const asked = Array.isArray(targets) ? targets.filter(uuid => typeof uuid === "string") : [];
+  const list = [...new Set(saved.length ? saved : asked)].slice(0, 10);
+  const tokens = [];
+  for (const uuid of list) {
+    const token = await fromUuid(uuid);
+    if (token?.documentName === "Token" && token.actor instanceof Actor) tokens.push(token);
+  }
+  if (!tokens.length) return false;
 
-  for (const uuid of list.slice(0, 10)) {
-    const document = await fromUuid(uuid);
-    const target = document?.actor ?? document;
-    if (!(target instanceof Actor)) continue;
-
-    const rolls = await target.rollSavingThrow({ ability, target: dc }, { configure: false }, {});
-    const roll = rolls?.[0];
-    if (!roll) continue;
-    const failed = roll.total < dc;
-    for (const profile of activity.applicableEffects ?? []) {
-      // A profile with onSave set also applies on a success. Heated Metal's does not.
-      if (!failed && !profile.onSave) continue;
-      const effect = await profileEffect(profile, activity.item);
-      const applied = effect ? await applyEffect(effect, target, activity, message) : null;
-      if (applied && failed) await noteDrop(target, applied, activity);
-    }
+  heatBusy.add(message.id);
+  try {
+    await updateRollMessage(message, { [`flags.${MODULE_ID}.${DONE_FLAG}`]: true });
+    for (const token of tokens) await rollFor(token.actor, { ability, dc, activity, message });
+  } finally {
+    heatBusy.delete(message.id);
   }
   return true;
 });
+
+/** Roll one creature's save and place Heated Metal on a failure. */
+async function rollFor(target, { ability, dc, activity, message }) {
+  const rolls = await target.rollSavingThrow({ ability, target: dc }, { configure: false }, {});
+  const roll = rolls?.[0];
+  if (!roll) return;
+  const failed = roll.total < dc;
+  for (const profile of activity.applicableEffects ?? []) {
+    // A profile with onSave set also applies on a success. Heated Metal's does not.
+    if (!failed && !profile.onSave) continue;
+    const effect = await profileEffect(profile, activity.item);
+    const applied = effect ? await applyEffect(effect, target, activity, message) : null;
+    if (applied && failed) await noteDrop(target, applied, activity);
+  }
+}
 
 /** Copy the effect like dnd5e's tray, ending at the start of the caster's next turn. */
 async function applyEffect(effect, target, activity, card) {

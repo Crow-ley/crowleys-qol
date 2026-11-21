@@ -2,7 +2,7 @@ import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import { getUsedEntries, isAttackMessage, resultKnown, misses, sourceOf } from "../rolls.js";
 import { featureItem } from "../items.js";
-import { reactorsAmongTargets, targetIndexesOf, changeTargetAC, restoreTargetAC, cannotReact } from "../reactions.js";
+import { reactorsAmongTargets, targetIndexesOf, changeTargetAC, restoreTargetAC, cannotReact, predatesBonus } from "../reactions.js";
 import { shownChange } from "./shield.js";
 import { isMelee } from "./parry.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
@@ -27,15 +27,16 @@ export const defensiveDuelist = {
     // A Critical Hit hits whatever the AC
     if (known && roll?.isCritical) return [];
     const sources = [];
-    for (const { actor, indexes } of reactorsAmongTargets(message, user, ready)) {
+    for (const { actor, indexes } of reactorsAmongTargets(message, user, each => ready(each) || upFor(each, message))) {
       if (alreadyUsed(actor, used)) continue;
+      const up = !ready(actor);
       const targets = indexes.map(index => message.system.targets[index]).filter(target => Number.isFinite(target?.ac));
       if (!targets.length) continue;
       if (known && targets.every(target => misses(roll, target.ac))) continue;
       const feature = featureItem(actor, IDENTIFIER);
       const bonus = actor.system.attributes.prof;
       const ac = targets[0].ac;
-      const label = game.i18n.format(`${I18N}.DefensiveDuelist.Use`, {
+      const label = game.i18n.format(`${I18N}.DefensiveDuelist.${up ? "UseUp" : "Use"}`, {
         name: escape(feature.name), actor: escape(actor.name), bonus, ac, after: ac + bonus
       });
       sources.push({ actor, source: sourceOf(feature, label) });
@@ -45,7 +46,10 @@ export const defensiveDuelist = {
 
   /** GM side: check again, raise the saved AC, then place the PHB effect until the duelist's next turn. */
   async apply({ message, actor, source }) {
-    if (source.type !== "feat" || source.system?.identifier !== IDENTIFIER || !ready(actor)) return false;
+    if (source.type !== "feat" || source.system?.identifier !== IDENTIFIER) return false;
+    // Already up from an earlier attack: this one was rolled before it, so it only needs the AC
+    const up = !ready(actor);
+    if (up && !upFor(actor, message)) return false;
     if (alreadyUsed(actor, getUsedEntries(message))) return false;
     const indexes = targetIndexesOf(message, actor);
     if (!indexes.length) return false;
@@ -59,10 +63,12 @@ export const defensiveDuelist = {
       actorUuid: actor.uuid,
       actorName: actor.name,
       bonus,
+      up,
       refundable: true,
       refunded: false
     });
     if (!entry) return false;
+    if (up) return true;
     // The AC change is saved first, so a failed effect only warns
     try {
       await placeEffect(actor, source, message);
@@ -109,6 +115,13 @@ function ready(actor) {
   if (!featureItem(actor, IDENTIFIER) || !(actor.system.attributes?.prof > 0) || cannotReact(actor)) return false;
   if (!holdsFinesse(actor)) return false;
   return !(actor.effects ?? []).some(effect => effect.active && effect.getFlag?.(MODULE_ID, "defensiveDuelist"));
+}
+
+/** Our effect is up from an earlier attack, and this one was rolled before it. */
+function upFor(actor, message) {
+  if (!featureItem(actor, IDENTIFIER)) return false;
+  if (!(actor.effects ?? []).some(effect => effect.active && effect.getFlag?.(MODULE_ID, "defensiveDuelist"))) return false;
+  return predatesBonus(message, actor, actor.system.attributes?.prof ?? 0);
 }
 
 function holdsFinesse(actor) {

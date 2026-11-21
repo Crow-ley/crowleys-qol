@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
-import { rollBonus, addBonusToRoll, sourceOf, rolledEntry } from "../rolls.js";
+import { rollBonus, addBonusToRoll, sourceOf, rolledEntry, isSettledD20 } from "../rolls.js";
 import { normalizeDie, searchFlagsForDie, dieFromText, dieFromScale, promptForDie } from "../dice.js";
 
 // Bardic Inspiration (both rules): a button on the d20 rolls of a character holding the effect.
@@ -10,7 +10,9 @@ export const bardicInspiration = {
   oncePerRoll: true,
   enabled: () => setting("bardicEnabled"),
 
-  findSource(actor) {
+  findSource(actor, { message } = {}) {
+    // dnd5e already counted death saves and initiative
+    if (message && isSettledD20(message)) return null;
     const effect = inspirationEffect(actor);
     return effect ? sourceOf(effect, game.i18n.format(`${I18N}.BardicInspiration.Use`, { name: escape(effect.name) })) : null;
   },

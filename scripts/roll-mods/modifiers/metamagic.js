@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { ticked, escape, pickOption } from "../../util.js";
+import { ticked, escape, pickOption, guard } from "../../util.js";
 import {
   getRolls, isAttackMessage, isDamageMessage, isDamage, isHealing, rollTarget, misses, resultKnown, rulesVersion,
   rerollD20, saveRolls, addUsedEntry, getUsedEntries, sourceOf
@@ -129,7 +129,7 @@ function usedTooltip(entry) {
     previous: entry.previous ?? "", result: entry.result ?? "", targets: escape(entry.targets?.map(each => each.name).join(", ") ?? ""),
     type: typeLabel(entry.type)
   };
-  return t(`Used.${entry.option}`, values);
+  return t(`${entry.carried ? "Carried" : "Used"}.${entry.option}`, values);
 }
 
 function typeLabel(type) {
@@ -256,8 +256,70 @@ async function transmute(id, chosen, message, rollIndex, actor) {
   const roll = rolls[rollIndex].constructor.fromData(rolls[rollIndex].toJSON());
   roll.options.type = type;
   rolls[rollIndex] = roll;
-  await saveRolls(message, rolls, entry(id, chosen, { text: typeLabel(type), from: current, type }));
+  const made = entry(id, chosen, { text: typeLabel(type), from: current, type });
+  await saveRolls(message, rolls, made);
   await spend(chosen, actor);
+  await carryToCasting(message, made);
+}
+
+/* -------------------------------------------- */
+/*  Transmuted and Distant cover the casting    */
+/* -------------------------------------------- */
+
+/** The casting's paid Transmuted or Distant entry, or null. */
+function castingOption(message, key) {
+  return castEntries(castCard(message)).find(each => each.option === key && !each.carried) ?? null;
+}
+
+/** Give one more roll of the casting the same change at no cost. Returns true when something changed. */
+async function carryOver(message, source) {
+  if (!message?.canUserModify?.(game.user, "update") || usedHere(message, source.option)) return false;
+  const rolls = getRolls(message);
+  let changed = false;
+  rolls.forEach((roll, index) => {
+    if (source.option === "transmuted") {
+      if (!isDamage(roll) || isHealing(roll) || roll.options?.type !== source.from) return;
+      const copy = roll.constructor.fromData(roll.toJSON());
+      copy.options.type = source.type;
+      rolls[index] = copy;
+    } else {
+      const reason = outReason(roll);
+      if (!reason || reason.distant || !withinDistant(reason)) return;
+      const copy = roll.constructor.fromData(roll.toJSON());
+      Object.assign(outReason(copy), { distant: true, feature: source.name });
+      rolls[index] = copy;
+    }
+    changed = true;
+  });
+  if (!changed) return false;
+  const { id, option, name, img, text, from, type } = source;
+  await saveRolls(message, rolls, { id, option, name, img, text, from, type, cost: 0, carried: true });
+  return true;
+}
+
+/** After paying on one ray, the rays already rolled from the card get the change too. */
+async function carryToCasting(message, source) {
+  const card = castCard(message);
+  if (!card) return;
+  const kind = source.option === "transmuted" ? "damage" : "attack";
+  for (const other of card.getAssociatedRolls?.(kind) ?? []) {
+    if (other.id !== message.id) await carryOver(other, source);
+  }
+}
+
+/** A new ray, leap or later damage roll from the card: the roller's browser carries the casting's option over. */
+async function onCastingRoll(message, changes) {
+  if (message?.author?.id !== game.user.id || rulesVersion() !== "modern") return;
+  if (changes && !("rolls" in changes) && !foundry.utils.hasProperty(changes, "flags.rsreforged.rolls")) return;
+  const key = isDamageMessage(message) ? "transmuted" : isAttackMessage(message) ? "distant" : null;
+  if (!key || !on(key) || !spellOf(message)) return;
+  const source = castingOption(message, key);
+  if (source) await carryOver(message, source);
+}
+
+export function initMetamagic() {
+  Hooks.on("createChatMessage", guard("Metamagic: carrying an option over", message => onCastingRoll(message)));
+  Hooks.on("updateChatMessage", guard("Metamagic: carrying an option over", onCastingRoll));
 }
 
 /* -------------------------------------------- */
@@ -291,7 +353,11 @@ export const metamagicAttack = {
       if (!reason) return;
       Object.assign(reason, { distant: true, feature: chosen.item.name });
       rolls[rollIndex] = copy;
-      await saveRolls(message, rolls, entry(this.id, chosen, { text: "×2" }));
+      const made = entry(this.id, chosen, { text: "×2" });
+      await saveRolls(message, rolls, made);
+      await spend(chosen, actor);
+      await carryToCasting(message, made);
+      return;
     }
     await spend(chosen, actor);
   },

@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../constants.js";
-import { getRolls, isD20 } from "./rolls.js";
+import { getRolls, isD20, misses, rollTarget } from "./rolls.js";
 import { tokenDocument, userTargets, oneTarget } from "./distance.js";
 import { inheritDice } from "./damage-dice.js";
 import { sharesTurn } from "./initiative-groups.js";
@@ -31,18 +31,30 @@ export async function rollExtraDamage(actor, message, rollIndex, formula, { type
   return roll;
 }
 
-/** The newest attack from the same item card as this damage roll: { message, roll }, or null. */
+/** The attack behind this damage roll: the newest one from the same card made before it. { message, roll }, or null. */
 export function attackFor(message) {
   const origin = message.getOriginatingMessage?.();
   if (!origin || origin === message) return null;
-  const attack = origin.getAssociatedRolls?.("attack")?.at(-1);
+  const attacks = origin.getAssociatedRolls?.("attack") ?? [];
+  // Extra Attack and Flurry roll several attacks from one card
+  const before = Number.isFinite(message.timestamp)
+    ? attacks.filter(each => !Number.isFinite(each.timestamp) || each.timestamp <= message.timestamp)
+    : attacks;
+  const attack = (before.length ? before : attacks).at(-1);
   const roll = attack?.rolls?.find(isD20);
   return roll ? { message: attack, roll } : null;
 }
 
-/** Did the attack miss an AC dnd5e knew about? */
+/** Did this attack roll miss an AC dnd5e knew about? dnd5e's own test, so a natural 20 hits. */
+export function attackMissed(roll) {
+  const ac = rollTarget(roll);
+  return ac !== null && misses(roll, ac);
+}
+
+/** Did the attack behind this damage miss an AC dnd5e knew about? */
 export function knownMiss(message) {
-  return attackFor(message)?.roll.isFailure === true;
+  const roll = attackFor(message)?.roll;
+  return !!roll && attackMissed(roll);
 }
 
 /** Is this damage from an attack roll (a weapon swing or a spell attack)? */
@@ -133,7 +145,8 @@ export function ownTurn(actor) {
 /** A key for the current turn of the actor's combat, or null outside one. Any creature's turn counts. */
 export function currentTurnKey(actor) {
   const combat = combatOf(actor);
-  return combat ? `${combat.id}.${combat.round}.${combat.turn}` : null;
+  // The acting combatant's id, since the turn index moves when the tracker changes mid-turn
+  return combat ? `${combat.id}.${combat.round}.${combat.combatant?.id ?? combat.turn}` : null;
 }
 
 /** Has the actor used the ability saved under this actor flag this turn? Always false outside combat. */

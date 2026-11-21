@@ -2,7 +2,8 @@ import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import { getRolls, rollBonus, addBonusToRoll, isAttackMessage, rollTarget, sourceOf, rolledEntry } from "../rolls.js";
 import { dieFromScale, promptForDie } from "../dice.js";
-import { findLinkedItem, changeSpent } from "../items.js";
+import { findLinkedItem } from "../items.js";
+import { relentlessFree, spendDie } from "./maneuvers.js";
 
 // Precision Attack (2024): a Superiority Die on a missed attack, never on a natural 1 or 20.
 export const precisionAttack = {
@@ -20,39 +21,50 @@ export const precisionAttack = {
     const feature = actor.identifiedItems?.get("precision-attack")?.first();
     if (!feature) return null;
     const uses = findLinkedItem(actor, feature, "combat-superiority")?.system.uses?.value ?? 0;
-    if (uses < 1) return null;
+    // Relentless (fighter 15) lends a d8 once per turn
+    const free = relentlessFree(actor);
+    if (uses < 1 && !free) return null;
 
+    const name = escape(feature.name);
+    if (uses < 1) return sourceOf(feature, game.i18n.format(`${I18N}.PrecisionAttack.UseRelentless`, { name }), { uses });
     const key = dc === null ? "UseNoAC" : "UseAC";
-    return sourceOf(feature, game.i18n.format(`${I18N}.PrecisionAttack.${key}`, { name: escape(feature.name), uses }), { uses });
+    let label = game.i18n.format(`${I18N}.PrecisionAttack.${key}`, { name, uses });
+    if (free) label += ` ${game.i18n.localize(`${I18N}.PrecisionAttack.RelentlessShift`)}`;
+    return sourceOf(feature, label, { uses });
   },
 
-  async use({ message, rollIndex, actor, source: feature }) {
+  async use({ message, rollIndex, actor, source: feature, event }) {
     // Another client may have spent the last die since the button was drawn
     const dice = findLinkedItem(actor, feature, "combat-superiority");
-    if ((dice?.system.uses?.value ?? 0) < 1) {
+    const left = dice?.system.uses?.value ?? 0;
+    const relentless = relentlessFree(actor) && (left < 1 || !!event?.shiftKey);
+    if (!relentless && left < 1) {
       ui.notifications.warn(game.i18n.format(`${I18N}.PrecisionAttack.NoUses`, { name: feature.name }));
       return;
     }
 
     // The "superiority" scale value is the die size
-    const formula = dieFromScale(actor, "superiority", { single: true })
-      ?? await promptForDie(game.i18n.localize(`${I18N}.PrecisionAttack.PromptTitle`), ["d8", "d10", "d12"]);
+    const formula = relentless ? "1d8"
+      : dieFromScale(actor, "superiority", { single: true })
+        ?? await promptForDie(game.i18n.localize(`${I18N}.PrecisionAttack.PromptTitle`), ["d8", "d10", "d12"]);
     // The player closed the "which die?" prompt
     if (!formula) return;
 
     const roll = getRolls(message)[rollIndex];
     const ac = rollTarget(roll);
     const bonus = await rollBonus(formula, game.i18n.localize(`${I18N}.PrecisionAttack.Flavor`));
-    await addBonusToRoll(message, rollIndex, bonus, rolledEntry(this.id, feature, bonus, { formula, itemUuid: dice.uuid }));
+    await addBonusToRoll(message, rollIndex, bonus, rolledEntry(this.id, feature, bonus, { formula, itemUuid: dice?.uuid, relentless }));
 
     // Spent after the roll is saved, so a failure never costs a die
-    await changeSpent(dice, 1);
+    await spendDie(actor, dice, relentless);
     if (ac !== null && roll.total + bonus.total < ac) {
-      ui.notifications.info(game.i18n.format(`${I18N}.PrecisionAttack.StillMissed`, { name: feature.name }));
+      const key = relentless ? "StillMissedRelentless" : "StillMissed";
+      ui.notifications.info(game.i18n.format(`${I18N}.PrecisionAttack.${key}`, { name: feature.name }));
     }
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.PrecisionAttack.Used`, { name: escape(entry.name), formula: entry.formula, result: entry.result });
+    const key = entry.relentless ? "UsedRelentless" : "Used";
+    return game.i18n.format(`${I18N}.PrecisionAttack.${key}`, { name: escape(entry.name), formula: entry.formula, result: entry.result });
   }
 };
