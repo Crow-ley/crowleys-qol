@@ -110,6 +110,14 @@ Use these from your sheet before the attack. The module marks the right creature
 - Failure: Stunned. Success: Speed halved and the next attack against it has Advantage. Both last until the start of the monk's next turn.
 - *Stunning Strike: Roll Saves Automatically* has the GM's Foundry roll the save. Needs a GM.
 
+### Flurry of Blows and Open Hand Technique (2024 rules)
+
+- Use Flurry of Blows from Monk's Focus as usual. The module posts an Unarmed Strike card with nothing spent and rolls the first strike at your target. A button on the card rolls the next one: two strikes, three with the Heightened version at monk level 10. Shift-click rolls every strike left.
+- A Warrior of the Open Hand gets an icon under each Flurry strike that hits: Addle, Push or Topple, one per hit. Addle stops the creature's Opportunity Attacks until the start of its next turn. Push and Topple post the save card; on a failed save the GM picks 5, 10 or 15 feet for Push, and Topple knocks it Prone. Addle and Push can be undone from the marker.
+- *Open Hand Technique: Roll Saves Automatically* has the GM's Foundry roll the save. Needs a GM.
+
+Settings: *Flurry of Blows Strikes*, *Open Hand Technique Button*.
+
 ### Eldritch Smite and Repelling Blast (2024 rules)
 
 - Eldritch Smite: after a pact weapon hit, once per turn while you have a Pact Magic slot. It spends the slot and adds 1d8 Force plus 1d8 per slot level to the hit, doubled on a Critical Hit. A Huge or smaller target is knocked Prone (needs a GM). Click the Prone marker to take it off again.

@@ -121,14 +121,14 @@ export function feet(distance) {
   return game.i18n.format(`${I18N}.Masteries.Push.Feet`, { distance });
 }
 
-/** Ask how far to push: 5 or 10 feet, as the rule is written whatever units the scene uses. Null if closed. */
-export async function pickPushDistance(title, icon, target) {
+/** Ask how far to push in feet, as the rule is written whatever units the scene uses. Null if closed. */
+export async function pickPushDistance(title, icon, target, distances = [5, 10]) {
   return pickOption({
     title,
     icon: icon.replace(/^fa-solid\s+/, ""),
     intro: escape(game.i18n.format(`${I18N}.Masteries.Push.Pick`, { target })),
-    options: [5, 10].map(distance => ({ value: distance, label: feet(distance) })),
-    initial: 10,
+    options: distances.map(distance => ({ value: distance, label: feet(distance) })),
+    initial: distances.at(-1),
     confirm: game.i18n.localize(`${I18N}.Masteries.Push.Confirm`)
   });
 }

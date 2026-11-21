@@ -189,6 +189,18 @@
         "Name": "Stunning Strike: Roll Saves Automatically",
         "Hint": "On: the GM's browser rolls the save right away. Off: posts the save card and applies the result when it is rolled."
       },
+      "FlurryOfBlowsEnabled": {
+        "Name": "Flurry of Blows Strikes",
+        "Hint": "2024. Using Flurry of Blows from Monk's Focus posts an Unarmed Strike card with nothing spent and rolls the first strike at your target. A button on the card rolls the rest (two strikes, three with the Heightened version)."
+      },
+      "OpenHandEnabled": {
+        "Name": "Open Hand Technique Button",
+        "Hint": "2024. A hit from a Flurry of Blows strike gets an Open Hand icon: Addle, Push or Topple, one per hit. Needs a GM."
+      },
+      "OpenHandAutoSaves": {
+        "Name": "Open Hand Technique: Roll Saves Automatically",
+        "Hint": "On: the GM's browser rolls the Push or Topple save right away. Off: posts the save card and applies the result when it is rolled."
+      },
       "ManeuversEnabled": {
         "Name": "Battle Master Maneuvers Button",
         "Hint": "2024. A Maneuver button under a Battle Master's weapon hit lists the maneuvers they know that add the Superiority Die. Picking one adds the die to the hit, spends it, and starts the save, push or mark. Relentless offers its free d8 once per turn."
@@ -856,6 +868,42 @@
       "Effect": {
         "stunned": "Stunned",
         "slowed": "Stunning Strike"
+      }
+    },
+    "Flurry": {
+      "Next": "{name}: roll the next Flurry of Blows strike, attack and damage ({left} of {total} left). Target first. Shift-click rolls every strike left. Alt for advantage, Ctrl for disadvantage.",
+      "NoUnarmed": "{name}: this creature has no Unarmed Strike item with an attack, so no strikes were posted."
+    },
+    "OpenHand": {
+      "Use": "{name}: Addle, Push or Topple the creature you hit. One per hit.",
+      "Pick": "Pick a technique for {target}:",
+      "Confirm": "Use",
+      "NeedTarget": "{name}: target the creature you hit first.",
+      "NotApplied": "{name}: the GM's Foundry didn't apply it.",
+      "Posted": "save",
+      "Rolled": "save rolled",
+      "Effect": "Addled",
+      "Detail": {
+        "addle": "no Opportunity Attacks until its next turn",
+        "push": "Strength save or pushed up to 15 ft",
+        "topple": "Dexterity save or Prone"
+      },
+      "Short": {
+        "addle": "Addled"
+      },
+      "Used": "{name} on {target}: the save card was posted. The GM's Foundry applies the result when the save is rolled from it.",
+      "UsedAuto": "{name} on {target}: the GM's Foundry is rolling the save.",
+      "UndoRequest": "{name} on {target}: click to undo it. The damage stays.",
+      "Undone": "{name} on {target} was undone.",
+      "Result": {
+        "addled": "{name}: {target} can't make Opportunity Attacks until the start of its next turn.",
+        "saved": "{name}: {target} succeeded on the save.",
+        "pushed": "{name}: {target} failed the save and was pushed {distance} ft.",
+        "blocked": "{name}: {target} failed the save, but a wall stopped the push.",
+        "notPushed": "{name}: {target} failed the save. The GM chose not to push it.",
+        "pushFailed": "{name}: {target} failed the save, but the push couldn't be made. Move it by hand.",
+        "prone": "{name}: {target} failed the save and is Prone.",
+        "alreadyProne": "{name}: {target} failed the save. It was already Prone."
       }
     },
     "Maneuvers": {

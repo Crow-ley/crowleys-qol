@@ -15,7 +15,7 @@ export const GROUPS = [
   { id: "bard", keys: ["bardicEnabled", "bardicEffectNames", "peerlessSkillEnabled", "cuttingWordsEnabled", "combatInspirationEnabled"] },
   { id: "clericDruid", keys: ["divineStrikeEnabled", "primalStrikeEnabled", "potentSpellcastingEnabled"] },
   { id: "fighter", keys: ["tacticalMindEnabled", "indomitableEnabled", "precisionAttackEnabled", "maneuversEnabled", "maneuverAutoSaves", "maneuverChecksEnabled"] },
-  { id: "monk", keys: ["stunningStrikeEnabled", "stunningStrikeAutoSaves"] },
+  { id: "monk", keys: ["stunningStrikeEnabled", "stunningStrikeAutoSaves", "flurryOfBlowsEnabled", "openHandEnabled", "openHandAutoSaves"] },
   { id: "paladin", keys: ["divineSmiteEnabled", "auraOfProtection", "auraOfCourage", "auraMarker"] },
   { id: "ranger", keys: ["huntersMarkEnabled", "colossusSlayerEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled"] },
   { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic"] },
@@ -51,6 +51,8 @@ export function registerSettings() {
     "colossusSlayerEnabled", "savageAttackerEnabled", "brutalStrikeEnabled", "stunningStrikeEnabled"
   ]);
   toggles(["stunningStrikeAutoSaves"], false);
+  toggles(["flurryOfBlowsEnabled", "openHandEnabled"]);
+  toggles(["openHandAutoSaves"], false);
   toggles(["maneuversEnabled", "maneuverChecksEnabled"]);
   toggles(["maneuverAutoSaves"], false);
   toggles([

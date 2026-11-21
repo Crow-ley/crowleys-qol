@@ -2060,6 +2060,132 @@ canvas.scene = null;
   api.DialogV2.wait = realWait;
 }
 
+/* ---------- 20. Flurry of Blows and Open Hand Technique (1.0.8) ---------- */
+{
+  const { flurryStrike, flurryStrikes } = await load("scripts/roll-mods/modifiers/flurry-of-blows.js");
+  const { openHand } = await load("scripts/roll-mods/modifiers/open-hand.js");
+  const monk = makeActor("ohm", "Open Hand Monk");
+  const foe = makeActor("ohfoe", "Bandit");
+  const toggled = [];
+  foe.toggleStatusEffect = async (id, { active }) => { toggled.push({ id, active }); foe.statuses.add(id); };
+  foe.rollSavingThrow = async () => [{ total: 3 }];
+  const foeToken = { documentName: "Token", id: "ohfoe", uuid: "Scene.oh.Token.ohfoe", name: "Bandit", actor: foe };
+  docs.set(foeToken.uuid, foeToken);
+  const otherToken = { documentName: "Token", id: "ohother", uuid: "Scene.oh.Token.ohother", name: "Other", actor: makeActor("ohother", "Other") };
+  docs.set(otherToken.uuid, otherToken);
+
+  const focus = makeItem(monk, "monks-focus", { activities: [
+    { id: "2ghJTBhilLrFn9xT", type: "utility", name: "Flurry of Blows" },
+    { id: "r0ou3Al6Dn3tgUC6", type: "utility", name: "Flurry of Blows (Heightened)" },
+    { id: "7xj7b6e8tDznDSrE", type: "utility", name: "Patient Defense (Focus Point)" }
+  ] });
+  const [flurry, heightened, patient] = focus.system.activities;
+  check("Flurry of Blows grants two strikes, the Heightened activity three, other Focus activities none",
+    flurryStrikes(flurry) === 2 && flurryStrikes(heightened) === 3 && flurryStrikes(patient) === null);
+
+  // The posted Unarmed Strike card and its strike rolls
+  const strikeRolls = [];
+  let usedWith = null;
+  const unarmedAttack = { type: "attack" };
+  const unarmed = makeItem(monk, "unarmed-strike", { activities: [unarmedAttack] });
+  const flurryMsg = makeMessage({ id: "flurrycard", type: "usage", speaker: { actor: "ohm" } });
+  flurryMsg.getAssociatedItem = () => unarmed;
+  flurryMsg.getAssociatedRolls = kind => (kind === "attack" ? strikeRolls : []);
+  flurryMsg.getAssociatedActivity = () => ({
+    type: "attack",
+    rollAttack: async (config, dialog, message) => { const r = new D20Roll("1d20"); r._total = 18; strikeRolls.push(message); return [r]; },
+    rollDamage: async () => [new DamageRoll("1d6")]
+  });
+  unarmedAttack.use = async (usage, dialog, message) => {
+    usedWith = { usage, message };
+    setProperty(flurryMsg.flags, `${MODULE_ID}.flurry`, message.data.flags[MODULE_ID].flurry);
+    return { message: flurryMsg };
+  };
+  gm.targets = new Set([{ document: foeToken }]);
+  Hooks.callAll("dnd5e.postUseActivity", flurry);
+  await tick();
+  check("using Flurry of Blows posts the Unarmed Strike card with nothing spent and rolls the first strike",
+    usedWith?.usage?.consume === false && flurryMsg.getFlag(MODULE_ID, "flurry")?.total === 2 && strikeRolls.length === 1
+      && strikeRolls[0].data.flags[MODULE_ID].flurryFrom === "flurrycard", JSON.stringify({ usedWith, strikeRolls }));
+  check("the Flurry card's button counts the strike left", flurryStrike.findSource(monk, { message: flurryMsg })?.uses === 1);
+  await flurryStrike.use({ message: flurryMsg, actor: monk, event: { shiftKey: true } });
+  check("a Shift-click rolls the rest and stops at the total", strikeRolls.length === 2 && flurryStrike.findSource(monk, { message: flurryMsg }) === null);
+  gm.targets = new Set();
+  const plainCard = makeMessage({ id: "plainunarmed", type: "usage", speaker: { actor: "ohm" } });
+  plainCard.getAssociatedItem = () => unarmed;
+  check("an ordinary Unarmed Strike card gets no Flurry button", flurryStrike.findSource(monk, { message: plainCard }) === null);
+
+  // Open Hand Technique under a Flurry hit
+  const addled = { _id: "uQ474o5Wsv3sEAJK", name: "Addled", toObject() { return { _id: this._id, name: "Addled", system: { changes: [] } }; }, uuid: "Item.oht.ActiveEffect.addled" };
+  const technique = makeItem(monk, "open-hand-technique", { activities: [
+    { id: "1jdSaWanuRrdkVs3", type: "utility", name: "Addle", applicableEffects: [addled] },
+    { id: "XoaS0RtDCGAqrQsf", type: "save", name: "Push", save: { ability: new Set(["str"]), dc: { value: 15 } } },
+    { id: "5Qgc0K3TfuonkPIG", type: "save", name: "Topple", save: { ability: new Set(["dex"]), dc: { value: 15 } } }
+  ] });
+  const hit = (flags = { [MODULE_ID]: { flurryFrom: "flurrycard" } }) => makeMessage({
+    id: `ohdmg${++itemCount}`, type: "damage", rolls: [new DamageRoll("1d6", {}, { type: "bludgeoning" })], speaker: { actor: "ohm" },
+    author: player, flags, system: { targets: [{ token: foeToken.uuid, actor: foe.uuid }] }
+  });
+  check("Open Hand shows under a Flurry hit", !!openHand.findSource(monk, { message: hit() }));
+  check("Open Hand hides under an ordinary Unarmed Strike hit", openHand.findSource(monk, { message: hit({}) }) === null);
+
+  // GM side: Addle
+  const addleHit = hit();
+  check("openHandAddle refuses while the setting is off", await (async () => {
+    await game.settings.set(MODULE_ID, "openHandEnabled", false);
+    const refused = (await ask("openHandAddle", { messageId: addleHit.id, target: foeToken.uuid })) === false;
+    await game.settings.set(MODULE_ID, "openHandEnabled", true);
+    return refused;
+  })());
+  check("openHandAddle refuses a hit that wasn't a Flurry strike", (await ask("openHandAddle", { messageId: hit({}).id, target: foeToken.uuid })) === false);
+  check("openHandAddle refuses a creature that isn't the hit's target", (await ask("openHandAddle", { messageId: addleHit.id, target: otherToken.uuid })) === false);
+  monk.testUserPermission = () => false;
+  check("openHandAddle refuses a user who doesn't own the monk", (await ask("openHandAddle", { messageId: addleHit.id, target: foeToken.uuid })) === false);
+  monk.testUserPermission = () => true;
+  const before = created.length;
+  const addleResult = await ask("openHandAddle", { messageId: addleHit.id, target: foeToken.uuid });
+  const placed = created.slice(before).map(c => c.effect).find(Boolean);
+  const addleEntry = getProperty(addleHit.flags, `${MODULE_ID}.used`)?.[0];
+  check("openHandAddle places a copy of Addled on the target with an undo",
+    addleResult === true && placed?.name === "Addled" && placed.flags?.[MODULE_ID]?.openHandFrom === addleHit.id
+      && addleEntry?.result === "addled" && addleEntry.refundable === true, JSON.stringify({ placed, addleEntry }));
+  check("one technique per hit: Addle twice is refused and the icon is gone",
+    (await ask("openHandAddle", { messageId: addleHit.id, target: foeToken.uuid })) === false && openHand.findSource(monk, { message: addleHit }) === null);
+
+  // Undo
+  let deleted = false;
+  foe.effects = Object.assign([], { get: id => (id === "new" ? flagged({ id: "new", flags: { [MODULE_ID]: { openHandFrom: addleHit.id } }, delete: async () => { deleted = true; } }) : null) });
+  await ask("openHandUndo", { messageId: addleHit.id, index: 0 });
+  check("openHandUndo takes Addled off and the icon comes back",
+    deleted && getProperty(addleHit.flags, `${MODULE_ID}.used`)[0].refunded === true && !!openHand.findSource(monk, { message: addleHit }));
+  check("openHandUndo refuses an entry already undone", (await ask("openHandUndo", { messageId: addleHit.id, index: 0 })) === false);
+  foe.effects = [];
+
+  // GM side: Topple with automatic saves
+  const toppleHit = hit();
+  toppleHit.flags[MODULE_ID].used = [{ id: "openHand", technique: "topple", name: "Topple" }];
+  check("openHandSave refuses while its setting is off", (await ask("openHandSave", { messageId: toppleHit.id, target: foeToken.uuid })) === false);
+  await game.settings.set(MODULE_ID, "openHandAutoSaves", true);
+  const toppleResult = await ask("openHandSave", { messageId: toppleHit.id, target: foeToken.uuid });
+  check("openHandSave rolls the save and knocks a failed creature Prone",
+    toppleResult === true && toggled.some(t => t.id === "prone" && t.active) && getProperty(toppleHit.flags, `${MODULE_ID}.used`)[0].result === "prone",
+    JSON.stringify({ toppleResult, toggled }));
+  check("openHandSave refuses a second request for the same hit", (await ask("openHandSave", { messageId: toppleHit.id, target: foeToken.uuid })) === false);
+  await game.settings.set(MODULE_ID, "openHandAutoSaves", false);
+
+  // Push undo only moves the token back to the spot pushToken() saved
+  const moves = [];
+  foeToken.flags = { [MODULE_ID]: { pushedFrom: { x: 100, y: 100 } } };
+  flagged(foeToken);
+  foeToken.update = async data => { moves.push(data); };
+  const pushHit = hit();
+  pushHit.flags[MODULE_ID].used = [{ id: "openHand", technique: "push", result: "pushed", refundable: true, pushed: { token: foeToken.uuid, from: { x: 0, y: 0 }, spaces: 3 } }];
+  check("openHandUndo refuses a push whose saved spot doesn't match", (await ask("openHandUndo", { messageId: pushHit.id, index: 0 })) === false && !moves.length);
+  pushHit.flags[MODULE_ID].used[0].pushed.from = { x: 100, y: 100 };
+  await ask("openHandUndo", { messageId: pushHit.id, index: 0 });
+  check("openHandUndo moves a pushed creature back", moves.length === 1 && moves[0].x === 100 && getProperty(pushHit.flags, `${MODULE_ID}.used`)[0].refunded === true);
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;
