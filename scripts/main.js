@@ -40,7 +40,9 @@ import { divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher } from "./ro
 import { heavyWeaponMastery, hew } from "./roll-mods/modifiers/great-weapon-master.js";
 import { defensiveDuelist } from "./roll-mods/modifiers/defensive-duelist.js";
 import { guardedMind, initMageSlayer } from "./roll-mods/modifiers/mage-slayer.js";
-import { metamagicDamage, metamagicAttack, metamagicCast, initMetamagic } from "./roll-mods/modifiers/metamagic.js";
+import { metamagicDamage, metamagicAttack, metamagicCast } from "./roll-mods/modifiers/metamagic.js";
+import { sculptSpells } from "./roll-mods/modifiers/sculpt-spells.js";
+import { initSpared } from "./roll-mods/spared.js";
 import { initDamageDice } from "./roll-mods/damage-dice.js";
 import { piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical, initDamageFeats } from "./roll-mods/modifiers/damage-type-feats.js";
 import { initTurnPrompts } from "./roll-mods/turn-prompts.js";
@@ -63,7 +65,7 @@ const MODIFIERS = [
   savageAttacker, metamagicDamage, piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical,
   sneakAttack, cunningStrike, brutalStrike, stunningStrike, openHand, maneuver, divineSmite, eldritchSmite, huntersMark, hex,
   colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, heavyWeaponMastery, hew, combatOffense,
-  chromaticOrb, multiRay, flurryStrike, heatMetal, firearmReload, firearmReloadCard, metamagicCast, instantArea
+  chromaticOrb, multiRay, flurryStrike, heatMetal, firearmReload, firearmReloadCard, metamagicCast, sculptSpells, instantArea
 ];
 
 /** Reactions on someone else's roll, drawn after the roller's own buttons. */
@@ -93,7 +95,7 @@ Hooks.once("init", () => {
   initDamageDice();
   initDamageFeats();
   initMageSlayer();
-  initMetamagic();
+  initSpared();
   initTurnPrompts();
   initQuietUse();
   initSelfEmanations();

@@ -1,11 +1,11 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { ticked, escape, guard, pickOption } from "../../util.js";
+import { ticked, escape, pickOption } from "../../util.js";
 import {
   getRolls, isAttackMessage, isDamageMessage, isDamage, isHealing, rollTarget, misses, resultKnown, rulesVersion,
   rerollD20, saveRolls, addUsedEntry, getUsedEntries, sourceOf
 } from "../rolls.js";
 import { featureItem, findLinkedItem, changeSpent, concentrationItem } from "../items.js";
-import { userTargets, describeTargets } from "../distance.js";
+import { castCard, unrolledTargets, pickCreatures, namedOn, registerSpared } from "../spared.js";
 
 // Sorcerer Metamagic (2024, How and Why 7zs). The PHB items only spend Sorcery Points, so the effects are ours.
 
@@ -52,13 +52,6 @@ function chaMod(actor) {
 function spellOf(message) {
   const item = message.getAssociatedItem?.();
   return item?.type === "spell" ? item : null;
-}
-
-/** The cast card a roll came from, or the card itself. */
-function castCard(message) {
-  if (message.type === "usage") return message;
-  const origin = message.getOriginatingMessage?.();
-  return origin && origin !== message && origin.type === "usage" ? origin : null;
 }
 
 /** Entries of every Metamagic option on this casting: the card and the rolls made from it. */
@@ -376,7 +369,10 @@ export const metamagicCast = {
       });
       picked = creatures.filter(each => each.actor === uuid);
     } else {
-      picked = await pickCreatures(chosen.item.name, creatures, chaMod(actor));
+      const max = chaMod(actor);
+      picked = await pickCreatures(chosen.item.name, creatures, max, {
+        intro: t("Careful.Pick", { max }), confirm: t("Careful.Confirm"), tooMany: t("Careful.TooMany", { max })
+      });
     }
     if (!picked?.length) return;
     await addUsedEntry(message, entry(this.id, chosen, {
@@ -401,43 +397,6 @@ function castOptions(actor, message) {
   });
 }
 
-/** The card's targets that haven't rolled their save from it yet, as { actor, token, name }. */
-function unrolledTargets(message) {
-  let targets = message.system?.targets ?? [];
-  if (!targets.length) targets = describeTargets(userTargets());
-  const rolled = new Set((message.getAssociatedRolls?.("save") ?? []).map(save => save.getAssociatedActor?.()?.uuid ?? ChatMessage.getSpeakerActor(save.speaker)?.uuid));
-  return targets.filter(each => each?.actor && !rolled.has(each.actor)).map(each => ({ actor: each.actor, token: each.token, name: each.name }));
-}
-
-/** Tick up to `max` creatures. More than that refuses, so the player picks again. */
-async function pickCreatures(title, creatures, max) {
-  const rows = creatures.map((each, index) => `<label class="crowleys-qol-strike">
-      <input type="checkbox" name="pick" value="${index}">
-      <span>${escape(each.name)}</span>
-    </label>`).join("");
-  const picked = await foundry.applications.api.DialogV2.wait({
-    window: { title, icon: "fa-solid fa-shield-heart" },
-    content: `<p>${escape(t("Careful.Pick", { max }))}</p><div class="crowleys-qol-strikes">${rows}</div>`,
-    rejectClose: false,
-    buttons: [
-      {
-        action: "pick",
-        label: t("Careful.Confirm"),
-        icon: "fa-solid fa-shield-heart",
-        default: true,
-        callback: (event, button) => [...button.form.querySelectorAll('input[name="pick"]:checked')].map(input => Number(input.value))
-      },
-      { action: "cancel", label: game.i18n.localize(`${I18N}.Picker.Cancel`) }
-    ]
-  });
-  if (!Array.isArray(picked) || !picked.length) return null;
-  if (picked.length > max) {
-    ui.notifications.warn(t("Careful.TooMany", { max }));
-    return null;
-  }
-  return picked.map(index => creatures[index]).filter(Boolean);
-}
-
 /** Mark the caster's concentration on this spell, which concentration saves read. The doubled duration is left to the table. */
 async function extend(id, chosen, message, actor) {
   const item = spellOf(message);
@@ -451,16 +410,12 @@ async function extend(id, chosen, message, actor) {
 /*  Saves and damage read the card              */
 /* -------------------------------------------- */
 
-/** The card's Metamagic entries, when its author could have spent the caster's points. */
-function trustedEntries(card, key) {
-  const caster = card?.getAssociatedActor?.() ?? (card ? ChatMessage.getSpeakerActor(card.speaker) : null);
-  if (!caster || !(card.author?.isGM || caster.testUserPermission?.(card.author, "OWNER"))) return [];
-  return getUsedEntries(card).filter(each => each.id === "metamagicCast" && each.option === key);
+/** Matches the card's entries for one cast option. */
+function isOption(key) {
+  return entry => entry.id === "metamagicCast" && entry.option === key;
 }
 
-function namedOn(card, key, actor) {
-  return trustedEntries(card, key).find(each => each.targets?.some(target => target.actor === actor.uuid)) ?? null;
-}
+registerSpared({ enabled: () => on("careful"), matches: isOption("careful") });
 
 /** Chips for a save: Heightened and Careful from its cast card, Extended on a concentration save. Called from advantage.js. */
 export function metamagicSaveReasons(actor, message, { concentration = false } = {}) {
@@ -469,9 +424,9 @@ export function metamagicSaveReasons(actor, message, { concentration = false } =
   const originId = message?.data?.system?.origin;
   const card = originId ? game.messages?.get(originId) : null;
   if (card?.type === "usage") {
-    const heightened = on("heightened") ? namedOn(card, "heightened", actor) : null;
+    const heightened = on("heightened") ? namedOn(card, isOption("heightened"), actor) : null;
     if (heightened) reasons.push({ key: "heightened", mode: -1, who: "metamagic", feature: heightened.name, spell: spellOf(card)?.name ?? "" });
-    const careful = on("careful") ? namedOn(card, "careful", actor) : null;
+    const careful = on("careful") ? namedOn(card, isOption("careful"), actor) : null;
     if (careful) reasons.push({ key: "careful", mode: 0, who: "metamagic", succeed: true, feature: careful.name, spell: spellOf(card)?.name ?? "" });
   }
   if (concentration && on("extended")) {
@@ -483,17 +438,4 @@ export function metamagicSaveReasons(actor, message, { concentration = false } =
     }
   }
   return reasons;
-}
-
-export function initMetamagic() {
-  Hooks.on("dnd5e.preCalculateDamage", guard("Careful Spell", carefulDamage));
-}
-
-/** A Careful creature that succeeded takes no damage where it would take half. */
-function carefulDamage(actor, damages, options) {
-  if (!on("careful") || options?.multiplier !== 0.5) return;
-  const damage = options.origin ?? options.originatingMessage;
-  const card = damage ? castCard(damage) : null;
-  if (!card || !namedOn(card, "careful", actor)) return;
-  options.multiplier = 0;
 }

@@ -7,6 +7,7 @@ import { ac5eReasons, consumeOnce, initAc5eFlags } from "./ac5e-flags.js";
 import { potentReasons } from "./modifiers/potent-spellcasting.js";
 import { breakerReasons } from "./modifiers/mage-slayer.js";
 import { metamagicSaveReasons, distantCovers } from "./modifiers/metamagic.js";
+import { sculptSaveReasons } from "./modifiers/sculpt-spells.js";
 import { damageDiceReasons } from "./damage-dice.js";
 import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, addMarkReasons, useUpMarks, initMarks, aimedAt } from "./marks.js";
 import { declaredOffers, spendOffers } from "./modifiers/declared-reactions.js";
@@ -540,7 +541,7 @@ function onPreRoll(config, dialog, message) {
     const concentration = names.has("concentration") || !!config.isConcentration;
     const breaker = concentration ? breakerReasons(actor) : [];
     const own = [
-      ...auraReasons(actor), ...courageImmuneReasons(actor, message), ...breaker, ...metamagicSaveReasons(actor, message, { concentration }),
+      ...auraReasons(actor), ...courageImmuneReasons(actor, message), ...breaker, ...metamagicSaveReasons(actor, message, { concentration }), ...sculptSaveReasons(actor, message),
       ...ac5eReasons("save", actor)
     ];
     reasons = addMarkReasons(own, actor, null, "save");
@@ -690,7 +691,7 @@ function onPostConfiguration(rolls) {
       const result = await evaluate.apply(this, args);
       if (fail) forceFail(this);
       if (crit) forceCrit(this);
-      // After forceFail, so Careful Spell wins over an automatic failure
+      // After forceFail, so Careful Spell and Sculpt Spells win over an automatic failure
       if (succeed) forceSucceed(this);
       return result;
     };
@@ -720,7 +721,7 @@ function forceFail(roll) {
   if (dc !== null && roll.total >= dc) roll._total = dc - 1;
 }
 
-/** Raise a failed save's total to its DC (Careful Spell). Sets _total, a Foundry internal. */
+/** Raise a failed save's total to its DC (Careful Spell, Sculpt Spells). Sets _total, a Foundry internal. */
 function forceSucceed(roll) {
   const reason = roll.options?.[MODULE_ID]?.reasons?.find(reason => reason.succeed && !reason.off);
   const dc = rollTarget(roll);
@@ -834,6 +835,7 @@ function chipText(reason, { card = false } = {}) {
     case "brutal": return text(card ? "BrutalUsed" : "Brutal", { feature });
     case "breaker": return text("Breaker", { feature, by: reason.by ?? "" });
     case "metamagic": return feature;
+    case "sculpt": return feature;
     case "crit": return game.i18n.localize(`${I18N}.Advantage.${card ? "CritHit" : "CritIfHit"}`);
   }
   if (reason.distant) return feature;
@@ -861,6 +863,7 @@ function chipTooltip(reason) {
     case "brutal": return text("BrutalWhy", { feature });
     case "breaker": return text("BreakerWhy", { feature, by: reason.by ?? "" });
     case "metamagic": return metamagicTooltip(reason);
+    case "sculpt": return withRolled(text("SculptWhy", { feature, spell: reason.spell ?? "" }), reason);
     // Reasons that change no advantage say only why
     case "feat": return text(`Sharpshooter${reason.kind === "foe" ? "Foe" : "Long"}Why`, { target, distance, normal: reason.normal ?? "", foe: reason.foe ?? "" });
     case "crit": return text("CritWhy", { target, condition: conditionName(reason.status) });
@@ -908,7 +911,11 @@ function metamagicTooltip(reason) {
   const values = { feature: reason.feature ?? "", spell: reason.spell ?? "" };
   if (reason.key === "heightened") return text("MetamagicHeightenedWhy", values);
   if (reason.key === "extended") return text("MetamagicExtendedWhy", values);
-  const why = text("MetamagicCarefulWhy", values);
+  return withRolled(text("MetamagicCarefulWhy", values), reason);
+}
+
+/** A forced success also says what the save rolled before. */
+function withRolled(why, reason) {
   return Number.isFinite(reason.rolled) ? `${why} ${text("MetamagicCarefulRolled", { rolled: reason.rolled })}` : why;
 }
 

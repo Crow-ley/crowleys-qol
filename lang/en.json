@@ -367,6 +367,10 @@
         "Heightened": "Heightened Spell (on the cast card)",
         "Careful": "Careful Spell (on the cast card)",
         "Extended": "Extended Spell (on the cast card)"
+      },
+      "SculptSpellsEnabled": {
+        "Name": "Sculpt Spells",
+        "Hint": "2024. A button on an Evoker's Evocation save spell card picks up to 1 + the spell's level creatures. They succeed on their saves from the card and take no damage where they would take half."
       }
     },
     "SettingsMenu": {
@@ -401,7 +405,8 @@
         "advantage": "Advantage and Conditions",
         "areas": "Areas and Turn Prompts",
         "combat": "Combat",
-        "sorcerer": "Sorcerer"
+        "sorcerer": "Sorcerer",
+        "wizard": "Wizard"
       }
     },
     "RollMods": {
@@ -792,6 +797,7 @@
       "OutOfRangeDistant": "{feature} would cover it: use the Metamagic button under the attack.",
       "MetamagicHeightenedWhy": "Disadvantage: {feature} gives you Disadvantage on saves against {spell}.",
       "MetamagicCarefulWhy": "{feature}: you were chosen to be spared from {spell}, so this save succeeds automatically, and damage you would take half of becomes none.",
+      "SculptWhy": "{feature}: you were chosen to be spared from {spell}, so this save succeeds automatically, and damage you would take half of becomes none.",
       "MetamagicCarefulRolled": "The roll totalled {rolled} before that.",
       "MetamagicExtendedWhy": "Advantage: {feature} doubled the duration of {spell}, so saves to keep Concentration on it have Advantage.",
       "MetamagicDistantWhy": "{feature}: {target} is {distance} away, past the range of {limit} but inside the doubled range."
@@ -1170,6 +1176,14 @@
         "careful": "{name}: {targets} succeed on their saves and take no damage where they would take half. {cost} Sorcery Point spent.",
         "extended": "{name}: the spell's duration is doubled (adjust it by hand), and saves to keep Concentration on it have Advantage. {cost} Sorcery Point spent."
       }
+    },
+    "SculptSpells": {
+      "Use": "{name}: choose up to {max} creatures to spare from this spell.",
+      "Pick": "Choose up to {max} creatures. Each succeeds on its save against {spell}, and takes no damage where it would take half. Creatures on your side start ticked.",
+      "Confirm": "Spare",
+      "TooMany": "Choose no more than {max} creatures.",
+      "NeedTargets": "{name}: target the creatures the spell affects first, or every target has already rolled its save.",
+      "Used": "{name}: {targets} succeed on their saves and take no damage where they would take half."
     }
   }
 }

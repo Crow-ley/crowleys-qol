@@ -177,6 +177,12 @@ A Metamagic button opens a picker of the options the sorcerer knows and can pay 
 
 Settings: *Metamagic* (one box per option).
 
+### Sculpt Spells (2024 rules)
+
+An Evoker casting an Evocation spell with a saving throw gets a Sculpt Spells button on the spell's card. Pick up to 1 plus the spell's level creatures (allies start ticked). Their saves from that card succeed automatically, and they take no damage where they would take half. Target the creatures first, or place the area and let the module target them.
+
+Settings: *Sculpt Spells*.
+
 ### Firearm Reload
 
 Once a gun has shots spent, a bullets button shows under its newest attack, or at the bottom of its card for a gun with no attack roll like a Blunderbuss with Spread Fire. The number is the shots still loaded. Click it to reload.

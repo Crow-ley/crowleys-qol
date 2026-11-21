@@ -20,6 +20,7 @@ export const GROUPS = [
   { id: "ranger", keys: ["huntersMarkEnabled", "colossusSlayerEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled"] },
   { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic"] },
   { id: "sorcerer", keys: ["metamagic"] },
+  { id: "wizard", keys: ["sculptSpellsEnabled"] },
   { id: "warlock", keys: ["hexEnabled", "eldritchSmiteEnabled", "repellingBlastEnabled"] },
   { id: "spells", keys: ["multiRayEnabled", "chromaticOrbEnabled", "shieldEnabled", "heatMetalAutoSaves", "heatMetalOnDamage"] },
   {
@@ -63,6 +64,7 @@ export function registerSettings() {
   ]);
   toggles(["damageFeatsAutoCritical", "slasherAllSpeeds"], false);
   toggles(["greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled"]);
+  toggles(["sculptSpellsEnabled"]);
   choices("metamagic", METAMAGIC, key => `${I18N}.Settings.Metamagic.${key.capitalize()}`);
   toggles(["firearmReloadEnabled"]);
   toggles(["reloadWithoutAmmo"], false);

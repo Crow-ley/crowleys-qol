@@ -2186,6 +2186,77 @@ canvas.scene = null;
   check("openHandUndo moves a pushed creature back", moves.length === 1 && moves[0].x === 100 && getProperty(pushHit.flags, `${MODULE_ID}.used`)[0].refunded === true);
 }
 
+/* ---------- 21. Sculpt Spells (1.0.9) ---------- */
+{
+  const { sculptSpells, sculptSaveReasons } = await load("scripts/roll-mods/modifiers/sculpt-spells.js");
+  const wizard = makeActor("wiz9", "Evoker");
+  wizard.prototypeToken = { disposition: 1 };
+  makeItem(wizard, "sculpt-spells");
+  const ally = makeActor("ally9", "Fighter");
+  const foe = makeActor("foe9", "Ogre");
+  const token = (id, disposition) => { const t = { uuid: `Scene.s.Token.${id}`, documentName: "Token", disposition }; docs.set(t.uuid, t); return t; };
+  token("a9", 1);
+  token("f9", -1);
+  const spell = (school, level) => ({ type: "spell", name: school === "evo" ? "Fireball" : "Hypnotic Pattern", system: { school, level: 3 }, getRollData: () => ({ item: { level } }) });
+  const sculptCard = (id, { school = "evo", level = 4, activity = "save", author = player } = {}) => {
+    const m = makeMessage({ id, type: "usage", speaker: { actor: "wiz9" }, author, system: { targets: [
+      { actor: wizard.uuid, token: "Scene.s.Token.w9", name: "Evoker" },
+      { actor: ally.uuid, token: "Scene.s.Token.a9", name: "Fighter" },
+      { actor: foe.uuid, token: "Scene.s.Token.f9", name: "Ogre" }
+    ] } });
+    m.getAssociatedItem = () => spell(school, level);
+    m.getAssociatedActivity = () => ({ type: activity });
+    m.getAssociatedActor = () => wizard;
+    return m;
+  };
+
+  const fireballCard = sculptCard("sc-card");
+  const source = sculptSpells.findSource(wizard, { message: fireballCard });
+  check("Sculpt Spells shows on an Evocation save spell's cast card", !!source && source.label.includes("5"), JSON.stringify(source));
+  check("Sculpt Spells hides on another school's spell", sculptSpells.findSource(wizard, { message: sculptCard("sc-ench", { school: "enc" }) }) === null);
+  check("Sculpt Spells hides on a spell with no save", sculptSpells.findSource(wizard, { message: sculptCard("sc-atk", { activity: "attack" }) }) === null);
+  check("Sculpt Spells hides for a caster without the feature", sculptSpells.findSource(ally, { message: fireballCard }) === null);
+
+  let shownPicker = null;
+  api.DialogV2.wait = async config => {
+    shownPicker = config;
+    const form = dom.window.document.createElement("form");
+    form.innerHTML = config.content;
+    return config.buttons[0].callback(null, { form });
+  };
+  await sculptSpells.use({ message: fireballCard, actor: wizard });
+  check("the picker leaves the caster out and starts with allies ticked",
+    !shownPicker.content.includes(">Evoker<") && /value="0" checked/.test(shownPicker.content) && !/value="1" checked/.test(shownPicker.content), shownPicker?.content);
+  check("the limit is 1 plus the level the spell was cast at", shownPicker.content.includes("up to 5"), shownPicker?.content);
+  const sculptEntry = getProperty(fireballCard.flags, `${MODULE_ID}.used`)?.[0];
+  check("Sculpt Spells records the chosen creatures on the card", sculptEntry?.id === "sculptSpells" && sculptEntry.targets?.length === 1 && sculptEntry.targets[0].actor === ally.uuid, JSON.stringify(fireballCard.flags));
+  check("the card offers Sculpt Spells only once", sculptSpells.findSource(wizard, { message: fireballCard }) === null);
+
+  const fromCard = card => ({ data: { system: { origin: card.id } } });
+  const reasons = sculptSaveReasons(ally, fromCard(fireballCard));
+  check("a sculpted creature's save from the card succeeds automatically", reasons.length === 1 && reasons[0].succeed === true && reasons[0].who === "sculpt", JSON.stringify(reasons));
+  check("a creature that wasn't chosen gets no Sculpt chip", sculptSaveReasons(foe, fromCard(fireballCard)).length === 0);
+
+  const dmg = makeMessage({ id: "sc-dmg", type: "damage" });
+  dmg.getOriginatingMessage = () => fireballCard;
+  const halfFor = actor => { const options = { multiplier: 0.5, originatingMessage: dmg }; Hooks.call("dnd5e.preCalculateDamage", actor, [], options); return options.multiplier; };
+  check("a sculpted creature takes no damage where it would take half", halfFor(ally) === 0 && halfFor(foe) === 0.5);
+
+  wizard.testUserPermission = () => false;
+  check("Sculpt entries on a card its author couldn't have made are ignored", sculptSaveReasons(ally, fromCard(fireballCard)).length === 0 && halfFor(ally) === 0.5);
+  wizard.testUserPermission = () => true;
+
+  const cantrip = sculptCard("sc-cantrip", { level: 0 });
+  api.DialogV2.wait = answer("1");
+  await sculptSpells.use({ message: cantrip, actor: wizard });
+  check("more creatures than 1 plus the spell's level are refused", !getProperty(cantrip.flags, `${MODULE_ID}.used`)?.length);
+
+  await game.settings.set(MODULE_ID, "sculptSpellsEnabled", false);
+  check("Sculpt Spells is off with its setting", !sculptSpells.enabled() && sculptSaveReasons(ally, fromCard(fireballCard)).length === 0 && halfFor(ally) === 0.5);
+  await game.settings.set(MODULE_ID, "sculptSpellsEnabled", true);
+  api.DialogV2.wait = realWait;
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 1.0.9 | Evoker Sculpt Spells (2024). New `modifiers/sculpt-spells.js`: usage modifier `sculptSpells` on the cast card of an Evocation spell (`system.school` "evo") with a save activity, for a caster with the `sculpt-spells` feature, while a target other than the caster hasn't saved. The picker allows 1 plus the cast level (the scaled item's `getRollData().item.level`) and starts with the creatures on the caster's side ticked. `sculptSaveReasons()`, called from `onPreRoll()` in `advantage.js`, gives a chosen creature's save from the card a `who: "sculpt"` chip with `succeed: true`, which `forceSucceed()` already applies. Careful Spell's card helpers moved from `metamagic.js` into the new shared `roll-mods/spared.js` (`castCard()`, `unrolledTargets()`, `pickCreatures()` with texts and pre-ticked rows passed in, `trustedEntries()`, `namedOn()` taking a matcher), and its `dnd5e.preCalculateDamage` hook became `initSpared()`, which zeroes half damage for any registered feature (`registerSpared()`: Careful and Sculpt). `initMetamagic()` is gone. Setting `sculptSpellsEnabled` (on), new Wizard tab. 14 new smoke checks (section 21). See section 7zu. | The PHB Sculpt Spells item is description only, so the evoker told the GM which allies were spared and the GM changed saves and damage by hand. Careful Spell already did the same two things for a sorcerer, so the code is shared instead of copied. |
 | 1.0.8 | Flurry of Blows and Open Hand Technique (2024). New `modifiers/flurry-of-blows.js`: a `dnd5e.postUseActivity` hook sees either Flurry of Blows activity on Monk's Focus (PHB ids or name), posts the actor's Unarmed Strike card with `useQuietly(activity, freeUse())` and flag `flurry` (`{ total, from }`), and rolls the first strike with `rollFromCard()` at a single target unless RSR already did. Usage modifier `flurryStrike` rolls the rest (2, or 3 for Heightened), counted from the card's attack rolls; Shift rolls all. Strikes carry flag `flurryFrom`. New `modifiers/open-hand.js`: damage modifier `openHand` under a Flurry hit opens a picker of Addle, Push and Topple, one per hit. GM queries `openHandAddle` (copy of the PHB Addled effect until the target's next turn start, refundable), `openHandSave` (setting `openHandAutoSaves`), `openHandUndo` (Addle off, or `pushBack()`); saves rolled from the posted card are applied by the active GM on `createChatMessage`. A failed Push asks 5, 10 or 15 ft on the GM's browser and uses `pushToken()`; a failed Topple sets Prone. `pickPushDistance()` takes a list of distances. Settings `flurryOfBlowsEnabled`, `openHandEnabled` (on), `openHandAutoSaves` (off), Monk tab. 20 new smoke checks (section 20). See section 7zt. | The PHB Flurry of Blows only spends a Focus Point, and the Open Hand Technique activities need a manual trigger: Addle places an effect with no changes, Push moves nothing, and Topple's Prone needs a click in the tray. dnd5e can't tell a Flurry strike from any other Unarmed Strike, so the module marks the strikes it rolls. |
 | 1.0.7 | Sorcerer Metamagic (2024). New `modifiers/metamagic.js` with three roll modifiers that open one picker each, like the maneuver picker: `metamagicDamage` under spell damage (Empowered Spell rerolls the lowest dice, the player picks how many up to the Charisma modifier; Transmuted Spell changes Acid, Cold, Fire, Lightning, Poison or Thunder to another of those), `metamagicAttack` under a spell attack (Seeking Spell rerolls the d20 of a miss with `rerollD20()`; Distant Spell turns an out-of-range chip into a Distant Spell chip when the target is inside twice the range, or 30 ft for Touch) and `metamagicCast` on the cast card (Heightened Spell names one target, Careful Spell up to the Charisma modifier, Extended Spell flags the caster's concentration effect). Points come off Font of Magic with `changeSpent()`. One casting option per spell is enforced across the card and the rolls made from it; Empowered and Seeking stack. `advantage.js`: the save branch of `onPreRoll()` adds `metamagicSaveReasons()` (Heightened Disadvantage and Careful's `succeed` reason from the save's cast card, Extended Advantage on a concentration save), `onPostConfiguration()` runs the new `forceSucceed()` after `forceFail()`, the out-of-range reason now also carries `gap`, `long`, `units` and `touch`, and the out-of-range warning names Distant Spell when it would cover the attack (`distantCovers()`). A `dnd5e.preCalculateDamage` hook turns a Careful creature's half damage into none. Setting `metamagic` (multi-select, all ticked), new Sorcerer tab. 25 new smoke checks (section 19). See section 7zs. | The PHB Metamagic items are utility activities that only spend Sorcery Points. None of the rules effects happen, so the player rerolled dice, changed damage types and told the GM about Careful and Heightened by hand. The owner asked for a picker like the maneuvers, Empowered on the lowest dice with a count, and Seeking, Extended, Transmuted and Distant added to the plan. |
 | 1.0.6 (fix) | Roll NPCs, Roll All and a row's d20 button now give every member of an initiative group the rolled value. `initiative-groups.js` has a new `updateCombatant` hook, `shareRoll()`: when the updating GM's client sees an `initiative` change on a member of one of our groups, it writes that value onto the members whose source initiative differs, in one `updateEmbeddedDocuments` call with `turnEvents: false` and the option `crowleys-qol.sync` (which `shareRoll()` ignores, so it can't loop). It never touches the saved `ownInitiative` flags. Smoke checks: a group made before anyone rolled, Roll NPCs on it, a roll from another member's row, a roll the members already hold (writes nothing), our own sync option, another user's roll, a player's client, the setting off and on, and a combatant outside any group. | The owner pressed Roll NPCs with a group present and saw one monster roll while the others showed no number. `Combat5e#rollNPC()` and `rollAll()` replace a grouped combatant with `group.activeCombatant`, so only that one is rolled. `Combatant5e._onUpdateOperation()` then copies its value onto the group, but core's `Combatant#_prepareGroup()` (which gives members the group's initiative) only runs when a member is prepared, and nothing prepares the others after a group update (`Combat#_onUpdateDescendantDocuments()` ignores the `groups` collection). So the members kept `null` in the database and on screen until a reload, and the tracker sorted them last. Section 7zi said members get the group's value, which was true only for the rolled one. |
@@ -58,6 +59,57 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zu. Evoker Sculpt Spells (1.0.9)
+
+Built on 2026-11-21. Not checked in Foundry yet. Setup: a 2024 wizard from the Player's Handbook module with the School of Evocation subclass at level 6 or higher, casting a save spell of the Evocation school such as Fireball.
+
+### What the PHB item already does
+
+I read the item from a copy of the PHB classes pack with Foundry's `classic-level`, as in 7ze. Sculpt Spells (`sculpt-spells`, `phbwzdSculptSpel`) has a description and no activities or effects. Nothing in dnd5e reads it. The rules: when the evoker casts an Evocation spell that affects other creatures they can see, they choose 1 plus the spell's level of them. Those creatures succeed on their saves against the spell and take no damage where a success would take half.
+
+That is what Careful Spell (7zs) already does for a sorcerer, with a different count and no cost. So both now share one file.
+
+### Shared code (`roll-mods/spared.js`)
+
+Careful's pieces moved out of `metamagic.js` unchanged in behaviour:
+
+- `castCard(message)`: the usage card a roll came from, or the card itself.
+- `unrolledTargets(message)`: the card's `system.targets` (or the user's targets when the card saved none) that haven't rolled a save from it.
+- `pickCreatures(title, creatures, max, { intro, confirm, tooMany, checked })`: the checkbox dialog. Each feature passes its own texts, and `checked` lists rows ticked at the start. More than `max` refuses.
+- `trustedEntries(card, matches)` and `namedOn(card, matches, actor)`: a card's used entries are only read when its author is a GM or owns the caster. `matches` picks the feature's entries, so Heightened uses it too.
+- `registerSpared({ enabled, matches })` and `initSpared()`: one `dnd5e.preCalculateDamage` hook. When the tray's multiplier is 0.5 (a successful save against a half-damage spell, see 7zs for `#saveMultiplier()`) and the damage card's cast card names the actor in an entry of an enabled feature, the multiplier becomes 0.
+
+### Sculpt Spells (`modifiers/sculpt-spells.js`)
+
+The `sculptSpells` button (`rollType: "usage"`) sits at the bottom of the cast card when:
+
+- the card's item is a spell with `system.school` "evo" and its activity is a save,
+- the caster has the `sculpt-spells` feature,
+- at least one target other than the caster hasn't saved, and
+- the card has no Sculpt entry yet.
+
+The limit is 1 plus the level the spell was cast at, read from `getAssociatedItem({ scaled: true })` and `getRollData().item.level` as Multiple Rays does. A cantrip counts as level 0. The caster is left out of the list, since the feature says other creatures. Creatures whose token disposition matches the caster's token (or its prototype token when the caster has none on the scene) start ticked, up to the limit. The chosen creatures go into the used entry as `{ actor, token, name }`, like Careful. It spends nothing, so there is no refund.
+
+When a chosen creature rolls a save from the card, `sculptSaveReasons()` finds the card through the save's `system.origin` and adds a `who: "sculpt"` chip with `succeed: true`. `forceSucceed()` in `advantage.js` raises the total to the DC, after `forceFail()`. The damage half comes from the shared hook above.
+
+Area targeting (7zk) already writes the creatures in a placed area onto the cast card, so the list is ready once the area is down. "That you can see" is left to the player.
+
+### Limits
+
+Saves posted from a new card later (a turn prompt for Wall of Fire, say) aren't covered, as with Careful. The caster's own player could add an entry by hand; the GM can click the chip off in the save dialog.
+
+### Settings
+
+`sculptSpellsEnabled` (on), on a new Wizard tab. 2024 rules only.
+
+### Owner's choices (2026-11-21)
+
+The picker starts with allies ticked. 2024 rules only, though the 2014 text reads the same. A new Wizard tab in the settings menu.
+
+### Tests
+
+Section 21 of `tools/smoke.mjs` (14 checks): the button on an Evocation save card and not on another school, a spell with no save or a caster without the feature; the picker leaving out the caster with allies ticked and a limit of 1 plus the cast level; the entry, and no second button; the save chip for a chosen creature and none for another; zero damage where half; the trust check on the card's author; a cantrip refusing two creatures; and the setting. Section 19's Careful checks still pass through the shared code.
 
 ## 7zt. Flurry of Blows and Open Hand Technique (1.0.8)
 
