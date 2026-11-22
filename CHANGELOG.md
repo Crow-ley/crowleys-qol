@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.3 (not released yet)
+
+New features:
+
+- Aura of Devotion gives the paladin and allies in the aura Immunity to Charmed. A new Charmed effect on them is refused with a chat line and an Apply anyway button, and saves against Charmed show a chip.
+- Aura of Warding gives allies in the aura Resistance to Necrotic, Psychic and Radiant damage.
+- Aura of Alacrity gives an ally +10 ft Speed when it enters the aura or starts its turn there, until the end of its next turn.
+- Aura of Elemental Shielding from Heroes of Faerûn gives allies in the aura the resistance the paladin turned on.
+
 ## 1.1.2 (not released yet)
 
 New features:

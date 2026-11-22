@@ -194,6 +194,22 @@
         "Name": "Aura of Courage",
         "Hint": "2024. Frightened creatures in an ally paladin's aura roll attacks and checks without the Frightened disadvantage."
       },
+      "AuraOfDevotion": {
+        "Name": "Aura of Devotion",
+        "Hint": "2024. The paladin and allies in the aura get Immunity to Charmed through a token effect. A new Charmed effect on them is refused, with an Apply anyway button in chat. Needs a GM connected."
+      },
+      "AuraOfWarding": {
+        "Name": "Aura of Warding",
+        "Hint": "2024. Allies in the paladin's aura get Resistance to Necrotic, Psychic and Radiant damage through a token effect. Needs a GM connected."
+      },
+      "AuraOfAlacrity": {
+        "Name": "Aura of Alacrity",
+        "Hint": "2024, in combat. An ally that enters the paladin's aura or starts its turn there gets +10 ft Speed until the end of its next turn. Needs a GM connected."
+      },
+      "AuraOfElementalShielding": {
+        "Name": "Aura of Elemental Shielding",
+        "Hint": "Heroes of Faerûn. Allies in the paladin's aura get Resistance to the damage type the paladin turned on among the feature's effects. Needs a GM connected."
+      },
       "BrutalStrikeEnabled": {
         "Name": "Brutal Strike Button",
         "Hint": "2024. A Reckless barbarian's hit gets Brutal Strike: it gives up Advantage, adds dice and an effect, once per turn. Needs a GM."
@@ -878,6 +894,8 @@
       "CourageWhy": "Frightened has no effect on this roll while you are inside the aura of {feature} ({paladin}).",
       "CourageImmune": "Immune to Frightened ({paladin})",
       "CourageImmuneWhy": "{feature} ({paladin}) gives Immunity to the Frightened condition, so this save can't leave you Frightened. Handy Haversack refuses the Frightened effect if it is applied.",
+      "DevotionImmune": "Immune to Charmed ({paladin})",
+      "DevotionImmuneWhy": "{feature} ({paladin}) gives Immunity to the Charmed condition, so this save can't leave you Charmed. Handy Haversack refuses the Charmed effect if it is applied.",
       "RecklessAsk": "{feature}: click to attack recklessly. This attack and your Strength attacks until your next turn have Advantage, and so do attacks against you. Leave it off to attack normally.",
       "RecklessWhy": "Advantage: you are attacking recklessly ({feature}).",
       "Brutal": "{feature}: give up Advantage",
@@ -897,17 +915,25 @@
     "AuraMarker": {
       "ProtectionName": "In {feature} ({paladin}) {bonus}",
       "ProtectionDescription": "<p>Inside the {feature} of {paladin}: {bonus} to saving throws. Handy Haversack adds the bonus when a save is rolled. This effect only shows where the aura reaches and changes nothing on its own.</p>",
-      "Refused": "<p><strong>{actor}</strong> is immune to the Frightened condition ({marker}), so {effect} was not applied.</p>",
-      "Stripped": "<p><strong>{actor}</strong> is immune to the Frightened condition ({marker}), so {effect} was applied without it.</p>",
-      "RefusedNote": "{actor} is immune to Frightened (Aura of Courage): {effect} was not applied as Frightened.",
+      "Refused": "<p><strong>{actor}</strong> is immune to the {condition} condition ({marker}), so {effect} was not applied.</p>",
+      "Stripped": "<p><strong>{actor}</strong> is immune to the {condition} condition ({marker}), so {effect} was applied without it.</p>",
+      "RefusedNote": "{actor} is immune to {condition} ({marker}): {effect} was not applied as {condition}.",
       "ApplyAnyway": "Apply anyway",
-      "ApplyAnywayHint": "Give the Frightened condition after all, for an ability that gets past the immunity or when this was a mistake.",
-      "ApplyAnywayDone": "{effect} applied to {actor} with the Frightened condition.",
-      "ApplyAnywayGone": "{effect} is no longer on {actor}, so there is nothing to add Frightened to.",
+      "ApplyAnywayHint": "Give the {condition} condition after all, for an ability that gets past the immunity or when this was a mistake.",
+      "ApplyAnywayDone": "{effect} applied to {actor} with the {condition} condition.",
+      "ApplyAnywayGone": "{effect} is no longer on {actor}, so there is nothing to add {condition} to.",
       "ApplyAnywayNoPermission": "Only the GM or the owner of {actor} can apply this.",
       "AppliedAnyway": "<p><em>Applied anyway by {user}.</em></p>",
       "CourageName": "In {feature} ({paladin})",
-      "CourageDescription": "<p>Inside the {feature} of {paladin}: Immunity to the Frightened condition. A Frightened creature here keeps the condition, but it has no effect while this effect is on.</p>"
+      "CourageDescription": "<p>Inside the {feature} of {paladin}: Immunity to the Frightened condition. A Frightened creature here keeps the condition, but it has no effect while this effect is on.</p>",
+      "DevotionName": "In {feature} ({paladin})",
+      "DevotionDescription": "<p>Inside the {feature} of {paladin}: Immunity to the Charmed condition. A Charmed creature here keeps the condition, but it has no effect while this effect is on.</p>",
+      "WardingName": "In {feature} ({paladin})",
+      "WardingDescription": "<p>Inside the {feature} of {paladin}: Resistance to Necrotic, Psychic and Radiant damage. Handy Haversack removes this effect when the creature leaves the aura.</p>",
+      "ShieldingName": "In {feature} ({paladin}): {types}",
+      "ShieldingDescription": "<p>Inside the {feature} of {paladin}: Resistance to {types} damage. The paladin picks the type by turning on one of the feature's effects on their sheet.</p>",
+      "AlacrityName": "{feature} ({paladin})",
+      "AlacrityDescription": "<p>{paladin}'s {feature}: Speed increases by 10 feet until the end of this creature's next turn, even after it leaves the aura.</p>"
     },
     "Reckless": {
       "Effect": "<p>{actor} attacks recklessly ({feature}): Advantage on their Strength attacks, and attacks against them have Advantage. Lasts until the start of {actor}'s next turn.</p>",

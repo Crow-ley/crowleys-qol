@@ -2,31 +2,73 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { setting, escape, guard, onPageClick } from "../util.js";
 import { rulesVersion } from "./rolls.js";
 import { featureItem } from "./items.js";
-import { AURA, COURAGE, auraBonus, aurasAroundToken } from "./advantage.js";
+import { AURA, COURAGE, DEVOTION, auraBonus, aurasAroundToken } from "./advantage.js";
+import { untilYourNextTurn } from "./modifiers/weapon-masteries.js";
+import { currentTurnKey, ownTurn } from "./damage-bonus.js";
+import { turnStates, movedForward, turnMembers } from "./initiative-groups.js";
 
 // Aura markers (How and Why 7p): token effects for creatures in a paladin's aura, placed by the active GM.
+
+/** Level 7 paladin auras (1.1.3, How and Why 7zzf). */
+const WARDING = "aura-of-warding";
+const SHIELDING = "aura-of-elemental-shielding";
+const ALACRITY = "aura-of-alacrity";
+
+/** Aura of Elemental Shielding's choices, one disabled transfer effect each on the Heroes of Faerûn item. */
+const SHIELD_TYPES = ["acid", "cold", "fire", "lightning", "thunder"];
 
 /** Token fields that move a token or change who its allies are. */
 const TOKEN_KEYS = ["x", "y", "elevation", "width", "height", "disposition", "actorLink", "actorId"];
 
 /** Settings that change whether, or which, markers show. */
 const SETTING_KEYS = new Set([
-  `${MODULE_ID}.auraMarker`, `${MODULE_ID}.auraOfProtection`, `${MODULE_ID}.auraOfCourage`, "dnd5e.rulesVersion"
+  `${MODULE_ID}.auraMarker`, `${MODULE_ID}.auraOfProtection`, `${MODULE_ID}.auraOfCourage`, `${MODULE_ID}.auraOfDevotion`,
+  `${MODULE_ID}.auraOfWarding`, `${MODULE_ID}.auraOfElementalShielding`, `${MODULE_ID}.auraOfAlacrity`, "dnd5e.rulesVersion"
 ]);
 
+/** Every aura feature a paladin can hold. */
+const AURA_FEATURES = [AURA, COURAGE, DEVOTION, WARDING, SHIELDING, ALACRITY];
+
 /** Item identifiers that make an actor's changes matter to auras. */
-const AURA_ITEMS = new Set([AURA, COURAGE, "paladin"]);
+const AURA_ITEMS = new Set([...AURA_FEATURES, "paladin"]);
 
 /** The marker kinds, in the order they are placed. */
-const KINDS = ["protection", "courage"];
+const KINDS = ["protection", "courage", "devotion", "warding", "shielding"];
+
+/** The 2024 auras whose marker has changes: the feature, its setting and what the marker gives. */
+const WARDS = {
+  courage: { item: COURAGE, setting: "auraOfCourage", changes: () => [immune("frightened")] },
+  devotion: { item: DEVOTION, setting: "auraOfDevotion", changes: () => [immune("charmed")] },
+  warding: { item: WARDING, setting: "auraOfWarding", changes: () => ["necrotic", "psychic", "radiant"].map(resist) },
+  shielding: { item: SHIELDING, setting: "auraOfElementalShielding", changes: aura => aura.types.map(resist) }
+};
+
+/** Conditions a marker makes a creature immune to, with the option and flag "Apply anyway" uses. */
+const IMMUNITIES = {
+  frightened: { kind: "courage", allow: "allowFrightened", anyway: "frightenedAnyway" },
+  charmed: { kind: "devotion", allow: "allowCharmed", anyway: "charmedAnyway" }
+};
 
 /** Fallback images when an aura item has none. */
 const IMAGES = {
   protection: "icons/magic/defensive/barrier-shield-dome-deflect-teal.webp",
-  courage: "icons/magic/light/explosion-beam-impact-silhouette.webp"
+  courage: "icons/magic/light/explosion-beam-impact-silhouette.webp",
+  devotion: "icons/magic/holy/barrier-shield-winged-cross.webp",
+  warding: "icons/magic/defensive/shield-barrier-glowing-triangle-blue.webp",
+  shielding: "icons/magic/defensive/shield-barrier-flaming-diamond-orange.webp",
+  alacrity: "icons/magic/movement/trail-streak-zigzag-yellow.webp"
 };
 
 const APPLY_ANYWAY = "crowleys-qol-apply-anyway";
+
+// A Set field's "add" is a union in Foundry v14, so the other immunities and resistances stay
+function immune(status) {
+  return { key: "system.traits.ci.value", type: "add", value: status };
+}
+
+function resist(type) {
+  return { key: "system.traits.dr.value", type: "add", value: type };
+}
 
 function isMarkerGM() {
   return !!game.users.activeGM?.isSelf;
@@ -36,13 +78,22 @@ function markersOn() {
   return !!setting("auraMarker");
 }
 
-/** Aura of Courage is in play with the 2024 rules and its setting on. */
-function courageOn() {
-  return rulesVersion() === "modern" && !!setting("auraOfCourage");
+function protectionOn() {
+  return markersOn() && !!setting("auraOfProtection");
+}
+
+/** 2024 rules and the aura's setting on. Courage's marker also needs the marker setting, the others are the feature itself. */
+function wardOn(kind) {
+  if (rulesVersion() !== "modern" || !setting(WARDS[kind].setting)) return false;
+  return kind !== "courage" || markersOn();
+}
+
+function alacrityOn() {
+  return rulesVersion() === "modern" && !!setting("auraOfAlacrity");
 }
 
 function hasAura(actor) {
-  return !!(featureItem(actor, AURA) ?? featureItem(actor, COURAGE));
+  return AURA_FEATURES.some(identifier => featureItem(actor, identifier));
 }
 
 function markerEffects(actor) {
@@ -54,48 +105,94 @@ function markerKind(effect) {
   return effect.getFlag?.(MODULE_ID, "auraKind") ?? "protection";
 }
 
+/** Our markers and Alacrity effects, which effect hooks skip. */
+function ownEffect(effect) {
+  return !!(effect.getFlag?.(MODULE_ID, "auraMarker") || effect.getFlag?.(MODULE_ID, "alacrity"));
+}
+
 /** "+3" */
 function signed(value) {
   return value >= 0 ? `+${value}` : String(value);
+}
+
+function conditionLabel(status) {
+  const config = CONFIG.DND5E?.conditionTypes?.[status];
+  const label = config?.name ?? config?.label;
+  return label ? game.i18n.localize(label) : status.capitalize();
+}
+
+function damageLabel(type) {
+  const label = CONFIG.DND5E?.damageTypes?.[type]?.label;
+  return label ? game.i18n.localize(label) : type.capitalize();
+}
+
+/** The damage types the player switched on among the feature's Elemental Shielding effects. */
+function shieldTypes(feature) {
+  const types = new Set();
+  for (const effect of feature?.effects ?? []) {
+    if (effect.disabled) continue;
+    for (const change of effect.system?.changes ?? effect.changes ?? []) {
+      if (change.key === "system.traits.dr.value" && SHIELD_TYPES.includes(change.value)) types.add(change.value);
+    }
+  }
+  return SHIELD_TYPES.filter(type => types.has(type));
 }
 
 /* -------------------------------------------- */
 /*  Working out who is in an aura               */
 /* -------------------------------------------- */
 
-/** The auras this token stands in: the best Protection and the first Courage, each null when it doesn't apply. */
-function auraFor(token) {
-  let protection = null;
-  if (setting("auraOfProtection")) {
-    for (const { paladin, token: source, feature } of aurasAroundToken(token, AURA)) {
-      const bonus = auraBonus(paladin);
-      if (!protection || bonus > protection.bonus) {
-        protection = { bonus, paladin: source.name, feature: feature.name, img: feature.img, origin: feature.uuid };
-      }
-    }
-  }
-  let courage = null;
-  if (courageOn()) {
-    const [source] = aurasAroundToken(token, COURAGE);
-    if (source) courage = { paladin: source.token.name, feature: source.feature.name, img: source.feature.img, origin: source.feature.uuid };
-  }
-  return { protection, courage };
+function auraInfo(source) {
+  return { paladin: source.token.name, feature: source.feature.name, img: source.feature.img, origin: source.feature.uuid };
 }
 
-/** Map of actor to { protection, courage }. A linked actor gets its best token's. */
+function noAuras() {
+  return Object.fromEntries(KINDS.map(kind => [kind, null]));
+}
+
+/** The auras this token stands in, by kind, each null when it doesn't apply. */
+function auraFor(token) {
+  const found = noAuras();
+  if (protectionOn()) {
+    for (const source of aurasAroundToken(token, AURA)) {
+      const bonus = auraBonus(source.paladin);
+      if (!found.protection || bonus > found.protection.bonus) found.protection = { ...auraInfo(source), bonus };
+    }
+  }
+  for (const kind of ["courage", "devotion", "warding"]) {
+    if (!wardOn(kind)) continue;
+    const [source] = aurasAroundToken(token, WARDS[kind].item);
+    if (source) found[kind] = auraInfo(source);
+  }
+  if (wardOn("shielding")) {
+    // Two genie paladins with different choices give both
+    const types = new Set();
+    for (const source of aurasAroundToken(token, SHIELDING)) {
+      const own = shieldTypes(source.feature);
+      if (!own.length) continue;
+      found.shielding ??= auraInfo(source);
+      for (const type of own) types.add(type);
+    }
+    if (found.shielding) found.shielding.types = SHIELD_TYPES.filter(type => types.has(type));
+  }
+  return found;
+}
+
+/** Map of actor to its auras by kind. A linked actor gets its best token's. */
 function wantedMarkers(scene) {
   const wanted = new Map();
-  if (!markersOn() || !scene) return wanted;
+  if (!scene) return wanted;
+  if (!protectionOn() && !Object.keys(WARDS).some(wardOn)) return wanted;
   // Most scenes have no paladin at all, so check that first
   if (!scene.tokens.some(token => hasAura(token.actor))) return wanted;
   for (const token of scene.tokens) {
     const actor = token.actor;
     if (!actor) continue;
-    const { protection, courage } = auraFor(token);
-    if (!protection && !courage) continue;
-    const entry = wanted.get(actor) ?? { protection: null, courage: null };
-    if (protection && (!entry.protection || protection.bonus > entry.protection.bonus)) entry.protection = protection;
-    entry.courage ??= courage;
+    const found = auraFor(token);
+    if (!KINDS.some(kind => found[kind])) continue;
+    const entry = wanted.get(actor) ?? noAuras();
+    if (found.protection && (!entry.protection || found.protection.bonus > entry.protection.bonus)) entry.protection = found.protection;
+    for (const kind of KINDS.slice(1)) entry[kind] ??= found[kind];
     wanted.set(actor, entry);
   }
   return wanted;
@@ -103,24 +200,22 @@ function wantedMarkers(scene) {
 
 /** A marker's data. The auraKey flag sums up what it shows, so an unchanged marker isn't written again. */
 function markerData(kind, aura) {
-  const Kind = kind === "courage" ? "Courage" : "Protection";
   const bonus = kind === "protection" ? signed(aura.bonus) : "";
-  const key = [kind, aura.paladin, aura.feature, bonus, aura.img].join("|");
-  const data = {
-    name: game.i18n.format(`${I18N}.AuraMarker.${Kind}Name`, { feature: aura.feature, paladin: aura.paladin, bonus }),
+  const types = aura.types ?? [];
+  const key = [kind, aura.paladin, aura.feature, bonus, aura.img, types.join(",")].join("|");
+  const values = { feature: aura.feature, paladin: aura.paladin, bonus, types: types.map(damageLabel).join(", ") };
+  return {
+    name: game.i18n.format(`${I18N}.AuraMarker.${kind.capitalize()}Name`, values),
     img: aura.img || IMAGES[kind],
     origin: aura.origin ?? null,
-    description: game.i18n.format(`${I18N}.AuraMarker.${Kind}Description`, {
-      feature: escape(aura.feature), paladin: escape(aura.paladin), bonus
+    description: game.i18n.format(`${I18N}.AuraMarker.${kind.capitalize()}Description`, {
+      ...values, feature: escape(aura.feature), paladin: escape(aura.paladin)
     }),
     // Foundry draws an effect with no duration on the token only when showIcon is ALWAYS
     showIcon: CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS,
-    system: { changes: [] },
+    system: { changes: WARDS[kind]?.changes(aura) ?? [] },
     flags: { [MODULE_ID]: { auraMarker: true, auraKind: kind, auraKey: key } }
   };
-  // A Set field's "add" is a union in Foundry v14, so the other immunities stay
-  if (kind === "courage") data.system.changes.push({ key: "system.traits.ci.value", type: "add", value: "frightened" });
-  return data;
 }
 
 /** Give this actor the markers in `wanted` and take away the rest. */
@@ -182,6 +277,87 @@ async function refreshScene(scene, extra = []) {
       console.error(`${MODULE_ID} | aura marker on ${actor.name} failed`, err);
     }
   }
+  try {
+    await enterAlacrity(scene);
+  } catch (err) {
+    console.error(`${MODULE_ID} | Aura of Alacrity failed`, err);
+  }
+}
+
+/* -------------------------------------------- */
+/*  Aura of Alacrity                            */
+/* -------------------------------------------- */
+
+/** Token ids inside an Alacrity aura at each scene's last refresh, so entering can be told apart from staying. */
+const insideAlacrity = new Map();
+
+/** The paladin whose Aura of Alacrity this token stands in. Allies only: the paladin's own Speed is the item's effect. */
+function alacritySource(token) {
+  return aurasAroundToken(token, ALACRITY).find(source => source.token !== token && source.paladin !== token.actor) ?? null;
+}
+
+/** The started combat this token's actor fights in, on the token's scene. */
+function combatFor(token) {
+  const actor = token.actor;
+  if (!actor) return null;
+  return game.combats?.find(combat => combat.started && combat.getCombatantsByActor?.(actor)?.length
+    && (!combat.scene || combat.scene.id === token.parent?.id)) ?? null;
+}
+
+/** Tokens that came inside an Alacrity aura since the last refresh get its Speed. The first refresh of a scene only notes who is in. */
+async function enterAlacrity(scene) {
+  if (!alacrityOn()) {
+    insideAlacrity.delete(scene.id);
+    return;
+  }
+  const inside = new Map();
+  for (const token of scene.tokens) {
+    const source = alacritySource(token);
+    if (source) inside.set(token.id, { token, source });
+  }
+  const before = insideAlacrity.get(scene.id);
+  insideAlacrity.set(scene.id, new Set(inside.keys()));
+  if (!before) return;
+  for (const [id, { token, source }] of inside) {
+    if (!before.has(id)) await grantAlacrity(token, source);
+  }
+}
+
+/** +10 ft Speed until the end of the ally's next turn, once per turn, in combat only. */
+async function grantAlacrity(token, source) {
+  const actor = token.actor;
+  if (!actor || !combatFor(token)) return;
+  const key = currentTurnKey(actor);
+  const existing = actor.effects.find(effect => effect.getFlag?.(MODULE_ID, "alacrity"));
+  if (key && existing?.getFlag(MODULE_ID, "alacrityTurn") === key) return;
+  const timing = untilYourNextTurn(actor, "turnEnd");
+  // Two turns covers this turn and the next one; on someone else's turn the ally's next turnEnd is the first
+  if (!ownTurn(actor) && timing.duration.units === "turns") timing.duration.value = 1;
+  const values = { feature: source.feature.name, paladin: source.token.name };
+  const data = {
+    name: game.i18n.format(`${I18N}.AuraMarker.AlacrityName`, values),
+    img: source.feature.img || IMAGES.alacrity,
+    origin: source.feature.uuid ?? null,
+    description: game.i18n.format(`${I18N}.AuraMarker.AlacrityDescription`, { feature: escape(values.feature), paladin: escape(values.paladin) }),
+    ...timing,
+    system: { changes: [{ key: "system.attributes.movement.bonus", type: "add", value: 10 }] },
+    flags: { [MODULE_ID]: { alacrity: true, alacrityTurn: key } }
+  };
+  if (existing) await existing.update(data);
+  else await actor.createEmbeddedDocuments("ActiveEffect", [data]);
+}
+
+/** A creature (or its initiative group) starting its turn inside an Alacrity aura. */
+function onTurnChange(combat, prior, now) {
+  if (!isMarkerGM() || !alacrityOn() || !combat?.started) return;
+  const { previous, current } = turnStates(prior, now);
+  if (!movedForward(previous, current, combat)) return;
+  for (const member of turnMembers(combat, combat.combatant)) {
+    const token = member.token;
+    if (!token?.parent) continue;
+    const source = alacritySource(token);
+    if (source) enqueue(() => grantAlacrity(token, source), "Aura of Alacrity failed");
+  }
 }
 
 /* -------------------------------------------- */
@@ -242,11 +418,15 @@ async function clearOrphans() {
 /*  Hooks                                       */
 /* -------------------------------------------- */
 
-/** An effect change that could switch a paladin's aura on or off (Incapacitated, dead). Our own markers are skipped. */
+/** An effect change that could switch a paladin's aura on or off (Incapacitated, dead, an Elemental Shielding choice). */
 function onEffectChange(effect) {
-  if (!isMarkerGM() || effect.getFlag?.(MODULE_ID, "auraMarker")) return;
-  const actor = effect.parent;
-  if (actor?.documentName === "Actor" && hasAura(actor)) scheduleActor(actor);
+  if (!isMarkerGM() || ownEffect(effect)) return;
+  const parent = effect.parent;
+  if (parent?.documentName === "Item") {
+    if (parent.system?.identifier === SHIELDING && parent.parent?.documentName === "Actor") scheduleActor(parent.parent);
+    return;
+  }
+  if (parent?.documentName === "Actor" && hasAura(parent)) scheduleActor(parent);
 }
 
 /** An item change that could add, remove or resize an aura. */
@@ -255,56 +435,85 @@ function onItemChange(item) {
   if (actor?.documentName === "Actor" && AURA_ITEMS.has(item.system?.identifier)) scheduleActor(actor);
 }
 
-/** dnd5e ignores condition immunities, so Frightened is refused here for a Courage-marked creature. */
+/** The immunity marker that keeps this status off the actor, if any. */
+function wardAgainst(actor, status) {
+  const kind = IMMUNITIES[status].kind;
+  return markerEffects(actor).find(other => markerKind(other) === kind && !other.disabled) ?? null;
+}
+
+/** dnd5e ignores condition immunities, so Frightened (Courage) and Charmed (Devotion) are refused here. */
 function onPreCreateEffect(effect, data, options, userId) {
   if (userId !== game.user.id) return;
-  // "Apply anyway" creates the effect with this option
-  if (options?.[MODULE_ID]?.allowFrightened) return;
   if (effect.getFlag?.(MODULE_ID, "auraMarker")) return;
   const actor = effect.parent;
-  if (actor?.documentName !== "Actor" || !effect.statuses?.has("frightened")) return;
-  const marker = markerEffects(actor).find(other => markerKind(other) === "courage" && !other.disabled);
-  if (!marker) return;
+  if (actor?.documentName !== "Actor" || !effect.statuses?.size) return;
+  // "Apply anyway" creates the effect with an allow option for its status
+  const warded = [];
+  for (const [status, info] of Object.entries(IMMUNITIES)) {
+    if (!effect.statuses.has(status) || options?.[MODULE_ID]?.[info.allow]) continue;
+    const marker = wardAgainst(actor, status);
+    if (marker) warded.push({ status, marker });
+  }
+  if (!warded.length) return;
 
-  const rest = [...effect.statuses].filter(status => status !== "frightened");
+  const rest = [...effect.statuses].filter(status => !warded.some(each => each.status === status));
   const changes = effect.system?.changes ?? effect.changes ?? [];
   const refuse = !rest.length && !changes.length;
   // The effect as it was asked for, for "Apply anyway"
   const original = effect.toObject();
   delete original._id;
-  announceImmune(actor, original, marker, refuse).catch(err => console.error(`${MODULE_ID} | immunity note failed`, err));
+  for (const { status, marker } of warded) {
+    announceImmune(actor, original, marker, refuse, status).catch(err => console.error(`${MODULE_ID} | immunity note failed`, err));
+  }
   if (refuse) return false;
   effect.updateSource({ statuses: rest });
 }
 
-/** A chat line saying the creature shrugged Frightened off, with an "Apply anyway" button and what it needs in flags. */
-async function announceImmune(actor, original, marker, refused) {
-  const values = { actor: escape(actor.name), effect: escape(original.name), marker: escape(marker.name) };
+/** A chat line saying the creature shrugged a condition off, with an "Apply anyway" button and what it needs in flags. */
+async function announceImmune(actor, original, marker, refused, status) {
+  const condition = conditionLabel(status);
+  const values = { actor: escape(actor.name), effect: escape(original.name), marker: escape(marker.name), condition };
   const text = game.i18n.format(`${I18N}.AuraMarker.${refused ? "Refused" : "Stripped"}`, values);
   const label = game.i18n.localize(`${I18N}.AuraMarker.ApplyAnyway`);
-  const hint = escape(game.i18n.localize(`${I18N}.AuraMarker.ApplyAnywayHint`));
+  const hint = escape(game.i18n.format(`${I18N}.AuraMarker.ApplyAnywayHint`, { condition }));
   const button = `<button type="button" class="${APPLY_ANYWAY}" data-tooltip="${hint}"><i class="fa-solid fa-person-rays"></i> ${label}</button>`;
-  ui.notifications?.info(game.i18n.format(`${I18N}.AuraMarker.RefusedNote`, { actor: actor.name, effect: original.name }));
+  ui.notifications?.info(game.i18n.format(`${I18N}.AuraMarker.RefusedNote`, { actor: actor.name, effect: original.name, marker: marker.name, condition }));
+  // Courage keeps the 0.9.4 flag name, so older lines and newer ones read the same way
+  const flag = status === "frightened" ? "frightenedRefused" : "immunityRefused";
   await ChatMessage.implementation.create({
     content: text + button,
     speaker: ChatMessage.implementation.getSpeaker({ actor }),
-    flags: { [MODULE_ID]: { frightenedRefused: { actor: actor.uuid, mode: refused ? "refused" : "stripped", text, data: original } } }
+    flags: { [MODULE_ID]: { [flag]: { actor: actor.uuid, mode: refused ? "refused" : "stripped", status, text, data: original } } }
   });
 }
 
+/** The refusal flag on a chat line and where it sits. Lines from before 1.1.3 are all Frightened. */
+function refusalOf(message) {
+  for (const flag of ["immunityRefused", "frightenedRefused"]) {
+    const info = message?.getFlag?.(MODULE_ID, flag);
+    if (info) return { flag, info, status: IMMUNITIES[info.status] ? info.status : "frightened" };
+  }
+  return null;
+}
+
 /** Applied anyway: priority 100 runs after the marker's "add". */
-const OVERRIDE = { key: "system.traits.ci.value", type: "subtract", value: "frightened", priority: 100 };
+function override(status) {
+  return { key: "system.traits.ci.value", type: "subtract", value: status, priority: 100 };
+}
 
 /** Does this effect look like the one the chat line is about? Same name and origin. */
 function sameEffect(effect, data) {
   return effect.name === data.name && (effect.origin ?? null) === (data.origin ?? null);
 }
 
-/** Recreate the refused effect, or give a stripped one Frightened back. */
+/** Recreate the refused effect, or give a stripped one its condition back. */
 async function onApplyAnyway(button) {
   const message = game.messages.get(button.closest("[data-message-id]")?.dataset.messageId);
-  const info = message?.getFlag(MODULE_ID, "frightenedRefused");
-  if (!info || info.applied) return;
+  const refusal = refusalOf(message);
+  if (!refusal || refusal.info.applied) return;
+  const { flag, info, status } = refusal;
+  const { allow, anyway } = IMMUNITIES[status];
+  const condition = conditionLabel(status);
   const actor = await fromUuid(info.actor);
   const name = info.data?.name ?? "";
   // The line's author must own the creature too, or anyone could post one with an effect of their choosing
@@ -315,34 +524,34 @@ async function onApplyAnyway(button) {
   button.disabled = true;
   try {
     if (info.mode === "refused") {
-      const already = actor.effects.find(effect => sameEffect(effect, info.data) && effect.statuses.has("frightened"));
+      const already = actor.effects.find(effect => sameEffect(effect, info.data) && effect.statuses.has(status));
       if (!already) {
         const data = foundry.utils.deepClone(info.data);
         data.system ??= {};
-        data.system.changes = [...(data.system.changes ?? []), { ...OVERRIDE }];
-        foundry.utils.setProperty(data, `flags.${MODULE_ID}.frightenedAnyway`, true);
-        await actor.createEmbeddedDocuments("ActiveEffect", [data], { [MODULE_ID]: { allowFrightened: true } });
+        data.system.changes = [...(data.system.changes ?? []), override(status)];
+        foundry.utils.setProperty(data, `flags.${MODULE_ID}.${anyway}`, true);
+        await actor.createEmbeddedDocuments("ActiveEffect", [data], { [MODULE_ID]: { [allow]: true } });
       }
     } else {
       const effect = actor.effects.find(other => sameEffect(other, info.data));
       if (!effect) {
-        ui.notifications.warn(game.i18n.format(`${I18N}.AuraMarker.ApplyAnywayGone`, { actor: actor.name, effect: name }));
+        ui.notifications.warn(game.i18n.format(`${I18N}.AuraMarker.ApplyAnywayGone`, { actor: actor.name, effect: name, condition }));
         button.disabled = false;
         return;
       }
-      if (!effect.statuses.has("frightened")) {
+      if (!effect.statuses.has(status)) {
         const changes = effect.toObject().system?.changes ?? [];
         await effect.update({
-          statuses: [...effect.statuses, "frightened"],
-          "system.changes": [...changes, { ...OVERRIDE }],
-          [`flags.${MODULE_ID}.frightenedAnyway`]: true
+          statuses: [...effect.statuses, status],
+          "system.changes": [...changes, override(status)],
+          [`flags.${MODULE_ID}.${anyway}`]: true
         });
       }
     }
-    ui.notifications.info(game.i18n.format(`${I18N}.AuraMarker.ApplyAnywayDone`, { actor: actor.name, effect: name }));
+    ui.notifications.info(game.i18n.format(`${I18N}.AuraMarker.ApplyAnywayDone`, { actor: actor.name, effect: name, condition }));
     if (message.canUserModify(game.user, "update")) {
       const by = game.i18n.format(`${I18N}.AuraMarker.AppliedAnyway`, { user: escape(game.user.name) });
-      await message.update({ content: info.text + by, [`flags.${MODULE_ID}.frightenedRefused.applied`]: true });
+      await message.update({ content: info.text + by, [`flags.${MODULE_ID}.${flag}.applied`]: true });
     }
   } catch (err) {
     console.error(`${MODULE_ID} | apply anyway failed`, err);
@@ -353,19 +562,19 @@ async function onApplyAnyway(button) {
 
 /** Only the GM and the creature's owners see "Apply anyway". Runs on every render of the chat line. */
 function onRenderRefusal(message, html) {
-  const info = message.getFlag?.(MODULE_ID, "frightenedRefused");
-  if (!info) return;
+  const refusal = refusalOf(message);
+  if (!refusal) return;
   const button = html?.querySelector?.(`.${APPLY_ANYWAY}`);
   if (!button) return;
-  const actor = fromUuidSync(info.actor, { strict: false });
-  if (info.applied || !actor?.isOwner) button.remove();
+  const actor = fromUuidSync(refusal.info.actor, { strict: false });
+  if (refusal.info.applied || !actor?.isOwner) button.remove();
 }
 
 function onSettingChange(changed) {
   if (!SETTING_KEYS.has(changed.key) || !isMarkerGM()) return;
   scheduleAll();
   // Turned off: also clear actors that have no token anywhere
-  if (!markersOn()) enqueue(clearOrphans, "clearing aura markers failed");
+  enqueue(clearOrphans, "clearing aura markers failed");
 }
 
 export function initAuraMarker() {
@@ -392,10 +601,11 @@ export function initAuraMarker() {
   Hooks.on("updateActor", actor => {
     if (isMarkerGM() && hasAura(actor)) scheduleActor(actor);
   });
+  Hooks.on("combatTurnChange", guard("Aura of Alacrity", onTurnChange));
 
   for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, onItemChange);
   for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(hook, onEffectChange);
-  Hooks.on("preCreateActiveEffect", guard("Frightened immunity check", onPreCreateEffect));
+  Hooks.on("preCreateActiveEffect", guard("condition immunity check", onPreCreateEffect));
   Hooks.on("dnd5e.renderChatMessage", guard("refusal line render", onRenderRefusal));
   onPageClick(`.${APPLY_ANYWAY}`, onApplyAnyway);
   // A world setting changed for the first time creates its Setting document

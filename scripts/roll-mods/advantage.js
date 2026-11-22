@@ -381,6 +381,7 @@ function checkReasons(actor) {
 /** The features' identifiers on dnd5e's Paladin items. */
 export const AURA = "aura-of-protection";
 export const COURAGE = "aura-of-courage";
+export const DEVOTION = "aura-of-devotion";
 
 /** 10 feet, or 30 from Paladin level 18. */
 function auraReach(paladin) {
@@ -444,10 +445,6 @@ function frightenedReasons(actor) {
   return frightened ? [{ key: "frightened", mode: DISADVANTAGE, who: "self", status: "frightened" }] : [];
 }
 
-/** Does the save's activity give Frightened on a failure? Read synchronously. */
-function frightensOnFail(message) {
-  return appliesStatus(message, ["frightened"]);
-}
 
 /** Does the activity behind this save (a roll config or a posted save) apply one of these statuses? Read synchronously. */
 export function appliesStatus(message, statuses) {
@@ -492,13 +489,22 @@ function indexEffectStatuses() {
   });
 }
 
-/** A chip on a save against something frightening, when an Aura of Courage makes the roller immune. */
+/** Auras that make the roller immune to a condition a save could give: Courage (Frightened) and Devotion (Charmed, 1.1.3). */
+const IMMUNE_AURAS = [
+  { key: "courageImmune", item: COURAGE, setting: "auraOfCourage", status: "frightened" },
+  { key: "devotionImmune", item: DEVOTION, setting: "auraOfDevotion", status: "charmed" }
+];
+
+/** A chip on a save against a condition that an aura the roller stands in makes it immune to. */
 function courageImmuneReasons(actor, message) {
-  if (rulesVersion() !== "modern" || !setting("auraOfCourage")) return [];
-  if (!frightensOnFail(message)) return [];
-  const [source] = aurasAround(actor, COURAGE);
-  if (!source) return [];
-  return [{ key: "courageImmune", mode: 0, who: "immune", status: "frightened", paladin: source.token.name, feature: source.feature.name }];
+  if (rulesVersion() !== "modern") return [];
+  const reasons = [];
+  for (const { key, item, setting: name, status } of IMMUNE_AURAS) {
+    if (!setting(name) || !appliesStatus(message, [status])) continue;
+    const [source] = aurasAround(actor, item);
+    if (source) reasons.push({ key, mode: 0, who: "immune", status, paladin: source.token.name, feature: source.feature.name });
+  }
+  return reasons;
 }
 
 /** Does the actor carry our Aura of Courage marker? */
@@ -930,7 +936,7 @@ function chipText(reason, { card = false } = {}) {
     case "potent": return text("Potent", { feature, bonus: signed(String(reason.bonus ?? "")) });
     case "dice": return diceText(reason, "Chip");
     case "courage": return text("Courage", { feature, paladin });
-    case "immune": return text("CourageImmune", { feature, paladin });
+    case "immune": return text(reason.key === "devotionImmune" ? "DevotionImmune" : "CourageImmune", { feature, paladin });
     case "mastery": return game.i18n.localize(CONFIG.DND5E.weaponMasteries?.[reason.key]?.label ?? reason.key);
     case "range":
       if (reason.distant) return feature;
@@ -966,7 +972,7 @@ function chipTooltip(reason) {
     case "potent": return text("PotentWhy", { feature, bonus: signed(String(reason.bonus ?? "")) });
     case "dice": return diceText(reason, "Why");
     case "courage": return text("CourageWhy", { feature, paladin });
-    case "immune": return text("CourageImmuneWhy", { feature, paladin });
+    case "immune": return text(reason.key === "devotionImmune" ? "DevotionImmuneWhy" : "CourageImmuneWhy", { feature, paladin });
     case "mark": return markTooltip(reason);
     case "offer": return text(`OfferWhy.${reason.key}`, { feature, by: reason.by ?? "", target: reason.offer?.target ?? "" });
     case "reckless": return text(reason.ask ? "RecklessAsk" : "RecklessWhy", { feature });

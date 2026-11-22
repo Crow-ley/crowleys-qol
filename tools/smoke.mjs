@@ -4701,6 +4701,156 @@ canvas.scene = null;
   check("no button once every blast is rolled", multiRay.findSource(caster, { message: card }) === null);
 }
 
+/* ---------- 28. Paladin auras at level 7 (1.1.3) ---------- */
+{
+  const { cardChips } = await load("scripts/roll-mods/advantage.js");
+  // Tokens stand on a line; each step is 5 ft
+  const grid = { isGridless: false, size: 100, distance: 5, units: "ft", getCenterPoint: p => p, measurePath: ([a, b]) => ({ distance: Math.abs(a.i - b.i) * 5 }) };
+  const effectsOf = actor => {
+    actor.createEmbeddedDocuments = async (type, list) => {
+      for (const data of list) {
+        const effect = flagged({ id: `ae${++itemCount}`, ...foundry.utils.deepClone(data), statuses: new Set(data.statuses ?? []) });
+        effect.update = async changes => { Object.assign(effect, foundry.utils.deepClone(changes)); };
+        actor.effects.push(effect);
+      }
+    };
+    actor.deleteEmbeddedDocuments = async (type, ids) => { actor.effects = actor.effects.filter(effect => !ids.includes(effect.id)); };
+    return actor;
+  };
+  const paladin = effectsOf(makeActor("pal7", "Seren"));
+  const ally = effectsOf(makeActor("ally7", "Tobin"));
+  const foe = effectsOf(makeActor("foe7", "Ghoul"));
+  const scene = { id: "s7", grid, tokens: [], regions: [] };
+  const place = (actor, pos, disposition = 1) => {
+    const token = { id: `t-${actor.id}`, name: actor.name, actorLink: true, actorId: actor.id, actor, disposition, parent: scene, _source: {}, pos };
+    token.getOccupiedGridSpaceOffsets = () => [{ i: token.pos, j: 0 }];
+    scene.tokens.push(token);
+    return token;
+  };
+  const palToken = place(paladin, 0);
+  const allyToken = place(ally, 1);
+  place(foe, 1, -1);
+  const savedScenes = game.scenes;
+  game.scenes = Object.assign([scene], { get: id => (id === scene.id ? scene : undefined), active: scene });
+  const refresh = async () => { Hooks.callAll("updateSetting", { key: `${MODULE_ID}.auraOfDevotion` }); await tick(300); };
+  const marker = (actor, kind) => actor.effects.find(effect => effect.getFlag(MODULE_ID, "auraKind") === kind);
+  const values = (effect, key) => (effect?.system?.changes ?? []).filter(change => change.key === key).map(change => change.value);
+
+  makeItem(paladin, "aura-of-devotion");
+  await refresh();
+  check("Aura of Devotion gives an ally Charmed immunity", values(marker(ally, "devotion"), "system.traits.ci.value").join() === "charmed", JSON.stringify(marker(ally, "devotion")));
+  check("the paladin gets Devotion's immunity too", !!marker(paladin, "devotion"));
+  check("a hostile creature in the aura gets nothing", !marker(foe, "devotion"));
+
+  // A new Charmed effect is refused, with a line that can apply it anyway
+  const charm = (statuses, changes = []) => flagged({
+    name: "Charm Person", parent: ally, statuses: new Set(statuses), system: { changes }, flags: {},
+    toObject() { return { name: this.name, statuses: [...this.statuses], system: { changes } }; },
+    updateSource(data) { this.updated = data; }
+  });
+  const before = created.length;
+  const refused = Hooks.call("preCreateActiveEffect", charm(["charmed"]), {}, {}, game.user.id);
+  await tick();
+  const line = created.slice(before).find(data => data.flags?.[MODULE_ID]?.immunityRefused);
+  check("a Charmed effect on a creature in Aura of Devotion is refused", refused === false);
+  check("the refusal line names Charmed and keeps the effect for Apply anyway",
+    line?.flags[MODULE_ID].immunityRefused.status === "charmed" && line.content.includes("Charmed") && line.content.includes("crowleys-qol-apply-anyway"), JSON.stringify(line));
+  check("Apply anyway's option lets the Charmed effect through", Hooks.call("preCreateActiveEffect", charm(["charmed"]), {}, { [MODULE_ID]: { allowCharmed: true } }, game.user.id) === true);
+  const mixed = charm(["charmed", "prone"]);
+  check("an effect with another status keeps it and loses Charmed", Hooks.call("preCreateActiveEffect", mixed, {}, {}, game.user.id) === true && mixed.updated?.statuses?.join() === "prone");
+  check("Devotion leaves Frightened alone", Hooks.call("preCreateActiveEffect", charm(["frightened"]), {}, {}, game.user.id) === true);
+  await tick();
+
+  const chipRoll = new D20Roll("1d20", {}, { [MODULE_ID]: { reasons: [{ key: "devotionImmune", who: "immune", status: "charmed", mode: 0, paladin: "Seren", feature: "Aura of Devotion" }] } });
+  const chip = cardChips(makeMessage({ id: "dev-save", type: "save" }), chipRoll, 0, "d20")[0]?.textContent ?? "";
+  check("a save chip reads Immune to Charmed", chip.includes("Immune to Charmed"), chip);
+
+  makeItem(paladin, "aura-of-warding");
+  await refresh();
+  check("Aura of Warding gives Necrotic, Psychic and Radiant resistance",
+    values(marker(ally, "warding"), "system.traits.dr.value").join() === "necrotic,psychic,radiant", JSON.stringify(marker(ally, "warding")));
+
+  allyToken.pos = 3;
+  await refresh();
+  check("leaving the 10 ft aura takes the markers off", !marker(ally, "devotion") && !marker(ally, "warding"));
+  allyToken.pos = 1;
+
+  const genie = makeItem(paladin, "aura-of-elemental-shielding");
+  const shield = (type, disabled) => ({ disabled, system: { changes: [{ key: "system.traits.dr.value", value: type, type: "add" }] } });
+  genie.effects = [shield("fire", true), shield("cold", false), shield("acid", true)];
+  await refresh();
+  check("Aura of Elemental Shielding gives the type the paladin turned on", values(marker(ally, "shielding"), "system.traits.dr.value").join() === "cold"
+    && marker(ally, "shielding").name.includes("Cold"), JSON.stringify(marker(ally, "shielding")));
+  genie.effects = [shield("fire", false), shield("cold", true)];
+  await refresh();
+  check("switching the paladin's choice changes the ally's resistance", values(marker(ally, "shielding"), "system.traits.dr.value").join() === "fire");
+  genie.effects = [shield("fire", true), shield("cold", true)];
+  await refresh();
+  check("no type turned on gives no Shielding marker", !marker(ally, "shielding"));
+
+  await game.settings.set(MODULE_ID, "auraOfWarding", false);
+  await tick(300);
+  check("Aura of Warding's setting takes its marker off", !marker(ally, "warding") && !!marker(ally, "devotion"));
+  await game.settings.set(MODULE_ID, "auraOfWarding", true);
+  await game.settings.set(MODULE_ID, "auraMarker", false);
+  await tick(300);
+  check("the level 7 markers don't need the marker setting", !!marker(ally, "warding") && !!marker(ally, "devotion"));
+  await game.settings.set(MODULE_ID, "auraMarker", true);
+  store.set("dnd5e.rulesVersion", "legacy");
+  Hooks.callAll("updateSetting", { key: "dnd5e.rulesVersion" });
+  await tick(300);
+  check("the level 7 markers are 2024 only", !marker(ally, "devotion") && !marker(ally, "warding"));
+  store.delete("dnd5e.rulesVersion");
+  Hooks.callAll("updateSetting", { key: "dnd5e.rulesVersion" });
+  await tick(300);
+
+  // Aura of Alacrity: entering, or starting a turn inside, gives +10 ft until the end of the ally's next turn
+  const alacrityOf = actor => actor.effects.find(effect => effect.getFlag(MODULE_ID, "alacrity"));
+  makeItem(paladin, "aura-of-alacrity");
+  const allyCombatant = { id: "cAlly", actor: ally, token: allyToken };
+  const palCombatant = { id: "cPal", actor: paladin, token: palToken };
+  const fight = {
+    id: "f7", started: true, round: 1, turn: 0, scene, combatant: palCombatant, turns: [palCombatant, allyCombatant],
+    combatants: Object.assign([palCombatant, allyCombatant], { get: id => [palCombatant, allyCombatant].find(each => each.id === id) }),
+    getCombatantsByActor: actor => [palCombatant, allyCombatant].filter(each => each.actor === actor)
+  };
+  game.combats.push(fight);
+  allyToken.pos = 4;
+  await refresh();
+  check("standing outside the aura gives no Alacrity", !alacrityOf(ally));
+  allyToken.pos = 2;
+  await refresh();
+  const entered = alacrityOf(ally);
+  check("entering the aura on the paladin's turn gives +10 ft Speed",
+    values(entered, "system.attributes.movement.bonus").join() === "10" && entered?.getFlag(MODULE_ID, "alacrityTurn") === "f7.1.cPal", JSON.stringify(entered));
+  check("on someone else's turn it lasts to the ally's next turn end", entered?.duration?.value === 1 && entered?.duration?.expiry === "turnEnd"
+    && entered?.start?.combatant === "cAlly", JSON.stringify(entered?.duration));
+  check("the paladin doesn't get the ally's Alacrity", !alacrityOf(paladin));
+  allyToken.pos = 4;
+  await refresh();
+  allyToken.pos = 2;
+  await refresh();
+  check("entering again on the same turn changes nothing", ally.effects.filter(effect => effect.getFlag(MODULE_ID, "alacrity")).length === 1 && alacrityOf(ally).duration.value === 1);
+
+  fight.turn = 1;
+  fight.combatant = allyCombatant;
+  Hooks.callAll("combatTurnChange", fight, { round: 1, turn: 0, combatantId: "cPal" }, { round: 1, turn: 1, combatantId: "cAlly" });
+  await tick(100);
+  const started = alacrityOf(ally);
+  check("starting its turn inside restarts Alacrity for this turn and the next",
+    started?.getFlag(MODULE_ID, "alacrityTurn") === "f7.1.cAlly" && started.duration.value === 2, JSON.stringify(started?.duration));
+  check("the turn start reuses the effect", ally.effects.filter(effect => effect.getFlag(MODULE_ID, "alacrity")).length === 1);
+
+  ally.effects = ally.effects.filter(effect => !effect.getFlag(MODULE_ID, "alacrity"));
+  game.combats.splice(game.combats.indexOf(fight), 1);
+  allyToken.pos = 4;
+  await refresh();
+  allyToken.pos = 2;
+  await refresh();
+  check("outside combat Alacrity gives nothing", !alacrityOf(ally));
+  game.scenes = savedScenes;
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

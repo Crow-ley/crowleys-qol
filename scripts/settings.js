@@ -16,7 +16,13 @@ export const GROUPS = [
   { id: "clericDruid", keys: ["divineStrikeEnabled", "primalStrikeEnabled", "potentSpellcastingEnabled"] },
   { id: "fighter", keys: ["tacticalMindEnabled", "indomitableEnabled", "precisionAttackEnabled", "maneuversEnabled", "maneuverAutoSaves", "maneuverChecksEnabled"] },
   { id: "monk", keys: ["stunningStrikeEnabled", "stunningStrikeAutoSaves", "flurryOfBlowsEnabled", "openHandEnabled", "openHandAutoSaves"] },
-  { id: "paladin", keys: ["divineSmiteEnabled", "auraOfProtection", "auraOfCourage", "auraMarker"] },
+  {
+    id: "paladin",
+    keys: [
+      "divineSmiteEnabled", "auraOfProtection", "auraOfCourage", "auraOfDevotion", "auraOfWarding", "auraOfAlacrity",
+      "auraOfElementalShielding", "auraMarker"
+    ]
+  },
   { id: "ranger", keys: ["huntersMarkEnabled", "colossusSlayerEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled"] },
   { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic", "strokeOfLuckEnabled", "surprisingStrikesEnabled"] },
   { id: "sorcerer", keys: ["metamagic"] },
@@ -87,6 +93,7 @@ export function registerSettings() {
   toggles([
     "autoFailSaves", "autoThrown", "advantageCardChips", "ac5eFlags", "auraOfProtection", "auraMarker", "auraOfCourage"
   ]);
+  toggles(["auraOfDevotion", "auraOfWarding", "auraOfAlacrity", "auraOfElementalShielding"]);
 
   // Hidden: has migrateSettings() added each batch of new choices in this world?
   for (const { flag } of ADDED_CHOICES) {
