@@ -30,7 +30,7 @@ Changes:
 
 Fixes:
 
-- Hew, Nick and Flurry of Blows no longer roll a second attack.
+- Hew, Nick and Flurry of Blows no longer post a duplicate attack roll in chat.
 - A natural 20 below the AC now counts as a hit.
 - With several attacks on one card, damage buttons check the right one.
 - Once-per-turn limits hold when the combat tracker changes mid-turn.
