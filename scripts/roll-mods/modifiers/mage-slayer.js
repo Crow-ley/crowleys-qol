@@ -15,6 +15,7 @@ export const guardedMind = {
   id: "guardedMind",
   rules: ["modern"],
   oncePerRoll: true,
+  againAfterRefund: true,
   enabled: () => setting("mageSlayerEnabled"),
 
   findSource(actor, { message, roll }) {
@@ -93,6 +94,12 @@ const FLAG = "concentrationBreaker";
 export function initMageSlayer() {
   Hooks.on("dnd5e.preApplyDamage", guard("Mage Slayer", noteDamage));
   Hooks.on("preCreateChatMessage", guard("Mage Slayer", markPrompt));
+  Hooks.on("dnd5e.applyDamage", guard("Mage Slayer", forgetNote));
+}
+
+/** The update and its prompt are done, so a note left over from a cancelled update can't mark a later prompt. */
+function forgetNote(actor) {
+  PENDING.delete(actor?.uuid);
 }
 
 /** Runs on the browser that applies the damage, which also posts the prompt. */

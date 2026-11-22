@@ -3,7 +3,7 @@ import { setting, escape } from "../../util.js";
 import { getRolls, rollBonus, addBonusToRoll, isAttackMessage, shownTarget, sourceOf, rolledEntry } from "../rolls.js";
 import { dieFromScale, promptForDie } from "../dice.js";
 import { findLinkedItem } from "../items.js";
-import { relentlessFree, spendDie } from "./maneuvers.js";
+import { relentlessFree, spendDie, maneuverOnDamageOf } from "./maneuvers.js";
 
 // Precision Attack (2024): a Superiority Die on a missed attack, never on a natural 1 or 20.
 export const precisionAttack = {
@@ -17,6 +17,8 @@ export const precisionAttack = {
     if (roll.isCritical === true || roll.isFumble === true) return null;
     const dc = shownTarget(message, roll);
     if (dc !== null && roll.total >= dc) return null;
+    // With no AC shown the damage may already carry a maneuver, and one per attack
+    if (dc === null && maneuverOnDamageOf(message)) return null;
 
     const feature = actor.identifiedItems?.get("precision-attack")?.first();
     if (!feature) return null;

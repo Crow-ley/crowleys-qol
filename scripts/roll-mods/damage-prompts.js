@@ -67,7 +67,8 @@ async function onApplyDamage(actor, amount, options) {
     messageId: (options.origin ?? options.originatingMessage)?.id ?? null
   };
   if (game.user.isGM) await postDropPrompts(actor, report);
-  else await askGM("dropReport", report);
+  // No feature to prompt for: nothing to report, and no "no GM" warning
+  else if (dropFeatures(actor, report).length) await askGM("dropReport", report);
 }
 
 /** Drops the active GM saw a player make, by actor uuid. Each one can be reported once. */

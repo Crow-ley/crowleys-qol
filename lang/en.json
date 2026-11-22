@@ -402,6 +402,7 @@
       "ImportSkipped": "{count} entries in the file will be skipped:",
       "SkipUnknown": "not a setting of this module",
       "SkipBadValue": "value doesn't fit the setting",
+      "SkipBadChoice": "choice this version doesn't know, left out",
       "SkipMore": "and {count} more",
       "ImportDone": "Imported {count} settings.",
       "ImportNotOurs": "That file isn't a Handy Haversack settings export.",
@@ -704,7 +705,9 @@
       "Graze": {
         "Use": "{name}: the attack missed, so deal {damage} {type} damage anyway.",
         "Used": "{name}: {damage} {type} damage on a miss.",
-        "NoDamage": "{name}: the attack missed, but Graze deals damage equal to your {ability} modifier, which is {mod}, so it deals none."
+        "NoDamage": "{name}: the attack missed, but Graze deals damage equal to your {ability} modifier, which is {mod}, so it deals none.",
+        "UseIf": "{name}: if the attack missed, deal {damage} {type} damage anyway.",
+        "NoDamageIf": "{name}: if the attack missed, Graze deals damage equal to your {ability} modifier, which is {mod}, so it deals none."
       },
       "Topple": {
         "Use": "{name}: the target makes a DC {dc} Constitution save or falls Prone.",
@@ -984,6 +987,7 @@
       "UsedRelentless": "Relentless, no die spent.",
       "CheckUse": "Use {name}: spend a Superiority Die and add it to this check ({uses} left). Shift-click to use Relentless's d8 instead while it's free.",
       "CheckUsed": "{name}: {formula} added {result}.",
+      "InitiativeNotRaised": "Ambush: the die was added to the roll, but this combatant's initiative doesn't match it (a grouped combatant shows the group's value), so the tracker is unchanged.",
       "InitiativeNotOwner": "Ambush: the die was added to the roll, but you can't change this combatant's initiative. Ask the GM to update the tracker.",
       "Detail": {
         "disarming": "Str save or drop an object",
@@ -1164,7 +1168,8 @@
       },
       "NoTarget": "the target",
       "Done": "Run by {user}.",
-      "Refused": "That prompt was already used, its setting is off, or you can't run it."
+      "Ended": "Ended: the caster no longer concentrates on the spell.",
+      "Refused": "That prompt was already used, its setting is off, the spell has ended, or you can't run it."
     },
     "InstantAreas": {
       "Use": "Remove the area {name} placed",

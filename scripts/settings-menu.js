@@ -31,6 +31,8 @@ let MenuClass;
 function menuClass() {
   MenuClass ??= class HaversackSettings extends foundry.applications.api.CategoryBrowser {
     static DEFAULT_OPTIONS = {
+      // A fixed id, so opening the menu again replaces the window instead of adding a second one
+      id: "crowleys-qol-settings",
       classes: ["crowleys-qol-settings"],
       window: { title: `${I18N}.SettingsMenu.Title`, icon: "fa-solid fa-sliders", resizable: true },
       position: { width: 780, height: 680 },
@@ -46,6 +48,9 @@ function menuClass() {
 
     async _prepareCategoryData() {
       const categories = {};
+      // What the form shows, so saving writes only what the user changed in this window
+      this.loaded = {};
+      for (const key of menuKeys()) this.loaded[key] = plain(game.settings.get(MODULE_ID, key));
       for (const group of GROUPS) {
         const entries = group.keys.map(key => settingEntry(key)).filter(Boolean);
         categories[group.id] = { id: group.id, label: `${I18N}.SettingsMenu.Groups.${group.id}`, entries };
@@ -93,13 +98,15 @@ function settingEntry(key) {
   return { label: config.name, value: game.settings.get(MODULE_ID, key), field, menu: false };
 }
 
-/** Save what changed. game.settings.set runs each setting's onChange, which empties the cache in util.js. */
-async function saveForm(event, form, formData) {
+/** Save what the user changed in this window. game.settings.set runs each setting's onChange, which empties the cache in util.js. */
+export async function saveForm(event, form, formData) {
   const known = new Set(menuKeys());
   for (const [id, value] of Object.entries(formData.object)) {
     const key = id.slice(MODULE_ID.length + 1);
     if (!id.startsWith(`${MODULE_ID}.`) || !known.has(key)) continue;
-    if (sameValue(game.settings.get(MODULE_ID, key), value)) continue;
+    // Compared with what this window showed, so a change saved elsewhere meanwhile isn't put back
+    const shown = this?.loaded && key in this.loaded ? this.loaded[key] : game.settings.get(MODULE_ID, key);
+    if (sameValue(shown, value)) continue;
     try {
       await game.settings.set(MODULE_ID, key, value);
     } catch (err) {
@@ -166,7 +173,11 @@ export function readImport(data) {
     }
     const checked = checkValue(key, value);
     if (checked === undefined) skipped.push({ key, reason: "BadValue" });
-    else apply.push([key, checked]);
+    else {
+      apply.push([key, checked.value]);
+      // A list keeps its known choices and names the rest
+      for (const dropped of checked.dropped) skipped.push({ key: `${key}: ${dropped}`, reason: "BadChoice" });
+    }
   }
 
   // A file saved before a batch of new choices gets them ticked, as migrateSettings() did in this world
@@ -180,18 +191,22 @@ export function readImport(data) {
   return { apply, skipped };
 }
 
-/** The value if it fits the setting's type, else undefined. */
+/** { value, dropped } if it fits the setting's type (a list loses unknown choices), else undefined. */
 function checkValue(key, value) {
   const config = configOf(key);
   if (!config) return undefined;
-  if (config.type === Boolean) return typeof value === "boolean" ? value : undefined;
-  if (config.type === String) return typeof value === "string" && value.length <= 1000 ? value : undefined;
+  if (config.type === Boolean) return typeof value === "boolean" ? { value, dropped: [] } : undefined;
+  if (config.type === String) return typeof value === "string" && value.length <= 1000 ? { value, dropped: [] } : undefined;
   if (config.type instanceof foundry.data.fields.SetField) {
     if (!Array.isArray(value)) return undefined;
     let choices = config.type.element?.choices;
     if (typeof choices === "function") choices = choices();
     const allowed = new Set(Object.keys(choices ?? {}));
-    return value.every(each => typeof each === "string" && allowed.has(each)) ? [...new Set(value)] : undefined;
+    if (!value.every(each => typeof each === "string")) return undefined;
+    const known = [...new Set(value.filter(each => allowed.has(each)))];
+    // A list of nothing but unknown choices says nothing useful, so the world keeps its own
+    if (value.length && !known.length) return undefined;
+    return { value: known, dropped: [...new Set(value.filter(each => !allowed.has(each)))] };
   }
   return undefined;
 }

@@ -255,9 +255,15 @@ check(`GM queries registered (${queries.length})`, queries.length >= 20 && queri
   check("import takes valid values", applied.bardicEnabled === false && applied.bardicEffectNames === "Inspired"
     && applied.dropPrompts.join() === "deathBurst", JSON.stringify(applied.dropPrompts));
   check("import skips and reports unknown keys and bad values",
-    ["__proto__:Unknown", "distanceRulesAdded:Unknown", "madeUpFlag:Unknown", "masteries:BadValue", "notASetting:Unknown", "recklessAsk:Unknown", "sneakAttackEnabled:BadValue"]
-      .every(k => skippedKeys.includes(k)) && !("sneakAttackEnabled" in applied) && !("masteries" in applied) && !("recklessAsk" in applied) && !({}).polluted,
+    ["__proto__:Unknown", "distanceRulesAdded:Unknown", "madeUpFlag:Unknown", "masteries: explode:BadChoice", "notASetting:Unknown", "recklessAsk:Unknown", "sneakAttackEnabled:BadValue"]
+      .every(k => skippedKeys.includes(k)) && !("sneakAttackEnabled" in applied) && !("recklessAsk" in applied) && !({}).polluted,
     skippedKeys.join(", "));
+  // N31: one unknown choice only drops itself
+  check("import keeps a list's known choices and names the one it dropped (N31)", applied.masteries?.includes("graze") && !applied.masteries.includes("explode"), JSON.stringify(applied.masteries));
+  const unknownOnly = menuMod.readImport({ kind: "crowleys-qol-settings", settings: { masteries: ["explode"], conditionRules: [] }, flags: {} });
+  check("a list of only unknown choices is skipped whole, an empty list is taken (N31)",
+    !unknownOnly.apply.some(([key]) => key === "masteries") && unknownOnly.apply.some(([key, value]) => key === "conditionRules" && Array.isArray(value)),
+    JSON.stringify(unknownOnly));
 
   const old = { kind: "crowleys-qol-settings", settings: { conditionRules: ["blinded"] }, flags: { sapVexAdded: true } };
   const oldRules = Object.fromEntries(menuMod.readImport(old).apply).conditionRules;
@@ -996,8 +1002,14 @@ const step = (turn, data, direction = 1, isTurn = true) => {
 };
 check("Next Turn on a group skips its other members", step(0, { turn: 1 }).turn === 2);
 check("Next Turn into a group lands on its first member", step(2, { turn: 3 }).turn === 3);
+let captureRounds = false;
+const roundsFired = [];
+Hooks.on("combatRound", (combat, data) => { if (captureRounds) roundsFired.push(data.round); });
+captureRounds = true;
 const wrapped = step(3, { turn: 4 });
+captureRounds = false;
 check("Next Turn on the last group starts the next round", wrapped.turn === 0 && wrapped.round === 2);
+check("a group that ends the round fires combatRound once, since core's nextRound never ran (N30)", roundsFired.join() === "2", roundsFired.join());
 check("Previous Turn into a group goes back to its first member", step(2, { turn: 1 }, -1).turn === 0);
 check("Previous Round into a group at the end goes to its first member", step(0, { turn: 4 }, -1, false).turn === 3);
 turnFight.settings.skipDefeated = true;
@@ -1054,6 +1066,17 @@ const bob = unit("bb", "Bob", tied);
 tied.activeCombatant = bob;
 const order = [zed, unit("m", "Mmm"), bob, unit("aa", "Aaa")].sort(CONFIG.Combat.documentClass.prototype._sortCombatants).map(each => each.name);
 check("a tied group stays together, placed by its leader", order.join(",") === "Aaa,Bob,Zed,Mmm", order.join(","));
+await game.settings.set(MODULE_ID, "initiativeGroupsEnabled", false);
+const plainOrder = [zed, unit("m", "Mmm"), bob, unit("aa", "Aaa")].sort(CONFIG.Combat.documentClass.prototype._sortCombatants).map(each => each.name);
+check("with Initiative Groups off, members sort like any others (N1)", plainOrder.join(",") === "Aaa,Bob,Mmm,Zed", plainOrder.join(","));
+await game.settings.set(MODULE_ID, "initiativeGroupsEnabled", true);
+// N27: dnd5e's own setting is read live, since only our settings empty the cache
+store.set("dnd5e.initiativeDexTiebreaker", false);
+const flat = groupsApi.averaged([14.2, 10.5]);
+store.set("dnd5e.initiativeDexTiebreaker", true);
+const fractional = groupsApi.averaged([14.2, 10.5]);
+store.delete("dnd5e.initiativeDexTiebreaker");
+check("averaged() follows a change to dnd5e's tiebreaker setting without a reload (N27)", flat === 12 && fractional === 12.5, `${flat} ${fractional}`);
 
 // Making and changing groups
 const makeFight = groupCombat(false);
@@ -1778,8 +1801,12 @@ canvas.scene = null;
 
   // Sweeping Attack on the GM's side
   const swept = [];
-  DamageRoll.toMessage = async (rolls, data) => { swept.push(data); };
+  // Sweeping creates its card directly (N12), so the whisper and blind it copies are checked here too
+  const realCreate = ChatMessage.implementation.create;
+  ChatMessage.implementation.create = async data => { swept.push(data); };
   const sweepHit = hitMsg();
+  sweepHit.whisper = ["gm"];
+  sweepHit.blind = true;
   sweepHit.flags[MODULE_ID] = { used: [{ id: "maneuver", maneuver: "sweeping", formula: "1d12" }] };
   check("maneuverSweep refuses a die that isn't the fighter's", (await ask("maneuverSweep", { messageId: sweepHit.id, target: orcToken.uuid })) === false && !swept.length);
   sweepHit.flags[MODULE_ID].used[0].formula = "1d8";
@@ -1788,6 +1815,8 @@ canvas.scene = null;
   check("maneuverSweep posts damage for a second creature the attack total would hit",
     swept.length === 1 && swept[0].type === "damage" && swept[0].system.targets[0]?.token === orcToken.uuid
       && getProperty(sweepHit.flags, `${MODULE_ID}.used`)[0].result === "swept", JSON.stringify(swept));
+  check("Sweeping's damage card keeps the attack's whisper and blind, whatever the GM's chat mode (N12)",
+    swept[0].whisper?.join() === "gm" && swept[0].blind === true && swept[0].rolls?.length === 1, JSON.stringify(swept[0]));
   const missHit = hitMsg();
   missHit.flags[MODULE_ID] = { used: [{ id: "maneuver", maneuver: "sweeping", formula: "1d8" }] };
   orc.system.attributes.ac.value = 20;
@@ -1814,7 +1843,8 @@ canvas.scene = null;
   await maneuver.use({ message: refusedSweep, rollIndex: 0, actor: fighter, event: { shiftKey: true } });
   game.users.activeGM = gm;
   check("a refused Sweeping Attack spends nothing and marks its entry refused",
-    spentCalls.length === spentBefore && getProperty(refusedSweep.flags, `${MODULE_ID}.used`)?.[0]?.result === "refused",
+    spentCalls.length === spentBefore && getProperty(refusedSweep.flags, `${MODULE_ID}.used`)?.[0]?.result === "refused"
+      && getProperty(refusedSweep.flags, `${MODULE_ID}.used`)[0].refunded === true && maneuver.againAfterRefund === true,
     JSON.stringify({ spent: spentCalls.length - spentBefore, used: getProperty(refusedSweep.flags, `${MODULE_ID}.used`) }));
   const takenSweep = hitMsg();
   await maneuver.use({ message: takenSweep, rollIndex: 0, actor: fighter, event: { shiftKey: true } });
@@ -1823,7 +1853,7 @@ canvas.scene = null;
     JSON.stringify({ spent: spentCalls.length - spentBefore, used: getProperty(takenSweep.flags, `${MODULE_ID}.used`) }));
   game.user.targets = new Set();
   api.DialogV2.wait = realWait;
-  delete DamageRoll.toMessage;
+  ChatMessage.implementation.create = realCreate;
 
   // Goading Attack: Disadvantage on the goaded creature's attacks against anyone but the fighter
   const goaded = flagged({
@@ -1836,6 +1866,43 @@ canvas.scene = null;
   check("Goading Attack leaves attacks against the fighter alone", !vsFighter.some(r => r.key === "goadingAttack"), JSON.stringify(vsFighter));
   check("Goading Attack gives Disadvantage against anyone else", vsOrc.some(r => r.key === "goadingAttack" && r.mode === -1), JSON.stringify(vsOrc));
   goblinM.effects = [];
+
+  // N15: a grouped combatant's averaged initiative doesn't match the roll, so Ambush says so
+  const ambushFeature = fighter.identifiedItems.get("ambush").first();
+  const initCombatant = { id: "n15c", actor: fighter, initiative: 12.5, isOwner: true, updates: [], async update(data) { this.updates.push(data); } };
+  game.combats.push({ combatants: [initCombatant] });
+  const initRoll = () => { const r = new D20Roll("1d20"); r._total = 15; return r; };
+  dice.system.uses.value = 2;
+  const warnsBefore = notes.length;
+  await ambush.use({ message: makeMessage({ id: "n15a", type: "check", rolls: [initRoll()], speaker: { actor: "bm" }, system: { type: "initiative" } }), rollIndex: 0, actor: fighter, source: ambushFeature, event: {} });
+  check("Ambush tells the player when the tracker's initiative doesn't match the roll (N15)", notes.length === warnsBefore + 1 && !initCombatant.updates.length, JSON.stringify(notes.slice(warnsBefore)));
+  initCombatant.initiative = 15;
+  await ambush.use({ message: makeMessage({ id: "n15b", type: "check", rolls: [initRoll()], speaker: { actor: "bm" }, system: { type: "initiative" } }), rollIndex: 0, actor: fighter, source: ambushFeature, event: {} });
+  check("Ambush still raises a combatant whose initiative is the roll", initCombatant.updates.length === 1 && initCombatant.updates[0].initiative === 19, JSON.stringify(initCombatant.updates));
+  game.combats.pop();
+
+  // N13: Sweeping's reach is measured in feet on a metric scene
+  const metric = { grid: { isGridless: true, size: 100, distance: 1.5, units: "m" }, tokens: [] };
+  globalThis.dnd5e = { utils: { convertLength: (value, from, to) => (from === "m" && to === "ft" ? value * 3.28084 : value) } };
+  const metricToken = (id, x) => { const t = flagged({ documentName: "Token", id, uuid: `Scene.met.Token.${id}`, name: id, actor: goblinM, parent: metric, x, y: 0, width: 1, height: 1, flags: {} }); t._source = { x, y: 0, width: 1, height: 1 }; docs.set(t.uuid, t); return t; };
+  const metricFirst = metricToken("mfirst", 0);
+  const nearSecond = metricToken("mnear", 100);
+  const farSecond = metricToken("mfar", 300);
+  const metricHit = hitMsg();
+  metricHit.system.targets = [{ token: metricFirst.uuid, actor: goblinM.uuid }];
+  api.DialogV2.wait = answer("sweeping");
+  dice.system.uses.value = 2;
+  game.user.targets = new Set([{ document: farSecond }]);
+  const tooFarBefore = notes.length;
+  await maneuver.use({ message: metricHit, rollIndex: 0, actor: fighter, event: {} });
+  check("Sweeping refuses a second creature three metric squares (9.8 ft) away (N13)", notes.length === tooFarBefore + 1 && !getProperty(metricHit.flags, `${MODULE_ID}.used`)?.length, JSON.stringify(notes.slice(tooFarBefore)));
+  game.user.targets = new Set([{ document: nearSecond }]);
+  const nearBefore = notes.length;
+  await maneuver.use({ message: metricHit, rollIndex: 0, actor: fighter, event: {} });
+  check("Sweeping accepts one metric square (4.9 ft) away (N13)", getProperty(metricHit.flags, `${MODULE_ID}.used`)?.length === 1 && notes.length === nearBefore, JSON.stringify(notes.slice(nearBefore)));
+  game.user.targets = new Set();
+  api.DialogV2.wait = realWait;
+  delete globalThis.dnd5e;
 
   // Ambush and Tactical Assessment
   const checkMsg = (skill, type = "ability") => makeMessage({ id: `mnvchk${++itemCount}`, type: "check", rolls: [new D20Roll("1d20")], speaker: { actor: "bm" }, system: { skill, type } });
@@ -2019,6 +2086,15 @@ canvas.scene = null;
   const selfPrompt = { type: "prompt", system: { buttons: [{ type: "concentration" }] }, speaker: { actor: "cb" }, updateSource(data) { this.updated = data; } };
   Hooks.call("preCreateChatMessage", selfPrompt, {}, {}, "gm");
   check("damage from a creature without Mage Slayer marks nothing", !selfPrompt.updated);
+
+  // N10: damage that never reached the actor leaves no note for a later prompt
+  Hooks.call("dnd5e.preApplyDamage", caster, 6, {}, { origin: hitFromSlayer });
+  Hooks.callAll("dnd5e.applyDamage", caster, 6, {});
+  const lateBreaker = { type: "prompt", system: { buttons: [{ type: "concentration" }] }, speaker: { actor: "cb" }, updateSource(data) { this.updated = data; } };
+  Hooks.call("preCreateChatMessage", lateBreaker, {}, {}, "gm");
+  check("a note left over once the damage was applied marks no later prompt (N10)", !lateBreaker.updated);
+  Hooks.call("dnd5e.preApplyDamage", caster, 6, {}, { origin: hitFromSlayer });
+  Hooks.call("preCreateChatMessage", Object.assign({ type: "prompt", system: { buttons: [{ type: "concentration" }] }, speaker: { actor: "cb" }, updateSource(data) { this.updated = data; } }), {}, {}, "gm");
 
   const breakerPrompt = makeMessage({ id: "cbprompt", type: "prompt", speaker: { actor: "cb" }, flags: { [MODULE_ID]: { concentrationBreaker: marked } } });
   messages.contents = [...messages.values()];
@@ -2717,6 +2793,15 @@ canvas.scene = null;
   await sendReaction(disadvantaged);
   check("Advantage cancels the save's Disadvantage", disUpdates[0]?.rolls?.[0]?.options?.advantageMode === 0, JSON.stringify(disUpdates[0]?.rolls?.[0]?.options));
 
+  // N5: Advantage and Disadvantage that already cancelled still cancel the new Advantage
+  const bothModes = saveFrom(ally, allyToken, { options: { target: 14, advantage: true, disadvantage: true, advantageMode: 0 } });
+  const bothUpdates = [];
+  bothModes.message.update = async data => { bothUpdates.push(data); };
+  await sendReaction(bothModes);
+  check("Countercharm's Advantage doesn't beat a Disadvantage that had cancelled an Advantage (N5)", bothUpdates[0]?.rolls?.[0]?.options?.advantageMode === 0, JSON.stringify(bothUpdates[0]?.rolls?.[0]?.options));
+  const forcedFail = saveFrom(ally, allyToken, { options: { target: 14, [MODULE_ID]: { autoFail: { forced: true } } } });
+  check("the GM side refuses an automatically failed save (N7)", (await sendReaction(forcedFail)) === false);
+
   check("the GM side refuses a save that succeeded", (await sendReaction(saveFrom(ally, allyToken, { total: 16 }))) === false);
   check("the GM side refuses a save beyond 30 ft", (await sendReaction(saveFrom(farAlly, farToken))) === false);
   check("the GM side refuses a save whose card applies nothing readable", (await sendReaction(saveFrom(ally, allyToken, { effects: [proneEffect] }))) === false);
@@ -3301,6 +3386,22 @@ canvas.scene = null;
   check("a plain click still spends a Superiority Die", paSpent.length === 1, JSON.stringify(paSpent));
   game.combats.splice(game.combats.indexOf(fight), 1);
 
+  /* N11: with no AC shown, a maneuver already on the damage keeps Precision Attack away */
+  paDice.system.uses.value = 2;
+  const noAcRoll = new D20Roll("1d20", {}, {});
+  noAcRoll._total = 10;
+  const noAcUsage = makeMessage({ id: "n11u", type: "usage" });
+  const noAcAttack = makeMessage({ id: "n11a", type: "attack", rolls: [noAcRoll], author: player, speaker: { actor: "cls-pa" } });
+  noAcAttack.getOriginatingMessage = () => noAcUsage;
+  noAcAttack.timestamp = 5;
+  const noAcDamage = makeMessage({ id: "n11d", type: "damage", flags: { [MODULE_ID]: { used: [{ id: "maneuver" }] } } });
+  noAcDamage.getOriginatingMessage = () => noAcUsage;
+  noAcDamage.timestamp = 6;
+  noAcUsage.getAssociatedRolls = kind => (kind === "attack" ? [noAcAttack] : [noAcDamage]);
+  check("Precision Attack hides with no AC once a maneuver was used on the damage (N11)", precisionAttack.findSource(master, { roll: noAcRoll, message: noAcAttack }) === null);
+  noAcDamage.flags[MODULE_ID] = {};
+  check("Precision Attack shows with no AC when the damage carries no maneuver", !!precisionAttack.findSource(master, { roll: noAcRoll, message: noAcAttack }));
+
   /* B11: Transmuted and Distant carry to every ray of the casting */
   const sorc = makeActor("cls-sorc", "Sorcerer");
   sorc.system.abilities.cha = { mod: 3 };
@@ -3590,6 +3691,81 @@ canvas.scene = null;
   check("R9: Cleave's damage lists only the second creature, with no modifier",
     cleaveDamage?.kind === "damage" && listed(cleaveDamage) === foeB.uuid && cleaveDamage.config.ability === "none", JSON.stringify(cleaveDamage?.config));
   gm.targets = new Set();
+
+  /* N19, N20, N21, N23: Slow and Topple undo, Graze's card, Nick off-hand, Push from the saved spot and onto no one */
+  const undoFrom = (note, id) => {
+    const li = card(id);
+    li.querySelector(".message-content").insertAdjacentHTML("beforeend", `<button type="button" class="crowleys-qol-undo">Undo</button>`);
+    click(li.querySelector(".crowleys-qol-undo"));
+    return tick();
+  };
+  const slowTarget = place("slowtarget", makeActor("n19-gob", "Goblin"), 900);
+  const slowFx = flagged({ id: "slowfx", flags: { [MODULE_ID]: { mastery: "slow", source: "Actor.other-attacker" } }, deleted: false, async delete() { this.deleted = true; } });
+  slowTarget.actor.effects = Object.assign([slowFx], { get: id => (id === "slowfx" ? slowFx : undefined) });
+  const slowNote = makeMessage({ id: "n19-note", author: gm, flags: { [MODULE_ID]: { text: "x",
+    undo: { kind: "effect", holder: slowTarget.uuid, effect: "slowfx", previous: null, source: "Actor.first-attacker", attack: "n19-atk", key: "slow" } } } });
+  makeMessage({ id: "n19-atk", type: "attack", author: player, speaker: { actor: "r111-pusher" }, flags: { [MODULE_ID]: { used: [{ id: "masterySlow", refundable: true }] } } });
+  await undoFrom(slowNote, "n19-note");
+  check("N19: an undo leaves a Slow another attacker restarted since", slowFx.deleted === false && slowNote.flags[MODULE_ID].undone === true);
+  slowNote.flags[MODULE_ID].undone = false;
+  slowFx.flags[MODULE_ID].source = "Actor.first-attacker";
+  await undoFrom(slowNote, "n19-note");
+  check("N19: an undo removes the Slow its own attacker placed", slowFx.deleted === true);
+
+  const proneTarget = place("pronetarget", makeActor("n19-prone", "Prone Goblin"), 950);
+  const proneIds = [];
+  const mine = flagged({ id: "mine", statuses: new Set(["prone"]), flags: { [MODULE_ID]: { toppleFrom: "n19-topple" } } });
+  const theirs = flagged({ id: "theirs", statuses: new Set(["prone"]), flags: {} });
+  proneTarget.actor.effects = [mine, theirs];
+  proneTarget.actor.deleteEmbeddedDocuments = async (type, ids) => { proneIds.push(...ids); };
+  const toppleNote = makeMessage({ id: "n19-tnote", author: gm, flags: { [MODULE_ID]: { text: "x",
+    undo: { kind: "topple", token: proneTarget.uuid, attack: "n19-topple", key: "topple" } } } });
+  makeMessage({ id: "n19-topple", type: "attack", author: player, speaker: { actor: "r111-pusher" } });
+  await undoFrom(toppleNote, "n19-tnote");
+  check("N19: Topple's undo removes only the Prone it placed", proneIds.join() === "mine", proneIds.join());
+
+  const grazeCard = makeMessage({ id: "n20-graze", type: "damage", author: player, flags: { [MODULE_ID]: { mastery: "graze" } } });
+  const grazeWeapon = { type: "weapon", name: "Greatsword", system: { type: { value: "martialM" }, properties: new Set() } };
+  grazeCard.getAssociatedItem = () => grazeWeapon;
+  const { isMeleeWeaponHit } = await load("scripts/roll-mods/damage-bonus.js");
+  check("N20: Graze's damage card isn't a melee weapon hit, so no smite is offered", isMeleeWeaponHit(grazeCard) === false);
+  grazeCard.flags[MODULE_ID] = {};
+  check("N20: the same card without the flag is one", isMeleeWeaponHit(grazeCard) === true);
+
+  const offhandAtk = makeMessage({ id: "n21-off", type: "attack", author: player, speaker: { actor: "r111-nick" }, system: { mastery: "nick", mode: "offhand" } });
+  const nickBlade = nickFighter.items[0];
+  offhandAtk.getAssociatedItem = () => nickBlade;
+  const nickSource = nick.findSource(nickFighter, { message: offhandAtk });
+  check("N21: Nick under an attack made off-hand is only the reminder", nickSource?.passive === true, JSON.stringify(nickSource));
+  const handAtk = makeMessage({ id: "n21-main", type: "attack", author: player, speaker: { actor: "r111-nick" }, system: { mastery: "nick", mode: "oneHanded" } });
+  handAtk.getAssociatedItem = () => nickBlade;
+  check("N21: Nick under a main-hand attack stays a button", nick.findSource(nickFighter, { message: handAtk }) && !nick.findSource(nickFighter, { message: handAtk }).passive);
+
+  const { pushToken } = await load("scripts/roll-mods/modifiers/weapon-masteries.js");
+  const pushScene = { grid: scn.grid, tokens: [] };
+  canvas.scene = pushScene;
+  CONFIG.Canvas = { polygonBackends: { move: { testCollision: () => false } } };
+  const shover = place("shover", makeActor("n23-a", "Shover"), 0, pushScene);
+  const shoved = place("shoved", makeActor("n23-b", "Shoved"), 100, pushScene);
+  const blocker = place("blocker", makeActor("n23-c", "Blocker"), 300, pushScene);
+  shoved.x = 123;
+  const landed = await pushToken(shover, shoved, 2);
+  check("N23: Push saves the spot the token stands on, not its animated position", landed?.from?.x === 100, JSON.stringify(landed));
+  check("Push stops short of a square another creature holds", landed?.spaces === 1 && shoved._source.x === 200, JSON.stringify({ landed, x: shoved._source.x }));
+  pushScene.tokens.splice(pushScene.tokens.indexOf(blocker), 1);
+  shoved._source.x = 100;
+  const open = await pushToken(shover, shoved, 2);
+  check("Push goes the full distance when the square is free", open?.spaces === 2 && shoved._source.x === 300, JSON.stringify(open));
+  const second = place("blocker2", makeActor("n23-d", "Blocker 2"), 200, pushScene);
+  const third = place("blocker3", makeActor("n23-e", "Blocker 3"), 300, pushScene);
+  shoved._source.x = 100;
+  const walled = await pushToken(shover, shoved, 2);
+  check("Push with both squares held moves nothing", walled?.spaces === 0, JSON.stringify(walled));
+  second.actor.statuses = new Set(["dead"]);
+  const pastCorpse = await pushToken(shover, shoved, 1);
+  check("a dead creature's square doesn't hold a pushed one", pastCorpse?.spaces === 1, JSON.stringify(pastCorpse));
+  canvas.scene = null;
+  delete CONFIG.Canvas;
 
   /* R3: declaredMark checks the scene and range of the creature it marks */
   const savedRules = game.settings.get(MODULE_ID, "conditionRules");
@@ -3931,6 +4107,217 @@ canvas.scene = null;
   docs.set(linked, { _id: "frightened00000", name: "Frightened" });
   check("an index entry without statuses still reads as none", appliesStatus(fearSave, ["frightened"]) === false);
   docs.delete(linked);
+}
+
+/* ---------- 1.1.0 nits: forced results, chips, engine refunds, settings menu and the smaller fixes ---------- */
+{
+  const { wrapForcedRolls, cardChips } = await load("scripts/roll-mods/advantage.js");
+  const forced = (extra, total = 19) => {
+    const roll = new D20Roll("1d20", {}, { target: 15, [MODULE_ID]: extra });
+    roll._total = total;
+    return roll;
+  };
+
+  // N2: Careful or Sculpt wins over an automatic failure, so the creature's own result stands
+  const spared = forced({ autoFail: {}, reasons: [{ succeed: true, who: "metamagic", feature: "Careful Spell", mode: 0 }] });
+  wrapForcedRolls([spared]);
+  await spared.evaluate();
+  check("a spared creature that is also auto-failed keeps its own total, with no failure chip (N2)",
+    spared.total === 19 && !spared.options[MODULE_ID].autoFail.forced && !spared.options[MODULE_ID].reasons[0].forced, JSON.stringify(spared.options[MODULE_ID]));
+  const lowSpared = forced({ autoFail: {}, reasons: [{ succeed: true, who: "metamagic", feature: "Careful Spell", mode: 0 }] }, 6);
+  wrapForcedRolls([lowSpared]);
+  await lowSpared.evaluate();
+  check("a spared creature that rolled low is raised to the DC and records the real roll (N2)", lowSpared.total === 15 && lowSpared.options[MODULE_ID].reasons[0].rolled === 6, JSON.stringify(lowSpared.options[MODULE_ID]));
+  const plainFail = forced({ autoFail: {} });
+  wrapForcedRolls([plainFail]);
+  await plainFail.evaluate();
+  check("an auto-failed save with no Careful reason still drops to one below the DC", plainFail.total === 14 && plainFail.options[MODULE_ID].autoFail.forced === true);
+
+  // N3: Distant Spell's chip names the feature, not "Out of range"
+  const distantRoll = forced({ reasons: [{ who: "range", out: true, distant: true, feature: "Distant Spell", mode: 0 }] });
+  const distantChip = cardChips(makeMessage({ id: "n3m", type: "attack" }), distantRoll, 0, "d20")[0]?.textContent ?? "";
+  check("the card chip after Distant Spell reads the feature's name (N3)", distantChip.includes("Distant Spell") && !distantChip.includes(game.i18n.localize("CROWLEYS_QOL.Advantage.OutOfRange")), distantChip);
+  const outRoll = forced({ reasons: [{ who: "range", out: true, mode: 0 }] });
+  check("an out of range chip with no Distant Spell still says so", (cardChips(makeMessage({ id: "n3n", type: "attack" }), outRoll, 0, "d20")[0]?.textContent ?? "").includes(game.i18n.localize("CROWLEYS_QOL.Advantage.OutOfRange")));
+
+  // N4: Faerie Fire's Invisible immunity follows its Condition Rules tick
+  const fire = () => ({ flags: { [MODULE_ID]: { mark: "faerieFire" } }, system: { changes: [] }, updateSource(data) { this.updated = data; } });
+  const ruleSet = await game.settings.get(MODULE_ID, "conditionRules");
+  const withFire = fire();
+  Hooks.call("preCreateActiveEffect", withFire);
+  check("Faerie Fire's effect grants Invisible immunity while its rule is ticked", !!withFire.updated?.["system.changes"]?.some(change => change.value === "invisible"), JSON.stringify(withFire.updated));
+  await game.settings.set(MODULE_ID, "conditionRules", [...ruleSet].filter(key => key !== "faerieFire"));
+  const withoutFire = fire();
+  Hooks.call("preCreateActiveEffect", withoutFire);
+  check("unticking Faerie Fire leaves a new effect without the immunity (N4)", !withoutFire.updated);
+  await game.settings.set(MODULE_ID, "conditionRules", [...ruleSet]);
+
+  // N34: every mark row belongs to one batch list, so a new row can't land in an old batch
+  const marksApi = await load("scripts/roll-mods/marks.js");
+  const batches = ["MARK_RULES", "DECLARED_RULES", "AIMED_RULES", "BRUTAL_RULES", "STUNNING_RULES", "CRITICAL_RULES", "MANEUVER_RULES", "MOCKERY_RULES"].flatMap(name => marksApi[name]);
+  const rowKeys = marksApi.MARKS.map(mark => mark.key);
+  check("every mark row sits in exactly one migration batch (N34)", batches.length === rowKeys.length && rowKeys.every(key => batches.filter(each => each === key).length === 1),
+    rowKeys.filter(key => batches.filter(each => each === key).length !== 1).join());
+
+  // N6: a refund that restores the roll frees a button with againAfterRefund, and no other
+  const { registerRollModifier } = await load("scripts/roll-mods/engine.js");
+  const refundActor = makeActor("n6", "Refunder");
+  const source = () => ({ uuid: refundActor.uuid, name: "X", img: "x.webp", label: "X" });
+  registerRollModifier({ id: "nitAgain", oncePerRoll: true, againAfterRefund: true, findSource: source, async use() {} });
+  registerRollModifier({ id: "nitOnce", oncePerRoll: true, findSource: source, async use() {} });
+  const refundRoll = new D20Roll("1d20", {}, {});
+  refundRoll._total = 9;
+  const refunded = makeMessage({ id: "n6m", type: "check", rolls: [refundRoll], speaker: { actor: "n6" }, system: { type: "skill" },
+    flags: { [MODULE_ID]: { used: [{ id: "nitAgain", name: "X", refundable: true, refunded: true }, { id: "nitOnce", name: "X", refundable: true, refunded: true }] } } });
+  const refundedRow = card("n6m");
+  Hooks.callAll("dnd5e.renderChatMessage", refunded, refundedRow);
+  check("a refunded modifier with againAfterRefund shows its button again (N6)", !!refundedRow.querySelector('.crowleys-qol-mod-button[data-modifier="nitAgain"]'), refundedRow.innerHTML);
+  check("one without it stays hidden after a refund", !refundedRow.querySelector('.crowleys-qol-mod-button[data-modifier="nitOnce"]'));
+  const stillUsed = makeMessage({ id: "n6n", type: "check", rolls: [refundRoll], speaker: { actor: "n6" }, system: { type: "skill" },
+    flags: { [MODULE_ID]: { used: [{ id: "nitAgain", name: "X", refundable: true, refunded: false }] } } });
+  const usedRow = card("n6n");
+  Hooks.callAll("dnd5e.renderChatMessage", stillUsed, usedRow);
+  check("an entry that wasn't refunded still hides the button", !usedRow.querySelector('.crowleys-qol-mod-button[data-modifier="nitAgain"]'));
+  const { strokeOfLuck } = await load("scripts/roll-mods/modifiers/stroke-of-luck.js");
+  const { guardedMind } = await load("scripts/roll-mods/modifiers/mage-slayer.js");
+  const { maneuver } = await load("scripts/roll-mods/modifiers/maneuvers.js");
+  check("Stroke of Luck, Guarded Mind and a refused Sweeping Attack come back after a refund", strokeOfLuck.againAfterRefund && guardedMind.againAfterRefund && maneuver.againAfterRefund);
+
+  // N8, N9: Heroic Inspiration warns once with no GM, and escapes the name in its hover
+  const { heroicInspiration } = await load("scripts/roll-mods/modifiers/heroic-inspiration.js");
+  const hero = makeActor("n8", "Hero");
+  hero.system.attributes.inspiration = true;
+  const heroMessage = makeMessage({ id: "n8m", type: "check", rolls: [forced({})], speaker: { actor: "n8" }, system: { type: "skill" } });
+  heroMessage.canUserModify = () => false;
+  const savedGM = game.users.activeGM;
+  game.users.activeGM = null;
+  const heroNotes = notes.length;
+  await heroicInspiration.use({ message: heroMessage, rollIndex: 0, actor: hero });
+  game.users.activeGM = savedGM;
+  check("Heroic Inspiration with no GM online shows one warning, not two (N8)", notes.length === heroNotes + 1, JSON.stringify(notes.slice(heroNotes)));
+  check("Heroic Inspiration's used hover escapes the name (N9)", heroicInspiration.usedTooltip({ name: "<img src=x>", previous: 3, result: 9 }).includes("&lt;img src=x&gt;"));
+
+  // N18: Open Hand's undo obeys the setting
+  const monk = makeActor("n18", "Monk");
+  const openEntry = () => ({ id: "openHand", name: "Open Hand", refundable: true, refunded: false });
+  const undoMsg = makeMessage({ id: "n18m", type: "damage", speaker: { actor: "n18" }, flags: { [MODULE_ID]: { used: [openEntry()] } } });
+  await game.settings.set(MODULE_ID, "openHandEnabled", false);
+  check("Open Hand's undo is refused with Open Hand off (N18)", (await ask("openHandUndo", { messageId: "n18m", index: 0 })) === false && undoMsg.flags[MODULE_ID].used[0].refunded === false);
+  await game.settings.set(MODULE_ID, "openHandEnabled", true);
+  check("with it on the owner's undo goes through", (await ask("openHandUndo", { messageId: "n18m", index: 0 })) === true && undoMsg.flags[MODULE_ID].used[0].refunded === true);
+
+  // N24: an unlinked token with a twin in combat isn't in that combat itself
+  const { currentTurnKey } = await load("scripts/roll-mods/damage-bonus.js");
+  const twin = { actor: { uuid: "Scene.s.Token.t1.Actor.base" }, actorId: "base" };
+  const fightWithTwin = { id: "n24", started: true, round: 1, turn: 0, combatant: { id: "k" }, combatants: [twin] };
+  game.combats.push(fightWithTwin);
+  const outsider = { id: "base", uuid: "Scene.s.Token.t2.Actor.base", isToken: true };
+  const linked = { id: "base", uuid: "Actor.base", isToken: false };
+  check("an unlinked token whose twin fights counts as out of combat (N24)", currentTurnKey(outsider) === null);
+  check("a linked actor still matches its combatant by actor id", currentTurnKey(linked) === "n24.1.k");
+  game.combats.pop();
+
+  // N29: a player's browser reports a drop only when a feature could prompt
+  const dropper = makeActor("n29", "Zombie");
+  dropper.system.attributes.hp = { value: 0, max: 22 };
+  const savedUser = game.user;
+  game.user = player;
+  game.users.activeGM = null;
+  const before29 = notes.length;
+  Hooks.callAll("dnd5e.applyDamage", dropper, 5, { "crowleys-qol": { before: 5, temp: 0, types: [] } });
+  await tick();
+  check("a drop to 0 with no feature to prompt sends nothing and shows no 'no GM' warning (N29)", notes.length === before29, JSON.stringify(notes.slice(before29)));
+  makeItem(dropper, "undead-fortitude");
+  Hooks.callAll("dnd5e.applyDamage", dropper, 5, { "crowleys-qol": { before: 5, temp: 0, types: [] } });
+  await tick();
+  check("with Undead Fortitude it tries to report (N29)", notes.length === before29 + 1, JSON.stringify(notes.slice(before29)));
+  game.users.activeGM = savedGM;
+  game.user = savedUser;
+
+  // N28: an old prompt for a concentration spell ends with the concentration
+  const druid = makeActor("n28", "Druid");
+  druid.concentration = { items: new Set() };
+  const moon = { type: "spell", uuid: "Actor.n28.Item.moon", name: "Moonbeam", system: { properties: new Set(["concentration"]) } };
+  const rolled28 = [];
+  const moonActivity = { uuid: `${moon.uuid}.Activity.dmg`, type: "damage", actor: druid, item: moon, async rollDamage() { rolled28.push(1); return [1]; } };
+  docs.set(moonActivity.uuid, moonActivity);
+  const prompt28 = id => makeMessage({ id, author: gm, whisper: ["gm"], flags: { [MODULE_ID]: { turnPrompt: { key: "moonbeam", use: "damage", activity: moonActivity.uuid, targets: [], text: "Moonbeam prompt", done: false } } } });
+  const stale = prompt28("n28a");
+  const staleResult = await ask("turnPrompt", { messageId: "n28a" }, gm);
+  check("a prompt for a spell the caster no longer concentrates on does nothing and closes itself (N28)",
+    staleResult === false && !rolled28.length && stale.flags[MODULE_ID].turnPrompt.done === true && String(stale.content).includes(game.i18n.localize("CROWLEYS_QOL.TurnPrompts.Ended")), JSON.stringify(stale.content));
+  druid.concentration.items.add(moon);
+  prompt28("n28b");
+  const liveResult = await ask("turnPrompt", { messageId: "n28b" }, gm);
+  check("the same prompt runs while the caster still concentrates", liveResult === true && rolled28.length === 1, String(liveResult));
+
+  // N32: the menu has one id, and saving writes only what this window changed
+  const menuMod = await load("scripts/settings-menu.js");
+  check("the settings menu window has a fixed id (N32)", menus.get(`${MODULE_ID}.settingsMenu`).type.DEFAULT_OPTIONS.id === "crowleys-qol-settings");
+  await game.settings.set(MODULE_ID, "sneakAttackEnabled", true);
+  await game.settings.set(MODULE_ID, "bardicEnabled", true);
+  const windowState = { loaded: { sneakAttackEnabled: true, bardicEnabled: true } };
+  // Another window turned Sneak Attack off after this one opened
+  await game.settings.set(MODULE_ID, "sneakAttackEnabled", false);
+  await menuMod.saveForm.call(windowState, null, null, { object: { [`${MODULE_ID}.sneakAttackEnabled`]: true, [`${MODULE_ID}.bardicEnabled`]: false } });
+  check("saving doesn't put back a setting this window left untouched (N32)", store.get(`${MODULE_ID}.sneakAttackEnabled`) === false);
+  check("saving does write what this window changed", store.get(`${MODULE_ID}.bardicEnabled`) === false);
+  await game.settings.set(MODULE_ID, "sneakAttackEnabled", true);
+  await game.settings.set(MODULE_ID, "bardicEnabled", true);
+
+  // N31, migration: a stored list holding a removed choice no longer stops the batch
+  const migrate = await load("scripts/settings.js");
+  await game.settings.set(MODULE_ID, "markRulesAdded", false);
+  store.set(`${MODULE_ID}.conditionRules`, ["blinded", "removedLongAgo"]);
+  await migrate.migrateSettings();
+  const migrated = store.get(`${MODULE_ID}.conditionRules`);
+  check("migration drops a choice this version doesn't know and still ticks the batch (N31)", migrated.includes("faerieFire") && !migrated.includes("removedLongAgo") && store.get(`${MODULE_ID}.markRulesAdded`) === true, JSON.stringify(migrated));
+  store.set(`${MODULE_ID}.conditionRules`, [...ruleSet]);
+
+  // Reaction labels: Shield and Defensive Duelist redraw the other attacks against that creature
+  const target26 = makeActor("n26", "Wizard");
+  const redrawn = [];
+  ui.chat.updateMessage = message => redrawn.push(message.id);
+  makeMessage({ id: "n26a", type: "attack", system: { targets: [{ actor: target26.uuid }] } });
+  makeMessage({ id: "n26b", type: "attack", system: { targets: [{ actor: "Actor.someone-else" }] } });
+  messages.contents = [...messages.values()];
+  Hooks.callAll("createActiveEffect", flagged({ parent: target26, flags: { [MODULE_ID]: { defensiveDuelist: "x" } } }));
+  check("a Defensive Duelist effect redraws the attacks aimed at its creature, no others", redrawn.join() === "n26a", redrawn.join());
+  redrawn.length = 0;
+  Hooks.callAll("createActiveEffect", flagged({ parent: target26, flags: {} }));
+  check("an unrelated effect redraws nothing", !redrawn.length);
+  delete ui.chat.updateMessage;
+
+  // Topple's Prone is flagged to the attack, and Graze's hover hides a miss the player can't see
+  const toppler = makeActor("n19t", "Toppler");
+  toppler.system.abilities.str = { mod: 3 };
+  toppler.system.attributes.prof = 2;
+  const prey = makeActor("n19p", "Prey");
+  const preyToken = flagged({ documentName: "Token", id: "n19p", uuid: "Scene.n19.Token.p", name: "Prey", actor: prey, flags: {} });
+  docs.set(preyToken.uuid, preyToken);
+  const proneEffect = flagged({ id: "n19prone", statuses: new Set(["prone"]), flags: {}, async update(data) { for (const [k, v] of Object.entries(data)) setProperty(this, k, v); } });
+  prey.rollSavingThrow = async () => [{ total: 1 }];
+  prey.toggleStatusEffect = async () => proneEffect;
+  await game.settings.set(MODULE_ID, "masteryAutoSaves", true);
+  makeMessage({ id: "n19atk", type: "attack", author: player, speaker: { actor: "n19t" }, system: { mastery: "topple", ability: "str" } });
+  await ask("masteryTopple", { messageId: "n19atk", target: preyToken.uuid });
+  check("an automatic Topple flags the Prone it placed with its attack (N19)", proneEffect.flags[MODULE_ID]?.toppleFrom === "n19atk", JSON.stringify(proneEffect.flags));
+
+  const { graze } = await load("scripts/roll-mods/modifiers/weapon-masteries.js");
+  const grazeRoll = new D20Roll("1d20", {}, { target: 12 });
+  grazeRoll._total = 5;
+  const grazeAttack = makeMessage({ id: "n19g", type: "attack", author: player, speaker: { actor: "n19t" }, rolls: [grazeRoll], system: { mastery: "graze", ability: "str" } });
+  grazeAttack.getAssociatedItem = () => ({ type: "weapon", name: "Greatsword", uuid: "Item.gs", system: { type: { value: "martialM" }, properties: new Set() } });
+  const seen = graze.findSource(toppler, { message: grazeAttack, roll: grazeRoll })?.label ?? "";
+  check("Graze's hover says the attack missed when the user can see that", seen.includes("the attack missed") && !seen.includes("if the attack missed"), seen);
+  store.set("dnd5e.attackRollVisibility", "none");
+  Hooks.callAll("updateSetting", { key: "dnd5e.attackRollVisibility" });
+  game.user = player;
+  const hidden = graze.findSource(toppler, { message: grazeAttack, roll: grazeRoll })?.label ?? "";
+  game.user = savedUser;
+  store.delete("dnd5e.attackRollVisibility");
+  Hooks.callAll("updateSetting", { key: "dnd5e.attackRollVisibility" });
+  check("with the result hidden, the hover only says 'if the attack missed'", hidden.includes("if the attack missed") && !/: the attack missed/.test(hidden), hidden);
 }
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));

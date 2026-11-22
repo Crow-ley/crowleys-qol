@@ -14,6 +14,7 @@ export const strokeOfLuck = {
   id: "strokeOfLuck",
   rules: ["modern"],
   oncePerRoll: true,
+  againAfterRefund: true,
   enabled: () => setting("strokeOfLuckEnabled"),
 
   findSource(actor, { message, roll }) {

@@ -137,12 +137,21 @@ export const ADDED_CHOICES = [
   { flag: "turnPromptsAdded", setting: "turnPrompts", keys: ADDED_TURN_PROMPTS }
 ];
 
+/** The keys a multi-select setting accepts, or null when they can't be read. */
+function choiceKeys(setting) {
+  let choices = game.settings.settings?.get(`${MODULE_ID}.${setting}`)?.type?.element?.choices;
+  if (typeof choices === "function") choices = choices();
+  return choices ? new Set(Object.keys(choices)) : null;
+}
+
 /** Run on "ready" by the active GM. Each batch's flag stops a repeat, so a later untick sticks. */
 export async function migrateSettings() {
   if (!game.users.activeGM?.isSelf) return;
   for (const { flag, setting, keys } of ADDED_CHOICES) {
     if (game.settings.get(MODULE_ID, flag)) continue;
-    const saved = new Set(game.settings.get(MODULE_ID, setting) ?? []);
+    // A choice a later version removed would make the save throw, so only known ones are kept
+    const allowed = choiceKeys(setting);
+    const saved = new Set([...(game.settings.get(MODULE_ID, setting) ?? [])].filter(key => !allowed || allowed.has(key)));
     const missing = keys.filter(key => !saved.has(key));
     if (missing.length) {
       for (const key of missing) saved.add(key);

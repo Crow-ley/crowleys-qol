@@ -725,9 +725,9 @@ export function wrapForcedRolls(rolls) {
     const evaluate = roll.evaluate;
     roll.evaluate = async function(...args) {
       const result = await evaluate.apply(this, args);
-      if (fail) forceFail(this);
+      // Careful Spell and Sculpt Spells win over an automatic failure, so the failure is skipped
+      if (fail && !succeed) forceFail(this);
       if (crit) recheckForcedCrit(this);
-      // After forceFail, so Careful Spell and Sculpt Spells win over an automatic failure
       if (succeed) forceSucceed(this);
       return result;
     };
@@ -893,7 +893,9 @@ function chipText(reason, { card = false } = {}) {
     case "courage": return text("Courage", { feature, paladin });
     case "immune": return text("CourageImmune", { feature, paladin });
     case "mastery": return game.i18n.localize(CONFIG.DND5E.weaponMasteries?.[reason.key]?.label ?? reason.key);
-    case "range": return game.i18n.localize(`${I18N}.Advantage.${reason.out ? "OutOfRange" : "LongRange"}`);
+    case "range":
+      if (reason.distant) return feature;
+      return game.i18n.localize(`${I18N}.Advantage.${reason.out ? "OutOfRange" : "LongRange"}`);
     case "foe": return text("NearbyFoe", { foe: reason.foe ?? "" });
     case "pack": return game.i18n.localize(`${I18N}.Advantage.PackTactics`);
     case "feat": return game.i18n.localize(`${I18N}.Advantage.Sharpshooter`);

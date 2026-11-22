@@ -261,9 +261,10 @@ function rerollOptions(original, advantage) {
   delete options.rsreforgedCriticalBase;
   dropAlternates(options);
   if (advantage) {
-    // Advantage on the new roll cancels the original's Disadvantage, like dnd5e's own rule
+    // Advantage on the new roll cancels any Disadvantage the save had, even when it already cancelled an Advantage
     const { ADV_MODE } = CONFIG.Dice.D20Roll;
-    options.advantageMode = options.advantageMode === ADV_MODE.DISADVANTAGE ? ADV_MODE.NORMAL : ADV_MODE.ADVANTAGE;
+    const disadvantaged = options.advantageMode === ADV_MODE.DISADVANTAGE || options.disadvantage === true;
+    options.advantageMode = disadvantaged ? ADV_MODE.NORMAL : ADV_MODE.ADVANTAGE;
   }
   return options;
 }

@@ -240,7 +240,7 @@ async function applyOutcome(technique, activity, token, message) {
 
 /** The monk's undo: move the target back or take Addled off. The damage stays. */
 registerSocketHandler("openHandUndo", async ({ messageId, index }, user) => {
-  const found = ownSpeaker(messageId, user);
+  const found = on() ? ownSpeaker(messageId, user) : null;
   if (!found) return false;
   const { message } = found;
   const entry = getUsedEntries(message)[index];

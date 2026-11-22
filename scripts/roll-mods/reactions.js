@@ -1,7 +1,9 @@
 import { MODULE_ID, I18N } from "../constants.js";
 import { askGM, registerSocketHandler, visibleTo } from "../socket.js";
-import { USED, getRolls, getUsedEntries, isD20, isDamage, rollTarget, rollsUpdate, rulesVersion, updateRollMessage, withRollLock } from "./rolls.js";
+import { USED, isAttackMessage, getRolls, getUsedEntries, isD20, isDamage, rollTarget, rollsUpdate, rulesVersion, updateRollMessage, withRollLock } from "./rolls.js";
 import { speakerToken, gapIn, tokenDocument } from "./distance.js";
+import { sourceItem } from "./marks.js";
+import { chatLog, guard } from "../util.js";
 
 // Reactions on someone else's roll (How and Why 7o). The fields are in CLAUDE.md.
 
@@ -17,6 +19,21 @@ export function registerReaction(reaction) {
 
 export function getReaction(id) {
   return REACTIONS.get(id);
+}
+
+/** Shield and Defensive Duelist change what an earlier attack's button says, so the attacks against that creature are redrawn. */
+function redrawAttacksAgainst(effect) {
+  const actor = effect?.parent;
+  if (actor?.documentName !== "Actor") return;
+  if (!effect.getFlag?.(MODULE_ID, "defensiveDuelist") && sourceItem(effect)?.system?.identifier !== "shield") return;
+  for (const message of chatLog().slice(-30)) {
+    if (isAttackMessage(message) && message.system?.targets?.some(target => target.actor === actor.uuid)) ui.chat?.updateMessage(message);
+  }
+}
+
+/** Called from main.js during "init". */
+export function initReactions() {
+  for (const name of ["createActiveEffect", "deleteActiveEffect"]) Hooks.on(name, guard("redraw attacks", redrawAttacksAgainst));
 }
 
 /** Is this reaction on for this world's rules and settings? */

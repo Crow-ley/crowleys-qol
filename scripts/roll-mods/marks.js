@@ -51,9 +51,8 @@ export const STUNNING_RULES = ["stunningStrike"];
 export const CRITICAL_RULES = ["crusher", "slasher"];
 export const MANEUVER_RULES = ["distractingStrike", "goadingAttack"];
 export const MOCKERY_RULES = ["viciousMockery"];
-export const MARK_RULES = MARKS.map(mark => mark.key).filter(key => ![
-  ...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES, ...CRITICAL_RULES, ...MANEUVER_RULES, ...MOCKERY_RULES
-].includes(key));
+// The 0.9.8 batch, listed by hand. A new MARKS row needs its own list above (smoke.mjs checks every key is in one).
+export const MARK_RULES = ["faerieFire", "guidingBolt", "shiningSmite", "blur", "protectionEvilGood", "heatMetal"];
 
 /** Does the next attack use this mark up? Protection lasts a round in 2024 and one attack in 2014. */
 function usedUpBy(mark) {
@@ -239,7 +238,7 @@ async function onGMMarkUsed(data) {
 
 /** Faerie Fire: outlined creatures become immune to Invisible, so dnd5e drops the status and the token shows. */
 function onPreCreateEffect(effect) {
-  if (markOf(effect)?.key !== "faerieFire") return;
+  if (markOf(effect)?.key !== "faerieFire" || !ruleOn("faerieFire")) return;
   const changes = effect.system?.changes ?? [];
   if (changes.some(c => c.key === "system.traits.ci.value" && c.value === "invisible")) return;
   effect.updateSource({ "system.changes": [...changes, { key: "system.traits.ci.value", type: "add", value: "invisible" }] });

@@ -389,6 +389,14 @@ registerSocketHandler("turnPrompt", async ({ messageId, targets }, user) => {
   const activity = typeof data.activity === "string" ? await fromUuid(data.activity) : null;
   const caster = activity?.actor;
   if (!caster || !mayPress(user, caster, note)) return false;
+  // An old prompt for a concentration spell dies with the concentration
+  if (!stillHeld(caster, activity.item)) {
+    await note.update({
+      content: `<p>${escape(data.text)}</p><p><em>${escape(game.i18n.localize(`${I18N}.TurnPrompts.Ended`))}</em></p>`,
+      [`flags.${MODULE_ID}.turnPrompt.done`]: true
+    });
+    return false;
+  }
 
   return runOnce(note, async () => {
     const pressed = targetUuids(data).length ? [] : await pressedTargets(targets, user);
@@ -401,6 +409,12 @@ registerSocketHandler("turnPrompt", async ({ messageId, targets }, user) => {
     return true;
   });
 });
+
+/** A concentration spell must still be the caster's concentration. Other items always count. */
+function stillHeld(caster, item) {
+  if (item?.type !== "spell" || !item.system?.properties?.has?.("concentration")) return true;
+  return [...(caster.concentration?.items ?? [])].some(held => held === item || held.uuid === item.uuid);
+}
 
 /** Tokens the presser targeted, when each is on a scene. A player's hidden ones are dropped. */
 async function pressedTargets(uuids, user) {

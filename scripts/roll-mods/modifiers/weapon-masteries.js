@@ -158,16 +158,18 @@ export const graze = {
     const weapon = weaponOf(message);
     if (!weapon) return null;
     const { key, mod } = attackAbility(actor, message);
+    // Hover text says "the attack missed" only when this user can see that it did
+    const If = resultKnown() && attackResult(roll) === "miss" ? "" : "If";
     if (mod < 1) {
       const ability = CONFIG.DND5E.abilities?.[key]?.label;
-      return sourceFor("graze", weapon, game.i18n.format(`${I18N}.Masteries.Graze.NoDamage`, {
+      return sourceFor("graze", weapon, game.i18n.format(`${I18N}.Masteries.Graze.NoDamage${If}`, {
         name: masteryName("graze"),
         ability: ability ? game.i18n.localize(ability) : key ?? "",
         mod: mod >= 0 ? `+${mod}` : String(mod)
       }), { passive: true });
     }
     const type = damageTypeOf(message, weapon);
-    return sourceFor("graze", weapon, game.i18n.format(`${I18N}.Masteries.Graze.Use`, {
+    return sourceFor("graze", weapon, game.i18n.format(`${I18N}.Masteries.Graze.Use${If}`, {
       name: masteryName("graze"), damage: mod, type: damageTypeLabel(type)
     }), { uses: mod });
   },
@@ -448,8 +450,9 @@ export const nick = {
     const weapon = weaponOf(message);
     if (!weapon) return null;
     const name = masteryName("nick");
+    // Not under an attack already made off-hand, which is the extra attack itself
     const free = weapon.system.properties?.has("lgt") && !message.getFlag(MODULE_ID, "nick")
-      && !usedThisTurn(actor, "nickTurn") && nickWeapons(actor, weapon).length;
+      && !String(message.system?.mode ?? "").includes("offhand") && !usedThisTurn(actor, "nickTurn") && nickWeapons(actor, weapon).length;
     if (!free) {
       return sourceFor("nick", weapon, game.i18n.format(`${I18N}.Masteries.Nick.Info`, { name }), { passive: true });
     }
@@ -567,7 +570,11 @@ masteryHandler("topple", async ({ message, actor, target, missed }) => {
   const roll = rolls?.[0];
   if (!roll) return false;
   const prone = roll.total < dc && !target.actor.statuses?.has("prone");
-  if (prone) await target.actor.toggleStatusEffect("prone", { active: true });
+  if (prone) {
+    const effect = await target.actor.toggleStatusEffect("prone", { active: true });
+    // Flagged, so the undo takes off only this Prone
+    await effect?.update?.({ [`flags.${MODULE_ID}.toppleFrom`]: message.id });
+  }
   // Nothing to undo when the save succeeded or it was already Prone
   if (missed) await noteForGM(message, "topple", prone ? { kind: "topple", token: target.uuid } : null);
 });
@@ -598,7 +605,7 @@ for (const key of ["slow", "sap", "vex"]) {
       each.getFlag(MODULE_ID, "mastery") === key && (!vexed || each.getFlag(MODULE_ID, "target") === target.uuid));
     if (!effect) return false;
     // The GM gets an Undo for every use, hit or miss (the owner's choice)
-    const undo = { kind: "effect", holder: vexed ? actor.uuid : target.uuid, effect: effect.id, previous };
+    const undo = { kind: "effect", holder: vexed ? actor.uuid : target.uuid, effect: effect.id, previous, source: actor.uuid };
     await noteForGM(message, key, undo, { applied: !missed, target: target.name });
   });
 }
@@ -661,7 +668,9 @@ export async function pushToken(attacker, target, wanted) {
     direction.x /= longer;
     direction.y /= longer;
   }
-  const from0 = { x: target.x, y: target.y };
+  // The saved position, since target.x and y are animated mid-slide
+  const saved = target._source ?? target;
+  const from0 = { x: saved.x, y: saved.y };
   for (let spaces = wanted; spaces >= 1; spaces--) {
     const pixels = spaces * grid.size;
     const end = { x: start.x + direction.x * pixels, y: start.y + direction.y * pixels };
@@ -671,6 +680,8 @@ export async function pushToken(attacker, target, wanted) {
     let position = { x: end.x - (target.width * grid.size) / 2, y: end.y - (target.height * grid.size) / 2 };
     if (!grid.isGridless) position = target.getSnappedPosition?.(position) ?? position;
     const to = { x: Math.round(position.x), y: Math.round(position.y) };
+    // Never end on top of another creature
+    if (occupied(target, to)) continue;
     // "displace" is Foundry's forced movement: it doesn't use the target's own movement
     await target.update({
       x: to.x, y: to.y, action: "displace",
@@ -679,6 +690,20 @@ export async function pushToken(attacker, target, wanted) {
     return { spaces, from: from0 };
   }
   return { spaces: 0, from: from0 };
+}
+
+/** Does another token (not a dead one) stand where `target` would land at `to`? */
+function occupied(target, to) {
+  const size = target.parent.grid.size;
+  const mine = { w: target.width * size, h: target.height * size };
+  return target.parent.tokens.some(other => {
+    if (other === target || other.actor?.statuses?.has("dead")) return false;
+    const at = other._source ?? other;
+    const w = other.width * size;
+    const h = other.height * size;
+    // Overlap by more than a pixel on both axes
+    return to.x < at.x + w - 1 && to.x + mine.w > at.x + 1 && to.y < at.y + h - 1 && to.y + mine.h > at.y + 1;
+  });
 }
 
 /** `from` must match the spot pushToken() saved, since a used entry is player-editable. */
@@ -784,13 +809,16 @@ async function undoMastery(undo, { trusted = false } = {}) {
       const actor = doc?.documentName === "Actor" ? doc : doc?.actor;
       const effect = actor?.effects.get(undo.effect);
       if (!effect) break;
+      // Another attacker's hit restarted this effect since, so it is theirs now
+      if (undo.source && effect.getFlag?.(MODULE_ID, "source") !== undo.source) break;
       if (undo.previous) await effect.update(undo.previous);
       else await effect.delete();
       break;
     }
     case "topple": {
       const token = await fromUuid(undo.token);
-      await token?.actor?.toggleStatusEffect("prone", { active: false });
+      const ids = (token?.actor?.effects ?? []).filter(effect => effect.getFlag?.(MODULE_ID, "toppleFrom") === undo.attack).map(effect => effect.id);
+      if (ids.length) await token.actor.deleteEmbeddedDocuments("ActiveEffect", ids);
       break;
     }
     case "graze":

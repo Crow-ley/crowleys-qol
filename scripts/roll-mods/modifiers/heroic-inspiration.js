@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting } from "../../util.js";
+import { setting, escape } from "../../util.js";
 import { rerollD20, isSettledD20, isD20, getRolls, getUsedEntries, rulesVersion } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, visibleTo } from "../../socket.js";
 
@@ -44,13 +44,14 @@ export const heroicInspiration = {
       return;
     }
     if (message.canUserModify(game.user, "update")) return reroll(message, rollIndex, actor);
-    if (!await askGM("heroicInspiration", { messageId: message.id, rollIndex })) {
+    // askGM already warns when no GM is connected
+    if (!await askGM("heroicInspiration", { messageId: message.id, rollIndex }) && game.users.activeGM) {
       ui.notifications.warn(game.i18n.localize(`${I18N}.HeroicInspiration.Refused`));
     }
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.HeroicInspiration.Used`, { name: entry.name, previous: entry.previous, result: entry.result });
+    return game.i18n.format(`${I18N}.HeroicInspiration.Used`, { name: escape(entry.name), previous: entry.previous, result: entry.result });
   }
 };
 

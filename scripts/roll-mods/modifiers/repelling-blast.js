@@ -81,8 +81,21 @@ export const repellingBlast = {
 /*  GM side                                     */
 /* -------------------------------------------- */
 
+// Requests being carried out, so two at once can't push twice before the entry is saved
+const busy = new Set();
+
 /** Push the target for the warlock's owner: a saved target, Large or smaller. */
-registerSocketHandler("repellingBlast", async ({ messageId, target, distance }, user) => {
+registerSocketHandler("repellingBlast", async (data, user) => {
+  if (busy.has(data?.messageId)) return false;
+  busy.add(data?.messageId);
+  try {
+    return await pushFor(data, user);
+  } finally {
+    busy.delete(data?.messageId);
+  }
+});
+
+async function pushFor({ messageId, target, distance }, user) {
   const found = on() ? ownSpeaker(messageId, user) : null;
   if (!found) return false;
   const { message, actor } = found;
@@ -107,7 +120,7 @@ registerSocketHandler("repellingBlast", async ({ messageId, target, distance }, 
     pushed: { token: token.uuid, from: pushed.from, spaces: pushed.spaces },
     refundable: pushed.spaces > 0
   });
-});
+}
 
 /** The player's undo: put the target back where it was. */
 registerSocketHandler("repellingUndo", async ({ messageId, index }, user) => {

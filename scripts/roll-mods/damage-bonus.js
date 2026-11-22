@@ -91,7 +91,8 @@ export function sizeAbove(actor, size) {
 /** A melee weapon hit: a simpleM or martialM weapon or Unarmed Strike, not thrown. */
 export function isMeleeWeaponHit(message) {
   const weapon = weaponOf(message);
-  if (!weapon) return false;
+  // Graze's card is a damage message of the weapon too, but it isn't a hit
+  if (!weapon || message.getFlag?.(MODULE_ID, "mastery") === "graze") return false;
   const mode = attackFor(message)?.message?.system?.mode ?? "";
   if (mode === "ranged" || mode.startsWith("thrown")) return false;
   const type = weapon.system.type?.value ?? "";
@@ -138,7 +139,7 @@ export function hasEffectFrom(target, status, actor, item) {
 /** The started combat this actor fights in, or undefined. One left running for others doesn't count. */
 function combatOf(actor) {
   return game.combats?.find(c => c.started && c.combatants?.some(combatant =>
-    combatant.actor === actor || combatant.actor?.uuid === actor.uuid || combatant.actorId === actor.id));
+    combatant.actor === actor || combatant.actor?.uuid === actor.uuid || (!actor.isToken && combatant.actorId === actor.id)));
 }
 
 /** Outside combat always. In combat, only on the actor's own turn, or its initiative group's (0.11.0). */

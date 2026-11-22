@@ -213,7 +213,8 @@ function findButtons(message, roll, rollIndex, rollType, used, actor, viaGM = fa
     if (viaGM && !modifier.viaGM) continue;
     if (modifier.rules && !modifier.rules.includes(rules)) continue;
     if (modifier.enabled && !modifier.enabled()) continue;
-    if (modifier.oncePerRoll && used.some(entry => entry.id === modifier.id)) continue;
+    // againAfterRefund: a refund that restores the roll (Stroke of Luck, Guarded Mind) frees the button
+    if (modifier.oncePerRoll && used.some(entry => entry.id === modifier.id && !(modifier.againAfterRefund && entry.refunded))) continue;
 
     let source = null;
     try {

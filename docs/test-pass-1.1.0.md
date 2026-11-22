@@ -4,7 +4,7 @@ Reviewed on 2026-11-21 against the repo at commit 2caa2d6 (1.1.0 and its review 
 
 The review read every script by area and traced each finding through the module code, dnd5e 6 (`systems/dnd5e/dnd5e.mjs`), Foundry core and RSR. Nothing here was run in Foundry. Findings marked **(re-read)** were checked a second time against the source while this file was written. The bracketed ids (CORE, ADV, MAS, DMG, REA, CLS, TRN, SET) point to the full reports in the side-session notes folder `review-1.1.0`, outside the repo.
 
-**Status (2026-11-21):** B1 to B21 are fixed as part of 1.1.0 (How and Why 7zza; the owner keeps the version at 1.1.0 until release). R2 to R15 are fixed too (How and Why 7zzb), R5 and R10 as the owner chose: buttons show on every roll while results are hidden, and Hunter's Prey asks for Colossus Slayer or Horde Breaker when added and after each rest. Shield now casts in one click with an undo. R1 is accepted (reason under R1). R0 is set by the owner when uploading. The nits are still open. Nothing is checked in Foundry yet. The checklist below says "Now:" for the old behaviour; after 1.1.0 each of those lines should show the expected result instead. The section "1.1.0 risk fixes and Shield" at the end adds lines for the newer fixes.
+**Status (2026-11-21):** B1 to B21 are fixed as part of 1.1.0 (How and Why 7zza; the owner keeps the version at 1.1.0 until release). R2 to R15 are fixed too (How and Why 7zzb), R5 and R10 as the owner chose: buttons show on every roll while results are hidden, and Hunter's Prey asks for Colossus Slayer or Horde Breaker when added and after each rest. Shield now casts in one click with an undo. R1 is accepted (reason under R1). R0 is set by the owner when uploading. The nits N1 to N32 and N34 are fixed or explained too (How and Why 7zzc), as are the three small findings from the Foundry run; N33 and N35 are the owner's release prep. Nothing is checked in Foundry yet. The checklist below says "Now:" for the old behaviour; after 1.1.0 each of those lines should show the expected result instead. The section "1.1.0 risk fixes and Shield" at the end adds lines for the newer fixes.
 
 Severity: **bug** is wrong behaviour players will hit, **risk** is a plausible failure, a hole a player could use, or a dependency nobody has confirmed, **nit** is minor.
 
@@ -132,41 +132,41 @@ Clicking Attack twice on one plain dnd5e card (Extra Attack), a Flurry with a hi
 
 ## Nits
 
-- **N1** `initiative-groups.js:94-123`: with Initiative Groups turned off mid-combat, members still share rerolls and still sort together while skipping stops. [SET-7]
-- **N2** `advantage.js:697-737`: a Paralyzed creature picked for Careful or Sculpt shows the DC as its total, keeps the auto-fail chip, and Careful's hover says it rolled DC - 1. [ADV-4]
-- **N3** `advantage.js:833, 846`: after Distant Spell the card chip still says "Out of range"; the reason keeps `who: "range"`. [ADV-5]
-- **N4** `marks.js:238-243`: with Faerie Fire unticked, its effect still grants Invisible immunity (no `ruleOn` check, unlike Blur). [ADV-6]
-- **N5** `rolls.js:185-189`: Countercharm's reroll gets Advantage on a save that had both Advantage and Disadvantage; by the rules they still cancel. [REA-5]
-- **N6** `engine.js:216`: `oncePerRoll` counts refunded entries, so Stroke of Luck or Guarded Mind never returns after a refund. [REA-9]
-- **N7** `countercharm.js:43-48`: the GM side doesn't refuse an automatically failed save; `heroicInspiration` does. [REA-10]
-- **N8** `heroic-inspiration.js:47-49`: with no GM online the player gets two warnings, "no GM" then "Refused". [REA-6]
-- **N9** `heroic-inspiration.js:53`: the only `usedTooltip` that doesn't escape `entry.name` (Foundry's `cleanHTML()` limits it to markup). [CORE-5]
-- **N10** `mage-slayer.js:84-102`: the Concentration Breaker note is written before the damage update; a cancelled update lets the next prompt within 10 seconds take the Disadvantage. [REA-11]
-- **N11** `precision-attack.js:14-27`: with no known AC, Precision Attack is still offered after a maneuver was used on the damage. [CLS-4]
-- **N12** `maneuvers.js:374-382`: Sweeping's damage card follows the GM's chat mode, so a private GM roll hides it from the player. [CLS-9]
-- **N13** `maneuvers.js:212-218`: Sweeping compares scene units with 5 and 10, wrong on metric scenes. [CLS-10]
-- **N14** `maneuvers.js:59-61, 96-99`: Relentless is unlimited outside a started combat. [CLS-11]
-- **N15** `maneuvers.js:475-488`: Ambush skips a combatant in an initiative group, since the averaged value doesn't match the roll. [CLS-12]
-- **N16** `maneuvers.js:167-176`: a refused Sweeping leaves a maneuver entry, so `oncePerRoll` hides the picker for that hit. [CLS-13]
-- **N17** `spared.js:77-82`: Careful and Sculpt zero damage only after a recorded successful save; damage applied before the save is full. [CLS-14]
-- **N18** `open-hand.js:226-240`: `openHandUndo` doesn't check the Open Hand setting. [CLS-15]
-- **N19** `weapon-masteries.js:587-597, 761-768`: two Slows on one creature share an effect, so the first undo removes both; Topple's undo removes any Prone. [MAS-8]
-- **N20** `weapon-masteries.js:187-203`: the Graze damage card offers Divine Smite and Eldritch Smite when the attack had no single target. [MAS-9]
-- **N21** `weapon-masteries.js:447`: Nick is offered under an attack already made in off-hand mode. [MAS-10]
-- **N22** `repelling-blast.js:83-108`: no busy lock, so two requests at once push twice. [MAS-11]
-- **N23** `weapon-masteries.js:644`: `pushToken()` saves `from` from the animated position instead of `_source`. [MAS-13]
-- **N24** `damage-bonus.js:121-124`: `combatOf()` matches unlinked tokens by base actor id, so an out-of-combat twin counts as in combat. [MAS-14]
-- **N25** `great-weapon-master.js:93, 102-106`: Heavy Weapon Mastery is offered on Hew's own attack; the `hew` flag is set but never read. [DMG-9]
-- **N26** `great-weapon-master.js:63`: Hew reads the damage roll's crit flag only, so it misses a crit attack with damage rolled Normal, or a Stroke of Luck 20. [DMG-10]
-- **N27** `initiative-groups.js:82`: the dnd5e Dex tiebreaker setting is cached and never refreshed. [TRN-10]
-- **N28** `turn-prompts.js:374-403`: an old prompt still posts its card after concentration ended or the target left. [TRN-11]
-- **N29** `damage-prompts.js:67-68`: the player's browser sends `dropReport` for every drop to 0, even with no relevant feature. [TRN-12]
-- **N30** `initiative-groups.js:143-150`: a group ending the round raises it through `combatTurn`, so `combatRound` listeners never see it. [TRN-13]
-- **N31** `settings-menu.js:189-195`, `settings.js:141-152`: one unknown choice in an imported list skips the whole list (a 1.1.0 export into 1.0.5 drops Condition Rules and Turn Prompts). [SET-3]
-- **N32** `settings-menu.js:32-43, 97-109, 219`: the menu can open twice, and saving an unchanged window reverts changes saved from the other. [SET-4]
-- **N33** `README.md:359`: Nick still called "a reminder"; concentration regions has no section; `CHANGELOG.md` stops at 1.0.2. [SET-5]
-- **N34** `marks.js:54-56`: a future mark row added without its own rules list joins the 0.9.8 batch and is never ticked in older worlds. [SET-6]
-- **N35** `.github/workflows/release.yml`: only runs on GitHub Releases, names the zip `module.zip`, never updates `download`. Built zips in the repo root are untracked and not in `.gitignore`. [SET-2]
+- **N1** `initiative-groups.js:94-123`: with Initiative Groups turned off mid-combat, members still share rerolls and still sort together while skipping stops. [SET-7] **Fixed: `shareRoll()` and the sort wrapper check `on()`.**
+- **N2** `advantage.js:697-737`: a Paralyzed creature picked for Careful or Sculpt shows the DC as its total, keeps the auto-fail chip, and Careful's hover says it rolled DC - 1. [ADV-4] **Fixed: the auto-fail is skipped when a Careful or Sculpt reason is on.**
+- **N3** `advantage.js:833, 846`: after Distant Spell the card chip still says "Out of range"; the reason keeps `who: "range"`. [ADV-5] **Fixed: the range chip shows the feature's name when `distant`.**
+- **N4** `marks.js:238-243`: with Faerie Fire unticked, its effect still grants Invisible immunity (no `ruleOn` check, unlike Blur). [ADV-6] **Fixed: `ruleOn("faerieFire")` in the hook.**
+- **N5** `rolls.js:185-189`: Countercharm's reroll gets Advantage on a save that had both Advantage and Disadvantage; by the rules they still cancel. [REA-5] **Fixed: `rerollOptions()` also reads `options.disadvantage`.**
+- **N6** `engine.js:216`: `oncePerRoll` counts refunded entries, so Stroke of Luck or Guarded Mind never returns after a refund. [REA-9] **Fixed: modifier field `againAfterRefund`, set on Stroke of Luck, Guarded Mind and the Maneuver picker (Peerless Skill and Tactical Mind keep their added die after a refund, so they stay hidden).**
+- **N7** `countercharm.js:43-48`: the GM side doesn't refuse an automatically failed save; `heroicInspiration` does. [REA-10] **Fixed: `apply()` refuses `autoFail.forced`.**
+- **N8** `heroic-inspiration.js:47-49`: with no GM online the player gets two warnings, "no GM" then "Refused". [REA-6] **Fixed: the Refused warning only shows when a GM exists.**
+- **N9** `heroic-inspiration.js:53`: the only `usedTooltip` that doesn't escape `entry.name` (Foundry's `cleanHTML()` limits it to markup). [CORE-5] **Fixed: the name is escaped.**
+- **N10** `mage-slayer.js:84-102`: the Concentration Breaker note is written before the damage update; a cancelled update lets the next prompt within 10 seconds take the Disadvantage. [REA-11] **Fixed: a `dnd5e.applyDamage` listener deletes the note once the update and its prompt are done.**
+- **N11** `precision-attack.js:14-27`: with no known AC, Precision Attack is still offered after a maneuver was used on the damage. [CLS-4] **Fixed: `maneuverOnDamageOf()` hides Precision Attack when the AC is unknown and the damage carries a maneuver.**
+- **N12** `maneuvers.js:374-382`: Sweeping's damage card follows the GM's chat mode, so a private GM roll hides it from the player. [CLS-9] **Fixed: Sweeping's card is created with the attack's whisper and blind, not through `toMessage()`.**
+- **N13** `maneuvers.js:212-218`: Sweeping compares scene units with 5 and 10, wrong on metric scenes. [CLS-10] **Fixed: `withinFeet()` converts scene units.**
+- **N14** `maneuvers.js:59-61, 96-99`: Relentless is unlimited outside a started combat. [CLS-11] **Not fixed, on purpose: outside a started combat the module tracks no turns, so every once-per-turn feature behaves the same way. Giving Relentless its own rule outside combat would be a new rule for one feature. Say if you want it.**
+- **N15** `maneuvers.js:475-488`: Ambush skips a combatant in an initiative group, since the averaged value doesn't match the roll. [CLS-12] **Fixed as a warning: Ambush says the tracker's initiative was left alone when it doesn't match the roll. Raising a group's averaged value has no clear rule, so nothing more was built.**
+- **N16** `maneuvers.js:167-176`: a refused Sweeping leaves a maneuver entry, so `oncePerRoll` hides the picker for that hit. [CLS-13] **Fixed: a refused entry is marked `refunded` and the picker has `againAfterRefund`.**
+- **N17** `spared.js:77-82`: Careful and Sculpt zero damage only after a recorded successful save; damage applied before the save is full. [CLS-14] **Not fixed, on purpose: damage applied before the save is rolled has no outcome to read, and treating every named creature as a success at that moment would also spare creatures whose save was never meant to be forced, with no way to tell the two apart in `dnd5e.preCalculateDamage`. The table fix is to roll the saves first, which the card's save tray already does. Say if you want a guess built anyway.**
+- **N18** `open-hand.js:226-240`: `openHandUndo` doesn't check the Open Hand setting. [CLS-15] **Fixed: `openHandUndo` goes through `on()`.**
+- **N19** `weapon-masteries.js:587-597, 761-768`: two Slows on one creature share an effect, so the first undo removes both; Topple's undo removes any Prone. [MAS-8] **Fixed: the Slow, Sap and Vex undo carries the attacker and leaves another attacker's restart alone, and an automatic Topple flags its Prone and the undo removes only that. A Topple done by the card button places no Prone through us, so it has nothing to undo.**
+- **N20** `weapon-masteries.js:187-203`: the Graze damage card offers Divine Smite and Eldritch Smite when the attack had no single target. [MAS-9] **Fixed: `isMeleeWeaponHit()` refuses the Graze card, which also keeps Hew and the maneuvers off it.**
+- **N21** `weapon-masteries.js:447`: Nick is offered under an attack already made in off-hand mode. [MAS-10] **Fixed: Nick is the reminder under an off-hand attack.**
+- **N22** `repelling-blast.js:83-108`: no busy lock, so two requests at once push twice. [MAS-11] **Fixed: busy set per message.**
+- **N23** `weapon-masteries.js:644`: `pushToken()` saves `from` from the animated position instead of `_source`. [MAS-13] **Fixed: `from` comes from `_source`.**
+- **N24** `damage-bonus.js:121-124`: `combatOf()` matches unlinked tokens by base actor id, so an out-of-combat twin counts as in combat. [MAS-14] **Fixed: the base-id match only applies to actors that aren't tokens.**
+- **N25** `great-weapon-master.js:93, 102-106`: Heavy Weapon Mastery is offered on Hew's own attack; the `hew` flag is set but never read. [DMG-9] **Already fixed with the B-series (`heavyHit()` reads the usage card's `hew` flag).**
+- **N26** `great-weapon-master.js:63`: Hew reads the damage roll's crit flag only, so it misses a crit attack with damage rolled Normal, or a Stroke of Luck 20. [DMG-10] **Already fixed with the B-series (the check reads the attack roll's `isCritical`, which covers a crit attack with Normal damage and a Stroke of Luck 20).**
+- **N27** `initiative-groups.js:82`: the dnd5e Dex tiebreaker setting is cached and never refreshed. [TRN-10] **Fixed: `averaged()` reads dnd5e's setting live.**
+- **N28** `turn-prompts.js:374-403`: an old prompt still posts its card after concentration ended or the target left. [TRN-11] **Fixed: `stillHeld()` closes a prompt whose concentration spell ended.**
+- **N29** `damage-prompts.js:67-68`: the player's browser sends `dropReport` for every drop to 0, even with no relevant feature. [TRN-12] **Fixed: the player's browser reports only when `dropFeatures()` finds a feature.**
+- **N30** `initiative-groups.js:143-150`: a group ending the round raises it through `combatTurn`, so `combatRound` listeners never see it. [TRN-13] **Fixed: `skipGroup()` fires `combatRound` itself when it raises the round.**
+- **N31** `settings-menu.js:189-195`, `settings.js:141-152`: one unknown choice in an imported list skips the whole list (a 1.1.0 export into 1.0.5 drops Condition Rules and Turn Prompts). [SET-3] **Fixed: a list keeps its known choices, each dropped one is named, and the migration filters removed choices first.**
+- **N32** `settings-menu.js:32-43, 97-109, 219`: the menu can open twice, and saving an unchanged window reverts changes saved from the other. [SET-4] **Fixed: fixed window id and saves compared against the values the window was drawn with. The import's `this.render()` still discards unsaved edits, as before.**
+- **N33** `README.md:359`: Nick still called "a reminder"; concentration regions has no section; `CHANGELOG.md` stops at 1.0.2. [SET-5] **Left for the owner (release prep).**
+- **N34** `marks.js:54-56`: a future mark row added without its own rules list joins the 0.9.8 batch and is never ticked in older worlds. [SET-6] **Fixed: `MARK_RULES` is a literal list and a smoke check requires every row in one batch.**
+- **N35** `.github/workflows/release.yml`: only runs on GitHub Releases, names the zip `module.zip`, never updates `download`. Built zips in the repo root are untracked and not in `.gitignore`. [SET-2] **Left for the owner (release prep).**
 
 ## Checked and found correct
 
@@ -360,6 +360,26 @@ Run as GM and as a player, on a plain dnd5e card and an RSR quick-rolled card, u
 - [ ] R10, rests: finish a Short Rest, then a Long Rest, as the ranger's player: each asks whether to change the option, on that player's browser only. Cancel keeps the old choice.
 - [ ] R10, old characters: a ranger whose Hunter's Prey has no choice still gets the Colossus Slayer button.
 
+## 1.1.0 nit fixes
+
+Run as GM and as a player, on a plain dnd5e card and an RSR quick-rolled card, unless the line says otherwise.
+
+- [ ] N2: a Paralyzed creature picked for Careful Spell rolls a high Dex save: the card shows its own total, no failure chip.
+- [ ] N3: Distant Spell on an out-of-range spell attack: the card chip names Distant Spell.
+- [ ] N6: Stroke of Luck, refund it, then change the roll so it fails again: the button is back. Same for Guarded Mind.
+- [ ] N12: with the GM on Private GM Roll, a player's Sweeping Attack damage card is visible to the player.
+- [ ] N13: a metric scene, second creature 3 squares from the first: Sweeping refuses. One square: accepted.
+- [ ] N16: no Superiority Die scale value and no GM online: Sweeping is refused, and Trip is still offered on that hit.
+- [ ] N19: two attackers Slow one goblin, the first undoes: the second Slow stays. Topple a goblin that was already Prone from something else, then undo: it stays Prone.
+- [ ] N23 and the Foundry run: Push a goblin 10 ft toward the ogre's square: it stops 5 ft short.
+- [ ] N28: leave a Moonbeam prompt unpressed, break concentration, press it: nothing is rolled and the note says it ended.
+- [ ] N29: a player's zombie with no Undead Fortitude drops to 0 with no GM online: no warning.
+- [ ] N30: the last group in the order ends the round with Next Turn: a `combatRound` listener (for example a macro) fires.
+- [ ] N31: import a file holding one unknown choice in Condition Rules: the rest is taken and the confirmation names the dropped one.
+- [ ] N32: open the settings menu twice (one window), change a box in another way (an import) and save the old window untouched: the change survives.
+- [ ] Reaction labels: two attacks at the wizard, Shield on the second: the first card's button reads the "already up" text without a reload.
+- [ ] Graze with Attack Roll Visibility "none": the hover says "if the attack missed".
+
 ## Foundry run, 2026-11-21 (Claude in the app's browser)
 
 Run in the dfv world on a "QOL Test" scene with throwaway characters (QOL Test Fighter, Sorcerer, Wizard, Monk, Bard, Rogue, Ranger) and Monster Manual monsters, as GM (Player3) and player (Player5, then Player2). dnd5e 6.1.1, RSR 6.0.5 with activity quick rolls on, Attack Roll Visibility "none", Challenge Visibility "player". Module buttons were clicked in the page (mouse clicks at first; later a click on the button element itself, because the browser pane kept changing size and screen clicks landed in the wrong place). Rolls and setup (attacks, saves, damage to monsters) were started from the console.
@@ -390,12 +410,12 @@ Run in the dfv world on a "QOL Test" scene with throwaway characters (QOL Test F
 - **Countercharm never appeared against Frightened from a class feature** (Menacing Attack). PHB class features link their condition to dnd5e's effect compendium, and `appliesStatus()` read the compendium's index entry, which had no statuses. The module now adds `statuses` to the ActiveEffect compendium index and reads it as an array or a Set. Re-tested: Countercharm shows and rerolls on a failed save against Menacing Attack (the Aura of Courage chip uses the same check).
 - Colossus Slayer's setting hint still said to turn it off for Horde Breaker rangers; it now describes the Hunter's Prey question.
 
-### New findings (not fixed)
+### New findings
 
 - **Countercharm missed Frightened from class features**: fixed, see "Found and fixed during the run".
-- **Push can land a creature on another token** (nit). The goblin pushed 10 ft ended on the ogre's square; Push only tests walls.
-- **Graze hover says "the attack missed"** when hit or miss is hidden from the player (nit, a small leak).
-- **Reaction labels go stale until the card redraws** (nit). After Shield or Defensive Duelist on one attack, an earlier attack's button keeps the "cast it" text until something redraws that card; the click still does the "already up" path.
+- **Push can land a creature on another token** (nit). The goblin pushed 10 ft ended on the ogre's square; Push only tests walls. **Fixed (1.1.0 nits): `pushToken()` skips a landing square another non-dead token holds and tries the shorter distance.**
+- **Graze hover says "the attack missed"** when hit or miss is hidden from the player (nit, a small leak). **Fixed: the hover reads "if the attack missed" unless the user can see the miss.**
+- **Reaction labels go stale until the card redraws** (nit). After Shield or Defensive Duelist on one attack, an earlier attack's button keeps the "cast it" text until something redraws that card; the click still does the "already up" path. **Fixed: `initReactions()` redraws the attacks against that creature when its Shield or Defensive Duelist effect appears or ends.**
 - **Hidden-DC half of R5 can't come up for players** (note). A player only gets d20 buttons on rolls they can edit, which are their own, and dnd5e always shows the author their DC. The hidden attack result half works (Precision Attack, Maneuver and Stroke of Luck shown on hidden misses).
 
 ### Other modules

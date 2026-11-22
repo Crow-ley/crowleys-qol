@@ -10,7 +10,7 @@ import {
   weaponOf, knownMiss, attackFor, struckToken, isMeleeWeaponHit, sizeAbove, usedThisTurn, markUsedThisTurn,
   rollExtraDamage, damageTypeLabel
 } from "../damage-bonus.js";
-import { userTargets, tokenDocument, describeTargets, speakerToken, gapBetween } from "../distance.js";
+import { userTargets, tokenDocument, describeTargets, speakerToken, withinFeet } from "../distance.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken, tokenFrom } from "../../socket.js";
 import { untilYourNextTurn, pushToken, pushBack } from "./weapon-masteries.js";
 import { iconFor } from "./cunning-strike.js";
@@ -91,6 +91,12 @@ function maneuverOnAttack(message) {
   return !!attack && getUsedEntries(attack).some(entry => entry.id === "precisionAttack");
 }
 
+/** Did a maneuver go into the damage rolled from this attack? Precision Attack then stays away, as the reverse order does. */
+export function maneuverOnDamageOf(attack) {
+  const damages = attack?.getOriginatingMessage?.()?.getAssociatedRolls?.("damage") ?? [];
+  return damages.some(damage => attackFor(damage)?.message?.id === attack.id && getUsedEntries(damage).some(entry => entry.id === "maneuver"));
+}
+
 /** The newest entry for this maneuver with no result yet. */
 function openEntry(message, key) {
   return getUsedEntries(message).findLastIndex(entry => entry.id === "maneuver" && entry.maneuver === key && !entry.result);
@@ -111,6 +117,8 @@ export const maneuver = {
   rollType: "damage",
   rules: ["modern"],
   oncePerRoll: true,
+  // A refused Sweeping frees the picker for another maneuver on that hit
+  againAfterRefund: true,
   enabled: on,
 
   findSource(actor, { message }) {
@@ -175,7 +183,7 @@ export const maneuver = {
         return;
       }
       const index = openEntry(message, "sweeping");
-      if (index !== -1) await updateUsedEntry(message, index, { result: "refused" });
+      if (index !== -1) await updateUsedEntry(message, index, { result: "refused", refunded: true });
       warn("SweepRefused");
       return;
     }
@@ -216,7 +224,8 @@ function sweepTarget(message, first, event) {
   if (!event?.shiftKey) {
     const attacker = speakerToken(message);
     const reach = weaponOf(message)?.system.properties?.has("rch") ? 10 : 5;
-    if ((first && gapBetween(first, second) > 5) || (attacker && gapBetween(attacker, second) > reach)) {
+    // In feet, so a metric scene measures the same as a feet one
+    if ((first && !withinFeet(first, second, 5)) || (attacker && !withinFeet(attacker, second, reach))) {
       ui.notifications.warn(game.i18n.format(`${I18N}.Maneuvers.SweepTooFar`, { target: second.name, first: first?.name ?? "" }));
       return null;
     }
@@ -390,8 +399,11 @@ registerSocketHandler("maneuverSweep", async ({ messageId, target }, user) => {
   }
   const type = getRolls(message)[0]?.options?.type;
   const roll = await new CONFIG.Dice.DamageRoll(entry.formula, actor.getRollData(), { type, types: type ? [type] : [] }).evaluate();
-  await CONFIG.Dice.DamageRoll.toMessage([roll], {
+  // Created directly: toMessage() would apply the GM's own chat mode over the attack's whisper and blind
+  await ChatMessage.implementation.create({
     type: "damage",
+    rolls: [roll],
+    sound: CONFIG.sounds?.dice,
     speaker: message.speaker,
     flavor: escape(chosen.item.name),
     whisper: message.whisper,
@@ -551,7 +563,11 @@ async function raiseInitiative(message, actor, before, amount) {
   for (const combat of game.combats ?? []) {
     const combatant = combat.combatants?.find(each => (tokenId && each.tokenId === tokenId) || each.actor === actor);
     if (!combatant || combatant.initiative === null || combatant.initiative === undefined) continue;
-    if (Number.isFinite(before) && Math.floor(combatant.initiative) !== Math.floor(before)) continue;
+    if (Number.isFinite(before) && Math.floor(combatant.initiative) !== Math.floor(before)) {
+      // A grouped combatant shows the group's averaged value, not this roll
+      ui.notifications.warn(game.i18n.localize(`${I18N}.Maneuvers.InitiativeNotRaised`));
+      return;
+    }
     if (!combatant.isOwner) {
       ui.notifications.warn(game.i18n.localize(`${I18N}.Maneuvers.InitiativeNotOwner`));
       return;

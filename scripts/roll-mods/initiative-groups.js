@@ -87,7 +87,8 @@ export function averaged(values) {
   if (!rolled.length) return null;
   const wholes = rolled.map(Math.floor);
   const mean = Math.round(wholes.reduce((sum, value) => sum + value, 0) / wholes.length);
-  if (!setting("initiativeDexTiebreaker", "dnd5e")) return mean;
+  // Read live: dnd5e's setting isn't ours, so the cache never hears it change
+  if (!game.settings.get("dnd5e", "initiativeDexTiebreaker")) return mean;
   const fraction = Math.max(...rolled.map(value => value - Math.floor(value)));
   return Math.round((mean + fraction) * 100) / 100;
 }
@@ -100,7 +101,7 @@ const SYNC = `${MODULE_ID}.sync`;
  * The other members stay stale until a reload, so the roll is written onto them here.
  */
 export async function shareRoll(combatant, changed, options, userId) {
-  if (options?.[SYNC] || !changed || !("initiative" in changed) || !sharesFor(userId)) return;
+  if (!on() || options?.[SYNC] || !changed || !("initiative" in changed) || !sharesFor(userId)) return;
   const group = groupOf(combatant);
   const combat = combatant.parent;
   if (!group || !combat) return;
@@ -132,7 +133,7 @@ export function wrapSort() {
   const sort = function(a, b) {
     const groupA = groupOf(a);
     const groupB = groupOf(b);
-    if ((groupA || groupB) && groupA !== groupB && a.initiative === b.initiative) {
+    if (on() && (groupA || groupB) && groupA !== groupB && a.initiative === b.initiative) {
       const leaderA = groupA?.activeCombatant ?? a;
       const leaderB = groupB?.activeCombatant ?? b;
       return original.call(this, leaderA, leaderB) || String(groupA?.id ?? a.id).localeCompare(String(groupB?.id ?? b.id));
@@ -174,7 +175,7 @@ export async function clearGroups(combat) {
 
 /** Core passes the turn update through these hooks, so moving the number here skips group mates. */
 export function skipGroup(combat, data, options, isTurn) {
-  if (!on() || !data || typeof data.turn !== "number") return;
+  if (raising || !on() || !data || typeof data.turn !== "number") return;
   const turns = combat.turns ?? [];
   const backwards = (options?.direction ?? 1) < 0;
   if (backwards) {
@@ -194,7 +195,19 @@ export function skipGroup(combat, data, options, isTurn) {
     if (next >= turns.length) next = 0;
   }
   setTurn(combat, data, options, round, next);
+  // Core only fires combatRound when its own nextRound runs, so a group ending the round fires it here
+  if (round !== combat.round && !raising) {
+    raising = true;
+    try {
+      Hooks.callAll("combatRound", combat, data, options);
+    } finally {
+      raising = false;
+    }
+  }
 }
+
+// True while skipGroup() fires combatRound itself, so its own listener ignores that call
+let raising = false;
 
 function firstOfRun(turns, index) {
   const group = groupOf(turns[index]);

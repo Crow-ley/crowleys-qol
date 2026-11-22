@@ -20,7 +20,7 @@ import { indomitable } from "./roll-mods/modifiers/indomitable.js";
 import { maneuver, ambush, tacticalAssessment, commandingPresence, initManeuvers } from "./roll-mods/modifiers/maneuvers.js";
 import { heroicInspiration } from "./roll-mods/modifiers/heroic-inspiration.js";
 import { graze, topple, cleave, slow, push, sap, vex, nick, initMasteryNotes } from "./roll-mods/modifiers/weapon-masteries.js";
-import { registerReaction } from "./roll-mods/reactions.js";
+import { registerReaction, initReactions } from "./roll-mods/reactions.js";
 import { cuttingWords } from "./roll-mods/modifiers/cutting-words.js";
 import { countercharm } from "./roll-mods/modifiers/countercharm.js";
 import { strokeOfLuck } from "./roll-mods/modifiers/stroke-of-luck.js";
@@ -81,6 +81,7 @@ Hooks.once("init", () => {
 
   MODIFIERS.forEach(registerRollModifier);
   REACTIONS.forEach(registerReaction);
+  initReactions();
   // Advantage and disadvantage chips at the start of each roll row
   registerRowExtra(cardChips);
   initRollModifiers();

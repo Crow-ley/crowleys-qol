@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 1.1.0 | Review nits N1 to N32 and N34, plus three Foundry run findings (How and Why 7zzc). `advantage.js`: `wrapForcedRolls()` skips the auto-fail when a Careful or Sculpt reason is on, `chipText()` shows Distant Spell's name. `marks.js`: Faerie Fire's immunity checks its rule, `MARK_RULES` is a literal list. `rolls.js`: Countercharm's Advantage respects `options.disadvantage`. `engine.js`: modifier field `againAfterRefund` (Stroke of Luck, Guarded Mind, Maneuver). `reactions.js`: new `initReactions()` redraws attacks against a creature when its Shield or Defensive Duelist effect appears or ends. `maneuvers.js`: `maneuverOnDamageOf()`, Sweeping's card created directly with the attack's whisper and blind, reach through `withinFeet()`, Ambush warns on a grouped combatant, a refused Sweeping entry is `refunded`. `weapon-masteries.js`: Slow undo keeps another attacker's effect, Topple's Prone is flagged and undone alone, Nick off-hand, Graze's hover, `pushToken()` reads `_source` and stops short of another token. `repelling-blast.js` busy lock, `open-hand.js` undo checks its setting, `damage-bonus.js` Graze card and unlinked twin, `precision-attack.js`, `countercharm.js`, `heroic-inspiration.js`, `mage-slayer.js` (`dnd5e.applyDamage` clears the note), `initiative-groups.js` (`on()` in the share and sort, live Dex tiebreaker, `combatRound` from a group), `turn-prompts.js` (`stillHeld()`), `damage-prompts.js` (report only with a feature), `settings-menu.js` (known choices kept, fixed window id, saves only what changed), `settings.js` (migration filters removed choices). | The code review of 1.0.4 to 1.1.0 left nits and the Foundry run found a push onto another token, a Graze hover leak and stale reaction labels. Each is small; the section lists the reason and the fix for each, and N14 and N17 are left as they are. |
 | 1.1.0 | Conditions linked to an effect compendium. `advantage.js`: `indexEffectStatuses()` (from `initAdvantage()`) adds `statuses` to `CONFIG.ActiveEffect.compendiumIndexFields` and asks every ActiveEffect compendium for its index once on `ready`; `appliesStatus()` reads statuses through `hasStatus()`, which takes a Set (a document) or an array (an index entry). | Found in the Foundry run: PHB class features such as Menacing Attack don't carry their condition. Their activity's effect profile is a link (`uuid` `Compendium.dnd5e.effects.ActiveEffect...`, id ending in "REMOTE"), and `fromUuidSync` returns only the compendium's index entry, which has no statuses. So Countercharm was never offered against Frightened from a maneuver, and the Aura of Courage "Immune to Frightened" chip missed it too. Foundry's `CompendiumCollection#getIndex()` loads the config's extra fields and merges them into the index, so `fromUuidSync` then sees `statuses`. Checked in Foundry: Countercharm shows and rerolls on a failed save against Menacing Attack. |
 | 1.1.0 | Foundry run fixes (docs/test-pass-1.1.0.md, "Foundry run"). `succeedRoll()` in `rolls.js` builds Guarded Mind's gap to the DC as an evaluated `Roll` (`new Roll(String(gap)).evaluate()`) and joins its terms, flavor set to the feature's name. The Colossus Slayer setting hint now describes the Hunter's Prey question. | Guarded Mind threw on every use in Foundry: `Roll.fromTerms` refuses a mix of evaluated and unevaluated terms, and the B9 fix had added an unevaluated `NumericTerm`. The smoke stub's `fromTerms` doesn't check evaluation, so the tests passed. The old hint told Horde Breaker rangers to turn the button off, which R10 made unnecessary. |
 | 1.1.0 | Risk fixes and Shield in one click (How and Why 7zzb). `rolls.js`: every writer runs through `withRollLock()`, rerolls and late advantage read the rolls again after the dice land, RSR's extra d20 is dropped on a changed d20 and reused for late advantage. `reactions.js`: reactions on one message run in turn. `advantage.js`: the forced-result wrap moved to `dnd5e.postRollConfiguration` on `ready` (`wrapForcedRolls()`), after RSR's. `shield.js`: one-click cast with the lowest slot (pact last) through `useQuietly()`, refundable entry, `undo()` puts the AC back, removes the effect and returns the slot. `declared-reactions.js`: `declaredMark` checks range and scene. `weapon-masteries.js`: the player's Push undo is checked, Nick restores the weapon's remembered attack mode, Cleave targets only the second creature. `damage-prompts.js`: a drop report needs a drop the GM saw, once. `concentration-regions.js`: areas remember their concentration. `area-targets.js`: `stopFollowing()`. `initiative-groups.js`: wraps core's internal `_manageTurnEvents` (`turnStates()`, `claimTurn()`), the active GM shares a player's group roll. `turn-prompts.js`: RSR's Roll Damage Manually. R1 accepted. R5: buttons show on hidden results (`knownMiss(message, user)`, `seenMiss()`, `challengeKnown()`, `visiblyPassed()`, `shownTarget()`, `rerollD20` option `keepHigher`). R10: Hunter's Prey option in flag `huntersPrey`, asked when added and after a rest, with a sheet dropdown. | The owner asked for the risks in docs/test-pass-1.1.0.md to be fixed in 1.1.0, and for Shield to cast in one click with an undo for a misclick (2026-11-21). |
@@ -69,6 +70,88 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a chip in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zzc. 1.1.0 review nits and three Foundry run findings (1.1.0)
+
+Built on 2026-11-21. Not checked in Foundry yet. The code review of 1.0.4 to 1.1.0 (docs/test-pass-1.1.0.md) ended with 35 nits and the Foundry run added three more. The owner asked for them to be fixed as part of 1.1.0 with no version bump. N33 and N35 (README, CHANGELOG, release workflow) are release prep the owner handles. Two nits are left as they are, with the reason in the test pass file: N14 and N17.
+
+### Advantage engine and marks
+
+**N2, a spared creature that is also auto-failed.** A Paralyzed creature picked for Careful Spell or Sculpt Spells went through `forceFail()` (total set to DC - 1) and then `forceSucceed()` (total raised to the DC). The card showed the DC instead of the creature's own roll, kept the failure chip, and Careful's hover said it rolled DC - 1. The wrap in `wrapForcedRolls()` now skips `forceFail()` when a succeed reason is on, so the creature's own total stands (or is raised to the DC when it rolled low) and `rolled` holds the real roll.
+
+**N3, Distant Spell's chip.** The Distant reason keeps `who: "range"`, and `chipText()` returned the "Out of range" label for every range reason before the Distant branch could run. The range case now returns the feature's name first when `reason.distant` is set.
+
+**N4, Faerie Fire.** `onPreCreateEffect()` in `marks.js` added the Invisible immunity without asking whether Faerie Fire is ticked in Condition Rules. It now checks `ruleOn("faerieFire")`, as Blur's hook does.
+
+**N34, `MARK_RULES`.** The list was worked out from `MARKS` by taking away every later batch, so a new mark row without its own list would have joined the 0.9.8 batch, whose flag was set long ago, and never been ticked in older worlds. It is now written out by hand (the six 0.9.8 rows), and a smoke check requires every `MARKS` key to be in exactly one batch list.
+
+### Rerolls, refunds and reactions
+
+**N5, Countercharm's Advantage.** `rerollOptions()` in `rolls.js` gave Advantage unless the saved mode was Disadvantage. A save that had both kept `advantageMode` 0 (they cancel), so the reroll got Advantage even though the Disadvantage was still there. It now also looks at `options.disadvantage`, which `applyReasons()` leaves on the roll, and rolls normally when it is true.
+
+**N6, refunds and `oncePerRoll`.** The engine hid a `oncePerRoll` button while any entry of that modifier existed, refunded or not. A modifier can now set `againAfterRefund: true`, and a refunded entry no longer hides it. It is set on Stroke of Luck and Guarded Mind, whose refund puts the roll back as it was, and on the Maneuver picker, because a refused Sweeping Attack now marks its entry `refunded` (N16). Peerless Skill and Tactical Mind refunds give the use back but leave the added die on the roll, so they stay hidden.
+
+**N7, Countercharm on an auto-failed save.** The GM side now returns false when `roll.options["crowleys-qol"].autoFail.forced` is set, as the `heroicInspiration` handler already did.
+
+**N8 and N9, Heroic Inspiration.** With no GM online `askGM()` already warns, so `use()` warns about a refusal only when a GM exists. `usedTooltip()` escapes the entry's name.
+
+**N10, Concentration Breaker.** The note for a Mage Slayer's hit is still written in `dnd5e.preApplyDamage`, because dnd5e posts the concentration prompt during the update, before `dnd5e.applyDamage` fires. A new `dnd5e.applyDamage` listener now deletes that actor's note, so a cancelled update leaves nothing for a later prompt to find.
+
+**Reaction labels (Foundry run).** After Shield or Defensive Duelist on one attack, an earlier attack's button kept the "cast it" text until its card redrew. `reactions.js` has a new `initReactions()` (called from `main.js`): on `createActiveEffect` and `deleteActiveEffect` for a Defensive Duelist effect (flag `defensiveDuelist`) or one whose source item is Shield, every attack among the last 30 messages aimed at that creature is redrawn with `ui.chat.updateMessage()`. It runs on every browser, since each one draws its own buttons.
+
+### Maneuvers and Open Hand
+
+**N11, Precision Attack after a maneuver.** With no AC shown, Precision Attack stayed on the attack after a maneuver went into the damage. `maneuverOnDamageOf(attack)` in `maneuvers.js` finds the damage rolled from that attack (the same `attackFor()` link the damage buttons use) and looks for a maneuver entry. Precision Attack hides when the AC is unknown and one is there. With a known AC the damage button is already hidden on a miss, so nothing changes there.
+
+**N12, Sweeping's damage card.** `DamageRoll.toMessage()` applies the GM's own chat mode over the attack's whisper and blind. The GM side now creates the card directly with `ChatMessage.implementation.create()` and the attack's `whisper` and `blind`, the way the mastery notes do. The roll is passed as it is, which is all `toMessage()` did besides the mode.
+
+**N13, Sweeping's reach.** The check compared `gapBetween()` (scene units) with 5 and 10. It now uses `withinFeet()`, which converts, so a metric scene measures the same as a feet one.
+
+**N15, Ambush and a grouped combatant.** A grouped combatant's tracker value is the group's average, so it never matched the roll and Ambush quietly did nothing. It now warns that the tracker was left unchanged. Raising a group's value has no clear rule, so no more than the warning was built.
+
+**N16, a refused Sweeping Attack.** The refused entry has the id `maneuver`, so `oncePerRoll` hid the picker for that hit. The entry now also gets `refunded: true`, and the picker has `againAfterRefund` (N6).
+
+**N18, Open Hand's undo.** `openHandUndo` now goes through `on()` like every other handler in the file.
+
+### Masteries, damage buttons and Push
+
+**N19, shared Slow and Prone.** Two attackers' Slows share one effect (the rule says the reduction doesn't stack), so the first attacker's undo deleted the second's. The note's undo data now carries the attacker (`source`), and the undo leaves an effect whose `source` flag is someone else's. Topple's automatic Prone is flagged with its attack (`toppleFrom`), and its undo removes only the effect with that flag instead of switching Prone off.
+
+**N20, Graze and smites.** The Graze card is a damage message of the weapon, so `isMeleeWeaponHit()` accepted it and Divine Smite or Eldritch Smite could appear under it. It now refuses a message flagged `mastery: "graze"`, which also keeps Hew and the maneuvers off it.
+
+**N21, Nick on an off-hand attack.** The button is only the reminder under an attack whose mode contains "offhand".
+
+**N22, Repelling Blast.** The handler has a busy set per message, as `masteryHandler()` does, so two requests at once can't push twice.
+
+**N23, Push's saved spot, and landing on someone (Foundry run).** `pushToken()` read `target.x` and `y`, which Foundry animates mid-slide, and saved them as the undo spot. It reads `_source`. The Foundry run also found a goblin pushed onto the ogre's square, because only walls were tested. `occupied()` now checks the landing rectangle against every other token on the scene (its `_source` position and size, a pixel of slack, tokens of dead creatures skipped), and the loop tries the shorter distance when the square is held. With nothing free it answers "blocked" as for a wall.
+
+**Graze's hover (Foundry run).** With hit or miss hidden from the player, the button's hover said "the attack missed". `graze.findSource()` now uses the `UseIf` and `NoDamageIf` texts ("if the attack missed") unless the user can see the miss.
+
+**N24, an unlinked token in combat.** `combatOf()` matched on `combatant.actorId === actor.id`, which a synthetic token actor shares with its base actor, so an unlinked goblin counted as in combat when a twin was. The base-id match now applies only to actors that aren't tokens.
+
+**N25 and N26, Hew.** Both were already fixed with the B-series: `heavyHit()` reads the `hew` flag of the card's usage message, and Hew's check reads the attack roll's `isCritical` as well as the damage roll's, which covers a crit attack with damage rolled Normal and a Stroke of Luck 20.
+
+### Initiative groups, prompts and drops
+
+**N1, groups switched off mid-combat.** `shareRoll()` and the sort wrapper now check `on()`, so a member's reroll no longer copies and tied groups no longer stay together.
+
+**N27, the Dex tiebreaker.** `averaged()` read dnd5e's setting through the cache, which only our own settings empty. It reads the setting directly now (it runs on grouping only).
+
+**N28, old prompts.** The `turnPrompt` handler checks that a concentration spell's caster still concentrates on it (`stillHeld()`). If not, it does nothing, writes "Ended" on the note, marks it done and answers false. Prompts for features and non-concentration items run as before.
+
+**N29, drop reports.** The player's browser sends `dropReport` only when `dropFeatures()` finds a feature to prompt for, so it no longer shows a "no GM" warning on every drop to 0.
+
+**N30, a group ending the round.** `skipGroup()` raises the round inside `combatTurn`, so core's `combatRound` hook never fired for it. It now calls `Hooks.callAll("combatRound", combat, data, options)` itself when its turn change raises the round, with a flag so its own `combatRound` listener ignores that call.
+
+### Settings
+
+**N31, one unknown choice.** `checkValue()` in `settings-menu.js` returns `{ value, dropped }`. A list keeps its known choices and each dropped one is reported as "choice this version doesn't know" in the import confirmation. A list holding only unknown choices is still skipped whole, so the world's own list stays. `migrateSettings()` filters the stored list to known choices before adding a batch, because `game.settings.set()` validates strictly and a removed choice would have thrown and stopped every later batch.
+
+**N32, the menu window.** The window has the fixed id `crowleys-qol-settings`, so opening it again replaces the first instead of adding a second. `_prepareCategoryData()` records the values the form was drawn with (`this.loaded`), and `saveForm()` (now exported for the test) writes only what differs from those, so a change saved from another window or GM since is no longer put back.
+
+### Tests
+
+Smoke: forced results with Careful (N2), the chip text (N3), Faerie Fire with its rule off (N4), the batch lists (N34), refunds in the engine (N6), Countercharm with Advantage and Disadvantage together and with an auto-fail (N5, N7), Heroic Inspiration's warning and escaping (N8, N9), the Mage Slayer note (N10), Precision Attack after a maneuver (N11), Sweeping's whisper and blind (N12) and metric reach (N13), Ambush in a group (N15), Open Hand's undo (N18), Slow and Topple undo, Graze's card, Nick off-hand, Push from the saved spot and onto no one (N19 to N23), `currentTurnKey()` for an unlinked twin (N24), the sort and the live tiebreaker (N1, N27), `combatRound` from a group (N30), old prompts (N28), drop reports (N29), the settings menu (N31, N32), the redraw after a reaction effect, and Graze's hover.
 
 ## 7zzb. 1.1.0 risk fixes and Shield in one click (1.1.0)
 

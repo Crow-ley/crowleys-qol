@@ -1,4 +1,4 @@
-import { I18N } from "../../constants.js";
+import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import { getUsedEntries, isSavingThrow, rollTarget, rerollD20, sourceOf } from "../rolls.js";
 import { appliesStatus } from "../advantage.js";
@@ -45,6 +45,8 @@ export const countercharm = {
     // The GM sees the DC, so the roll must really have failed
     const dc = rollTarget(roll);
     if (dc === null || roll.total >= dc) return false;
+    // An automatic failure stays a failure, as for Heroic Inspiration
+    if (roll.options?.[MODULE_ID]?.autoFail?.forced) return false;
     if (taken(getUsedEntries(message))) return false;
 
     const roller = rollerOf(message);
