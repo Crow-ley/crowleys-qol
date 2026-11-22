@@ -40,7 +40,17 @@ export const MARKS = [
   { key: "distractingStrike", identifier: "distracting-strike", id: "phbmnvDistractin", on: "target", mode: ADVANTAGE, once: true, others: true },
   { key: "goadingAttack", identifier: "goading-attack", id: "phbmnvGoadingAtt", on: "self", mode: DISADVANTAGE, notVs: true },
   // The PHB Mocked effect ends itself at the target's turn end (dnd5e's targetEnd expiry)
-  { key: "viciousMockery", identifier: "vicious-mockery", id: "phbsplViciousMoc", on: "self", mode: DISADVANTAGE, once: true }
+  { key: "viciousMockery", identifier: "vicious-mockery", id: "phbsplViciousMoc", on: "self", mode: DISADVANTAGE, once: true },
+  // 1.1.1 (feature-marks.js). mine: only the feature's user. onlyVs: only attacks against the feature's user
+  { key: "vowOfEnmity", identifier: "vow-of-enmity", id: "phbpdnVowOfEnmit", on: "target", mode: ADVANTAGE, mine: true },
+  { key: "feintingAttack", identifier: "feinting-attack", id: "phbmnvFeintingAt", on: "target", mode: ADVANTAGE, once: true, mine: true },
+  {
+    key: "clairvoyantCombatant", identifier: "clairvoyant-combatant", id: "phbwlkClairvoyan", on: "target", mode: ADVANTAGE, mine: true,
+    alsoSelf: { mode: DISADVANTAGE, onlyVs: true }
+  },
+  { key: "multiattackDefense", identifier: "defensive-tactics", id: "phbrgrDefensiveT", on: "self", mode: DISADVANTAGE, onlyVs: true, nameFromEffect: true },
+  // on "spell": only eldritchStrikeReasons() reads it, for a save against the fighter's spell
+  { key: "eldritchStrike", identifier: "eldritch-strike", id: "phbftrEldritchSt", on: "spell", mode: DISADVANTAGE, once: true }
 ];
 
 // Condition Rules keys by the release that added them. settings.js ticks each batch once.
@@ -51,6 +61,7 @@ export const STUNNING_RULES = ["stunningStrike"];
 export const CRITICAL_RULES = ["crusher", "slasher"];
 export const MANEUVER_RULES = ["distractingStrike", "goadingAttack"];
 export const MOCKERY_RULES = ["viciousMockery"];
+export const CHIP_MARK_RULES = ["vowOfEnmity", "feintingAttack", "clairvoyantCombatant", "multiattackDefense", "eldritchStrike"];
 // The 0.9.8 batch, listed by hand. A new MARKS row needs its own list above (smoke.mjs checks every key is in one).
 export const MARK_RULES = ["faerieFire", "guidingBolt", "shiningSmite", "blur", "protectionEvilGood", "heatMetal"];
 
@@ -107,8 +118,12 @@ function spellName(effect) {
 }
 
 /** Whoever used the feature: the source item's actor. */
-function usedBy(effect) {
+export function usedBy(effect) {
   return sourceItem(effect)?.actor ?? null;
+}
+
+function sameActor(a, b) {
+  return !!a?.uuid && a.uuid === b?.uuid;
 }
 
 /** Is a shield equipped? dnd5e notes it while working out AC. */
@@ -163,16 +178,22 @@ export function addMarkReasons(reasons, actor, target, kind) {
 
   for (const { mark, effect } of marksOn(actor)) {
     if (mark.noInvisible) outlined.self ??= spellName(effect);
-    if (mark.on !== "self" || !fits(mark) || seen.has(mark.key)) continue;
-    if (mark.vsTarget && !aimedAt(effect, target)) continue;
+    // Clairvoyant Combatant's one effect also works on its holder's own attacks
+    const row = mark.on === "self" ? mark : mark.alsoSelf ? { ...mark, ...mark.alsoSelf, selfSide: true } : null;
+    const seenKey = row?.selfSide ? `${row.key}.self` : row?.key;
+    if (!row || !fits(row) || seen.has(seenKey)) continue;
+    if (row.vsTarget && !aimedAt(effect, target)) continue;
     // Goading Attack: only attacks against someone other than the fighter, so a known target is needed
-    if (mark.notVs && (!target?.actor || usedBy(effect)?.uuid === target.actor.uuid)) continue;
-    seen.add(mark.key);
-    const reason = { key: mark.key, mode: mark.mode, who: "mark", spell: spellName(effect) };
-    if (mark.vsTarget) Object.assign(reason, { target: target.name, studied: true });
+    if (row.notVs && (!target?.actor || sameActor(usedBy(effect), target.actor))) continue;
+    // Multiattack Defense, Clairvoyant Combatant: only attacks against the feature's user
+    if (row.onlyVs && !(target?.actor && sameActor(usedBy(effect), target.actor))) continue;
+    seen.add(seenKey);
+    const reason = { key: row.key, mode: row.mode, who: "mark", spell: row.nameFromEffect ? effect.name : spellName(effect) };
+    if (row.selfSide) reason.selfSide = true;
+    if (row.vsTarget) Object.assign(reason, { target: target.name, studied: true });
     const by = usedBy(effect);
     if (by && by !== actor) reason.by = by.name;
-    if (usedUpBy(mark)) reason.effect = effect.uuid;
+    if (usedUpBy(row)) reason.effect = effect.uuid;
     added.push(reason);
   }
 
@@ -183,6 +204,8 @@ export function addMarkReasons(reasons, actor, target, kind) {
     if (mark.types && !mark.types.includes(creatureType(actor))) continue;
     // Sundering Blow: only someone other than the barbarian gets the bonus
     if (mark.others && usedBy(effect) === actor) continue;
+    // Vow of Enmity, Feinting Attack: only the one who used the feature
+    if (mark.mine && !sameActor(usedBy(effect), actor)) continue;
     const reason = { key: mark.key, mode: mark.mode, who: "mark", spell: spellName(effect), target: target.name };
     if (mark.bonus) reason.part = mark.bonus;
     if (mark.guard) {

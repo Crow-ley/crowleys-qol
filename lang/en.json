@@ -132,7 +132,15 @@
         "Slasher": "Slasher",
         "DistractingStrike": "Distracting Strike (2024)",
         "GoadingAttack": "Goading Attack (2024)",
-        "ViciousMockery": "Vicious Mockery"
+        "ViciousMockery": "Vicious Mockery",
+        "VowOfEnmity": "Vow of Enmity (2024)",
+        "FeintingAttack": "Feinting Attack (2024)",
+        "ClairvoyantCombatant": "Clairvoyant Combatant (2024)",
+        "MultiattackDefense": "Multiattack Defense (2024)",
+        "EldritchStrike": "Eldritch Strike (2024)",
+        "Grappler": "Grappler (2024)",
+        "Assassinate": "Assassinate (2024)",
+        "PsychicDefenses": "Psychic Defenses (2024)"
       },
       "AutoFailSaves": {
         "Name": "Automatic Strength and Dexterity Save Failures",
@@ -799,7 +807,17 @@
         "MarkSlasher": "{by} landed a Critical Hit on you with {spell}.",
         "MarkDistracting": "{target} was hit by {spell}, so the next attack by someone else has Advantage.",
         "MarkGoading": "{by} goaded you with {spell}, so your attacks against anyone else have Disadvantage.",
-        "MarkMocked": "{by} hit you with {spell}, so your next attack before the end of your next turn has Disadvantage."
+        "MarkMocked": "{by} hit you with {spell}, so your next attack before the end of your next turn has Disadvantage.",
+        "Grappler": "{target} is Grappled by you ({feature}).",
+        "Assassinate": "it is the first round of combat and {target} hasn't taken a turn yet ({feature}).",
+        "PsychicAvoid": "this save is against being Charmed or Frightened ({feature}).",
+        "PsychicEnd": "this save can end a Charmed or Frightened condition on you ({feature}).",
+        "MarkVow": "you swore {spell} against {target}.",
+        "MarkFeinting": "you feinted {target} with {spell} this turn.",
+        "MarkMultiattack": "you hit {by} this turn, so {spell} gives your other attacks against {by} Disadvantage.",
+        "MarkEldritch": "{by} hit you with a weapon, so with {spell} your next save against a spell of {by}'s has Disadvantage.",
+        "MarkClairvoyant": "{target} failed the save against your {spell}.",
+        "MarkClairvoyantSelf": "you failed the save against {spell} from {by}, so your attacks against {by} have Disadvantage."
       },
       "ProneNear": "{target}: Prone, close",
       "ProneFar": "{target}: Prone, far",
@@ -1026,7 +1044,9 @@
         "goading": "Goaded",
         "menacing": "Menaced",
         "trip": "Tripped"
-      }
+      },
+      "UseFeint": "{name}: add the Superiority Die you spent on the feint to this hit. Nothing more is spent.",
+      "UsedPaid": "The die was spent on the feint."
     },
     "StrikeDice": {
       "Use": "Use {name}: add {dice} damage to this hit, once per turn.",
@@ -1257,6 +1277,31 @@
       "TooMany": "Choose no more than {max} creatures.",
       "NeedTargets": "{name}: target the creatures the spell affects first, or every target has already rolled its save.",
       "Used": "{name}: {targets} succeed on their saves and take no damage where they would take half."
+    },
+    "FeatureMarks": {
+      "NeedTarget": "{feature}: target the one creature it is used on first, then use it again. Nothing was spent.",
+      "OutOfRange": "{feature}: {target} is more than {feet} feet from {actor}, so it can't be used. Nothing was spent.",
+      "Refused": "{feature} was used, but its effect couldn't be placed. A GM must be connected. Ask the GM to add it.",
+      "Effect": {
+        "vowOfEnmity": "<p>{actor} swore {feature} against this creature: {actor} has Advantage on attack rolls against it for 1 minute. Using the feature again moves the vow.</p>",
+        "feintingAttack": "<p>{actor} feinted this creature with {feature}: Advantage on {actor}'s next attack roll against it this turn. Handy Haversack removes it once that attack is rolled.</p>",
+        "multiattackDefense": "<p>This creature hit {actor}. With {feature}, its other attack rolls against {actor} this turn have Disadvantage.</p>",
+        "eldritchStrike": "<p>{feature}: {target} has Disadvantage on its next saving throw against your spells before the end of your next turn. Handy Haversack removes it once that save is rolled.</p>"
+      },
+      "Strike": {
+        "Button": "{name}: click if the GM says this attack hit {target}. The next save {target} makes against your spell before the end of your next turn has Disadvantage.",
+        "Used": "{name}: the next save {target} makes against your spell has Disadvantage."
+      },
+      "Tactics": {
+        "Pick": "{feature}: which Defensive Tactics option did you choose? With Multiattack Defense, a creature that hits you has Disadvantage on its other attacks against you that turn.",
+        "RestPick": "{feature}: you finished a rest, so you can change your Defensive Tactics option.",
+        "multiattack": "Multiattack Defense",
+        "escape": "Escape the Horde",
+        "Confirm": "Choose",
+        "Legend": "Defensive Tactics option",
+        "Label": "Option",
+        "None": "Not chosen (Multiattack Defense marks attackers)"
+      }
     }
   }
 }

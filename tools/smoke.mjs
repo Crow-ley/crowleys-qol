@@ -4154,7 +4154,7 @@ canvas.scene = null;
 
   // N34: every mark row belongs to one batch list, so a new row can't land in an old batch
   const marksApi = await load("scripts/roll-mods/marks.js");
-  const batches = ["MARK_RULES", "DECLARED_RULES", "AIMED_RULES", "BRUTAL_RULES", "STUNNING_RULES", "CRITICAL_RULES", "MANEUVER_RULES", "MOCKERY_RULES"].flatMap(name => marksApi[name]);
+  const batches = ["MARK_RULES", "DECLARED_RULES", "AIMED_RULES", "BRUTAL_RULES", "STUNNING_RULES", "CRITICAL_RULES", "MANEUVER_RULES", "MOCKERY_RULES", "CHIP_MARK_RULES"].flatMap(name => marksApi[name]);
   const rowKeys = marksApi.MARKS.map(mark => mark.key);
   check("every mark row sits in exactly one migration batch (N34)", batches.length === rowKeys.length && rowKeys.every(key => batches.filter(each => each === key).length === 1),
     rowKeys.filter(key => batches.filter(each => each === key).length !== 1).join());
@@ -4318,6 +4318,248 @@ canvas.scene = null;
   store.delete("dnd5e.attackRollVisibility");
   Hooks.callAll("updateSetting", { key: "dnd5e.attackRollVisibility" });
   check("with the result hidden, the hover only says 'if the attack missed'", hidden.includes("if the attack missed") && !/: the attack missed/.test(hidden), hidden);
+}
+
+/* ---------- 25. Marks and chips (1.1.1) ---------- */
+{
+  const { addMarkReasons, markOf, CHIP_MARK_RULES } = await load("scripts/roll-mods/marks.js");
+  const { CONDITION_RULES, FEATURE_RULES } = await load("scripts/roll-mods/advantage.js");
+  const { ADDED_CHOICES } = await load("scripts/settings.js");
+  const { eldritchStrike, onEldritchStrikeRoll, eldritchStrikeReasons } = await load("scripts/roll-mods/modifiers/feature-marks.js");
+  const { maneuver } = await load("scripts/roll-mods/modifiers/maneuvers.js");
+  const savedRules = [...await game.settings.get(MODULE_ID, "conditionRules")];
+  await game.settings.set(MODULE_ID, "conditionRules", [...new Set([...savedRules, ...CHIP_MARK_RULES, ...FEATURE_RULES])]);
+
+  const batch = ADDED_CHOICES.find(b => b.flag === "chipRulesAdded");
+  check("older worlds get the eight 1.1.1 rules ticked once", batch?.setting === "conditionRules" && batch.keys.length === 8
+    && [...CHIP_MARK_RULES, ...FEATURE_RULES].every(key => batch.keys.includes(key) && CONDITION_RULES.includes(key)));
+  const unlabelled = CONDITION_RULES.filter(key => getProperty(lang, `CROWLEYS_QOL.Settings.ConditionRules.${key.capitalize()}`) === undefined);
+  check("every Condition Rules tick has a label", !unlabelled.length, unlabelled.join());
+
+  // An item a feature mark came from, and a token for an actor
+  const feature = (actor, identifier) => {
+    const item = makeItem(actor, identifier);
+    Object.assign(item, { documentName: "Item", name: identifier, type: "feat" });
+    docs.set(item.uuid, item);
+    return item;
+  };
+  const tokenOf = actor => {
+    const t = flagged({ documentName: "Token", id: actor.id, uuid: `Scene.mc.Token.${actor.id}`, name: actor.name, actor, flags: {} });
+    docs.set(t.uuid, t);
+    return t;
+  };
+  const markFrom = (holder, item, id, extra = {}) => flagged({
+    uuid: `${holder.uuid}.ActiveEffect.${id}`, name: extra.name ?? item.name, disabled: false, active: true, isOwner: true, statuses: new Set(extra.statuses ?? []), flags: extra.flags ?? {},
+    system: { origin: { item: item.uuid } }, async delete() {}
+  });
+
+  const paladin = makeActor("mc-pal", "Paladin");
+  const fighter = makeActor("mc-ftr", "Fighter");
+  const ogre = makeActor("mc-ogre", "Ogre");
+  const ogreToken = tokenOf(ogre);
+  const palToken = tokenOf(paladin);
+  const ftrToken = tokenOf(fighter);
+
+  // Vow of Enmity: only the paladin's attacks
+  const vow = feature(paladin, "vow-of-enmity");
+  ogre.effects = [markFrom(ogre, vow, "vow")];
+  check("the Vow of Enmity effect is read as its mark", markOf(ogre.effects[0])?.key === "vowOfEnmity");
+  check("Vow of Enmity gives the paladin Advantage against the vowed creature",
+    addMarkReasons([], paladin, ogreToken, "attack").some(r => r.key === "vowOfEnmity" && r.mode === 1 && !r.effect));
+  check("Vow of Enmity gives nobody else Advantage", !addMarkReasons([], fighter, ogreToken, "attack").some(r => r.key === "vowOfEnmity"));
+
+  // Feinting Attack: the fighter's next attack, used up by it
+  const feint = feature(fighter, "feinting-attack");
+  ogre.effects = [markFrom(ogre, feint, "feint")];
+  const feintReason = addMarkReasons([], fighter, ogreToken, "attack").find(r => r.key === "feintingAttack");
+  check("Feinting Attack gives the fighter's next attack Advantage, used up by it", feintReason?.mode === 1 && feintReason.effect === ogre.effects[0].uuid, JSON.stringify(feintReason));
+  check("Feinting Attack gives the paladin nothing", !addMarkReasons([], paladin, ogreToken, "attack").some(r => r.key === "feintingAttack"));
+
+  // Clairvoyant Combatant: both ways from one effect on the bonded creature
+  const warlock = makeActor("mc-wlk", "Warlock");
+  const wlkToken = tokenOf(warlock);
+  const bond = feature(warlock, "clairvoyant-combatant");
+  ogre.effects = [markFrom(ogre, bond, "bond")];
+  check("Clairvoyant Combatant gives the warlock Advantage against the bonded creature",
+    addMarkReasons([], warlock, ogreToken, "attack").some(r => r.key === "clairvoyantCombatant" && r.mode === 1));
+  const bonded = addMarkReasons([], ogre, wlkToken, "attack").find(r => r.key === "clairvoyantCombatant");
+  check("Clairvoyant Combatant gives the bonded creature Disadvantage against the warlock", bonded?.mode === -1 && bonded.selfSide && bonded.by === "Warlock", JSON.stringify(bonded));
+  check("the bonded creature's attacks on anyone else are untouched", !addMarkReasons([], ogre, palToken, "attack").some(r => r.key === "clairvoyantCombatant"));
+
+  // Multiattack Defense: Disadvantage only against the ranger
+  const ranger = makeActor("mc-rgr", "Ranger");
+  const rgrToken = tokenOf(ranger);
+  const tactics = feature(ranger, "defensive-tactics");
+  tactics.system.activities = [{ id: "mad", effects: [] }];
+  ogre.effects = [markFrom(ogre, tactics, "mad", { name: "Multiattack Defense" })];
+  const vsRanger = addMarkReasons([], ogre, rgrToken, "attack").find(r => r.key === "multiattackDefense");
+  check("Multiattack Defense gives the attacker Disadvantage against the ranger, named after the effect", vsRanger?.mode === -1 && vsRanger.spell === "Multiattack Defense", JSON.stringify(vsRanger));
+  check("Multiattack Defense leaves attacks on others alone", !addMarkReasons([], ogre, palToken, "attack").some(r => r.key === "multiattackDefense"));
+  ogre.effects = [];
+
+  // Multiattack Defense placed on every hit, on the active GM's browser
+  const hitRoll = new D20Roll("1d20", {}, {});
+  hitRoll._total = 15;
+  const attackOn = (id, ac) => makeMessage({ id, type: "attack", rolls: [hitRoll], speaker: { actor: "mc-ogre" }, system: { targets: [{ token: rgrToken.uuid, actor: ranger.uuid, ac }] } });
+  let before = created.length;
+  Hooks.callAll("createChatMessage", attackOn("mc-hit", 12));
+  await tick();
+  const placedMad = created.slice(before).map(c => c.effect).find(Boolean);
+  check("a hit on a Hunter with Multiattack Defense marks the attacker", placedMad?.flags?.[MODULE_ID]?.mark === "multiattackDefense" && placedMad.flags[MODULE_ID].by === ranger.uuid, JSON.stringify(placedMad));
+  before = created.length;
+  Hooks.callAll("createChatMessage", attackOn("mc-miss", 18));
+  await tick();
+  check("a miss marks nobody", created.length === before);
+  await tactics.setFlag(MODULE_ID, "defensiveTactics", "escape");
+  Hooks.callAll("createChatMessage", attackOn("mc-escape", 12));
+  await tick();
+  check("a Hunter who chose Escape the Horde marks nobody", created.length === before);
+  await tactics.setFlag(MODULE_ID, "defensiveTactics", "multiattack");
+  game.users.activeGM = { ...gm, isSelf: false };
+  Hooks.callAll("createChatMessage", attackOn("mc-notgm", 12));
+  await tick();
+  game.users.activeGM = gm;
+  check("only the active GM's browser places it", created.length === before);
+
+  // Grappler: Advantage against a creature the attacker grapples
+  const grappler = makeActor("mc-grp", "Wrestler");
+  feature(grappler, "grappler");
+  ogre.statuses = new Set(["grappled"]);
+  ogre.effects = [flagged({ uuid: "Actor.mc-ogre.ActiveEffect.grab", disabled: false, active: true, statuses: new Set(["grappled"]), origin: grappler.uuid, flags: {} })];
+  const club = actor => ({ actor, item: { name: "Club", type: "weapon", system: { properties: new Set(), range: {} } }, ability: "str", range: {}, getActionType: () => "mwak" });
+  const attack = actor => {
+    const pre = { hookNames: ["attack", "d20Test"], subject: club(actor), ability: "str", rolls: [{ options: {} }] };
+    Hooks.call("dnd5e.preRollD20TestV2", pre, {}, {});
+    return pre.rolls[0].options[MODULE_ID]?.reasons ?? [];
+  };
+  game.user.targets = new Set([{ document: ogreToken }]);
+  check("Grappler gives Advantage against a creature it grapples", attack(grappler).some(r => r.key === "grappler" && r.mode === 1 && r.who === "feature"));
+  ogre.effects[0].origin = fighter.uuid;
+  check("Grappler gives nothing against a creature someone else grapples", !attack(grappler).some(r => r.key === "grappler"));
+  ogre.statuses = new Set();
+  ogre.effects = [];
+
+  // Assassinate: round one, a creature that hasn't taken its turn
+  const rogue = makeActor("mc-rog", "Rogue");
+  feature(rogue, "assassinate");
+  const rogueCombatant = { tokenId: "mc-rog", actor: rogue };
+  const ogreCombatant = { tokenId: "mc-ogre", actor: ogre };
+  const fight = { started: true, round: 1, turn: 0, turns: [rogueCombatant, ogreCombatant], combatants: [rogueCombatant, ogreCombatant], combatant: rogueCombatant };
+  game.combats.push(fight);
+  check("Assassinate gives Advantage in round one against a creature yet to act", attack(rogue).some(r => r.key === "assassinate" && r.mode === 1));
+  fight.turns = [ogreCombatant, rogueCombatant];
+  fight.turn = 1;
+  fight.combatant = rogueCombatant;
+  check("Assassinate gives nothing against a creature that already acted", !attack(rogue).some(r => r.key === "assassinate"));
+  fight.round = 2;
+  fight.turns = [rogueCombatant, ogreCombatant];
+  fight.turn = 0;
+  check("Assassinate gives nothing in round two", !attack(rogue).some(r => r.key === "assassinate"));
+  game.combats.pop();
+
+  // Psychic Defenses: saves to avoid or end Charmed or Frightened
+  const sorcerer = makeActor("mc-sor", "Sorcerer");
+  feature(sorcerer, "psychic-defenses");
+  const charm = feature(warlock, "charm-person");
+  charm.type = "spell";
+  const charmEffect = "Compendium.test.effects.ActiveEffect.charmed0000000";
+  docs.set(charmEffect, { statuses: new Set(["charmed"]) });
+  const charmCard = makeMessage({ id: "mc-charm", type: "usage", speaker: { actor: "mc-wlk" } });
+  charmCard.getAssociatedItem = () => charm;
+  charmCard.getAssociatedActivity = () => ({ type: "save", effects: [{ uuid: charmEffect }], item: charm });
+  const save = (actor, origin) => {
+    const pre = { hookNames: ["savingThrow", "d20Test"], subject: actor, ability: "wis", rolls: [{ options: {} }] };
+    Hooks.call("dnd5e.preRollD20TestV2", pre, {}, { data: { system: { origin } } });
+    return pre.rolls[0].options[MODULE_ID]?.reasons ?? [];
+  };
+  check("Psychic Defenses gives Advantage on a save against being Charmed", save(sorcerer, "mc-charm").some(r => r.key === "psychicDefenses" && r.mode === 1 && r.why === "PsychicAvoid"));
+  const plainCard = makeMessage({ id: "mc-plain", type: "usage", speaker: { actor: "mc-wlk" } });
+  plainCard.getAssociatedItem = () => charm;
+  check("Psychic Defenses stays off a save that has nothing to do with it", !save(sorcerer, "mc-plain").some(r => r.key === "psychicDefenses"));
+  sorcerer.effects = [markFrom(sorcerer, charm, "charmed", { statuses: ["charmed"] })];
+  check("Psychic Defenses gives Advantage on a save that can end the spell's Charmed", save(sorcerer, "mc-plain").some(r => r.key === "psychicDefenses" && r.why === "PsychicEnd"));
+  sorcerer.effects = [];
+
+  // Eldritch Strike: automatic on a visible weapon hit, a button when hidden
+  const strike = feature(fighter, "eldritch-strike");
+  const sword = { actor: fighter, item: { type: "weapon", name: "Longsword" } };
+  const struck = new D20Roll("1d20", {}, { target: 12 });
+  struck._total = 16;
+  before = created.length;
+  await onEldritchStrikeRoll([struck], sword);
+  const placedStrike = created.slice(before).map(c => c.effect).find(Boolean);
+  check("a weapon hit the player can see marks the creature for Eldritch Strike",
+    placedStrike?.flags?.[MODULE_ID]?.mark === "eldritchStrike" && placedStrike.flags[MODULE_ID].targetActor === ogre.uuid, JSON.stringify(placedStrike));
+  const missRoll = new D20Roll("1d20", {}, { target: 18 });
+  missRoll._total = 9;
+  before = created.length;
+  await onEldritchStrikeRoll([missRoll], sword);
+  await onEldritchStrikeRoll([struck], { actor: fighter, item: { type: "spell" } });
+  check("a miss or a spell attack places nothing", created.length === before);
+
+  const strikeAttack = makeMessage({ id: "mc-strike", type: "attack", rolls: [struck], speaker: { actor: "mc-ftr" }, system: { targets: [{ token: ogreToken.uuid, actor: ogre.uuid, name: "Ogre" }] } });
+  strikeAttack.getAssociatedItem = () => sword.item;
+  check("with the result shown there is no Eldritch Strike button", eldritchStrike.findSource(fighter, { message: strikeAttack }) === null);
+  store.set("dnd5e.attackRollVisibility", "none");
+  Hooks.callAll("updateSetting", { key: "dnd5e.attackRollVisibility" });
+  game.user = player;
+  before = created.length;
+  await onEldritchStrikeRoll([struck], sword);
+  check("with the result hidden nothing is placed on its own", created.length === before);
+  const button = eldritchStrike.findSource(fighter, { message: strikeAttack });
+  check("with the result hidden the Eldritch Strike button shows", !!button?.label?.includes("Ogre"), JSON.stringify(button));
+  await eldritchStrike.use({ message: strikeAttack, actor: fighter, source: button });
+  check("the button places the mark and records it", created.at(-1)?.effect?.flags?.[MODULE_ID]?.mark === "eldritchStrike"
+    && strikeAttack.updates.some(u => u[`flags.${MODULE_ID}.used`]?.some?.(e => e.id === "eldritchStrike")), JSON.stringify(strikeAttack.updates));
+  game.user = gm;
+  store.delete("dnd5e.attackRollVisibility");
+  Hooks.callAll("updateSetting", { key: "dnd5e.attackRollVisibility" });
+
+  // The save against the fighter's spell
+  const fireBolt = feature(fighter, "fire-bolt");
+  fireBolt.type = "spell";
+  const boltCard = makeMessage({ id: "mc-bolt", type: "usage", speaker: { actor: "mc-ftr" } });
+  boltCard.getAssociatedItem = () => fireBolt;
+  const strikeMark = flagged({ uuid: "Actor.mc-ftr.ActiveEffect.es", disabled: false, active: true, statuses: new Set(), system: { origin: { item: strike.uuid } },
+    flags: { [MODULE_ID]: { mark: "eldritchStrike", target: ogreToken.uuid, targetActor: ogre.uuid } } });
+  fighter.effects = [strikeMark];
+  const fromCard = { data: { system: { origin: "mc-bolt" } } };
+  const esReason = eldritchStrikeReasons(ogre, fromCard)[0];
+  check("the struck creature's save against the fighter's spell has Disadvantage, used up by it", esReason?.mode === -1 && esReason.effect === strikeMark.uuid && esReason.by === "Fighter", JSON.stringify(esReason));
+  check("the Eldritch Strike chip reaches the save through the advantage engine", save(ogre, "mc-bolt").some(r => r.key === "eldritchStrike"));
+  check("another creature's save is untouched", !eldritchStrikeReasons(paladin, fromCard).length);
+  const sneakCard = makeMessage({ id: "mc-feat", type: "usage", speaker: { actor: "mc-ftr" } });
+  sneakCard.getAssociatedItem = () => strike;
+  check("a save against something that isn't a spell is untouched", !eldritchStrikeReasons(ogre, { data: { system: { origin: "mc-feat" } } }).length);
+  fighter.effects = [];
+  ogre.effects = [markFrom(ogre, strike, "phbstruck")];
+  check("the PHB Struck effect on the creature counts too", eldritchStrikeReasons(ogre, fromCard)[0]?.effect === ogre.effects[0].uuid);
+  ogre.effects = [];
+
+  // Feinting: on a feinted hit the picker adds the paid die and spends nothing
+  fighter.system.scale = { "battle-master": { superiority: { die: "d8", formula: "4d8" } } };
+  const dice = makeItem(fighter, "combat-superiority", { uses: { value: 0, spent: 4, max: 4 } });
+  const spent = [];
+  dice.update = async data => { spent.push(data); };
+  const feintRoll = new D20Roll("1d20", {}, { [MODULE_ID]: { reasons: [{ key: "feintingAttack", mode: 1, who: "mark" }] } });
+  feintRoll._total = 17;
+  const feintAttack = makeMessage({ id: "mc-fatk", type: "attack", rolls: [feintRoll], speaker: { actor: "mc-ftr" } });
+  const feintUse = makeMessage({ id: "mc-fuse", type: "usage", speaker: { actor: "mc-ftr" } });
+  feintUse.getAssociatedRolls = kind => (kind === "attack" ? [feintAttack] : []);
+  const feintHit = makeMessage({ id: "mc-fdmg", type: "damage", rolls: [new DamageRoll("1d8", {}, { type: "slashing" })], speaker: { actor: "mc-ftr" },
+    system: { targets: [{ token: ogreToken.uuid, actor: ogre.uuid }] } });
+  feintHit.getAssociatedItem = () => ({ type: "weapon", name: "Longsword", system: { type: { value: "martialM" }, properties: new Set() } });
+  feintHit.getOriginatingMessage = () => feintUse;
+  const feintSource = maneuver.findSource(fighter, { message: feintHit });
+  check("a feinted hit shows the Feinting die with no dice left", !!feintSource && feintSource.uuid === feint.uuid, JSON.stringify(feintSource));
+  await maneuver.use({ message: feintHit, rollIndex: 0, actor: fighter, event: {} });
+  const feintEntry = getProperty(feintHit.flags, `${MODULE_ID}.used`)?.at(-1);
+  check("the Feinting die goes into the hit and spends nothing more", feintEntry?.maneuver === "feinting" && feintEntry.paid === true && !spent.length, JSON.stringify({ feintEntry, spent }));
+  feintRoll.options[MODULE_ID].reasons[0].off = true;
+  check("an attack whose Feinting chip was clicked off isn't feinted", maneuver.findSource(fighter, { message: feintHit }) === null);
+
+  game.user.targets = new Set();
+  await game.settings.set(MODULE_ID, "conditionRules", savedRules);
 }
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));

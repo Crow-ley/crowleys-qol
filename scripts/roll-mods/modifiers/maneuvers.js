@@ -98,6 +98,12 @@ export function maneuverOnDamageOf(attack) {
   return damages.some(damage => attackFor(damage)?.message?.id === attack.id && getUsedEntries(damage).some(entry => entry.id === "maneuver"));
 }
 
+/** The attack had Advantage from this fighter's Feinting Attack mark, so its die was spent when they feinted. */
+function feinted(message) {
+  const roll = attackFor(message)?.roll;
+  return !!roll?.options?.[MODULE_ID]?.reasons?.some(reason => reason.key === "feintingAttack" && !reason.off);
+}
+
 /** The newest entry for this maneuver with no result yet. */
 function openEntry(message, key) {
   return getUsedEntries(message).findLastIndex(entry => entry.id === "maneuver" && entry.maneuver === key && !entry.result);
@@ -126,6 +132,9 @@ export const maneuver = {
     if (!isDamageMessage(message) || !weaponOf(message) || knownMiss(message) || maneuverOnAttack(message)) return null;
     const known = knownManeuvers(actor, message);
     if (!known.length) return null;
+    // A feinted attack's maneuver is the feint, already paid for
+    const feint = feinted(message) ? known.find(each => each.key === "feinting") : null;
+    if (feint) return sourceOf(feint.item, game.i18n.format(`${I18N}.Maneuvers.UseFeint`, { name: escape(feint.item.name) }));
     const dice = diceItem(actor, known[0].item);
     const uses = diceLeft(dice);
     if (uses < 1 && !relentlessFree(actor)) return null;
@@ -136,6 +145,8 @@ export const maneuver = {
   async use({ message, rollIndex, actor, event }) {
     const known = knownManeuvers(actor, message);
     if (!known.length) return;
+    const feint = feinted(message) ? known.find(each => each.key === "feinting") : null;
+    if (feint) return addFeintDie(this.id, message, rollIndex, actor, feint.item);
     const dice = diceItem(actor, known[0].item);
     const left = diceLeft(dice);
     const free = relentlessFree(actor);
@@ -209,10 +220,22 @@ export const maneuver = {
     const base = game.i18n.format(`${I18N}.Maneuvers.${entry.maneuver === "sweeping" ? "UsedSweep" : "Used"}`, values);
     const parts = [base];
     if (entry.relentless) parts.push(game.i18n.localize(`${I18N}.Maneuvers.UsedRelentless`));
+    if (entry.paid) parts.push(game.i18n.localize(`${I18N}.Maneuvers.UsedPaid`));
     if (entry.result) parts.push(game.i18n.format(`${I18N}.Maneuvers.Result.${entry.result}`, values));
     return parts.join(" ");
   }
 };
+
+/** Feinting Attack's die into a feinted hit. The feint spent it, so nothing more is spent. */
+async function addFeintDie(id, message, rollIndex, actor, item) {
+  const formula = superiorityDie(actor) ?? await promptForDie(game.i18n.localize(`${I18N}.PrecisionAttack.PromptTitle`), ["d8", "d10", "d12"]);
+  if (!formula) return;
+  const roll = await rollExtraDamage(actor, message, rollIndex, formula, { flavor: item.name });
+  await addRollToMessage(message, roll, {
+    id, name: item.name, img: item.img, maneuver: "feinting", formula, paid: true, target: struckToken(message)?.name ?? "",
+    text: `+${roll.total}`, total: roll.total, type: roll.options.type
+  });
+}
 
 /** Sweeping's second creature: targeted now, within 5 feet of the first and within reach. Shift skips the distance check. */
 function sweepTarget(message, first, event) {

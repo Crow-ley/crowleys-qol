@@ -9,7 +9,9 @@ import { breakerReasons } from "./modifiers/mage-slayer.js";
 import { metamagicSaveReasons, distantCovers } from "./modifiers/metamagic.js";
 import { sculptSaveReasons } from "./modifiers/sculpt-spells.js";
 import { damageDiceReasons } from "./damage-dice.js";
-import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, addMarkReasons, useUpMarks, initMarks, aimedAt } from "./marks.js";
+import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, CHIP_MARK_RULES, addMarkReasons, useUpMarks, initMarks, aimedAt, sourceItem } from "./marks.js";
+import { eldritchStrikeReasons, onEldritchStrikeRoll } from "./modifiers/feature-marks.js";
+import { sharesTurn } from "./initiative-groups.js";
 import { declaredOffers, spendOffers } from "./modifiers/declared-reactions.js";
 import { recklessReasons, asksReckless, onRecklessRoll } from "./modifiers/reckless-attack.js";
 import { onStudiedRoll } from "./modifiers/aimed-attacks.js";
@@ -20,13 +22,17 @@ import { brutalReasons, asksBrutal, linkBrutal } from "./modifiers/brutal-strike
 const ADVANTAGE = 1;
 const DISADVANTAGE = -1;
 
+/** Feature rules added in 1.1.1 that aren't marks. */
+export const FEATURE_RULES = ["grappler", "assassinate", "psychicDefenses"];
+
 /** Every condition rule, in the order the setting lists them. */
 export const CONDITION_RULES = [
   "blinded", "frightened", "grappled", "invisible", "poisoned", "prone", "restrained",
   "paralyzed", "petrified", "stunned", "unconscious", "exhaustion", "encumbered",
   "dodging", "hiding", "proneDistance", "autoCrit", "longRange", "nearbyFoe",
   "sharpshooter", "packTactics",
-  ...MARK_RULES, ...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES, ...CRITICAL_RULES, ...MANEUVER_RULES, ...MOCKERY_RULES
+  ...MARK_RULES, ...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES, ...CRITICAL_RULES, ...MANEUVER_RULES, ...MOCKERY_RULES,
+  ...CHIP_MARK_RULES, ...FEATURE_RULES
 ];
 
 // Rules added after 0.6.0. settings.js ticks each batch once in worlds with an older saved list.
@@ -245,6 +251,16 @@ function attackReasons(actor, target, ability, { activity = null, mode = null, t
     if (ruleOn("invisible") && has(victim, "invisible")) {
       reasons.push({ key: "invisible", mode: DISADVANTAGE, who: "target", status: "invisible", target: target.name });
     }
+    // Grappler: Advantage against a creature you grapple
+    const grappler = ruleOn("grappler") ? featureItem(actor, "grappler") : null;
+    if (grappler && has(victim, "grappled") && grapplers(victim).some(source => source?.uuid === actor.uuid)) {
+      reasons.push({ key: "grappler", mode: ADVANTAGE, who: "feature", feature: grappler.name, target: target.name, why: "Grappler" });
+    }
+    // Assassinate: Advantage in round one against a creature that hasn't taken its turn
+    const assassin = ruleOn("assassinate") ? featureItem(actor, "assassinate") : null;
+    if (assassin && notYetActed(target)) {
+      reasons.push({ key: "assassinate", mode: ADVANTAGE, who: "feature", feature: assassin.name, target: target.name, why: "Assassinate" });
+    }
   }
 
   // Sap: disadvantage on this creature's next attack. Vex: advantage on the next attack against that creature.
@@ -330,6 +346,27 @@ function distanceReasons(actor, target, activity, mode, token) {
     }
   }
   return reasons;
+}
+
+/** Round one of a started combat, and this token's turn hasn't come yet (a turn under way counts as taken). */
+function notYetActed(token) {
+  const combat = game.combats?.find(c => c.started && c.round === 1 && c.combatants?.some?.(each => each.tokenId === token.id));
+  if (!combat || !token.actor || sharesTurn(combat, token.actor)) return false;
+  const index = (combat.turns ?? []).findIndex(each => each.tokenId === token.id);
+  return index > (combat.turn ?? 0);
+}
+
+/** Psychic Defenses: Advantage on a save to avoid Charmed or Frightened, or to end one the save's spell or feature put on the roller. */
+function psychicReasons(actor, message) {
+  const feature = ruleOn("psychicDefenses") ? featureItem(actor, "psychic-defenses") : null;
+  if (!feature) return [];
+  const statuses = ["charmed", "frightened"];
+  if (appliesStatus(message, statuses)) return [{ key: "psychicDefenses", mode: ADVANTAGE, who: "feature", feature: feature.name, why: "PsychicAvoid" }];
+  const originId = message?.data?.system?.origin;
+  const source = originId ? game.messages?.get(originId)?.getAssociatedItem?.() : null;
+  const ends = !!source && (actor.appliedEffects ?? []).some(effect => !effect.disabled
+    && statuses.some(status => effect.statuses?.has?.(status)) && sourceItem(effect)?.uuid === source.uuid);
+  return ends ? [{ key: "psychicDefenses", mode: ADVANTAGE, who: "feature", feature: feature.name, why: "PsychicEnd" }] : [];
 }
 
 /** The reasons for an ability check. dnd5e already handles Poisoned and Exhaustion. */
@@ -570,7 +607,7 @@ function onPreRoll(config, dialog, message) {
     const breaker = concentration ? breakerReasons(actor) : [];
     const own = [
       ...auraReasons(actor), ...courageImmuneReasons(actor, message), ...breaker, ...metamagicSaveReasons(actor, message, { concentration }), ...sculptSaveReasons(actor, message),
-      ...ac5eReasons("save", actor)
+      ...psychicReasons(actor, message), ...eldritchStrikeReasons(actor, message), ...ac5eReasons("save", actor)
     ];
     reasons = addMarkReasons(own, actor, null, "save");
   } else if (names.has("abilitycheck")) {
@@ -822,6 +859,7 @@ async function onRollAttack(rolls, { subject } = {}) {
   const actor = subject?.actor;
   await onRecklessRoll(rolls, actor);
   await onStudiedRoll(rolls, actor);
+  await onEldritchStrikeRoll(rolls, subject);
   // Attacking gives away a hidden attacker (the owner's choice)
   if (unhide && actor?.isOwner && actor.statuses?.has("hiding")) {
     await actor.toggleStatusEffect("hiding", { active: false });
@@ -906,6 +944,7 @@ function chipText(reason, { card = false } = {}) {
     case "breaker": return text("Breaker", { feature, by: reason.by ?? "" });
     case "metamagic": return feature;
     case "sculpt": return feature;
+    case "feature": return reason.target ? text("Target", { target: reason.target, condition: feature }) : feature;
     case "crit": return game.i18n.localize(`${I18N}.Advantage.${card ? "CritHit" : "CritIfHit"}`);
   }
   if (reason.distant) return feature;
@@ -934,6 +973,7 @@ function chipTooltip(reason) {
     case "breaker": return text("BreakerWhy", { feature, by: reason.by ?? "" });
     case "metamagic": return metamagicTooltip(reason);
     case "sculpt": return withRolled(text("SculptWhy", { feature, spell: reason.spell ?? "" }), reason);
+    case "feature": return text(reason.mode > 0 ? "Advantage" : "Disadvantage", { why: text(`Why.${reason.why}`, { feature, target }) });
     // Reasons that change no advantage say only why
     case "feat": return text(`Sharpshooter${reason.kind === "foe" ? "Foe" : "Long"}Why`, { target, distance, normal: reason.normal ?? "", foe: reason.foe ?? "" });
     case "crit": return text("CritWhy", { target, condition: conditionName(reason.status) });
@@ -959,7 +999,9 @@ function markTooltip(reason) {
   if (reason.part) return text("MarkBonusWhy", { ...values, bonus: signed(reason.part) });
   const named = {
     stunningStrike: "MarkStunning", crusher: "MarkCrusher", slasher: "MarkSlasher", reckless: "MarkReckless", steadyAim: "MarkSteady",
-    distractingStrike: "MarkDistracting", goadingAttack: "MarkGoading", viciousMockery: "MarkMocked"
+    distractingStrike: "MarkDistracting", goadingAttack: "MarkGoading", viciousMockery: "MarkMocked",
+    vowOfEnmity: "MarkVow", feintingAttack: "MarkFeinting", multiattackDefense: "MarkMultiattack", eldritchStrike: "MarkEldritch",
+    clairvoyantCombatant: reason.selfSide ? "MarkClairvoyantSelf" : "MarkClairvoyant"
   };
   let why;
   if (reason.guard) why = text("Why.MarkGuard", values);

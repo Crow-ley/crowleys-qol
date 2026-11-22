@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.1 (not released yet)
+
+New features:
+
+- Advantage and Disadvantage chips for Vow of Enmity, Feinting Attack, Assassinate, Grappler, Clairvoyant Combatant, Psychic Defenses, Multiattack Defense and Eldritch Strike.
+- Using Vow of Enmity, Feinting Attack or Multiattack Defense with a creature targeted puts its effect on that creature.
+- Multiattack Defense marks a creature that hits the ranger. The ranger is asked which Defensive Tactics option they took.
+- Eldritch Strike marks the creature on a weapon hit, or gives a button when the GM hides hit and miss.
+- After a feint, the Maneuver icon adds Feinting Attack's die to the hit with nothing more spent.
+
 ## 1.1.0
 
 New features:

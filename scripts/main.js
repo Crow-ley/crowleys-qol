@@ -32,6 +32,7 @@ import { lateDeclared, initDeclaredReactions } from "./roll-mods/modifiers/decla
 import { firearmReload, firearmReloadCard, initFirearmReload } from "./roll-mods/modifiers/firearm-reload.js";
 import { recklessLate } from "./roll-mods/modifiers/reckless-attack.js";
 import { studiedAttacks, initAimedAttacks } from "./roll-mods/modifiers/aimed-attacks.js";
+import { eldritchStrike, initFeatureMarks } from "./roll-mods/modifiers/feature-marks.js";
 import { brutalStrike } from "./roll-mods/modifiers/brutal-strike.js";
 import { stunningStrike, initStunningStrike } from "./roll-mods/modifiers/stunning-strike.js";
 import { flurryStrike, initFlurryOfBlows } from "./roll-mods/modifiers/flurry-of-blows.js";
@@ -60,7 +61,7 @@ import { instantArea, initInstantAreas } from "./roll-mods/instant-areas.js";
 const MODIFIERS = [
   bardicInspiration, tacticalMind, ambush, tacticalAssessment, commandingPresence,
   // Rerolls come after the d20 bonuses, so the bonuses can be added first
-  peerlessSkill, precisionAttack, indomitable, strokeOfLuck, guardedMind, metamagicAttack, heroicInspiration, recklessLate, studiedAttacks,
+  peerlessSkill, precisionAttack, indomitable, strokeOfLuck, guardedMind, metamagicAttack, heroicInspiration, recklessLate, studiedAttacks, eldritchStrike,
   // Masteries come after the bonuses, so a Graze waits until the attack has had its chance to hit
   nick, graze, topple, cleave, slow, push, sap, vex, repellingBlast,
   // Savage Attacker and Piercer reroll the weapon's own dice, so they come before the add-ons
@@ -89,6 +90,7 @@ Hooks.once("init", () => {
   initHeatMetal();
   initDeclaredReactions();
   initAimedAttacks();
+  initFeatureMarks();
   initStunningStrike();
   initFlurryOfBlows();
   initOpenHand();

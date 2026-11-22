@@ -1,7 +1,7 @@
 import { MODULE_ID, I18N } from "./constants.js";
 import { forgetSettings } from "./util.js";
-import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES } from "./roll-mods/advantage.js";
-import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES } from "./roll-mods/marks.js";
+import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES, FEATURE_RULES } from "./roll-mods/advantage.js";
+import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, CHIP_MARK_RULES } from "./roll-mods/marks.js";
 import { TURN_PROMPTS, ADDED_TURN_PROMPTS } from "./roll-mods/turn-prompts.js";
 import { DROP_PROMPTS } from "./roll-mods/damage-prompts.js";
 import { METAMAGIC } from "./roll-mods/modifiers/metamagic.js";
@@ -134,6 +134,7 @@ export const ADDED_CHOICES = [
   { flag: "criticalRulesAdded", setting: "conditionRules", keys: CRITICAL_RULES },
   { flag: "maneuverRulesAdded", setting: "conditionRules", keys: MANEUVER_RULES },
   { flag: "mockeryRulesAdded", setting: "conditionRules", keys: MOCKERY_RULES },
+  { flag: "chipRulesAdded", setting: "conditionRules", keys: [...CHIP_MARK_RULES, ...FEATURE_RULES] },
   { flag: "turnPromptsAdded", setting: "turnPrompts", keys: ADDED_TURN_PROMPTS }
 ];
 
