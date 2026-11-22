@@ -56,6 +56,9 @@ import { initInitiativeGroups } from "./roll-mods/initiative-groups.js";
 import { initDropPrompts } from "./roll-mods/damage-prompts.js";
 import { initAreaTargets } from "./roll-mods/area-targets.js";
 import { instantArea, initInstantAreas } from "./roll-mods/instant-areas.js";
+import { initLayOnHands } from "./roll-mods/modifiers/lay-on-hands.js";
+import { initRageUpkeep } from "./roll-mods/modifiers/rage-upkeep.js";
+import { initSlotRecovery } from "./roll-mods/modifiers/slot-recovery.js";
 
 /** Roll modifiers. Buttons appear in this order. */
 const MODIFIERS = [
@@ -113,6 +116,9 @@ Hooks.once("init", () => {
   initInitiativeGroups();
   initDropPrompts();
   initAuraMarker();
+  initLayOnHands();
+  initRageUpkeep();
+  initSlotRecovery();
   // Last, since initAdvantage registers the final GM handler
   initSocket();
 

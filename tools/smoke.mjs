@@ -4851,6 +4851,336 @@ canvas.scene = null;
   game.scenes = savedScenes;
 }
 
+/* ---------- 29. Sheet upkeep (1.1.4) ---------- */
+{
+  const { GROUPS } = await load("scripts/settings.js");
+  const keys = ["layOnHandsPoisonEnabled", "vitalityOfTheTreeEnabled", "mindlessRageEnabled", "arcaneRecoveryEnabled", "naturalRecoveryEnabled"];
+  check("the five 1.1.4 settings are registered, on by default, and each sits in one settings tab",
+    keys.every(key => registry.has(`${MODULE_ID}.${key}`) && registry.get(`${MODULE_ID}.${key}`).default === true && GROUPS.filter(group => group.keys.includes(key)).length === 1));
+  const tab = key => GROUPS.find(group => group.keys.includes(key))?.id;
+  check("they sit in the Paladin, Barbarian, Wizard and Cleric and Druid tabs",
+    tab(keys[0]) === "paladin" && tab(keys[1]) === "barbarian" && tab(keys[2]) === "barbarian" && tab(keys[3]) === "wizard" && tab(keys[4]) === "clericDruid");
+
+  // Actors that keep their own effects, items and updates
+  const withUpdates = actor => {
+    const apply = (doc, updates) => {
+      for (const [key, value] of Object.entries(updates)) {
+        const gone = key.match(/^(.*)\.-=(.*)$/);
+        if (gone) delete getProperty(doc, gone[1])?.[gone[2]];
+        else setProperty(doc, key, value);
+      }
+    };
+    actor.update = async updates => { apply(actor, updates); };
+    actor.createEmbeddedDocuments = async (type, list) => {
+      for (const data of list) {
+        const effect = flagged({ id: `se${++itemCount}`, parent: actor, ...foundry.utils.deepClone(data), statuses: new Set(data.statuses ?? []) });
+        effect.update = async changes => { Object.assign(effect, foundry.utils.deepClone(changes)); effect.statuses = new Set(changes.statuses ?? effect.statuses); };
+        actor.effects.push(effect);
+      }
+    };
+    actor.deleteEmbeddedDocuments = async (type, ids) => { actor.effects = actor.effects.filter(effect => !ids.includes(effect.id)); };
+    actor.apply = apply;
+    return actor;
+  };
+  const status = (actor, ...statuses) => {
+    const effect = flagged({ id: `st${++itemCount}`, parent: actor, name: statuses.join("+"), statuses: new Set(statuses), disabled: false, flags: {} });
+    effect.update = async changes => { effect.statuses = new Set(changes.statuses ?? effect.statuses); };
+    actor.effects.push(effect);
+    return effect;
+  };
+  const feature = (actor, identifier, activities = []) => {
+    const item = makeItem(actor, identifier, { activities });
+    Object.assign(item, { documentName: "Item", type: "feat", parent: actor });
+    item.update = async updates => { actor.apply(item, updates); };
+    docs.set(item.uuid, item);
+    return item;
+  };
+  const token = (actor, id) => {
+    const doc = { id, uuid: `Scene.s.Token.${id}`, name: actor.name, documentName: "Token", actor, parent: null };
+    docs.set(doc.uuid, doc);
+    return doc;
+  };
+  const target = (...docsList) => { game.user.targets = new Set(docsList.map(document => ({ document }))); };
+  const ask = (action, data, user) => CONFIG.queries[`${MODULE_ID}.${action}`](data, { user });
+  const usage = (id, activity, actor, targets = []) => {
+    const message = makeMessage({ id, type: "usage", system: { targets: targets.map(each => ({ token: each.uuid })) } });
+    message.getAssociatedActivity = () => activity;
+    message.getAssociatedActor = () => actor;
+    return message;
+  };
+
+  /* ----- Lay on Hands ----- */
+  const paladin = withUpdates(makeActor("loh-pal", "Seren"));
+  const ally = withUpdates(makeActor("loh-ally", "Tobin"));
+  const stranger = withUpdates(makeActor("loh-foe", "Ghoul"));
+  stranger.isOwner = false;
+  const heal = { id: "gXZh9aGHcywV9huC", type: "heal", name: "" };
+  const poison = { id: "K6UeXQwTyDHWvis8", type: "utility", name: "Remove Poison" };
+  feature(paladin, "lay-on-hands", [heal, poison]);
+  const { isRemovePoison } = await load("scripts/roll-mods/modifiers/lay-on-hands.js");
+  check("only the Remove Poison activity counts", isRemovePoison(poison) && !isRemovePoison(heal)
+    && isRemovePoison({ ...poison, id: "old", name: "Remove Poison", item: poison.item }) && !isRemovePoison({ ...poison, item: { system: { identifier: "other" } } }));
+  const use = async (activity, results = {}) => { Hooks.callAll("dnd5e.postUseActivity", activity, {}, results); await tick(); };
+
+  target();
+  status(paladin, "poisoned");
+  status(paladin, "charmed");
+  await use(poison);
+  check("Remove Poison with no target cures the paladin", !paladin.effects.some(effect => effect.statuses.has("poisoned")) && paladin.effects.some(effect => effect.statuses.has("charmed")));
+  const allyToken = token(ally, "loh-t1");
+  const strangerToken = token(stranger, "loh-t2");
+  status(ally, "poisoned", "prone");
+  target(allyToken);
+  await use(poison);
+  check("a targeted creature you own is cured and keeps its other statuses", [...ally.effects[0].statuses].join() === "prone" && ally.effects.length === 1);
+  target(allyToken, strangerToken);
+  check("two targets stop the use before anything is spent", Hooks.call("dnd5e.preUseActivity", poison) === false);
+  target(allyToken);
+  check("one target or none is allowed", Hooks.call("dnd5e.preUseActivity", poison) === true && Hooks.call("dnd5e.preUseActivity", heal) === true);
+
+  status(stranger, "poisoned");
+  target(strangerToken);
+  const card = usage("loh-card", poison, paladin, [strangerToken]);
+  await use(poison, { message: card });
+  check("a creature the player doesn't own is cured through the GM", !stranger.effects.some(effect => effect.statuses.has("poisoned")));
+  check("the card remembers its cure", card.getFlag(MODULE_ID, "layOnHandsDone") === strangerToken.uuid);
+
+  // Forged requests
+  const bystander = { id: "p9", name: "Bystander", isGM: false };
+  paladin.testUserPermission = user => user.isGM || user.id === "p1";
+  const reset = () => { stranger.effects.length = 0; status(stranger, "poisoned"); };
+  const refused = async (label, data, user = player) => {
+    reset();
+    const ok = await ask("layOnHandsPoison", data, user);
+    check(`Lay on Hands refuses ${label}`, ok === false && stranger.effects.some(effect => effect.statuses.has("poisoned")));
+  };
+  await refused("a card already used", { messageId: card.id, token: strangerToken.uuid });
+  const fresh = usage("loh-fresh", poison, paladin, [strangerToken]);
+  await refused("a user who doesn't own the paladin", { messageId: fresh.id, token: strangerToken.uuid }, bystander);
+  await refused("a creature the card didn't target", { messageId: fresh.id, token: allyToken.uuid });
+  await refused("a message that isn't a use card", { messageId: makeMessage({ id: "loh-roll", type: "base" }).id, token: strangerToken.uuid });
+  const wrong = usage("loh-heal", heal, paladin, [strangerToken]);
+  await refused("the heal activity", { messageId: wrong.id, token: strangerToken.uuid });
+  const old = usage("loh-old", poison, paladin, [strangerToken]);
+  old.timestamp = Date.now() - 11 * 60 * 1000;
+  await refused("a card older than ten minutes", { messageId: old.id, token: strangerToken.uuid });
+  await refused("a message that doesn't exist", { messageId: "nope", token: strangerToken.uuid });
+  await refused("no token", { messageId: fresh.id });
+  reset();
+  check("a real request from the paladin's player works", await ask("layOnHandsPoison", { messageId: fresh.id, token: strangerToken.uuid }, player) === true
+    && !stranger.effects.some(effect => effect.statuses.has("poisoned")));
+  await game.settings.set(MODULE_ID, "layOnHandsPoisonEnabled", false);
+  reset();
+  const off = usage("loh-off", poison, paladin, [strangerToken]);
+  check("with the setting off a request is refused and a use isn't checked",
+    await ask("layOnHandsPoison", { messageId: off.id, token: strangerToken.uuid }, player) === false && Hooks.call("dnd5e.preUseActivity", poison) === true);
+  await game.settings.set(MODULE_ID, "layOnHandsPoisonEnabled", true);
+  target();
+
+  /* ----- Arcane Recovery and Natural Recovery ----- */
+  const { recoveryOf, recoveryBudget, expendedSlots, checkPick } = await load("scripts/roll-mods/modifiers/slot-recovery.js");
+  const wizard = withUpdates(makeActor("wiz", "Elowen"));
+  wizard.classes = { wizard: { system: { levels: 5 } } };
+  wizard.system.spells = { spell1: { value: 1, max: 4 }, spell2: { value: 0, max: 3 }, spell3: { value: 2, max: 2 }, spell6: { value: 0, max: 1 } };
+  const recover = { id: "r1", type: "utility", name: "Recover", activation: { type: "shortRest" }, consumption: { targets: [{ type: "itemUses", value: "1", target: "" }] } };
+  const arcane = feature(wizard, "arcane-recovery", [recover]);
+  arcane.system.uses = { spent: 1, max: 1 };
+  const row = recoveryOf(recover);
+  check("Arcane Recovery's activity is found, and a budget is half the class level rounded up",
+    row?.identifier === "arcane-recovery" && recoveryBudget(wizard, row) === 3
+    && [1, 2, 3, 4, 5, 6, 7].map(levels => recoveryBudget({ classes: { wizard: { system: { levels } } } }, row)).join() === "1,1,2,2,3,3,4");
+  check("a class with no levels has no budget", recoveryBudget({ classes: {} }, row) === 0);
+  const expended = expendedSlots(wizard);
+  check("expended slots skip full slots and level 6 and up", expended.map(each => `${each.level}:${each.used}`).join() === "1:3,2:3", JSON.stringify(expended));
+  check("a pick within the budget and the expended count is kept", JSON.stringify(checkPick({ 1: 1, 2: 1 }, expended, 3)) === JSON.stringify({ 1: 1, 2: 1 }));
+  check("a pick over the budget, over the expended count, negative, empty or for level 6 is refused",
+    checkPick({ 2: 2 }, expended, 3) === null && checkPick({ 1: 4 }, expended, 9) === null && checkPick({ 1: -1, 2: 1 }, expended, 9) === null
+    && checkPick({}, expended, 3) === null && checkPick({ 6: 1 }, expended, 9) === null && checkPick({ 1: 1.7 }, expended, 3)?.[1] === 1);
+
+  // A real form the dialog's button reads
+  const answer = counts => async config => {
+    const form = document.createElement("form");
+    form.innerHTML = Object.keys(counts).map(level => `<input data-level="${level}" value="${counts[level]}">`).join("");
+    return config.buttons[0].callback({}, { form });
+  };
+  const realWait = foundry.applications.api.DialogV2.wait;
+  const useRecover = async (activity, wait, config = {}) => {
+    foundry.applications.api.DialogV2.wait = wait;
+    Hooks.callAll("dnd5e.postUseActivity", activity, config, {});
+    await tick();
+    foundry.applications.api.DialogV2.wait = realWait;
+  };
+  const before = created.length;
+  await useRecover(recover, answer({ 1: 1, 2: 1, 3: 0 }));
+  check("the picked slots are restored and the use stays spent", wizard.system.spells.spell1.value === 2 && wizard.system.spells.spell2.value === 1
+    && wizard.system.spells.spell3.value === 2 && arcane.system.uses.spent === 1, JSON.stringify(wizard.system.spells));
+  check("a chat line names what was restored", created.slice(before).some(data => data.content?.includes("Elowen") && data.content.includes("1 × Level 1") && data.content.includes("1 × Level 2")));
+  wizard.system.spells.spell1.value = 1;
+  wizard.system.spells.spell2.value = 0;
+  await useRecover(recover, async () => null);
+  check("closing the picker gives the use back", arcane.system.uses.spent === 0 && wizard.system.spells.spell2.value === 0);
+  arcane.system.uses.spent = 1;
+  await useRecover(recover, answer({ 1: 3, 2: 3 }));
+  check("a pick over budget from a tampered dialog restores nothing and gives the use back",
+    wizard.system.spells.spell1.value === 1 && wizard.system.spells.spell2.value === 0 && arcane.system.uses.spent === 0);
+  arcane.system.uses.spent = 1;
+  await useRecover(recover, async () => null, { consume: false });
+  check("an activity that spent nothing gives nothing back", arcane.system.uses.spent === 1);
+  arcane.system.uses.spent = 0;
+  check("using it with no class levels or nothing expended is refused before anything is spent",
+    Hooks.call("dnd5e.preUseActivity", recover) === true
+    && (() => { wizard.system.spells = { spell1: { value: 4, max: 4 } }; return Hooks.call("dnd5e.preUseActivity", recover); })() === false
+    && (() => { wizard.system.spells = { spell1: { value: 0, max: 4 } }; wizard.classes = {}; return Hooks.call("dnd5e.preUseActivity", recover); })() === false);
+  wizard.classes = { wizard: { system: { levels: 5 } } };
+  await game.settings.set(MODULE_ID, "arcaneRecoveryEnabled", false);
+  check("with the setting off nothing is checked", Hooks.call("dnd5e.preUseActivity", recover) === true);
+  await game.settings.set(MODULE_ID, "arcaneRecoveryEnabled", true);
+
+  // Natural Recovery keeps its uses on the activity, and its Cast Spell activity is left alone
+  const druid = withUpdates(makeActor("dru", "Fern"));
+  druid.classes = { druid: { system: { levels: 6 } } };
+  druid.system.spells = { spell1: { value: 0, max: 4 }, spell2: { value: 0, max: 3 } };
+  const natural = { id: "n1", type: "utility", name: "Recover Spell Slots", activation: { type: "shortRest" }, consumption: { targets: [{ type: "activityUses", value: "1" }] }, uses: { spent: 1 } };
+  const cast = { id: "n2", type: "utility", name: "Cast Spell", activation: { type: "" }, consumption: { targets: [{ type: "activityUses", value: "1" }] } };
+  feature(druid, "natural-recovery", [natural, cast]);
+  natural.update = async updates => { natural.uses.spent = updates["uses.spent"]; };
+  check("Natural Recovery's Recover Spell Slots is found and Cast Spell is not", recoveryOf(natural)?.classId === "druid" && recoveryOf(cast) === null);
+  await useRecover(natural, answer({ 1: 1, 2: 1 }));
+  check("a Druid restores up to half the Druid level", druid.system.spells.spell1.value === 1 && druid.system.spells.spell2.value === 1 && natural.uses.spent === 1);
+  druid.system.spells.spell1.value = 0;
+  await useRecover(natural, async () => null);
+  check("a cancelled Natural Recovery gives the activity's use back", natural.uses.spent === 0);
+  await useRecover(cast, answer({ 1: 1 }));
+  check("Cast Spell opens no picker", druid.system.spells.spell1.value === 0);
+
+  /* ----- Rage upkeep ----- */
+  const { isRaging, isLifeGiving } = await load("scripts/roll-mods/modifiers/rage-upkeep.js");
+  const barbarian = withUpdates(makeActor("barb", "Brunhild"));
+  const rage = feature(barbarian, "rage");
+  const mindless = feature(barbarian, "mindless-rage");
+  const surge = { id: "v1", type: "heal", name: "Vitality Surge", target: { affects: { type: "self" } } };
+  const lgf = { id: "v2", type: "heal", name: "Life-Giving Force", target: { affects: { type: "creature" } } };
+  feature(barbarian, "vitality-of-the-tree", [surge, lgf]);
+  const rageEffect = (parent = barbarian) => flagged({ id: `rg${++itemCount}`, parent, disabled: false, duration: { expired: false }, statuses: new Set(), flags: {}, system: { origin: { item: rage.uuid } } });
+  const immunity = () => barbarian.effects.filter(effect => effect.getFlag(MODULE_ID, "mindlessRage"));
+  const started = async effect => { Hooks.callAll("createActiveEffect", effect, {}, "gm"); await tick(); };
+  const ended = async (effect, hook = "deleteActiveEffect", changes = {}) => { Hooks.callAll(hook, effect, changes, "gm"); await tick(); };
+
+  const startedRage = rageEffect();
+  barbarian.effects.push(startedRage);
+  const charmed = status(barbarian, "charmed");
+  const scared = status(barbarian, "frightened", "prone");
+  status(barbarian, "poisoned");
+  await started(startedRage);
+  const placed = immunity()[0];
+  check("Rage ends Charmed and Frightened and leaves other conditions", !barbarian.effects.includes(charmed) && [...scared.statuses].join() === "prone" && barbarian.effects.some(effect => effect.statuses.has("poisoned")));
+  check("Rage turns Mindless Rage's immunity on", placed?.system.changes.map(change => `${change.type}:${change.key}:${change.value}`).join()
+    === "add:system.traits.ci.value:charmed,add:system.traits.ci.value:frightened" && placed.name === mindless.name, placed?.name);
+  await started(startedRage);
+  check("a second start adds no second immunity", immunity().length === 1);
+  check("isRaging sees the effect and ignores one that is going", isRaging(barbarian) && !isRaging(barbarian, startedRage));
+
+  // A new Charmed is refused with an Apply anyway line, like Aura of Courage
+  const newCharm = () => flagged({
+    name: "Charm Person", parent: barbarian, statuses: new Set(["charmed"]), system: { changes: [] }, flags: {},
+    toObject() { return { name: this.name, statuses: [...this.statuses], system: { changes: [] } }; }, updateSource() {}
+  });
+  const lines = created.length;
+  check("a new Charmed or Frightened effect is refused while Raging", Hooks.call("preCreateActiveEffect", newCharm(), {}, {}, game.user.id) === false);
+  await tick();
+  check("the refusal line offers Apply anyway", created.slice(lines).some(data => data.flags?.[MODULE_ID]?.immunityRefused?.status === "charmed" && data.content.includes("crowleys-qol-apply-anyway")));
+  check("Apply anyway's option lets it through", Hooks.call("preCreateActiveEffect", newCharm(), {}, { [MODULE_ID]: { allowCharmed: true } }, game.user.id) === true);
+
+  // Rage ends: disabled, expired, or deleted
+  startedRage.disabled = true;
+  await ended(startedRage, "updateActiveEffect", { disabled: true });
+  check("disabling Rage takes the immunity off", immunity().length === 0);
+  startedRage.disabled = false;
+  await started(startedRage);
+  startedRage.duration.expired = true;
+  await ended(startedRage, "updateActiveEffect", { duration: { expired: true } });
+  check("an expired Rage takes the immunity off", immunity().length === 0 && !isRaging(barbarian));
+  startedRage.duration.expired = false;
+  await started(startedRage);
+  const second = rageEffect();
+  barbarian.effects.push(second);
+  barbarian.effects = barbarian.effects.filter(effect => effect !== startedRage);
+  await ended(startedRage);
+  check("deleting one Rage effect keeps the immunity while another runs", immunity().length === 1);
+  barbarian.effects = barbarian.effects.filter(effect => effect !== second);
+  await ended(second);
+  check("deleting the last Rage effect takes it off", immunity().length === 0);
+
+  // The item's own effect, and a player's browser
+  const own = rageEffect(rage);
+  rage.effects = [own];
+  await started(own);
+  check("a Rage effect on the item starts it too", immunity().length === 1);
+  own.disabled = true;
+  await ended(own, "updateActiveEffect", { disabled: true });
+  check("and ends it", immunity().length === 0);
+  const savedGM = game.users.activeGM;
+  game.users.activeGM = { id: "other", isSelf: false };
+  await started(rageEffect());
+  check("only the active GM's browser places the immunity", immunity().length === 0);
+  game.users.activeGM = savedGM;
+  await game.settings.set(MODULE_ID, "mindlessRageEnabled", false);
+  await started(rageEffect());
+  check("with the setting off Rage places no immunity", immunity().length === 0);
+  await game.settings.set(MODULE_ID, "mindlessRageEnabled", true);
+  barbarian.effects.length = 0;
+
+  // Vitality of the Tree
+  check("Life-Giving Force counts and Vitality Surge doesn't", isLifeGiving(lgf) && !isLifeGiving(surge) && !isLifeGiving({ ...lgf, item: { system: { identifier: "other" } } }));
+  const hp = actor => withUpdates(Object.assign(actor, { system: { ...actor.system, attributes: { hp: { temp: 0, value: 10, max: 20 } } } }));
+  const friend = hp(makeActor("tree-ally", "Pip"));
+  const bystanderActor = hp(makeActor("tree-by", "Rook"));
+  const grant = (actor, activity, temp) => {
+    const message = makeMessage({ id: `tree-${++itemCount}`, type: "usage" });
+    message.getAssociatedActivity = () => activity;
+    const updates = { "system.attributes.hp.temp": temp };
+    Hooks.call("dnd5e.preApplyDamage", actor, -temp, updates, { originatingMessage: activity ? message : null });
+    actor.apply(actor, updates);
+    return updates;
+  };
+  const noted = actor => actor.getFlag(MODULE_ID, "lifeGiving")?.by;
+  grant(friend, surge, 6);
+  check("Vitality Surge's temporary hit points are not noted", noted(friend) === undefined && friend.system.attributes.hp.temp === 6);
+  friend.system.attributes.hp.temp = 0;
+  grant(friend, lgf, 7);
+  check("Life-Giving Force's temporary hit points are noted with the barbarian", noted(friend) === barbarian.uuid && friend.system.attributes.hp.temp === 7);
+  grant(friend, lgf, 3);
+  check("a smaller grant that doesn't take effect changes nothing", noted(friend) === barbarian.uuid);
+  grant(friend, null, 12);
+  check("a bigger grant from another source drops the note", noted(friend) === undefined && friend.system.attributes.hp.temp === 12);
+  friend.system.attributes.hp.temp = 0;
+  await game.settings.set(MODULE_ID, "vitalityOfTheTreeEnabled", false);
+  grant(friend, lgf, 7);
+  check("with the setting off nothing is noted", noted(friend) === undefined);
+  await game.settings.set(MODULE_ID, "vitalityOfTheTreeEnabled", true);
+  friend.system.attributes.hp.temp = 0;
+  grant(friend, lgf, 7);
+  friend.system.attributes.hp.temp = 4;
+  bystanderActor.system.attributes.hp.temp = 5;
+  const other = withUpdates(makeActor("barb2", "Other barbarian"));
+  const otherFriend = hp(makeActor("tree-ally2", "Wren"));
+  otherFriend.apply(otherFriend, { "flags.crowleys-qol.lifeGiving": { by: other.uuid }, "system.attributes.hp.temp": 5 });
+  const savedActors = game.actors.contents;
+  game.actors.contents = [barbarian, friend, bystanderActor, otherFriend];
+  const notesBefore = notes.length;
+  const raging2 = rageEffect();
+  await started(raging2);
+  barbarian.effects.length = 0;
+  await ended(raging2);
+  check("when Rage ends what is left of Life-Giving Force's temporary hit points vanishes", friend.system.attributes.hp.temp === 0 && noted(friend) === undefined);
+  check("another creature's temporary hit points are left alone", bystanderActor.system.attributes.hp.temp === 5 && otherFriend.system.attributes.hp.temp === 5 && noted(otherFriend) === other.uuid);
+  check("the GM is told", notes.slice(notesBefore).some(([kind, text]) => kind === "info" && text.includes("Pip") && text.includes("Brunhild")));
+  game.actors.contents = savedActors;
+  check("lang: every new text exists", ["LayOnHands.OneTarget", "LayOnHands.Refused", "RageUpkeep.MindlessEffect", "RageUpkeep.Vanished", "SlotRecovery.Intro", "SlotRecovery.Done", "SlotRecovery.NoSlots"]
+    .every(key => getProperty(lang, `CROWLEYS_QOL.${key}`)));
+  game.user.targets = new Set();
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

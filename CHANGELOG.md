@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.4 (not released yet)
+
+New features:
+
+- Lay on Hands: Remove Poison also takes the Poisoned condition off the creature you target, or off you when you target no one.
+- Vitality of the Tree: the temporary hit points a creature got from Life-Giving Force vanish when the barbarian's Rage ends.
+- Mindless Rage: a raging Berserker is immune to Charmed and Frightened, and both conditions end when the Rage starts. A new one is refused with an Apply anyway button.
+- Arcane Recovery and Natural Recovery open a slot picker. Choose the expended slots to restore, up to half your class level in combined levels and none of level 6 or higher. Closing the picker gives the use back.
+
 ## 1.1.3 (not released yet)
 
 New features:

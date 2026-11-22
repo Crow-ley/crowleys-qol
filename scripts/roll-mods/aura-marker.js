@@ -435,10 +435,11 @@ function onItemChange(item) {
   if (actor?.documentName === "Actor" && AURA_ITEMS.has(item.system?.identifier)) scheduleActor(actor);
 }
 
-/** The immunity marker that keeps this status off the actor, if any. */
+/** The immunity marker that keeps this status off the actor, if any. Mindless Rage's effect (rage-upkeep.js) counts too. */
 function wardAgainst(actor, status) {
   const kind = IMMUNITIES[status].kind;
-  return markerEffects(actor).find(other => markerKind(other) === kind && !other.disabled) ?? null;
+  return markerEffects(actor).find(other => markerKind(other) === kind && !other.disabled)
+    ?? actor.effects.find(other => other.getFlag?.(MODULE_ID, "mindlessRage") && !other.disabled) ?? null;
 }
 
 /** dnd5e ignores condition immunities, so Frightened (Courage) and Charmed (Devotion) are refused here. */

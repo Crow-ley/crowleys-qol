@@ -11,22 +11,22 @@ const MASTERIES = ["graze", "topple", "cleave", "slow", "push", "sap", "vex", "n
 
 /** The settings menu's tabs, in order. Every world setting from register() sits in exactly one. */
 export const GROUPS = [
-  { id: "barbarian", keys: ["brutalStrikeEnabled"] },
+  { id: "barbarian", keys: ["brutalStrikeEnabled", "vitalityOfTheTreeEnabled", "mindlessRageEnabled"] },
   { id: "bard", keys: ["bardicEnabled", "bardicEffectNames", "peerlessSkillEnabled", "cuttingWordsEnabled", "countercharmEnabled", "combatInspirationEnabled"] },
-  { id: "clericDruid", keys: ["divineStrikeEnabled", "primalStrikeEnabled", "potentSpellcastingEnabled"] },
+  { id: "clericDruid", keys: ["divineStrikeEnabled", "primalStrikeEnabled", "potentSpellcastingEnabled", "naturalRecoveryEnabled"] },
   { id: "fighter", keys: ["tacticalMindEnabled", "indomitableEnabled", "precisionAttackEnabled", "maneuversEnabled", "maneuverAutoSaves", "maneuverChecksEnabled"] },
   { id: "monk", keys: ["stunningStrikeEnabled", "stunningStrikeAutoSaves", "flurryOfBlowsEnabled", "openHandEnabled", "openHandAutoSaves"] },
   {
     id: "paladin",
     keys: [
-      "divineSmiteEnabled", "auraOfProtection", "auraOfCourage", "auraOfDevotion", "auraOfWarding", "auraOfAlacrity",
+      "divineSmiteEnabled", "layOnHandsPoisonEnabled", "auraOfProtection", "auraOfCourage", "auraOfDevotion", "auraOfWarding", "auraOfAlacrity",
       "auraOfElementalShielding", "auraMarker"
     ]
   },
   { id: "ranger", keys: ["huntersMarkEnabled", "colossusSlayerEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled"] },
   { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic", "strokeOfLuckEnabled", "surprisingStrikesEnabled"] },
   { id: "sorcerer", keys: ["metamagic"] },
-  { id: "wizard", keys: ["sculptSpellsEnabled", "empoweredEvocationEnabled"] },
+  { id: "wizard", keys: ["arcaneRecoveryEnabled", "sculptSpellsEnabled", "empoweredEvocationEnabled"] },
   { id: "warlock", keys: ["hexEnabled", "eldritchSmiteEnabled", "repellingBlastEnabled"] },
   { id: "spells", keys: ["multiRayEnabled", "chromaticOrbEnabled", "shieldEnabled", "heatMetalAutoSaves", "heatMetalOnDamage"] },
   {
@@ -94,6 +94,7 @@ export function registerSettings() {
     "autoFailSaves", "autoThrown", "advantageCardChips", "ac5eFlags", "auraOfProtection", "auraMarker", "auraOfCourage"
   ]);
   toggles(["auraOfDevotion", "auraOfWarding", "auraOfAlacrity", "auraOfElementalShielding"]);
+  toggles(["layOnHandsPoisonEnabled", "vitalityOfTheTreeEnabled", "mindlessRageEnabled", "arcaneRecoveryEnabled", "naturalRecoveryEnabled"]);
 
   // Hidden: has migrateSettings() added each batch of new choices in this world?
   for (const { flag } of ADDED_CHOICES) {

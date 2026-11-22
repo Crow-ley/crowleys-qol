@@ -435,6 +435,17 @@ Each needs a GM connected, and each reaches as far as the paladin's Aura of Prot
 
 Settings: *Condition Rules*, *Automatic Strength and Dexterity Save Failures*, *Show Advantage Reasons on Chat Cards*, *Pick Thrown by Distance*, *Read AC5E Effect Flags*, *Aura of Protection*, *Paladin Aura Effects on Tokens* (turning it off also removes Aura of Courage's immunity), *Aura of Courage*, *Aura of Devotion*, *Aura of Warding*, *Aura of Alacrity*, *Aura of Elemental Shielding*. All on by default.
 
+### Sheet upkeep (2024 rules)
+
+Four class features that the Player's Handbook items leave half done. Each has its own setting, on by default.
+
+- **Lay on Hands: Remove Poison.** The activity spends 5 points, and now also takes the Poisoned condition off the creature you target, or off you when you target no one. Two or more targets stop the use before any points are spent. A creature you don't own needs a GM connected.
+- **Vitality of the Tree.** The temporary hit points Life-Giving Force gives vanish when the barbarian's Rage ends. Apply the healing from the chat card as usual. Vitality Surge's own temporary hit points stay. A GM must be connected when the Rage ends.
+- **Mindless Rage.** While a Berserker rages it gets a token effect with immunity to Charmed and Frightened, and both conditions end when the Rage starts. A new Charmed or Frightened effect is refused with a chat line and an Apply anyway button, as for Aura of Courage. Needs a GM.
+- **Arcane Recovery and Natural Recovery.** Using the feature opens a picker with a number box for each level of expended slot. The combined levels can be at most half your Wizard (or Druid) level rounded up, and no slot of level 6 or higher. Closing the picker gives the use back. Pact Magic slots are left out.
+
+Settings: *Lay on Hands: Remove Poison*, *Vitality of the Tree: Life-Giving Force*, *Mindless Rage*, *Arcane Recovery*, *Natural Recovery*.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

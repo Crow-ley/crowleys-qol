@@ -44,6 +44,15 @@
   color: var(--color-text-secondary, #666);
 }
 
+.crowleys-qol-slot-count {
+  flex: none;
+  width: 4em;
+}
+
+.crowleys-qol-over {
+  color: var(--color-level-error, #c00);
+}
+
 /* ---------- Clickable button ---------- */
 
 .crowleys-qol-mod-button {

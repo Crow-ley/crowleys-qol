@@ -86,6 +86,19 @@ export async function pickOption({ title, icon, intro = "", options, confirm, in
   return value === null ? null : { value, checked: checkbox.locked ? !!checkbox.checked : picked.checked };
 }
 
+/** Take these statuses off an actor: an effect with only those statuses goes, one with others keeps them. */
+export async function dropStatuses(actor, statuses) {
+  const gone = new Set(statuses);
+  const whole = [];
+  for (const effect of actor?.effects ?? []) {
+    const hit = [...(effect.statuses ?? [])].filter(status => gone.has(status));
+    if (!hit.length) continue;
+    if (hit.length === effect.statuses.size) whole.push(effect.id);
+    else await effect.update({ statuses: [...effect.statuses].filter(status => !gone.has(status)) });
+  }
+  if (whole.length) await actor.deleteEmbeddedDocuments("ActiveEffect", whole);
+}
+
 /** Wrap a hook handler so an error is logged and never stops the roll that called the hook. */
 export function guard(label, fn) {
   const report = err => console.error(`${MODULE_ID} | ${label} failed`, err);

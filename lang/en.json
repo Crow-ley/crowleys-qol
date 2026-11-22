@@ -210,6 +210,26 @@
         "Name": "Aura of Elemental Shielding",
         "Hint": "Heroes of Faerûn. Allies in the paladin's aura get Resistance to the damage type the paladin turned on among the feature's effects. Needs a GM connected."
       },
+      "LayOnHandsPoisonEnabled": {
+        "Name": "Lay on Hands: Remove Poison",
+        "Hint": "2024. Using Remove Poison also takes the Poisoned condition off the creature you target, or off yourself when you target no one. Two or more targets stop the use before any points are spent. A creature you don't own needs a GM connected."
+      },
+      "VitalityOfTheTreeEnabled": {
+        "Name": "Vitality of the Tree: Life-Giving Force",
+        "Hint": "2024. The temporary hit points a creature gets from Life-Giving Force vanish when the barbarian's Rage ends. Vitality Surge's stay. Needs a GM connected."
+      },
+      "MindlessRageEnabled": {
+        "Name": "Mindless Rage",
+        "Hint": "2024. While a Berserker rages it is immune to Charmed and Frightened, and both conditions end when the Rage starts. A new one is refused with an Apply anyway button, like Aura of Courage. Needs a GM connected."
+      },
+      "ArcaneRecoveryEnabled": {
+        "Name": "Arcane Recovery",
+        "Hint": "Using the feature opens a picker for the expended spell slots to restore: up to half your Wizard level in combined levels, rounded up, and none of level 6 or higher. Closing the picker gives the use back."
+      },
+      "NaturalRecoveryEnabled": {
+        "Name": "Natural Recovery",
+        "Hint": "Using Recover Spell Slots opens the same picker for a Circle of the Land Druid, with half the Druid level in combined levels. Closing the picker gives the use back."
+      },
       "BrutalStrikeEnabled": {
         "Name": "Brutal Strike Button",
         "Hint": "2024. A Reckless barbarian's hit gets Brutal Strike: it gives up Advantage, adds dice and an effect, once per turn. Needs a GM."
@@ -1333,6 +1353,23 @@
       "TooMany": "Choose no more than {max} creatures.",
       "NeedTargets": "{name}: target the creatures the spell affects first, or every target has already rolled its save.",
       "Used": "{name}: {targets} succeed on their saves and take no damage where they would take half."
+    },
+    "LayOnHands": {
+      "OneTarget": "{feature}: target one creature, or none to use it on yourself. Nothing was spent.",
+      "Refused": "{feature} was used, but the GM's browser would not take Poisoned off {target}. A GM must be connected, and {target} must be one of this use's targets. Ask the GM to remove it."
+    },
+    "RageUpkeep": {
+      "MindlessEffect": "<p>{feature}: immune to the Charmed and Frightened conditions while the Rage lasts. Handy Haversack removes this when the Rage ends.</p>",
+      "Vanished": "{barbarian}'s Rage ended: the temporary hit points {names} got from Life-Giving Force vanished."
+    },
+    "SlotRecovery": {
+      "Level": "Level {level}",
+      "Expended": "{count} expended",
+      "Intro": "Choose the expended spell slots to restore. Up to {budget} levels in all, none of level 6 or higher. Chosen so far: {total}.",
+      "Confirm": "Restore slots",
+      "Done": "{actor} restores spell slots with {feature}: {slots}.",
+      "NoLevels": "{feature}: no levels in the class it needs, so there is nothing to recover. Nothing was spent.",
+      "NoSlots": "{feature}: no spell slot of level 1 to 5 is expended. Nothing was spent."
     },
     "FeatureMarks": {
       "NeedTarget": "{feature}: target the one creature it is used on first, then use it again. Nothing was spent.",
