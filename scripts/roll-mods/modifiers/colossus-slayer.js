@@ -59,7 +59,7 @@ const asking = new Set();
 const preyLabel = key => game.i18n.localize(`${I18N}.ColossusSlayer.Prey.${key}`);
 
 /** Ask Colossus Slayer or Horde Breaker for this Hunter's Prey and save it. `intro` is the lang key for the question. */
-export async function askPrey(feature, intro = "Pick") {
+async function askPrey(feature, intro = "Pick") {
   if (asking.has(feature.uuid)) return null;
   asking.add(feature.uuid);
   try {
@@ -103,8 +103,8 @@ function onRenderItemSheet(app, html) {
   tab.querySelector(".crowleys-qol-prey")?.remove();
 
   const current = item.getFlag(MODULE_ID, PREY_FLAG) ?? "";
-  const set = document.createElement("fieldset");
-  set.classList.add("crowleys-qol-prey");
+  const fieldset = document.createElement("fieldset");
+  fieldset.classList.add("crowleys-qol-prey");
   const legend = document.createElement("legend");
   legend.textContent = preyLabel("Legend");
   const group = document.createElement("div");
@@ -130,8 +130,8 @@ function onRenderItemSheet(app, html) {
   });
   fields.append(select);
   group.append(label, fields);
-  set.append(legend, group);
-  tab.append(set);
+  fieldset.append(legend, group);
+  tab.append(fieldset);
 }
 
 export function initColossusSlayer() {

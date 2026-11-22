@@ -20,6 +20,11 @@ export function userTargets() {
   return [...(game.user.targets ?? [])].map(token => token.document).filter(Boolean);
 }
 
+/** The token uuids a roll saved in system.targets, when those tokens still exist. */
+export function savedTargetUuids(message) {
+  return (message.system?.targets ?? []).map(target => tokenDocument(target.token)?.uuid).filter(Boolean);
+}
+
 /** Tokens as dnd5e saves them in a message's system.targets. */
 export function describeTargets(tokens) {
   const field = globalThis.dnd5e?.dataModels?.chatMessage?.fields?.TargetsField;

@@ -1,8 +1,9 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting, escape, guard, pickOption, chatLog } from "../../util.js";
+import { setting, escape, guard, pickOption } from "../../util.js";
 import {
-  getRolls, isDamageMessage, isSavingThrow, addUsedEntry, getUsedEntries, updateUsedEntry, rollTarget, rulesVersion, sourceOf
+  getRolls, isDamageMessage, isSavingThrow, addUsedEntry, getUsedEntries, updateUsedEntry, rollTarget, rulesVersion, sourceOf, rollsChanged
 } from "../rolls.js";
+import { saveLink, linkedSave, decidedBy } from "../save-links.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { knownMiss, struckToken } from "../damage-bonus.js";
 import { featureItem, profileEffect } from "../items.js";
@@ -205,13 +206,13 @@ registerSocketHandler("openHandSave", async ({ messageId, target }, user) => {
   // Marked first, so a second request finds nothing to do
   await updateUsedEntry(message, index, { rolling: true });
   // The save remembers its entry, so a reroll that succeeds can take the outcome back
-  const link = { data: { flags: { [MODULE_ID]: { [SAVE_FLAG]: { damage: message.id, index } } } } };
+  const link = saveLink(SAVE_FLAG, message, index);
   const roll = (await token.actor.rollSavingThrow({ ability, target: dc }, { configure: false }, link))?.[0];
   if (!roll) return false;
   const outcome = roll.total >= dc ? { result: "saved" } : await applyOutcome(entry.technique, activity, token, message);
   await updateUsedEntry(message, index, { ...outcome, dc });
   // A reroll may have landed while the GM picked the distance
-  const save = chatLog().findLast(each => each.getFlag?.(MODULE_ID, SAVE_FLAG)?.damage === message.id && each.getFlag(MODULE_ID, SAVE_FLAG).index === index);
+  const save = linkedSave(SAVE_FLAG, message, index);
   if (save) await retract(save);
 });
 
@@ -295,28 +296,12 @@ async function onSaveMessage(message) {
 /*  A failed save that later succeeds           */
 /* -------------------------------------------- */
 
-/** The damage message and entry this save decided, or null. A GM-rolled save links itself, a card-mode save through its card. */
-function decidedBy(message) {
-  const link = message.author?.isGM ? message.getFlag(MODULE_ID, SAVE_FLAG) : null;
-  if (link) {
-    const damage = game.messages.get(link.damage);
-    const entry = damage ? getUsedEntries(damage)[link.index] : null;
-    return entry?.id === ID ? { damage, index: link.index, entry } : null;
-  }
-  const card = message.getOriginatingMessage?.();
-  const damageId = card && card !== message ? card.getFlag(MODULE_ID, CARD_FLAG) : null;
-  const damage = damageId ? game.messages.get(damageId) : null;
-  if (!damage) return null;
-  const index = getUsedEntries(damage).findIndex(entry => entry.id === ID && entry.saveId === message.id);
-  return index === -1 ? null : { damage, index, entry: getUsedEntries(damage)[index] };
-}
-
 const retracting = new Set();
 
 /** Countercharm, Heroic Inspiration and the like turned the failure into a success: take the outcome back, once. */
 async function retract(message) {
   if (!game.users.activeGM?.isSelf || !on() || !message || retracting.has(message.id)) return;
-  const found = decidedBy(message);
+  const found = decidedBy(message, { saveFlag: SAVE_FLAG, cardFlag: CARD_FLAG, entryId: ID });
   if (!found || !FAILED.includes(found.entry.result) || found.entry.refunded) return;
   const { damage, index, entry } = found;
   const roll = getRolls(message)[0];
@@ -341,9 +326,7 @@ async function retract(message) {
 
 /** updateChatMessage: only a change to the save's rolls can turn it into a success. */
 function onSaveUpdate(message, changes) {
-  if (!isSavingThrow(message)) return;
-  if (!("rolls" in (changes ?? {})) && !foundry.utils.hasProperty(changes ?? {}, "flags.rsreforged.rolls")) return;
-  return retract(message);
+  if (isSavingThrow(message) && rollsChanged(changes)) return retract(message);
 }
 
 /** Watch saves rolled from the posted cards. Called from main.js during "init". */

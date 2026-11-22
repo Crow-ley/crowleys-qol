@@ -48,7 +48,7 @@ function onDeleteEffect(effect) {
   }
 }
 
-/** A marked region goes with its own effect. An unmarked one, placed before these 1.1.0 fixes, only when no recast holds the item. */
+/** A marked region goes with its own effect. An unmarked one, placed by an older version, only when no recast holds the item. */
 function endsWith(region, effect, recast) {
   const marked = region.flags?.[MODULE_ID]?.concentration;
   return marked ? marked === effect.id : !recast;

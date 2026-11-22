@@ -40,7 +40,7 @@ export const guardedMind = {
     const original = getRolls(message)[rollIndex];
     const target = rollTarget(original);
     if (hidden && target !== null && original.total >= target) {
-      // Shown on a hidden save that had already passed: nothing to change, the use is still spent so nothing leaks
+      // A hidden save that had already passed: the roll stays, and the use is spent so the result stays hidden
       await addUsedEntry(message, {
         id: this.id, name: feature.name, img: feature.img, text: `${original.total}→✓`, previous: original.total, hidden,
         rollIndex, before: original.toJSON(), after: original.total, afterFormula: original.formula, refundable: true, refunded: false

@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
-import { rerollD20, isSettledD20, isD20, getRolls, getUsedEntries, rulesVersion } from "../rolls.js";
+import { rerollD20, isSettledD20, startsWithD20, getRolls, getUsedEntries, rulesVersion } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, visibleTo } from "../../socket.js";
 
 const IMG = "icons/svg/d20-highlight.svg";
@@ -64,7 +64,7 @@ registerSocketHandler("heroicInspiration", async ({ messageId, rollIndex }, user
   if (!inspired(actor) || isSettledD20(message)) return false;
   if (!Number.isInteger(rollIndex)) return false;
   const roll = getRolls(message)[rollIndex];
-  if (!isD20(roll) || roll.terms[0]?.faces !== 20 || roll.options?.[MODULE_ID]?.autoFail?.forced) return false;
+  if (!startsWithD20(roll) || roll.options?.[MODULE_ID]?.autoFail?.forced) return false;
   if (getUsedEntries(message).some(entry => entry.id === heroicInspiration.id)) return false;
   // Two requests at once must not reroll twice
   if (BUSY.has(message.id)) return false;

@@ -31,8 +31,9 @@ export const indomitable = {
 
     const bonus = await new Roll(String(level)).evaluate();
     // Shown on hidden results too: a save that had already passed keeps the higher total
-    const dc = rollTarget(getRolls(message)[rollIndex]);
-    const passed = dc !== null && getRolls(message)[rollIndex]?.total >= dc;
+    const before = getRolls(message)[rollIndex];
+    const dc = rollTarget(before);
+    const passed = dc !== null && before?.total >= dc;
     await rerollD20(message, rollIndex, ({ previous, result }) => ({
       id: this.id,
       name: feature.name,

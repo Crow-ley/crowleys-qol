@@ -46,7 +46,7 @@ export function attackFor(message) {
 }
 
 /** Did this attack roll miss an AC dnd5e knew about? dnd5e's own test, so a natural 20 hits. */
-export function attackMissed(roll) {
+function attackMissed(roll) {
   const ac = rollTarget(roll);
   return ac !== null && misses(roll, ac);
 }

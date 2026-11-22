@@ -162,7 +162,7 @@ export function wrapReset() {
 }
 
 /** Core copies a group's value onto its members, and dnd5e's Roll All skips a member that has one. */
-export async function clearGroups(combat) {
+async function clearGroups(combat) {
   if (!game.user.isGM || !combat) return;
   const stale = [...(combat.groups ?? [])].filter(group => isOurs(group) && (group._source?.initiative ?? group.initiative) != null);
   if (!stale.length) return;

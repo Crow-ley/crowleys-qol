@@ -2,7 +2,7 @@ import { MODULE_ID, I18N } from "../../constants.js";
 import { ticked, escape, pickOption, guard } from "../../util.js";
 import {
   getRolls, isAttackMessage, isDamageMessage, isDamage, isHealing, rollTarget, misses, resultKnown, rulesVersion,
-  rerollD20, saveRolls, addUsedEntry, getUsedEntries, sourceOf
+  rerollD20, saveRolls, addUsedEntry, getUsedEntries, sourceOf, rollsChanged
 } from "../rolls.js";
 import { featureItem, findLinkedItem, changeSpent, concentrationItem } from "../items.js";
 import { castCard, unrolledTargets, pickCreatures, namedOn, registerSpared } from "../spared.js";
@@ -310,7 +310,8 @@ async function carryToCasting(message, source) {
 /** A new ray, leap or later damage roll from the card: the roller's browser carries the casting's option over. */
 async function onCastingRoll(message, changes) {
   if (message?.author?.id !== game.user.id || rulesVersion() !== "modern") return;
-  if (changes && !("rolls" in changes) && !foundry.utils.hasProperty(changes, "flags.rsreforged.rolls")) return;
+  // No `changes` means a new message
+  if (changes && !rollsChanged(changes)) return;
   const key = isDamageMessage(message) ? "transmuted" : isAttackMessage(message) ? "distant" : null;
   if (!key || !on(key) || !spellOf(message)) return;
   const source = castingOption(message, key);

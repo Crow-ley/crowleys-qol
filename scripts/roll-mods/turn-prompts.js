@@ -483,7 +483,7 @@ function rsrRollsDamage(card, activity) {
     // A client setting, read on this browser, which ran the quick roll
     mode = Number(game.settings.get("rsreforged", "manualDamageMode")) || 0;
   } catch {
-    mode = 0;
+    // Not registered in this RSR version: keep the default
   }
   const manual = mode === 2 || (mode === 1 && activity.type === "attack");
   return activity.type === "heal" || !manual;

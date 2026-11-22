@@ -2,7 +2,7 @@ import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import { addRollToMessage, addUsedEntry, getUsedEntries, updateUsedEntry, isDamageMessage, rulesVersion, sourceOf } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
-import { tokenDocument, userTargets } from "../distance.js";
+import { savedTargetUuids, userTargets } from "../distance.js";
 import { damageTypeLabel, sizeAbove } from "../damage-bonus.js";
 import { profileEffect } from "../items.js";
 import { sneakAttackFor, rollSneakDice, usedThisTurn, markSneakAttackUsed } from "./sneak-attack.js";
@@ -174,7 +174,7 @@ async function startStrike(strike, actor, message) {
 
 /** Who the strike hits: the targets saved on the damage roll, else the tokens this user targets now. */
 function targetUuids(message) {
-  const saved = (message.system?.targets ?? []).map(target => tokenDocument(target.token)?.uuid).filter(Boolean);
+  const saved = savedTargetUuids(message);
   return saved.length ? saved : userTargets().map(token => token.uuid);
 }
 

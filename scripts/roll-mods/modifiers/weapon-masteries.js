@@ -159,17 +159,17 @@ export const graze = {
     if (!weapon) return null;
     const { key, mod } = attackAbility(actor, message);
     // Hover text says "the attack missed" only when this user can see that it did
-    const If = resultKnown() && attackResult(roll) === "miss" ? "" : "If";
+    const ifMissed = resultKnown() && attackResult(roll) === "miss" ? "" : "If";
     if (mod < 1) {
       const ability = CONFIG.DND5E.abilities?.[key]?.label;
-      return sourceFor("graze", weapon, game.i18n.format(`${I18N}.Masteries.Graze.NoDamage${If}`, {
+      return sourceFor("graze", weapon, game.i18n.format(`${I18N}.Masteries.Graze.NoDamage${ifMissed}`, {
         name: masteryName("graze"),
         ability: ability ? game.i18n.localize(ability) : key ?? "",
         mod: mod >= 0 ? `+${mod}` : String(mod)
       }), { passive: true });
     }
     const type = damageTypeOf(message, weapon);
-    return sourceFor("graze", weapon, game.i18n.format(`${I18N}.Masteries.Graze.Use${If}`, {
+    return sourceFor("graze", weapon, game.i18n.format(`${I18N}.Masteries.Graze.Use${ifMissed}`, {
       name: masteryName("graze"), damage: mod, type: damageTypeLabel(type)
     }), { uses: mod });
   },

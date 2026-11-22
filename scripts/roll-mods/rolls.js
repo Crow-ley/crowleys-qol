@@ -12,6 +12,20 @@ export function isD20(roll) {
   return roll instanceof CONFIG.Dice.D20Roll;
 }
 
+/** A D20Roll whose first term is the d20 itself. */
+export function startsWithD20(roll) {
+  return isD20(roll) && roll.terms[0]?.faces === 20;
+}
+
+function requireD20(roll) {
+  if (!startsWithD20(roll)) throw new Error("Not a roll that starts with a d20");
+}
+
+/** Did this update change a message's rolls, in message.rolls or RSR's flag? */
+export function rollsChanged(changes) {
+  return !!changes && ("rolls" in changes || foundry.utils.hasProperty(changes, "flags.rsreforged.rolls"));
+}
+
 /** Healing rolls are DamageRolls too. */
 export function isDamage(roll) {
   return roll instanceof CONFIG.Dice.DamageRoll;
@@ -218,7 +232,7 @@ export const restoreRoll = locked(async (message, rollIndex, rollData, entryInde
 /** Replace the d20 with a fresh roll, so dnd5e reapplies advantage, Lucky and Reliable Talent. */
 export const rerollD20 = locked(async (message, rollIndex, makeEntry, { bonus = null, advantage = false, keepHigher = false } = {}) => {
   const first = getRolls(message)[rollIndex];
-  if (!isD20(first) || first.terms[0]?.faces !== 20) throw new Error("Not a roll that starts with a d20");
+  requireD20(first);
   const RollClass = first.constructor;
   const freshOptions = rerollOptions(first, advantage);
   const fresh = new RollClass("1d20", {}, { ...freshOptions, configured: false });
@@ -229,8 +243,8 @@ export const rerollD20 = locked(async (message, rollIndex, makeEntry, { bonus = 
   // Read again after the dice landed: another browser may have changed the roll meanwhile
   const rolls = getRolls(message);
   const original = rolls[rollIndex];
-  const oldDie = original?.terms?.[0];
-  if (!isD20(original) || oldDie?.faces !== 20) throw new Error("Not a roll that starts with a d20");
+  requireD20(original);
+  const oldDie = original.terms[0];
   const options = rerollOptions(original, advantage);
 
   const previous = oldDie.total;
@@ -289,8 +303,8 @@ export const succeedRoll = locked(async (message, rollIndex, makeEntry, { flavor
 export const setD20 = locked(async (message, rollIndex, value, makeEntry) => {
   const rolls = getRolls(message);
   const original = rolls[rollIndex];
-  const die = original?.terms?.[0];
-  if (!isD20(original) || die?.faces !== 20) throw new Error("Not a roll that starts with a d20");
+  requireD20(original);
+  const die = original.terms[0];
 
   const previous = die.total;
   const results = die.results.map(result => ({ ...result }));
@@ -317,10 +331,15 @@ export const setD20 = locked(async (message, rollIndex, value, makeEntry) => {
   return entry;
 });
 
+/** A d20 term's modifiers without the advantage ones. dnd5e 6 marks advantage with adv/dis, older rolls with kh/kl. */
+function keptModifiers(die) {
+  return (die.modifiers ?? []).filter(m => !/^(adv|dis)\d*$/i.test(m) && !/^k[hl]\d*$/i.test(m));
+}
+
 /** Add advantage or disadvantage to a posted d20. Opposite modes cancel and the first d20 stands. */
 export const rollModeIntoD20 = locked(async (message, rollIndex, mode, makeEntry) => {
   const first = getRolls(message)[rollIndex];
-  if (!isD20(first) || first.terms[0]?.faces !== 20) throw new Error("Not a roll that starts with a d20");
+  requireD20(first);
   const { ADV_MODE } = CONFIG.Dice.D20Roll;
   const wanted = mode > 0 ? ADV_MODE.ADVANTAGE : ADV_MODE.DISADVANTAGE;
   if ((first.options?.advantageMode ?? ADV_MODE.NORMAL) === wanted) return null;
@@ -331,8 +350,7 @@ export const rollModeIntoD20 = locked(async (message, rollIndex, mode, makeEntry
     const stored = first.options?.rsreforgedAlternates;
     if (Array.isArray(stored) && stored.length) added = [{ ...stored[0], active: true }];
     else {
-      const modifiers = (first.terms[0].modifiers ?? []).filter(m => !/^(adv|dis)\d*$/i.test(m) && !/^k[hl]\d*$/i.test(m));
-      const extra = await new Roll(`1d20${modifiers.join("")}`).evaluate();
+      const extra = await new Roll(`1d20${keptModifiers(first.terms[0]).join("")}`).evaluate();
       if (game.dice3d) await game.dice3d.showForRoll(extra, game.user, true);
       added = extra.terms[0].results.map(result => ({ ...result }));
     }
@@ -341,13 +359,12 @@ export const rollModeIntoD20 = locked(async (message, rollIndex, mode, makeEntry
   // Read again after the dice landed: another browser may have changed the roll meanwhile
   const rolls = getRolls(message);
   const original = rolls[rollIndex];
-  const die = original?.terms?.[0];
-  if (!isD20(original) || die?.faces !== 20) throw new Error("Not a roll that starts with a d20");
+  requireD20(original);
+  const die = original.terms[0];
   const had = original.options?.advantageMode ?? ADV_MODE.NORMAL;
   if (had === wanted || (had === ADV_MODE.NORMAL && !added)) return null;
 
-  // dnd5e 6 marks advantage with its own adv/dis modifiers, older rolls with kh/kl
-  const modifiers = (die.modifiers ?? []).filter(m => !/^(adv|dis)\d*$/i.test(m) && !/^k[hl]\d*$/i.test(m));
+  const modifiers = keptModifiers(die);
   const results = die.results.map(result => ({ ...result }));
   const previous = die.total;
   const info = { previous, rolled: null, kept: previous, cancelled: false };

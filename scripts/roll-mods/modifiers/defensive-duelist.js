@@ -114,13 +114,17 @@ function tooltip(kind, entry) {
 function ready(actor) {
   if (!featureItem(actor, IDENTIFIER) || !(actor.system.attributes?.prof > 0) || cannotReact(actor)) return false;
   if (!holdsFinesse(actor)) return false;
-  return !(actor.effects ?? []).some(effect => effect.active && effect.getFlag?.(MODULE_ID, "defensiveDuelist"));
+  return !effectUp(actor);
+}
+
+/** Our Defensive Duelist effect is on the creature. */
+function effectUp(actor) {
+  return (actor.effects ?? []).some(effect => effect.active && effect.getFlag?.(MODULE_ID, "defensiveDuelist"));
 }
 
 /** Our effect is up from an earlier attack, and this one was rolled before it. */
 function upFor(actor, message) {
-  if (!featureItem(actor, IDENTIFIER)) return false;
-  if (!(actor.effects ?? []).some(effect => effect.active && effect.getFlag?.(MODULE_ID, "defensiveDuelist"))) return false;
+  if (!featureItem(actor, IDENTIFIER) || !effectUp(actor)) return false;
   return predatesBonus(message, actor, actor.system.attributes?.prof ?? 0);
 }
 

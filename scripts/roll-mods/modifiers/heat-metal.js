@@ -3,7 +3,7 @@ import { setting, ruleOn, escape, guard, onPageClick } from "../../util.js";
 import { isDamageMessage, addUsedEntry, getUsedEntries, rulesVersion, sourceOf, updateRollMessage } from "../rolls.js";
 import { markOf } from "../marks.js";
 import { askGM, registerSocketHandler } from "../../socket.js";
-import { tokenDocument, userTargets } from "../distance.js";
+import { savedTargetUuids, userTargets } from "../distance.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 import { profileEffect, concentrationItem } from "../items.js";
 import { useQuietly, freeUse } from "../card-rolls.js";
@@ -115,14 +115,9 @@ function saveActivity(item) {
   return item?.system?.activities?.find(activity => activity.type === "save" && activity.effects?.length) ?? null;
 }
 
-/** The token uuids the damage roll saved. */
-function savedTargets(message) {
-  return (message.system?.targets ?? []).map(target => tokenDocument(target.token)?.uuid).filter(Boolean);
-}
-
 /** Saved targets first, else the tokens this user targets now. Client side only. */
 function targetUuids(message) {
-  const saved = savedTargets(message);
+  const saved = savedTargetUuids(message);
   return saved.length ? saved : userTargets().map(token => token.uuid);
 }
 
@@ -148,7 +143,7 @@ registerSocketHandler("heatMetalSave", async ({ messageId, activityUuid, targets
   if (message.getFlag(MODULE_ID, DONE_FLAG) || heatBusy.has(message.id)) return false;
 
   // The saved targets win. A request's own list only counts when the roll saved none, never the GM's own targets.
-  const saved = savedTargets(message);
+  const saved = savedTargetUuids(message);
   const asked = Array.isArray(targets) ? targets.filter(uuid => typeof uuid === "string") : [];
   const list = [...new Set(saved.length ? saved : asked)].slice(0, 10);
   const tokens = [];
