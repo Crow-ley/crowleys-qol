@@ -5,7 +5,7 @@ import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../
 import { savedTargetUuids, userTargets } from "../distance.js";
 import { damageTypeLabel, sizeAbove } from "../damage-bonus.js";
 import { profileEffect } from "../items.js";
-import { sneakAttackFor, rollSneakDice, usedThisTurn, markSneakAttackUsed } from "./sneak-attack.js";
+import { sneakAttackFor, rollSneakDice, usedThisTurn, markSneakAttackUsed, surprisingStrikes, withSurprising } from "./sneak-attack.js";
 
 // Cunning Strike (2024): trade Sneak Attack d6s for effects, each a PHB activity found by name.
 
@@ -54,9 +54,12 @@ export const cunningStrike = {
     const names = chosen.map(strike => strike.activityDoc.name);
     const entry = { id: this.id, name: feature.name, img: feature.img, strikes: names };
 
-    if (left > 0) {
-      const roll = await rollSneakDice(actor, message, rollIndex, `${left}d${faces}`);
-      Object.assign(entry, { text: `+${roll.total}`, formula: roll.formula, result: roll.total, type: roll.options.type });
+    // Surprising Strikes still applies when every die was given up
+    const formula = withSurprising(actor, left > 0 ? `${left}d${faces}` : "");
+    if (formula) {
+      const roll = await rollSneakDice(actor, message, rollIndex, formula);
+      const surprising = surprisingStrikes(actor);
+      Object.assign(entry, { text: `+${roll.total}`, formula: roll.formula, result: roll.total, type: roll.options.type, ...(surprising ? { surprising } : {}) });
       await addRollToMessage(message, roll, entry);
     } else {
       // Knock Out can cost every die: no damage roll, only the effect
@@ -71,9 +74,10 @@ export const cunningStrike = {
   usedTooltip(entry) {
     const strikes = (entry.strikes ?? []).join(", ");
     if (!entry.formula) return game.i18n.format(`${I18N}.CunningStrike.UsedNoDamage`, { name: escape(entry.name), strikes: escape(strikes) });
-    return game.i18n.format(`${I18N}.CunningStrike.Used`, {
+    const used = game.i18n.format(`${I18N}.CunningStrike.Used`, {
       name: escape(entry.name), formula: entry.formula, result: entry.result, type: damageTypeLabel(entry.type), strikes: escape(strikes)
     });
+    return entry.surprising ? `${used} ${game.i18n.format(`${I18N}.SneakAttack.UsedSurprising`, { level: entry.surprising })}` : used;
   }
 };
 

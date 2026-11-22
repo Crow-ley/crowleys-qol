@@ -35,7 +35,7 @@
       },
       "MultiRayEnabled": {
         "Name": "Multiple Rays Button",
-        "Hint": "Scorching Ray, Magic Missile and Eldritch Blast cards get a button that rolls the next ray. Shift-click rolls the rest."
+        "Hint": "Scorching Ray, Magic Missile, Eldritch Blast and Spellfire Flare cards get a button that rolls the next ray. Shift-click rolls the rest."
       },
       "ChromaticOrbEnabled": {
         "Name": "Chromatic Orb Leap Button",
@@ -270,6 +270,22 @@
         "Name": "Elemental Adept",
         "Hint": "Counts 1s as 2s on spell damage of the chosen type and ignores Resistance to it. The type is asked when the feat is added."
       },
+      "TwoWeaponFightingEnabled": {
+        "Name": "Two-Weapon Fighting",
+        "Hint": "Adds your ability modifier to the damage of an off-hand attack, which dnd5e leaves out unless it is negative. A chip in the damage dialog turns it off for that roll."
+      },
+      "CrossbowExpertEnabled": {
+        "Name": "Crossbow Expert",
+        "Hint": "2024. Adds your ability modifier to the damage of an off-hand attack with a Light crossbow. A chip in the damage dialog turns it off for that roll."
+      },
+      "SurprisingStrikesEnabled": {
+        "Name": "Surprising Strikes",
+        "Hint": "2024. An Assassin's Sneak Attack in round 1 of a combat adds the Rogue level to its damage, in the same roll."
+      },
+      "EmpoweredEvocationEnabled": {
+        "Name": "Empowered Evocation",
+        "Hint": "2024. Adds the Intelligence modifier to one damage roll of a Wizard Evocation spell. A chip in the damage dialog turns it off for that roll."
+      },
       "HealerEnabled": {
         "Name": "Healer",
         "Hint": "2024. Rerolls 1s on healing spell dice, and the new roll stands."
@@ -465,6 +481,7 @@
       "UseCrit": "Use {name}: add {formula} {type} damage, doubled for the critical hit. Once per turn, and you need advantage or an ally next to the target.",
       "Flavor": "Sneak Attack",
       "Used": "{name}: {formula} rolled {result} {type} damage.",
+      "UsedSurprising": "Includes {level} from Surprising Strikes.",
       "AlreadyUsed": "{name} was already used this turn."
     },
     "CunningStrike": {
@@ -578,6 +595,7 @@
     "MultiRay": {
       "NextRay": "{name}: roll the next ray, attack and damage ({left} of {total} left). Target first. Shift-click rolls every ray left. Alt for advantage, Ctrl for disadvantage.",
       "NextBeam": "{name}: roll the next beam, attack and damage ({left} of {total} left). Target first. Shift-click rolls every beam left. Alt for advantage, Ctrl for disadvantage.",
+      "NextBlast": "{name}: roll the next blast, attack and damage ({left} of {total} left). Target first. Shift-click rolls every blast left. Alt for advantage, Ctrl for disadvantage.",
       "NextDart": "{name}: roll the next dart's damage ({left} of {total} left). Shift-click rolls every dart left."
     },
     "ChromaticOrb": {
@@ -1076,6 +1094,18 @@
       "ThrownWeaponFighting": {
         "Chip": "{feature} +2",
         "Why": "+2 damage from {feature}, for a ranged attack with a Thrown weapon. Click to leave it out of this roll."
+      },
+      "TwoWeaponFighting": {
+        "Chip": "{feature} {bonus}",
+        "Why": "{bonus} damage from {feature}, the ability modifier an off-hand attack leaves out. Click to leave it out of this roll."
+      },
+      "CrossbowExpert": {
+        "Chip": "{feature} {bonus}",
+        "Why": "{bonus} damage from {feature}, the ability modifier of an off-hand attack with a Light crossbow. Click to leave it out of this roll."
+      },
+      "EmpoweredEvocation": {
+        "Chip": "{feature} {bonus}",
+        "Why": "{bonus} damage from {feature}, on one damage roll of this Wizard Evocation spell. Click to leave it out of this roll, and the next roll of the cast offers it."
       },
       "ElementalAdept": {
         "Chip": "{feature} ({type})",

@@ -636,12 +636,12 @@ function onPreRoll(config, dialog, message) {
 }
 
 /** dnd5e.preRollDamageV2: bonus parts and dice chips for the first damage roll. */
-function onPreDamage(config) {
+function onPreDamage(config, dialog, message) {
   const actor = config.subject?.actor;
   if (actor?.documentName !== "Actor") return;
   const roll = config.rolls?.[0];
   if (!roll) return;
-  const reasons = [...ac5eReasons("damage", actor, oneTarget()), ...potentReasons(config.subject), ...damageDiceReasons(config)];
+  const reasons = [...ac5eReasons("damage", actor, oneTarget()), ...potentReasons(config.subject), ...damageDiceReasons(config, message)];
   if (!reasons.length) return;
   roll.options ??= {};
   roll.options[MODULE_ID] = { reasons: foundry.utils.deepClone(reasons), base: {}, damage: true };
@@ -916,7 +916,8 @@ function auraTooltip(reason) {
 function diceText(reason, kind) {
   const label = CONFIG.DND5E.damageTypes?.[reason.damageType]?.label;
   const type = label ? game.i18n.localize(label) : reason.damageType ?? "";
-  return game.i18n.format(`${I18N}.DamageDice.${reason.key.capitalize()}.${kind}`, { feature: reason.feature ?? "", type });
+  const bonus = signed(String(reason.bonus ?? ""));
+  return game.i18n.format(`${I18N}.DamageDice.${reason.key.capitalize()}.${kind}`, { feature: reason.feature ?? "", type, bonus });
 }
 
 /** Short text on a chip: "Poisoned", "Goblin: Restrained", "Vex". */

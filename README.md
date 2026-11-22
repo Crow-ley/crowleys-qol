@@ -162,8 +162,11 @@ Each shows as a chip in the damage dialog and on the card. Click the chip to lea
 - Thrown Weapon Fighting: +2 damage on a ranged attack with a Thrown weapon.
 - Elemental Adept: a 1 on your spells' damage dice of the chosen type counts as a 2, and Resistance to that type is ignored. Immunity still counts. The module asks for the type when the feat is added. Change it on the feat's Details tab. Each copy of the feat has its own type.
 - Healer (2024 rules): a 1 on a healing spell's die is rolled again once.
+- Two-Weapon Fighting: your ability modifier on the damage of an off-hand attack, which dnd5e leaves out unless it is negative.
+- Crossbow Expert (2024 rules): the same for an off-hand attack with a Light crossbow.
+- Empowered Evocation (2024 rules): your Intelligence modifier on one damage roll of a Wizard Evocation spell, once per cast.
 
-Settings: *Great Weapon Fighting*, *Thrown Weapon Fighting*, *Elemental Adept*, *Healer*.
+Settings: *Great Weapon Fighting*, *Thrown Weapon Fighting*, *Elemental Adept*, *Healer*, *Two-Weapon Fighting*, *Crossbow Expert*, *Empowered Evocation*.
 
 ### Piercer, Crusher and Slasher
 
@@ -315,9 +318,9 @@ Settings: *Battle Master Maneuvers Button*, *Maneuvers: Roll Saves Automatically
 
 ### Sneak Attack
 
-A button under Finesse or Ranged weapon damage adds your Sneak Attack dice, doubled on a Critical Hit. Once per turn in a combat your character is in, with no limit outside combat. Hidden when the attack had Disadvantage or missed a known AC. Whether an ally is next to the target is up to you. The Player's Handbook 3.0.0 feature's per-turn use is marked spent too.
+A button under Finesse or Ranged weapon damage adds your Sneak Attack dice, doubled on a Critical Hit. Once per turn in a combat your character is in, with no limit outside combat. Hidden when the attack had Disadvantage or missed a known AC. Whether an ally is next to the target is up to you. The Player's Handbook 3.0.0 feature's per-turn use is marked spent too. An Assassin with Surprising Strikes also gets the Rogue level in the same roll during round 1 of a combat (2024 rules).
 
-Setting: *Sneak Attack Button*.
+Settings: *Sneak Attack Button*, *Surprising Strikes*.
 
 ### Cunning Strike (2024 rules)
 
@@ -345,7 +348,7 @@ Settings: *Divine Smite Button*, *Hunter's Mark Button*, *Hex Button*, *Colossus
 
 ### Multiple rays
 
-Scorching Ray, Magic Missile and Eldritch Blast roll one ray, dart or beam when cast. A button at the bottom of the card rolls the next one without another slot, and its number is how many are left. Rays roll an attack and then damage, doubled on a Critical Hit and skipped on a known miss. Change targets between clicks to split them. Shift-click rolls all that are left. Alt gives Advantage and Ctrl Disadvantage.
+Scorching Ray, Magic Missile, Eldritch Blast and Spellfire Flare (Heroes of Faerûn) roll one ray, dart, beam or blast when cast. A button at the bottom of the card rolls the next one without another slot, and its number is how many are left. Rays roll an attack and then damage, doubled on a Critical Hit and skipped on a known miss. Change targets between clicks to split them. Shift-click rolls all that are left. Alt gives Advantage and Ctrl Disadvantage.
 
 Setting: *Multiple Rays Button*.
 

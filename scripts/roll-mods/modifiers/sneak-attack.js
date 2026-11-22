@@ -1,8 +1,8 @@
 import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
-import { isDamageMessage, addRollToMessage, getUsedEntries, sourceOf, rolledEntry } from "../rolls.js";
+import { isDamageMessage, addRollToMessage, getUsedEntries, sourceOf, rolledEntry, rulesVersion } from "../rolls.js";
 import { dieFromScale } from "../dice.js";
-import { rollExtraDamage, attackFor, seenMiss, damageTypeLabel, usedThisTurn as usedThisTurnFor, markUsedThisTurn, currentTurnKey } from "../damage-bonus.js";
+import { rollExtraDamage, attackFor, seenMiss, damageTypeLabel, usedThisTurn as usedThisTurnFor, markUsedThisTurn, currentTurnKey, inFirstRound } from "../damage-bonus.js";
 import { featureItem, changeSpent } from "../items.js";
 
 // Sneak Attack: once per turn on a Finesse or Ranged hit, hidden with disadvantage or a known miss.
@@ -18,7 +18,7 @@ export const sneakAttack = {
     if (!sneak) return null;
     const { feature, formula } = sneak;
     return sourceOf(feature, game.i18n.format(`${I18N}.SneakAttack.${roll?.isCritical ? "UseCrit" : "Use"}`, {
-      name: escape(feature.name), formula, type: damageTypeLabel(roll?.options?.type)
+      name: escape(feature.name), formula: withSurprising(actor, formula), type: damageTypeLabel(roll?.options?.type)
     }));
   },
 
@@ -28,18 +28,35 @@ export const sneakAttack = {
       ui.notifications.warn(game.i18n.format(`${I18N}.SneakAttack.AlreadyUsed`, { name: feature.name }));
       return;
     }
-    const roll = await rollSneakDice(actor, message, rollIndex, dieFromScale(actor, "sneak"));
-    await addRollToMessage(message, roll, rolledEntry(this.id, feature, roll, { type: roll.options.type }));
+    const surprising = surprisingStrikes(actor);
+    const roll = await rollSneakDice(actor, message, rollIndex, withSurprising(actor, dieFromScale(actor, "sneak")));
+    await addRollToMessage(message, roll, rolledEntry(this.id, feature, roll, { type: roll.options.type, ...(surprising ? { surprising } : {}) }));
     // Remembered after the roll is saved, so a failure never uses up the turn
     await markSneakAttackUsed(actor);
   },
 
   usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.SneakAttack.Used`, {
+    const used = game.i18n.format(`${I18N}.SneakAttack.Used`, {
       name: escape(entry.name), formula: entry.formula, result: entry.result, type: damageTypeLabel(entry.type)
     });
+    return entry.surprising ? `${used} ${game.i18n.format(`${I18N}.SneakAttack.UsedSurprising`, { level: entry.surprising })}` : used;
   }
 };
+
+/** Assassinate's Surprising Strikes (How and Why 7zze): the Rogue level, when a Sneak Attack lands in round 1. 0 when it doesn't apply. */
+export function surprisingStrikes(actor) {
+  if (!setting("surprisingStrikesEnabled") || rulesVersion() !== "modern" || !inFirstRound(actor)) return 0;
+  if (!featureItem(actor, "assassinate")) return 0;
+  const level = actor.classes?.rogue?.system?.levels ?? actor.system?.classes?.rogue?.levels ?? 0;
+  return Number.isFinite(level) && level > 0 ? level : 0;
+}
+
+/** Sneak Attack dice with the Surprising Strikes level joined on. Dice may be empty when Cunning Strike spent them all. */
+export function withSurprising(actor, dice) {
+  const level = surprisingStrikes(actor);
+  if (!level) return dice;
+  return dice ? `${dice} + ${level}` : String(level);
+}
 
 /** Used-entry ids that mean this roll already got its Sneak Attack. */
 const SNEAK_ATTACK_ENTRIES = ["sneakAttack", "cunningStrike"];

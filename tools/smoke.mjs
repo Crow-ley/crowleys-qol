@@ -4562,6 +4562,145 @@ canvas.scene = null;
   await game.settings.set(MODULE_ID, "conditionRules", savedRules);
 }
 
+/* ---------- 26. Damage parts (1.1.2) ---------- */
+{
+  const { damageDiceReasons } = await load("scripts/roll-mods/damage-dice.js");
+  const { surprisingStrikes, withSurprising, sneakAttack } = await load("scripts/roll-mods/modifiers/sneak-attack.js");
+  const { GROUPS } = await load("scripts/settings.js");
+  const keys = ["twoWeaponFightingEnabled", "crossbowExpertEnabled", "surprisingStrikesEnabled", "empoweredEvocationEnabled"];
+  check("the four 1.1.2 settings are registered and each sits in one settings tab",
+    keys.every(key => registry.has(`${MODULE_ID}.${key}`) && GROUPS.filter(group => group.keys.includes(key)).length === 1));
+  const tab = key => GROUPS.find(group => group.keys.includes(key))?.id;
+  check("they sit in the Feats, Rogue and Wizard tabs", tab(keys[0]) === "feats" && tab(keys[1]) === "feats" && tab(keys[2]) === "rogue" && tab(keys[3]) === "wizard");
+  const missing = ["TwoWeaponFighting", "CrossbowExpert", "EmpoweredEvocation"].flatMap(name => ["Chip", "Why"].map(kind => `DamageDice.${name}.${kind}`))
+    .filter(key => getProperty(lang, `CROWLEYS_QOL.${key}`) === undefined);
+  check("every new chip has its text", !missing.length, missing.join());
+
+  const feat = (actor, identifier) => {
+    const item = makeItem(actor, identifier);
+    Object.assign(item, { documentName: "Item", name: identifier, type: "feat" });
+    return item;
+  };
+  const weapon = (props, baseItem = "", ammunition = "") => ({ type: "weapon", name: "Weapon", system: { properties: new Set(props), type: { baseItem }, ammunition: { type: ammunition } } });
+  const offhand = (actor, item, { mode = "offhand", parts = ["1d6"], mod = 3 } = {}) => damageDiceReasons({
+    subject: { actor, item, ability: "dex", getActionType: () => "mwak" }, attackMode: mode, rolls: [{ parts, data: { mod }, options: { type: "piercing" } }]
+  }, { data: { system: {} } });
+  const legacy = async on => {
+    if (on) store.set("dnd5e.rulesVersion", "legacy"); else store.delete("dnd5e.rulesVersion");
+    Hooks.callAll("updateSetting", { key: "dnd5e.rulesVersion" });
+  };
+
+  // Two-Weapon Fighting
+  const duelist = makeActor("p1", "Two Blades");
+  duelist.system.abilities = { dex: { mod: 3 } };
+  feat(duelist, "two-weapon-fighting");
+  const twf = offhand(duelist, weapon(["lgt"]))[0];
+  check("Two-Weapon Fighting adds the modifier to an off-hand attack", twf?.key === "twoWeaponFighting" && twf.part === "@mod" && twf.bonus === 3 && twf.who === "dice", JSON.stringify(twf));
+  check("a thrown off-hand attack counts too", offhand(duelist, weapon(["lgt", "thr"]), { mode: "thrown-offhand" })[0]?.key === "twoWeaponFighting");
+  check("a main-hand attack gets nothing", !offhand(duelist, weapon(["lgt"]), { mode: "oneHanded" }).length);
+  check("a roll that already has the modifier (a negative one) gets nothing", !offhand(duelist, weapon(["lgt"]), { parts: ["1d6", "@mod"], mod: -1 }).length);
+  check("a modifier of 0 gets nothing", !offhand(duelist, weapon(["lgt"]), { mod: 0 }).length);
+  await game.settings.set(MODULE_ID, "twoWeaponFightingEnabled", false);
+  check("Two-Weapon Fighting's setting turns it off", !offhand(duelist, weapon(["lgt"])).length);
+  await game.settings.set(MODULE_ID, "twoWeaponFightingEnabled", true);
+  const plain = makeActor("p2", "No Style");
+  check("without the feat there is nothing", !offhand(plain, weapon(["lgt"])).length);
+
+  // Crossbow Expert
+  const shooter = makeActor("p3", "Crossbow Expert");
+  shooter.system.abilities = { dex: { mod: 4 } };
+  feat(shooter, "crossbow-expert");
+  const handCrossbow = weapon(["lgt", "amm"], "handcrossbow", "crossbowBolt");
+  const ce = offhand(shooter, handCrossbow, { mod: 4 })[0];
+  check("Crossbow Expert adds the modifier to an off-hand Light crossbow", ce?.key === "crossbowExpert" && ce.part === "@mod" && ce.bonus === 4, JSON.stringify(ce));
+  check("a crossbow found only by its ammunition counts", offhand(shooter, weapon(["lgt"], "", "crossbowBolt"))[0]?.key === "crossbowExpert");
+  check("a heavy crossbow has no Light property, so nothing", !offhand(shooter, weapon(["amm", "hvy"], "heavycrossbow", "crossbowBolt")).length);
+  check("a Light weapon that is not a crossbow gets nothing from it", !offhand(shooter, weapon(["lgt"], "dagger")).length);
+  check("the main-hand shot gets nothing", !offhand(shooter, handCrossbow, { mode: "ranged" }).length);
+  feat(shooter, "two-weapon-fighting");
+  const both = offhand(shooter, handCrossbow);
+  check("with both feats the modifier is added once", both.length === 1 && both[0].key === "twoWeaponFighting", JSON.stringify(both));
+  shooter.identifiedItems.delete("two-weapon-fighting");
+  await legacy(true);
+  check("Crossbow Expert is 2024 only", !offhand(shooter, handCrossbow).length);
+  await legacy(false);
+  await game.settings.set(MODULE_ID, "crossbowExpertEnabled", false);
+  check("Crossbow Expert's setting turns it off", !offhand(shooter, handCrossbow).length);
+  await game.settings.set(MODULE_ID, "crossbowExpertEnabled", true);
+
+  // Empowered Evocation
+  const evoker = makeActor("p4", "Evoker");
+  evoker.system.abilities = { int: { mod: 5 } };
+  feat(evoker, "empowered-evocation");
+  const bolt = (extra = {}) => ({ type: "spell", name: "Fire Bolt", system: { level: 0, school: "evo", classIdentifier: "wizard", ...extra } });
+  const cast = (item, { type = "fire", origin = "ee-cast" } = {}) => damageDiceReasons({
+    subject: { actor: evoker, item, getActionType: () => "rsak" }, rolls: [{ parts: ["1d10"], data: {}, options: { type } }]
+  }, { data: { system: { origin } } });
+  const first = cast(bolt())[0];
+  check("Empowered Evocation adds the Intelligence modifier to a Wizard Evocation spell", first?.key === "empoweredEvocation" && first.part === "@abilities.int.mod" && first.bonus === 5, JSON.stringify(first));
+  check("a spell of another school gets nothing", !cast(bolt({ school: "enc" })).length);
+  check("a spell from another class gets nothing", !cast(bolt({ classIdentifier: "sorcerer" })).length);
+  check("a spell that only heals gets nothing", !cast(bolt(), { type: "healing" }).length);
+  const ray = makeMessage({ id: "ee-cast", type: "usage", speaker: { actor: "p4" } });
+  const earlier = off => new DamageRoll("1d10", {}, { type: "fire", [MODULE_ID]: { reasons: [{ key: "empoweredEvocation", off }] } });
+  ray.getAssociatedRolls = () => [earlier(false)];
+  check("a later roll of the same cast doesn't get it again", !cast(bolt({ level: 2 })).length);
+  ray.getAssociatedRolls = () => [earlier(true)];
+  check("the next roll offers it when the chip was clicked off", cast(bolt({ level: 2 }))[0]?.key === "empoweredEvocation");
+  ray.getAssociatedRolls = () => [];
+  await legacy(true);
+  check("Empowered Evocation is 2024 only", !cast(bolt()).length);
+  await legacy(false);
+  await game.settings.set(MODULE_ID, "empoweredEvocationEnabled", false);
+  check("Empowered Evocation's setting turns it off", !cast(bolt()).length);
+  await game.settings.set(MODULE_ID, "empoweredEvocationEnabled", true);
+
+  // Surprising Strikes
+  const assassin = makeActor("p5", "Assassin");
+  assassin.classes = { rogue: { system: { levels: 5 } } };
+  feat(assassin, "assassinate");
+  const roundOne = { id: "ss-cb", round: 1, turn: 0, started: true, combatants: [{ actor: assassin }] };
+  check("outside combat Surprising Strikes adds nothing", surprisingStrikes(assassin) === 0 && withSurprising(assassin, "3d6") === "3d6");
+  game.combats.push(roundOne);
+  check("in round 1 it adds the Rogue level", surprisingStrikes(assassin) === 5);
+  check("the level joins the Sneak Attack roll", withSurprising(assassin, "3d6") === "3d6 + 5");
+  check("it still applies when Cunning Strike spent every die", withSurprising(assassin, "") === "5");
+  roundOne.round = 2;
+  check("round 2 adds nothing", surprisingStrikes(assassin) === 0 && withSurprising(assassin, "3d6") === "3d6");
+  roundOne.round = 1;
+  const thief = makeActor("p6", "Thief");
+  thief.classes = { rogue: { system: { levels: 5 } } };
+  roundOne.combatants.push({ actor: thief });
+  check("a rogue without Assassinate gets nothing", surprisingStrikes(thief) === 0);
+  await game.settings.set(MODULE_ID, "surprisingStrikesEnabled", false);
+  check("Surprising Strikes' setting turns it off", surprisingStrikes(assassin) === 0);
+  await game.settings.set(MODULE_ID, "surprisingStrikesEnabled", true);
+  await legacy(true);
+  check("Surprising Strikes is 2024 only", surprisingStrikes(assassin) === 0);
+  await legacy(false);
+  game.combats.length = 0;
+  const tip = sneakAttack.usedTooltip({ name: "Sneak Attack", formula: "3d6 + 5", result: 17, type: "piercing", surprising: 5 });
+  check("the used marker says what Surprising Strikes added", tip.includes("5") && tip.includes("Surprising Strikes"), tip);
+  check("a Sneak Attack without it has no extra sentence", !sneakAttack.usedTooltip({ name: "Sneak Attack", formula: "3d6", result: 12, type: "piercing" }).includes("Surprising"));
+}
+
+/* ---------- 27. Spellfire Flare blasts (1.1.2) ---------- */
+{
+  const { multiRay } = await load("scripts/roll-mods/modifiers/multi-ray.js");
+  const caster = makeActor("sf1", "Spellfire Caster");
+  const card = makeMessage({ id: "sf-card", type: "usage", speaker: { actor: "sf1" } });
+  const flare = { id: "sf", type: "spell", name: "Spellfire Flare", uuid: "Actor.sf1.Item.sf", img: "", identifier: "spellfire-flare", getRollData: () => ({ item: { level: 3 } }) };
+  let attacks = [{}];
+  card.getAssociatedItem = () => flare;
+  card.getAssociatedActivity = () => ({ type: "attack" });
+  card.getAssociatedRolls = kind => (kind === "attack" ? attacks : []);
+  const source = multiRay.findSource(caster, { message: card });
+  check("Spellfire Flare cast at level 3 has 2 of 3 blasts left after the first", source?.uses === 2, JSON.stringify(source));
+  check("its button names a blast", source?.label?.includes("blast"), source?.label);
+  attacks = [{}, {}, {}];
+  check("no button once every blast is rolled", multiRay.findSource(caster, { message: card }) === null);
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

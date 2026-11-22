@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.2 (not released yet)
+
+New features:
+
+- Two-Weapon Fighting adds your ability modifier to the damage of an off-hand attack.
+- Crossbow Expert adds it to an off-hand attack with a Light crossbow.
+- Assassin Surprising Strikes adds your Rogue level to a Sneak Attack in round 1 of a combat.
+- Empowered Evocation adds your Intelligence modifier to one damage roll of a Wizard Evocation spell.
+- Spellfire Flare from Heroes of Faerûn gets the next blast button, like Scorching Ray.
+
 ## 1.1.1 (not released yet)
 
 New features:

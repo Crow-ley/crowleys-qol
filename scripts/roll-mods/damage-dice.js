@@ -27,8 +27,29 @@ function configTypes(config) {
   return types;
 }
 
-/** Reasons for this damage roll, one per feat that applies. `config.subject` is the activity. */
-export function damageDiceReasons(config) {
+/** The ability modifier dnd5e left off an off-hand attack's damage, or 0 when it is already in or is nothing. */
+function offhandModifier(config, actor, activity) {
+  const roll = config.rolls?.[0];
+  if (!roll || (roll.parts ?? []).some(part => String(part).includes("@mod"))) return 0;
+  const mod = roll.data?.mod ?? actor.system.abilities?.[activity.ability ?? ""]?.mod;
+  return Number.isFinite(mod) ? mod : 0;
+}
+
+/** Hand crossbow and its kind: a crossbow with the Light property. */
+function isLightCrossbow(item) {
+  const crossbow = /crossbow/i.test(item.system.type?.baseItem ?? "") || item.system.ammunition?.type === "crossbowBolt";
+  return crossbow && !!item.system.properties?.has("lgt");
+}
+
+/** Has an earlier damage roll of this cast already carried Empowered Evocation? */
+function empoweredAlready(message) {
+  const cast = game.messages?.get(message?.data?.system?.origin);
+  const rolls = cast?.getAssociatedRolls?.("damage") ?? [];
+  return rolls.some(roll => roll.options?.[MODULE_ID]?.reasons?.some(reason => reason.key === "empoweredEvocation" && !reason.off));
+}
+
+/** Reasons for this damage roll, one per feat that applies. `config.subject` is the activity, `message` the card config. */
+export function damageDiceReasons(config, message) {
   const activity = config.subject;
   const item = activity?.item;
   const actor = activity?.actor;
@@ -55,8 +76,29 @@ export function damageDiceReasons(config) {
     }
   }
 
+  // Two-Weapon Fighting and Crossbow Expert's dual wielding: the modifier dnd5e leaves off an off-hand attack (How and Why 7zze)
+  if (item.type === "weapon" && (mode === "offhand" || mode === "thrown-offhand")) {
+    const style = featsOf(actor, "two-weapon-fighting")[0];
+    const mod = style || featsOf(actor, "crossbow-expert")[0] ? offhandModifier(config, actor, activity) : 0;
+    if (mod && style && setting("twoWeaponFightingEnabled")) {
+      reasons.push({ key: "twoWeaponFighting", who: "dice", mode: 0, part: "@mod", bonus: mod, feature: style.name });
+    } else if (mod && setting("crossbowExpertEnabled") && rulesVersion() === "modern" && isLightCrossbow(item)) {
+      const feat = featsOf(actor, "crossbow-expert")[0];
+      if (feat) reasons.push({ key: "crossbowExpert", who: "dice", mode: 0, part: "@mod", bonus: mod, feature: feat.name });
+    }
+  }
+
   if (item.type === "spell") {
     const types = configTypes(config);
+
+    // Empowered Evocation: the Intelligence modifier on one damage roll of a Wizard Evocation spell
+    const evoker = featsOf(actor, "empowered-evocation")[0];
+    const intMod = actor.system.abilities?.int?.mod;
+    const dealsDamage = !types.size || [...types].some(type => type !== "healing" && type !== "temphp");
+    if (evoker && setting("empoweredEvocationEnabled") && rulesVersion() === "modern" && item.system.school === "evo"
+      && item.system.classIdentifier === "wizard" && dealsDamage && Number.isFinite(intMod) && intMod !== 0 && !empoweredAlready(message)) {
+      reasons.push({ key: "empoweredEvocation", who: "dice", mode: 0, part: "@abilities.int.mod", bonus: intMod, feature: evoker.name });
+    }
 
     // Elemental Adept, once per chosen type (the feat is repeatable)
     if (setting("elementalAdeptEnabled")) {

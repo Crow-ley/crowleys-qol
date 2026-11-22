@@ -149,6 +149,11 @@ export function ownTurn(actor) {
   return !combat || current === actor || current?.uuid === actor.uuid || sharesTurn(combat, actor);
 }
 
+/** Is the actor in a started combat that is still in round 1? */
+export function inFirstRound(actor) {
+  return combatOf(actor)?.round === 1;
+}
+
 /** A key for the current turn of the actor's combat, or null outside one. Any creature's turn counts. */
 export function currentTurnKey(actor) {
   const combat = combatOf(actor);

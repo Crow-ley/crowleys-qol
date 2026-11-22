@@ -9,7 +9,9 @@ import { rollFromCard } from "../card-rolls.js";
 const SPELLS = {
   "scorching-ray": { unit: "Ray", count: ({ level }) => level + 1 },
   "magic-missile": { unit: "Dart", count: ({ level }) => level + 2 },
-  "eldritch-blast": { unit: "Beam", count: ({ cantripLevel }) => Math.floor((cantripLevel + 1) / 6) + 1 }
+  "eldritch-blast": { unit: "Beam", count: ({ cantripLevel }) => Math.floor((cantripLevel + 1) / 6) + 1 },
+  // Heroes of Faerûn: one blast per slot level
+  "spellfire-flare": { unit: "Blast", count: ({ level }) => level }
 };
 
 /** Cards that are rolling right now, so a redrawn button can't start a second run. */

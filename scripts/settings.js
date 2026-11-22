@@ -18,9 +18,9 @@ export const GROUPS = [
   { id: "monk", keys: ["stunningStrikeEnabled", "stunningStrikeAutoSaves", "flurryOfBlowsEnabled", "openHandEnabled", "openHandAutoSaves"] },
   { id: "paladin", keys: ["divineSmiteEnabled", "auraOfProtection", "auraOfCourage", "auraMarker"] },
   { id: "ranger", keys: ["huntersMarkEnabled", "colossusSlayerEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled"] },
-  { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic", "strokeOfLuckEnabled"] },
+  { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic", "strokeOfLuckEnabled", "surprisingStrikesEnabled"] },
   { id: "sorcerer", keys: ["metamagic"] },
-  { id: "wizard", keys: ["sculptSpellsEnabled"] },
+  { id: "wizard", keys: ["sculptSpellsEnabled", "empoweredEvocationEnabled"] },
   { id: "warlock", keys: ["hexEnabled", "eldritchSmiteEnabled", "repellingBlastEnabled"] },
   { id: "spells", keys: ["multiRayEnabled", "chromaticOrbEnabled", "shieldEnabled", "heatMetalAutoSaves", "heatMetalOnDamage"] },
   {
@@ -28,7 +28,8 @@ export const GROUPS = [
     keys: [
       "savageAttackerEnabled", "heroicInspirationEnabled", "greatWeaponFightingEnabled", "thrownWeaponFightingEnabled",
       "elementalAdeptEnabled", "healerEnabled", "piercerEnabled", "crusherEnabled", "slasherEnabled",
-      "damageFeatsAutoCritical", "slasherAllSpeeds", "greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled"
+      "damageFeatsAutoCritical", "slasherAllSpeeds", "greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled",
+      "twoWeaponFightingEnabled", "crossbowExpertEnabled"
     ]
   },
   { id: "weapons", keys: ["masteries", "masteryAutoSaves", "npcMasteries", "firearmReloadEnabled", "reloadWithoutAmmo"] },
@@ -65,6 +66,7 @@ export function registerSettings() {
   toggles(["damageFeatsAutoCritical", "slasherAllSpeeds"], false);
   toggles(["greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled"]);
   toggles(["sculptSpellsEnabled", "countercharmEnabled", "strokeOfLuckEnabled"]);
+  toggles(["twoWeaponFightingEnabled", "crossbowExpertEnabled", "surprisingStrikesEnabled", "empoweredEvocationEnabled"]);
   choices("metamagic", METAMAGIC, key => `${I18N}.Settings.Metamagic.${key.capitalize()}`);
   toggles(["firearmReloadEnabled"]);
   toggles(["reloadWithoutAmmo"], false);
