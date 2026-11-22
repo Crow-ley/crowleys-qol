@@ -3916,6 +3916,23 @@ canvas.scene = null;
   api.DialogV2.wait = realWait;
 }
 
+/* ---------- 1.1.0 Foundry run: conditions linked to an effect compendium ---------- */
+{
+  const { appliesStatus } = await load("scripts/roll-mods/advantage.js");
+  // A PHB class feature (Menacing Attack) links Frightened to dnd5e's compendium; the index entry has statuses as an array
+  const linked = "Compendium.dnd5e.effects.ActiveEffect.frightened00000";
+  docs.set(linked, { _id: "frightened00000", name: "Frightened", statuses: ["frightened"] });
+  const menace = makeMessage({ id: "run-menace", type: "usage" });
+  menace.getAssociatedActivity = () => ({ type: "save", effects: [{ _id: "inuLhvJdROREMOTE", uuid: linked }], item: { effects: new Map() } });
+  const fearSave = makeMessage({ id: "run-fearsave", type: "save" });
+  fearSave.getOriginatingMessage = () => menace;
+  check("a condition linked to an effect compendium counts as applied (Countercharm, Aura of Courage)", appliesStatus(fearSave, ["frightened", "charmed"]) === true);
+  check("a linked condition the save isn't about doesn't count", appliesStatus(fearSave, ["charmed"]) === false);
+  docs.set(linked, { _id: "frightened00000", name: "Frightened" });
+  check("an index entry without statuses still reads as none", appliesStatus(fearSave, ["frightened"]) === false);
+  docs.delete(linked);
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

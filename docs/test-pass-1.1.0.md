@@ -359,3 +359,47 @@ Run as GM and as a player, on a plain dnd5e card and an RSR quick-rolled card, u
 - [ ] R10: add Hunter's Prey to a ranger: a question asks Colossus Slayer or Horde Breaker. Pick Horde Breaker: no Colossus Slayer button on a hit against a hurt target. The Details tab has an "Option" dropdown; switch it to Colossus Slayer and the button is back.
 - [ ] R10, rests: finish a Short Rest, then a Long Rest, as the ranger's player: each asks whether to change the option, on that player's browser only. Cancel keeps the old choice.
 - [ ] R10, old characters: a ranger whose Hunter's Prey has no choice still gets the Colossus Slayer button.
+
+## Foundry run, 2026-11-21 (Claude in the app's browser)
+
+Run in the dfv world on a "QOL Test" scene with throwaway characters (QOL Test Fighter, Sorcerer, Wizard, Monk, Bard, Rogue, Ranger) and Monster Manual monsters, as GM (Player3) and player (Player5, then Player2). dnd5e 6.1.1, RSR 6.0.5 with activity quick rolls on, Attack Roll Visibility "none", Challenge Visibility "player". Module buttons were clicked in the page (mouse clicks at first; later a click on the button element itself, because the browser pane kept changing size and screen clicks landed in the wrong place). Rolls and setup (attacks, saves, damage to monsters) were started from the console.
+
+### Passed
+
+- Nick on RSR: one off-hand attack and one damage, no second attack (B1). Plain dnd5e Flurry of Blows: one strike, no extra attack dialog (B1).
+- Maneuvers: picker lists the known maneuvers and Relentless, Trip adds the die, posts the save card, a failed save gives Prone; Stroke of Luck turning that save into a success takes Prone off and marks the entry "rerolled" (B7).
+- Great Weapon Master: Heavy Weapon Mastery adds the proficiency bonus; Hew appears once the target drops to 0 through damage applied after the roll (B14), Hew rolls one attack and one damage on RSR (B1), Heavy Weapon Mastery is not offered on Hew's own damage.
+- Defensive Duelist and Shield: AC raised on the attack, the effect placed; a second attack rolled before the reaction gets "already up" with no second effect or slot (B8). Shield casts in one click with no dialog and spends the lowest slot; its undo restores AC, removes the effect, returns the slot and brings the Shield button back.
+- Metamagic: Transmuted to cold on Scorching Ray ray 1 converts ray 2 when it is rolled, "carried", no Sorcery Point spent (B11).
+- Area targeting: a placed Fireball targets the seven creatures inside and writes them on the card; Sculpt Spells offers 1 + level creatures with allies ticked, spared creatures' saves succeed and their half damage becomes 0.
+- Flurry of Blows on RSR and plain dnd5e, Open Hand Topple (card mode, a passed save is recorded "saved"), strike 2 from the card button.
+- Heroic Inspiration on a save the GM rolled for the player's character: only that button shows for the player, the GM's browser rerolls, inspiration is spent.
+- Initiative groups: Create from marked rows averages initiative; Reset Initiative clears the group and Roll NPCs rolls it again (B17); the group takes one turn.
+- Turn prompts: Cloud of Daggers prompts at the end of the grouped ogre's turn, whispered to GMs and the caster's player; the press rolls the damage at the ogre; two fast Next Turn clicks post one prompt (B13); recasting the cloud removes the old region (R11).
+- Sneak Attack once per turn keyed on the combatant: deleting an earlier combatant does not bring it back (B4).
+- Stroke of Luck on an attack (Critical Hit) and its refund; Countercharm on a failed save against Charm Person (reroll with Advantage); Cutting Words on an attack; Parry on a melee hit (+2 AC); Indomitable; Guarded Mind (after the fix below); Vicious Mockery gives the goblin's next attack Disadvantage and removes Mocked.
+- Push and the player's undo: refused after the goblin was moved by hand (R4), works when it still stands where it was pushed.
+- Hunter's Prey (R10): asked when added (player's browser), Horde Breaker hides Colossus Slayer, a Short Rest asks again on the resting browser only, Colossus Slayer brings the button back, Details tab dropdown shows the choice.
+- Undead Fortitude prompt at DC 5 + damage, the press rolls the save on the GM's browser.
+- Settings menu opens with all tabs, Export, Import and Reset.
+- No module errors in either browser's console during the run.
+
+### Found and fixed during the run
+
+- **Guarded Mind threw on every use** ("Roll.fromTerms with an array of terms which are either all evaluated, or none evaluated"). The B9 fix built its gap as an unevaluated NumericTerm. Now the gap is an evaluated `Roll`, so the card shows the DC on plain and RSR cards. Nothing was spent by the failed attempt. The smoke stub's `fromTerms` doesn't check evaluation, which is why the tests passed.
+- **Countercharm never appeared against Frightened from a class feature** (Menacing Attack). PHB class features link their condition to dnd5e's effect compendium, and `appliesStatus()` read the compendium's index entry, which had no statuses. The module now adds `statuses` to the ActiveEffect compendium index and reads it as an array or a Set. Re-tested: Countercharm shows and rerolls on a failed save against Menacing Attack (the Aura of Courage chip uses the same check).
+- Colossus Slayer's setting hint still said to turn it off for Horde Breaker rangers; it now describes the Hunter's Prey question.
+
+### New findings (not fixed)
+
+- **Countercharm missed Frightened from class features**: fixed, see "Found and fixed during the run".
+- **Push can land a creature on another token** (nit). The goblin pushed 10 ft ended on the ogre's square; Push only tests walls.
+- **Graze hover says "the attack missed"** when hit or miss is hidden from the player (nit, a small leak).
+- **Reaction labels go stale until the card redraws** (nit). After Shield or Defensive Duelist on one attack, an earlier attack's button keeps the "cast it" text until something redraws that card; the click still does the "already up" path.
+- **Hidden-DC half of R5 can't come up for players** (note). A player only gets d20 buttons on rolls they can edit, which are their own, and dnd5e always shows the author their DC. The hidden attack result half works (Precision Attack, Maneuver and Stroke of Luck shown on hidden misses).
+
+### Other modules
+
+- **BLFX** (`boss-loot-assets-premium`) deletes an instantaneous spell's area one second after it is placed (its "delete template" setting, instantaneous only). Area targeting runs at placement, before that, so targets are still found. Instant Areas' remove button and turn-end cleanup then have nothing left to do. Concentration areas (Cloud of Daggers) are kept.
+- **BLFX and Automated Animations (JB2A)** both animate the same unarmed strikes and the same Cloud of Daggers area in this world, so some actions show two animations. The module's own attacks (Hew, Nick, Flurry strikes) animate once per module at the right target; turn prompt damage sets the GM's targets first, as designed for BLFX.
+- dnd5e 6.1's display-only grouping of identical monsters in the tracker is separate from the module's initiative groups and doesn't interfere.

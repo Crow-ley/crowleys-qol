@@ -429,9 +429,30 @@ export function appliesStatus(message, statuses) {
     } catch {
       effect = null;
     }
-    if (statuses.some(status => effect?.statuses?.has(status))) return true;
+    if (statuses.some(status => hasStatus(effect, status))) return true;
   }
   return false;
+}
+
+/** An effect's statuses are a Set on a document and an array on a compendium index entry. */
+function hasStatus(effect, status) {
+  const list = effect?.statuses;
+  if (list instanceof Set) return list.has(status);
+  return Array.isArray(list) && list.includes(status);
+}
+
+/** PHB class features link their conditions to effect compendiums, so those indexes carry statuses for appliesStatus(). */
+function indexEffectStatuses() {
+  const config = CONFIG.ActiveEffect;
+  if (config && !config.compendiumIndexFields?.includes("statuses")) {
+    config.compendiumIndexFields = [...(config.compendiumIndexFields ?? []), "statuses"];
+  }
+  // Foundry only loads extra index fields on getIndex()
+  Hooks.once("ready", () => {
+    for (const pack of game.packs?.filter(each => each.documentName === "ActiveEffect") ?? []) {
+      pack.getIndex().catch(err => console.error(`${MODULE_ID} | indexing ${pack.collection} failed`, err));
+    }
+  });
 }
 
 /** A chip on a save against something frightening, when an Aura of Courage makes the roller immune. */
@@ -1083,6 +1104,7 @@ export function initAdvantage() {
   Hooks.once("ready", () => Hooks.on("dnd5e.postRollConfiguration", guard("automatic save failure", wrapForcedRolls)));
   Hooks.on("dnd5e.postBuildAttackRollConfig", guard("attack mode change", onPostBuildAttack));
   Hooks.on("preUpdateChatMessage", guard("forced Critical Hit check", onPreUpdateMessage));
+  indexEffectStatuses();
   initMarks();
   Hooks.on("dnd5e.rollAttackV2", guard("using up Sap, Vex, Hiding or a mark", onRollAttack));
   Hooks.on("dnd5e.rollSavingThrow", guard("using up a save mark", onRollSave));

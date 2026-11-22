@@ -55,7 +55,7 @@
       },
       "ColossusSlayerEnabled": {
         "Name": "Colossus Slayer Button",
-        "Hint": "2024. Damage against a wounded target gets a Colossus Slayer button (1d8, once per turn). Turn off for Horde Breaker rangers."
+        "Hint": "2024. Damage against a wounded target gets a Colossus Slayer button (1d8, once per turn). Hunter's Prey asks which option the ranger took, and after each rest whether to change it; Horde Breaker rangers get no button."
       },
       "SavageAttackerEnabled": {
         "Name": "Savage Attacker Button",

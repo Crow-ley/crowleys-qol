@@ -274,9 +274,10 @@ export const succeedRoll = locked(async (message, rollIndex, makeEntry, { flavor
   const original = rolls[rollIndex];
   const dc = rollTarget(original);
   if (!isD20(original) || dc === null || original.total >= dc) throw new Error("Not a failed roll with a DC");
-  // A term, since RSR adds its card totals up from the terms and would ignore a bare _total
-  const gap = new foundry.dice.terms.NumericTerm({ number: dc - original.total, options: flavor ? { flavor } : {} });
-  const combined = joinRoll(original, "+", { terms: [gap] }, dc);
+  // A term, since RSR adds its card totals up from the terms. Evaluated, since fromTerms refuses a mix.
+  const gap = await new Roll(String(dc - original.total)).evaluate();
+  if (flavor) for (const term of gap.terms) term.options.flavor = flavor;
+  const combined = joinRoll(original, "+", gap, dc);
   rolls[rollIndex] = combined;
   const entry = { ...makeEntry({ previous: original.total, dc }), rollIndex, before: original.toJSON(), after: dc, afterFormula: combined.formula };
   await saveRolls(message, rolls, entry);
