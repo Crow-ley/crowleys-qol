@@ -23,6 +23,8 @@ Buttons are round images in a row under a roll in chat, shown only to the charac
 
 Features that change someone else's creature need a GM logged in, because the GM's Foundry makes the change. Those say so below.
 
+When the GM hides hit and miss or the DC from players, buttons meant for a miss or a failed roll show on every roll, so a missing button never gives the result away.
+
 ## Settings
 
 Every feature can be turned off. In Configure Settings, *Open Settings* (GM only) opens a window with a tab per class and per kind of feature, and a search box. *Export* saves the world's settings to a JSON file, and *Import* loads one into another world, skipping anything it doesn't recognise. Only a GM can import. *Ask About Reckless Attack* is each player's own setting, so it stays in Foundry's list.
@@ -74,10 +76,12 @@ Setting: *Stroke of Luck Button*.
 
 ### Shield
 
-When an attack targets your creature and it has Shield ready with a slot, a button shows under the attack. Click it and dnd5e asks for the slot. The module puts the +5 AC effect on your creature until the start of its next turn and redraws the attack's hit or miss. Closing the slot window cancels it.
+When an attack targets your creature and it has Shield ready with a slot, a button shows under the attack. One click casts it with your lowest slot that can (a Pact Magic slot only when no other is left). The module puts the +5 AC effect on your creature until the start of its next turn and redraws the attack's hit or miss.
 
+- The marker undoes a misclick: the AC goes back, the effect comes off and the slot is returned.
+- An attack rolled before you cast it, while Shield is still up, gets an "already up" button that adds the +5 with no new slot. Defensive Duelist works the same way.
 - No button on a miss you can see. When hit and miss are hidden, it shows on every attack and the slot is spent either way.
-- Don't also click Apply on the spell's card. There is no undo, and damage already rolled stays on the card.
+- Don't also click Apply on the spell's card. Damage already rolled stays on the card.
 - The GM gets the button for every targeted creature.
 - Magic Missile isn't an attack roll, so cast Shield against it from the sheet.
 - Needs a GM.
@@ -130,7 +134,7 @@ Use these from your sheet before the attack. The module marks the right creature
 ### Flurry of Blows and Open Hand Technique (2024 rules)
 
 - Use Flurry of Blows from Monk's Focus as usual. The module posts an Unarmed Strike card with nothing spent and rolls the first strike at your target. A button on the card rolls the next one: two strikes, three with the Heightened version at monk level 10. Shift-click rolls every strike left.
-- A Warrior of the Open Hand gets an icon under each Flurry strike that hits: Addle, Push or Topple, one per hit. Addle stops the creature's Opportunity Attacks until the start of its next turn. Push and Topple post the save card; on a failed save the GM picks 5, 10 or 15 feet for Push, and Topple knocks it Prone. Addle and Push can be undone from the marker.
+- A Warrior of the Open Hand gets an icon under each Flurry strike that hits: Addle, Push or Topple, one per hit. Addle stops the creature's Opportunity Attacks until the start of its next turn. Push and Topple post the save card; on a failed save the GM picks 5, 10 or 15 feet for Push, and Topple knocks it Prone. Addle and Push can be undone from the marker. A failed save later turned into a success takes the push or Prone back.
 - *Open Hand Technique: Roll Saves Automatically* has the GM's Foundry roll the save. Needs a GM.
 
 Settings: *Flurry of Blows Strikes*, *Open Hand Technique Button*.
@@ -240,6 +244,12 @@ Spirit Guardians and other Self-range emanations attach to the caster's token wh
 
 Setting: *Place Self Emanations on the Caster*.
 
+### Concentration areas
+
+When a caster stops concentrating on a spell, the areas dnd5e placed for it, such as Moonbeam or Spirit Guardians, are deleted on every scene. Casting the spell again removes the first area and keeps the new one. Needs a GM.
+
+Setting: *Remove Spell Areas When Concentration Ends*.
+
 ### Area targeting
 
 Placing an area, such as Fireball's, targets the creatures inside that you can see, and the cast card's save and damage use them. When the caster chooses who is affected, only hostile creatures are targeted. Spells for allies target the caster's side. Areas starting from the caster leave the caster out, and defeated creatures are skipped. Targets you change afterwards update the card until you use another ability or the turn changes.
@@ -276,7 +286,7 @@ Setting: *Prompts at 0 Hit Points*.
 
 ### Precision Attack (2024 rules)
 
-When a Battle Master misses, or attacks with nothing targeted, a button adds one Superiority Die and spends it, even if the attack still misses. Not on a natural 20 or 1.
+When a Battle Master misses, or attacks with nothing targeted, a button adds one Superiority Die and spends it, even if the attack still misses. With Relentless and no dice left it rolls Relentless's d8 instead, and Shift-click uses Relentless while dice remain. Not on a natural 20 or 1.
 
 ### Indomitable (2024 rules)
 
@@ -294,7 +304,7 @@ Settings: *Precision Attack Button*, *Indomitable Button*, *Heroic Inspiration B
 
 A Maneuver button under a Battle Master's weapon hit lists the maneuvers they know that add the Superiority Die: Disarming, Distracting, Goading, Maneuvering, Menacing, Pushing, Sweeping and Trip, plus Lunging, Feinting and Riposte for when you used them. Picking one adds the die to the hit and spends it, one maneuver per attack.
 
-- Trip, Menacing, Goading, Pushing and Disarming post their save card. When the target fails, the GM's Foundry applies Prone, Frightened or Goaded, or pushes it 15 feet.
+- Trip, Menacing, Goading, Pushing and Disarming post their save card. When the target fails, the GM's Foundry applies Prone, Frightened or Goaded, or pushes it 15 feet. If the save is later turned into a success (Countercharm, Indomitable, Stroke of Luck), the effect is taken back.
 - Distracting Strike gives the next attack against the target by someone else Advantage. A Goaded creature has Disadvantage on attacks against anyone but you.
 - Sweeping Attack deals the die to a second creature you target, if the attack total would hit it.
 - Relentless shows as a box in the list, for its free d8 once per turn.
@@ -325,7 +335,7 @@ While you concentrate on the spell, a button on attack damage adds 1d6 Force for
 
 ### Colossus Slayer (2024 rules)
 
-A Hunter ranger's button on weapon damage adds 1d8 once per turn when the target is below its hit point maximum. Turn it off if you took Horde Breaker.
+A Hunter ranger's button on weapon damage adds 1d8 once per turn when the target is below its hit point maximum. When Hunter's Prey is added, and after every rest, the module asks whether the ranger took Colossus Slayer or Horde Breaker, and Horde Breaker hides the button. The choice can also be changed on the feature's Details tab.
 
 ### Savage Attacker (2024 rules)
 
@@ -353,10 +363,10 @@ Target the creature before attacking. The mastery's icon shows under the attack 
 - Topple: on a hit, a Constitution save (DC 8 + modifier + proficiency) or Prone. The GM's Foundry rolls it.
 - Cleave: on a melee hit, attacks a second creature within 5 feet of the first and within your reach, without the ability modifier. Once per turn. Shift-click skips the distance check.
 - Slow: on a hit, Speed -10 feet until the start of your next turn. It doesn't stack.
-- Push: on a hit, 5 or 10 feet straight away, Large or smaller, stopping at walls.
+- Push: on a hit, 5 or 10 feet straight away, Large or smaller, stopping short of walls and other creatures.
 - Sap: on a hit, Disadvantage on its next attack before the start of your next turn.
 - Vex: on a hit, Advantage on your next attack against it before the end of your next turn.
-- Nick: a reminder. Hover it to read the rule.
+- Nick: with another Light weapon equipped, makes the extra off-hand attack at the creature you target. Once per turn. Otherwise it's a reminder to hover.
 
 Slow, Push, Sap, Vex and Topple's automatic save need a GM. Their markers undo them, and the GM gets an Undo note each time. When dnd5e hides hit and miss from players, every mastery shows on every attack. If one is used when the result says it shouldn't apply, the GM gets an Undo note.
 

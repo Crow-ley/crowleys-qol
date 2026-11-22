@@ -1,6 +1,52 @@
 # Changelog
 
-Everything added since 0.8.1, the last version published to the manifest.
+## 1.1.0
+
+New features:
+
+- Battle Master maneuvers, added to a hit with one button. Ambush, Tactical Assessment and Commanding Presence get buttons under their checks.
+- Great Weapon Master, Defensive Duelist and Mage Slayer.
+- Sorcerer Metamagic: Empowered, Transmuted, Seeking, Distant, Heightened, Careful and Extended Spell.
+- Flurry of Blows rolls its strikes from the card, and Open Hand Technique adds Addle, Push or Topple to a hit.
+- Evoker Sculpt Spells.
+- Countercharm rerolls a failed save against Charmed or Frightened with Advantage.
+- Stroke of Luck turns a failed d20 into a 20.
+- Vicious Mockery gives the creature's next attack Disadvantage.
+- Nick makes the extra off-hand attack.
+- Turn prompts for Cloud of Daggers, Evard's Black Tentacles, Wall of Thorns, Stinking Cloud, Insect Plague, Flaming Sphere, Call Lightning and Aura of Vitality.
+
+Changes:
+
+- Shield cast now skips cast prompt. Can now be undone.
+- Shield and Defensive Duelist also cover an attack rolled before you used them.
+- Heroic Inspiration shows on rolls the GM made for your character.
+- Colossus Slayer asks which Hunter's Prey option you took and hides for Horde Breaker.
+- Precision Attack can use Relentless.
+- When the GM hides hit and miss or the DC, buttons for a miss or a failure show on every roll.
+- Maneuver and Open Hand effects come off if the save is rerolled to a success.
+- Transmuted and Distant Spell cover every ray.
+- Push stops short of other creatures.
+- Importing settings no longer skips a whole list over one unknown choice.
+
+Fixes:
+
+- Hew, Nick and Flurry of Blows no longer roll a second attack.
+- A natural 20 below the AC now counts as a hit.
+- With several attacks on one card, damage buttons check the right one.
+- Once-per-turn limits hold when the combat tracker changes mid-turn.
+- Automatic Critical Hits update when a bonus or reroll changes the attack.
+- Studied Attacks and Protection work with two marks on one creature.
+- Switching the attack's ability in the dialog updates Reckless Attack.
+- Guarded Mind shows the success on Ready Set Roll cards.
+- Bardic Inspiration no longer shows on death saves or initiative.
+- Effects such as Shield end after a round when placed outside combat.
+- Reset Initiative clears initiative groups, and players can roll for their own group.
+- Turn prompts are no longer lost or repeated when combatants are deleted or skipped quickly.
+- Recasting a concentration spell removes its old area.
+- Stricter checks on requests a player sends to the GM's Foundry.
+- The settings window no longer opens twice.
+- Names with special characters show correctly in tooltips.
+- Aura icons no longer clash when a character is on several scenes.
 
 ## 1.0.2
 

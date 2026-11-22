@@ -10,3 +10,6 @@ Thumbs.db
 module.zip
 node_modules/
 tools/package-lock.json
+
+# Release zips built by tools/build-release.ps1
+crowleys-qol-*.zip
