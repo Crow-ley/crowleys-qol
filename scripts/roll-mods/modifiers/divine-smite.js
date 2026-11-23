@@ -2,7 +2,7 @@ import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import { isDamageMessage, sourceOf } from "../rolls.js";
 import { isMeleeWeaponHit, knownMiss, damageTargets, usedThisTurn } from "../damage-bonus.js";
-import { TURN_FLAG, familyOn, payOptions, spellChoices, elementalOptions, pickCast, castOnHit, entryTooltip } from "../smite-spells.js";
+import { TURN_FLAG, familyOn, payOptions, spellChoices, elementalOptions, pickCast, castOnHit, entryTooltip, spellItem } from "../smite-spells.js";
 
 // The Smite icon (1.1.5, How and Why 7zzh): Divine Smite and the smite spells in one picker, dice into the hit's own roll.
 
@@ -52,7 +52,8 @@ export const divineSmite = {
 function smiteChoices(actor, message) {
   if (!isMeleeWeaponHit(message)) return [];
   const list = [];
-  const spell = setting("divineSmiteEnabled") ? actor.identifiedItems?.get("divine-smite")?.first() : null;
+  // Skips the copy a Cast activity keeps of the spell
+  const spell = setting("divineSmiteEnabled") ? spellItem(actor, "divine-smite") : null;
   if (spell) {
     // Paladin's Smite gives the spell its own use
     const options = payOptions(actor, spell, game.i18n.localize(`${I18N}.DivineSmite.Free`));

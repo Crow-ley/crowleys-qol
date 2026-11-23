@@ -35,8 +35,31 @@ function findCombatant(token) {
 }
 
 /** The squares a move passed through, its start first. Each later square carries the action that reached it. */
-export function movePath(movement) {
-  return [movement.origin, ...(movement.passed?.waypoints ?? [])];
+export function movePath(movement, token = null) {
+  const path = [movement.origin, ...(movement.passed?.waypoints ?? [])];
+  const grid = token?.parent?.grid;
+  return grid?.isGridless ? withSteps(path, grid.size / 2) : path;
+}
+
+/** Gridless moves get no in-between points from Foundry, so add one every `step` pixels along each walked segment. */
+function withSteps(path, step) {
+  if (!(step > 0)) return path;
+  const out = [path[0]];
+  for (let i = 1; i < path.length; i++) {
+    const from = path[i - 1];
+    const to = path[i];
+    const teleport = !!CONFIG.Token?.movement?.actions?.[to.action]?.teleport;
+    const count = teleport ? 0 : Math.min(200, Math.max(0, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / step) - 1));
+    const climbs = Number.isFinite(from.elevation) && Number.isFinite(to.elevation);
+    for (let s = 1; s <= count; s++) {
+      const t = s / (count + 1);
+      const point = { ...to, x: from.x + ((to.x - from.x) * t), y: from.y + ((to.y - from.y) * t), intermediate: true };
+      if (climbs) point.elevation = from.elevation + ((to.elevation - from.elevation) * t);
+      out.push(point);
+    }
+    out.push(to);
+  }
+  return out;
 }
 
 /** Index of the first square where `inside` turns true after being false, or -1. */
@@ -57,7 +80,7 @@ async function onMove(token, movement) {
   if (!movement.recorded || movement.method === "paste") return;
   const combat = combatOfToken(token);
   if (!combat) return;
-  const path = movePath(movement);
+  const path = movePath(movement, token);
   if (path.length < 2) return;
   for (const watcher of WATCHERS) await watcher({ token, movement, path, combat });
 }

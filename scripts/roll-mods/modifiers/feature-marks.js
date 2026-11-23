@@ -145,17 +145,22 @@ async function onUseActivity(activity, config, results) {
   const holder = oneTarget();
   if (!holder?.actor || holder.actor === reactor) return;
   const card = results?.message ?? null;
-  if (holder.actor.isOwner) return createFeatureMark(key, item, activity, reactor, card, holder.actor, holder.parent);
+  // A player's vow goes through the GM even on a creature they own, so an older vow on one they don't is ended too
+  const viaGM = key === "vowOfEnmity" && !game.user.isGM && !!game.users.activeGM && !!card;
+  if (holder.actor.isOwner && !viaGM) return createFeatureMark(key, item, activity, reactor, card, holder.actor, holder.parent);
   if (!card) return warn("Refused", { feature: item.name });
   const done = await askGM("featureMark", { key, messageId: card.id, holder: holder.uuid });
   if (!done && game.users.activeGM) warn("Refused", { feature: item.name });
 }
 
+/** Cards the GM already placed a mark for. The card's own flag is its author's to clear. */
+const claimedCards = new Set();
+
 /** GM side: the mark goes on a creature the player doesn't own, after checking the use card. */
 registerSocketHandler("featureMark", async ({ key, messageId, holder }, user) => {
   if (!PLACED[key] || !ruleOn(key)) return false;
   const card = typeof messageId === "string" ? game.messages.get(messageId) : null;
-  if (!card || card.type !== "usage" || card.getFlag(MODULE_ID, "featureMark")) return false;
+  if (!card || card.type !== "usage" || card.getFlag(MODULE_ID, "featureMark") || claimedCards.has(card.id)) return false;
   if (Date.now() - card.timestamp > CARD_AGE) return false;
   const reactor = card.getAssociatedActor();
   const item = card.getAssociatedItem();
@@ -164,6 +169,7 @@ registerSocketHandler("featureMark", async ({ key, messageId, holder }, user) =>
   const token = typeof holder === "string" ? tokenDocument(holder) : null;
   if (!token?.actor || token.actor === reactor || !holderInReach(key, reactor, token)) return false;
   // Claimed first, so one use places one mark
+  claimedCards.add(card.id);
   await card.setFlag(MODULE_ID, "featureMark", token.uuid);
   const activity = card.getAssociatedActivity?.() ?? null;
   await createFeatureMark(key, item, activity, reactor, card, token.actor, token.parent);

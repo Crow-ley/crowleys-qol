@@ -56,6 +56,8 @@ globalThis.foundry = {
   dice: { terms: { OperatorTerm: class extends Term {}, Die: class extends Term {}, NumericTerm: class extends Term { get total() { return this.number; } } } },
   applications: { api: { DialogV2: { wait: async () => null }, CategoryBrowser: class {} } }
 };
+// Foundry v14: a field set to ForcedDeletion is deleted
+foundry.data.operators = { ForcedDeletion: class ForcedDeletion {} };
 
 // Every die rolls a 4
 class Roll {
@@ -4483,6 +4485,11 @@ canvas.scene = null;
   fight.turns = [rogueCombatant, ogreCombatant];
   fight.turn = 0;
   check("Assassinate gives nothing in round two", !attack(rogue).some(r => r.key === "assassinate"));
+  // A creature that joined in round 2 hasn't taken a turn until its slot comes (test pass 1.2.0, N4)
+  ogreCombatant.roundJoined = 2;
+  check("Assassinate counts a creature that joined this round and hasn't acted", attack(rogue).some(r => r.key === "assassinate"));
+  fight.round = 3;
+  check("the round after it joined, Assassinate stops", !attack(rogue).some(r => r.key === "assassinate"));
   game.combats.pop();
 
   // Psychic Defenses: saves to avoid or end Charmed or Frightened
@@ -4612,6 +4619,8 @@ canvas.scene = null;
   check("featureMark places the vow on a creature within 30 ft", (await ask("featureMark", { key: "vowOfEnmity", messageId: goodCard.id, holder: fmNear.uuid })) === true && vowed());
   check("featureMark claims the card, so a second request is refused",
     (await ask("featureMark", { key: "vowOfEnmity", messageId: goodCard.id, holder: fmNear.uuid })) === false && goodCard.getFlag(MODULE_ID, "featureMark") === fmNear.uuid);
+  delete goodCard.flags[MODULE_ID].featureMark;
+  check("clearing the card's flag doesn't buy a second mark (R6)", (await ask("featureMark", { key: "vowOfEnmity", messageId: goodCard.id, holder: fmNear.uuid })) === false);
   fmBefore = created.length;
   check("featureMark refuses a key that isn't a placed mark", (await ask("featureMark", { key: "bogus", messageId: vowCard().id, holder: fmNear.uuid })) === false);
   check("featureMark refuses a key that doesn't match the card's feature", (await ask("featureMark", { key: "feintingAttack", messageId: vowCard().id, holder: fmNear.uuid })) === false);
@@ -4625,6 +4634,16 @@ canvas.scene = null;
   check("featureMark refuses a sender who doesn't own the paladin", (await ask("featureMark", { key: "vowOfEnmity", messageId: vowCard().id, holder: fmNear.uuid })) === false);
   paladin.testUserPermission = () => true;
   check("none of the refused requests placed a mark", !vowed());
+  // A player's vow goes through the GM even on a creature they own, so older vows anywhere end (test pass 1.2.0, N6)
+  game.user = player;
+  player.targets = new Set([{ document: fmNear }]);
+  const ownedVowCard = vowCard();
+  fmBefore = created.length;
+  Hooks.callAll("dnd5e.postUseActivity", { item: vow }, {}, { message: ownedVowCard });
+  await tick();
+  game.user = gm;
+  delete player.targets;
+  check("a player's vow on a creature they own is placed by the GM", ownedVowCard.getFlag(MODULE_ID, "featureMark") === fmNear.uuid && vowed());
   ogre.effects = [];
 
   game.user.targets = new Set();
@@ -4792,7 +4811,8 @@ canvas.scene = null;
   const scene = { id: "s7", grid, tokens: [], regions: [] };
   const place = (actor, pos, disposition = 1) => {
     const token = { id: `t-${actor.id}`, name: actor.name, actorLink: true, actorId: actor.id, actor, disposition, parent: scene, _source: {}, pos };
-    token.getOccupiedGridSpaceOffsets = () => [{ i: token.pos, j: 0 }];
+    // A spot on a move path carries x; a saved position here is only pos
+    token.getOccupiedGridSpaceOffsets = data => [{ i: data?.x ?? token.pos, j: 0 }];
     scene.tokens.push(token);
     return token;
   };
@@ -4876,8 +4896,8 @@ canvas.scene = null;
   // Aura of Alacrity: entering, or starting a turn inside, gives +10 ft until the end of the ally's next turn
   const alacrityOf = actor => actor.effects.find(effect => effect.getFlag(MODULE_ID, "alacrity"));
   makeItem(paladin, "aura-of-alacrity");
-  const allyCombatant = { id: "cAlly", actor: ally, token: allyToken };
-  const palCombatant = { id: "cPal", actor: paladin, token: palToken };
+  const allyCombatant = { id: "cAlly", actor: ally, token: allyToken, tokenId: allyToken.id };
+  const palCombatant = { id: "cPal", actor: paladin, token: palToken, tokenId: palToken.id };
   const fight = {
     id: "f7", started: true, round: 1, turn: 0, scene, combatant: palCombatant, turns: [palCombatant, allyCombatant],
     combatants: Object.assign([palCombatant, allyCombatant], { get: id => [palCombatant, allyCombatant].find(each => each.id === id) }),
@@ -4913,6 +4933,20 @@ canvas.scene = null;
   check("restarting a run-out Alacrity switches it back on", started?.duration?.expired === false, JSON.stringify(started?.duration));
   check("the turn start reuses the effect", ally.effects.filter(effect => effect.getFlag(MODULE_ID, "alacrity")).length === 1);
 
+  // A move path that crosses the aura counts, even when it ends outside (test pass 1.2.0, R3)
+  ally.effects = ally.effects.filter(effect => !effect.getFlag(MODULE_ID, "alacrity"));
+  allyToken.pos = 4;
+  const walk = (token, xs) => Hooks.callAll("moveToken", token, { recorded: true, method: "dragging", origin: { x: xs[0] }, passed: { waypoints: xs.slice(1).map(x => ({ x })) } });
+  walk(allyToken, [4, 3, 2, 1, 2, 3, 4]);
+  await tick(100);
+  check("an ally walking straight through the aura gets Alacrity", values(alacrityOf(ally), "system.attributes.movement.bonus").join() === "10");
+  ally.effects = ally.effects.filter(effect => !effect.getFlag(MODULE_ID, "alacrity"));
+  walk(allyToken, [4, 5, 6]);
+  await tick(100);
+  check("a move that stays outside the aura gives nothing", !alacrityOf(ally));
+  walk(palToken, [0, 1, 2]);
+  await tick(100);
+  check("the paladin walking up to an ally gives it Alacrity", !!alacrityOf(ally) && !alacrityOf(paladin));
   ally.effects = ally.effects.filter(effect => !effect.getFlag(MODULE_ID, "alacrity"));
   game.combats.splice(game.combats.indexOf(fight), 1);
   allyToken.pos = 4;
@@ -4939,6 +4973,7 @@ canvas.scene = null;
       for (const [key, value] of Object.entries(updates)) {
         const gone = key.match(/^(.*)\.-=(.*)$/);
         if (gone) delete getProperty(doc, gone[1])?.[gone[2]];
+        else if (value instanceof foundry.data.operators.ForcedDeletion) delete getProperty(doc, key.split(".").slice(0, -1).join("."))?.[key.split(".").at(-1)];
         else setProperty(doc, key, value);
       }
     };
@@ -5041,6 +5076,9 @@ canvas.scene = null;
   reset();
   check("a real request from the paladin's player works", await ask("layOnHandsPoison", { messageId: fresh.id, token: strangerToken.uuid }, player) === true
     && !stranger.effects.some(effect => effect.statuses.has("poisoned")));
+  // The card's flag is its author's to clear; the GM remembers the card too (test pass 1.2.0, R6)
+  delete fresh.flags[MODULE_ID].layOnHandsDone;
+  check("clearing the card's flag doesn't buy a second cure", await ask("layOnHandsPoison", { messageId: fresh.id, token: strangerToken.uuid }, player) === false);
   await game.settings.set(MODULE_ID, "layOnHandsPoisonEnabled", false);
   reset();
   const off = usage("loh-off", poison, paladin, [strangerToken]);
@@ -5223,6 +5261,13 @@ canvas.scene = null;
   check("Life-Giving Force's temporary hit points are noted with the barbarian", noted(friend) === barbarian.uuid && friend.system.attributes.hp.temp === 7);
   grant(friend, lgf, 3);
   check("a smaller grant that doesn't take effect changes nothing", noted(friend) === barbarian.uuid);
+  // Temporary hit points raised on the sheet replace Life-Giving Force's (test pass 1.2.0, N8)
+  const sheetRaise = { system: { attributes: { hp: { temp: 12 } } } };
+  Hooks.call("preUpdateActor", friend, sheetRaise, {}, "gm");
+  const sheetLower = { system: { attributes: { hp: { temp: 3 } } } };
+  Hooks.call("preUpdateActor", friend, sheetLower, {}, "gm");
+  check("raising temporary hit points outside applyDamage drops the note, lowering them keeps it",
+    sheetRaise.flags?.[MODULE_ID]?.lifeGiving instanceof foundry.data.operators.ForcedDeletion && !sheetLower.flags);
   grant(friend, null, 12);
   check("a bigger grant from another source drops the note", noted(friend) === undefined && friend.system.attributes.hp.temp === 12);
   friend.system.attributes.hp.temp = 0;
@@ -5239,11 +5284,20 @@ canvas.scene = null;
   otherFriend.apply(otherFriend, { "flags.crowleys-qol.lifeGiving": { by: other.uuid }, "system.attributes.hp.temp": 5 });
   const savedActors = game.actors.contents;
   game.actors.contents = [barbarian, friend, bystanderActor, otherFriend];
+  // Unlinked tokens: only one whose own data carries the flag has its token actor built (test pass 1.2.0, R4)
+  const goblinTemp = hp(makeActor("tree-gob", "Goblin"));
+  goblinTemp.apply(goblinTemp, { "flags.crowleys-qol.lifeGiving": { by: barbarian.uuid }, "system.attributes.hp.temp": 6 });
+  let builtActors = 0;
+  const unlinked = (actor, flags) => ({ actorLink: false, _source: { delta: { flags } }, get actor() { builtActors++; return actor; } });
+  const savedTreeScenes = game.scenes;
+  game.scenes = [{ tokens: [unlinked(goblinTemp, { [MODULE_ID]: { lifeGiving: { by: barbarian.uuid } } }), unlinked(makeActor("tree-other", "Other"), {})] }];
   const notesBefore = notes.length;
   const raging2 = rageEffect();
   await started(raging2);
   barbarian.effects.length = 0;
   await ended(raging2);
+  game.scenes = savedTreeScenes;
+  check("Rage ending reaches an unlinked token with the note and builds no other token actor", goblinTemp.system.attributes.hp.temp === 0 && builtActors === 1, `built ${builtActors}`);
   check("when Rage ends what is left of Life-Giving Force's temporary hit points vanishes", friend.system.attributes.hp.temp === 0 && noted(friend) === undefined);
   check("another creature's temporary hit points are left alone", bystanderActor.system.attributes.hp.temp === 5 && otherFriend.system.attributes.hp.temp === 5 && noted(otherFriend) === other.uuid);
   check("the GM is told", notes.slice(notesBefore).some(([kind, text]) => kind === "info" && text.includes("Pip") && text.includes("Brunhild")));
@@ -5371,6 +5425,15 @@ canvas.scene = null;
   check("Pact Magic counts when its level is high enough, and a spell's own use is free", payOptions(pal, shining).map(each => each.key).join() === "spell2,pact"
     && payOptions(pal, divine, "Free").map(each => each.key).join() === "free,spell1,spell2,pact");
   pal.system.spells.pact = { value: 0, level: 0 };
+  // A slot spent elsewhere while the picker was open is counted (test pass 1.2.0, N7)
+  const savedSpell2 = { ...pal.system.spells.spell2 };
+  pal.system.spells.spell2 = { value: 3, max: 3 };
+  const stalePay = payOptions(pal, shining)[0];
+  pal.system.spells.spell2 = { value: 1, max: 3 };
+  const payBefore = palUpdates.length;
+  await stalePay.spend();
+  check("a slot is spent from the count at the time it is spent", palUpdates[payBefore]?.["system.spells.spell2.value"] === 0, JSON.stringify(palUpdates[payBefore]));
+  pal.system.spells.spell2 = savedSpell2;
   check("the dice scale from the damage activity", spellDice(thunder, 1)?.formula === "3d6" && spellDice(thunder, 1)?.type === "thunder" && spellDice(shining, 0)?.formula === "2d6");
 
   // The picker: every slot row is in the form, and a slot ticked for another spell falls back
@@ -5408,6 +5471,8 @@ canvas.scene = null;
   check("an entry from 0.4.0 still has its tooltip", entryTooltip({ id: "divineSmite", name: "Divine Smite", formula: "2d8", result: 8, slot: "Level 1 slot" }).includes("2d8 rolled 8"));
 
   // Searing Smite: dice into the hit, the slot spent, the Seared effect placed by the GM
+  // dnd5e gives an effect with no duration the activity's own, here the spell's minute (test pass 1.2.0, R5)
+  searing.system.activities[0].getAppliedEffectChanges = () => ({ duration: { value: 1, units: "minutes" } });
   const seHit = hit(pal);
   const before = created0();
   api.DialogV2.wait = pick("searing-smite", "searing-smite|spell2");
@@ -5420,6 +5485,7 @@ canvas.scene = null;
   check("the Seared effect goes on the creature hit, carrying the cast level and its source for the turn prompt",
     seared?.name === "Seared" && seared.flags[MODULE_ID].smite === "searing-smite" && seared.flags.dnd5e.spellLevel === 2 && seared.flags.dnd5e.scaling === 1
     && seared.system.origin.activity === searing.system.activities[0].uuid && seEntry.done === true && seEntry.outcomes?.[0]?.result === "placed", JSON.stringify(seared));
+  check("the Seared effect lasts the spell's minute, as the tray would place it", seared?.duration?.value === 1 && seared.duration.units === "minutes", JSON.stringify(seared?.duration));
   check("smiteEffect refuses a second request for the same hit", (await ask("smiteEffect", { messageId: seHit.id, target: gobToken.uuid })) === false);
   pal.system.spells.spell2.value = 1;
 
@@ -5535,6 +5601,8 @@ canvas.scene = null;
   // Banishing Smite: only at 50 Hit Points or fewer, with a GM note that can change it
   const banish = smiteSpell(pal, "banishing-smite", 5, { damage: part(5, 10, "force"), save: "cha", concentration: true, saveEffects: [effectDoc("ban", "Banished", ["incapacitated"])] });
   gob.system.attributes.hp.value = 60;
+  const banConc = flagged({ id: "concBan", uuid: "Actor.pal.ActiveEffect.concBan", flags: { dnd5e: { item: { id: banish.id } } } });
+  pal.concentration.effects.add(banConc);
   const bnHit = openSave("banishing-smite", { level: 5 });
   const bnBefore = created0();
   await ask("smiteSave", { messageId: bnHit.id, targets: [gobToken.uuid] });
@@ -5542,6 +5610,8 @@ canvas.scene = null;
   check("a creature above 50 Hit Points isn't banished, and the GM gets a note to banish it anyway",
     !effectsSince(bnBefore).length && getProperty(bnHit.flags, `${MODULE_ID}.used`)[0].outcomes[0].result === "tooHealthy"
     && note?.flags[MODULE_ID].banishNote.applied === false && note.whisper.includes("gm") && note.content.includes("crowleys-qol-banish"), JSON.stringify(note));
+  check("a creature too healthy to banish ends the paladin's concentration on it (test pass 1.2.0, N5)", ended.includes(banConc) && !pal.concentration.effects.has(banConc));
+  const begunBefore = begun.length;
   const noteMessage = [...messages.values()].find(m => m.flags?.[MODULE_ID]?.banishNote?.damage === bnHit.id);
   const button = { disabled: false, closest: () => ({ dataset: { messageId: noteMessage.id } }) };
   game.user = player;
@@ -5553,6 +5623,9 @@ canvas.scene = null;
   await onBanishClick(button);
   check("the GM's note banishes the creature anyway", effectsSince(clickBefore)[0]?.statuses?.includes("incapacitated") && noteMessage.flags[MODULE_ID].banishNote.applied === true
     && getProperty(bnHit.flags, `${MODULE_ID}.used`)[0].outcomes[0].result === "banished");
+  check("banishing anyway begins the concentration again", begun.length === begunBefore + 1 && pal.concentration.effects.size === 1);
+  await onBanishClick(button);
+  check("bringing it back ends the concentration", pal.concentration.effects.size === 0 && noteMessage.flags[MODULE_ID].banishNote.applied === false);
   const forgedNote = makeMessage({ id: "smforged", author: player, flags: { [MODULE_ID]: { banishNote: { damage: bnHit.id, holder: gob.uuid, applied: false } } } });
   const forgedBefore = created0();
   await onBanishClick({ disabled: false, closest: () => ({ dataset: { messageId: forgedNote.id } }) });
@@ -5695,6 +5768,16 @@ canvas.scene = null;
   check("Elemental Smite needs a Channel Divinity item", elementalOptions(otherPal).length === 0);
   makeItem(otherPal, "channel-divinity", { uses: { value: 1, spent: 0, max: 1 } });
   check("a Channel Divinity identified plain channel-divinity still counts", elementalOptions(otherPal).map(each => each.value).join() === "crush");
+  // A Cast activity keeps its own copy of the spell, which isn't the paladin's Divine Smite (test pass 1.2.0, N3)
+  const cachedPal = makeActor("sm-cached", "Cached Paladin");
+  cachedPal.system.spells = {};
+  const cachedCopy = makeItem(cachedPal, "divine-smite", { uses: { max: 1, value: 1, spent: 0 } });
+  Object.assign(cachedCopy, { type: "spell", documentName: "Item" });
+  Object.assign(cachedCopy.system, { level: 1 });
+  cachedCopy.flags.dnd5e = { cachedFor: "Actor.sm-cached.Item.wand.Activity.cast" };
+  check("Divine Smite skips a Cast activity's cached copy of the spell", divineSmite.findSource(cachedPal, { message: hit(cachedPal) }) === null);
+  delete cachedCopy.flags.dnd5e;
+  check("the same spell without the cache flag is offered", !!divineSmite.findSource(cachedPal, { message: hit(cachedPal) }));
   const elHit = hit(pal);
   const elBefore = created0();
   api.DialogV2.wait = pick("divine-smite", "divine-smite|spell1", { elemental: "crush" });
@@ -5732,6 +5815,13 @@ canvas.scene = null;
   await ask("smiteSave", { messageId: surge.id, targets: [gobToken.uuid] });
   check("Marid's Surge knocks a failed creature Prone", effectsSince(surgeBefore).some(effect => effect.statuses?.includes("prone"))
     && getProperty(surge.flags, `${MODULE_ID}.used`)[0].outcomes?.[0]?.result === "prone");
+  // In combat an entry counts only when the cast marked this turn (test pass 1.2.0, R1)
+  const smiteFight = { id: "smf", started: true, round: 2, turn: 0, combatant: { id: "cPal", actor: pal }, combatants: [{ id: "cPal", actor: pal }] };
+  game.combats.push(smiteFight);
+  check("in combat smiteSave refuses an entry when no smite was cast this turn", (await ask("smiteSave", { messageId: surgeHit().id, targets: [gobToken.uuid] })) === false);
+  await pal.setFlag(MODULE_ID, "divineSmiteTurn", "smf.2.cPal");
+  check("in combat smiteSave accepts it after this turn's cast", (await ask("smiteSave", { messageId: surgeHit().id, targets: [gobToken.uuid] })) === true);
+  game.combats.splice(game.combats.indexOf(smiteFight), 1);
   await game.settings.set(MODULE_ID, "smiteAutoSaves", false);
   pal.system.spells.spell1.value = 2;
   check("Elemental Smite isn't offered after a smite spell", (await (async () => {
@@ -5810,6 +5900,18 @@ canvas.scene = null;
   check("firstEntry: starting inside and staying inside is no entry", firstEntry([{ x: 300 }, { x: 400 }], spot => spot.x >= 300) === -1);
   check("firstEntry: leaving and coming back counts", firstEntry([{ x: 300 }, { x: 200 }, { x: 300 }], spot => spot.x >= 300) === 2);
   check("movePath puts the start first", movePath({ origin: { x: 1 }, passed: { waypoints: [{ x: 2 }] } }).map(s => s.x).join() === "1,2");
+  // Gridless scenes get points along each segment, so a straight walk through an area counts (test pass 1.2.0, R2)
+  const gridlessToken = { parent: { grid: { isGridless: true, size: 100 } } };
+  const straight = movePath({ origin: { x: 0, y: 0, elevation: 0 }, passed: { waypoints: [{ x: 400, y: 0, elevation: 0, action: "walk" }] } }, gridlessToken);
+  check("a gridless walk gets a point every half grid space", straight.map(s => s.x).join() === "0,50,100,150,200,250,300,350,400" && straight[1].intermediate === true,
+    straight.map(s => s.x).join());
+  check("a straight gridless walk through an area enters it", firstEntry(straight, spot => spot.x >= 150 && spot.x <= 250) > 0);
+  CONFIG.Token ??= {};
+  CONFIG.Token.movement ??= { actions: {} };
+  CONFIG.Token.movement.actions.blink = { teleport: true };
+  const blinked = movePath({ origin: { x: 0, y: 0 }, passed: { waypoints: [{ x: 400, y: 0, action: "blink" }] } }, gridlessToken);
+  check("a gridless teleport gets no points in between", blinked.length === 2);
+  check("a square grid keeps Foundry's own squares", movePath({ origin: { x: 0, y: 0 }, passed: { waypoints: [{ x: 400, y: 0 }] } }, { parent: { grid: { isGridless: false, size: 100 } } }).length === 2);
 
   // A gridless scene of 100 px squares, 5 ft each
   const mscene = { id: "mv", documentName: "Scene", grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [], regions: [] };
@@ -6005,6 +6107,17 @@ canvas.scene = null;
   check("the caster walking up to a creature prompts for it, not for the caster's side",
     reached.length === 1 && reached[0].content.includes("Cleric moved Spirit Guardians onto Orc.") && reached[0].flags[MODULE_ID].turnPrompt.targets[0] === orc.uuid
     && !guardNotes().some(m => m.flags[MODULE_ID].turnPrompt.targets.includes(ally.uuid)), reached.map(m => m.content).join(" | "));
+  // Several creatures reached in one move: one prompt for all of them (test pass 1.2.0, N2)
+  const kobold = place("kobold", makeActor("mv-kobold", "Kobold"), 1800, -100, -1);
+  fight.round = 8;
+  clericToken._source.x = 1000;
+  const reachedBefore = reached.length;
+  move(clericToken, [1200, 1400, 1600]);
+  await settle();
+  const reachedNow = guardNotes().filter(m => m.content.includes("moved Spirit Guardians onto")).slice(reachedBefore);
+  check("a caster reaching two creatures in one move gets one prompt naming both",
+    reachedNow.length === 1 && reachedNow[0].flags[MODULE_ID].turnPrompt.targets.length === 2
+    && [orc.uuid, kobold.uuid].every(uuid => reachedNow[0].flags[MODULE_ID].turnPrompt.targets.includes(uuid)), reachedNow.map(m => m.content).join(" | "));
 
   // Wall of Fire: entry means the wall, not the 10 ft band
   const mage = makeActor("mv-mage", "Mage");

@@ -349,9 +349,13 @@ function distanceReasons(actor, target, activity, mode, token) {
   return reasons;
 }
 
-/** Round one of a started combat, and this token's turn hasn't come yet (a turn under way counts as taken). */
+/**
+ * This token's first round in a started combat, and its turn hasn't come yet (a turn under way counts as taken).
+ * Round 1 for most; core's roundJoined covers a creature that joined later.
+ */
 function notYetActed(token) {
-  const combat = game.combats?.find(c => c.started && c.round === 1 && c.combatants?.some?.(each => each.tokenId === token.id));
+  const joinedNow = c => c.combatants?.some?.(each => each.tokenId === token.id && c.round === (each.roundJoined ?? 1));
+  const combat = game.combats?.find(c => c.started && joinedNow(c));
   if (!combat || !token.actor || sharesTurn(combat, token.actor)) return false;
   const index = (combat.turns ?? []).findIndex(each => each.tokenId === token.id);
   return index > (combat.turn ?? 0);
@@ -385,8 +389,13 @@ export const COURAGE = "aura-of-courage";
 export const DEVOTION = "aura-of-devotion";
 
 /** 10 feet, or 30 from Paladin level 18. */
-function auraReach(paladin) {
+export function auraReach(paladin) {
   return (paladin.classes?.paladin?.system?.levels ?? 0) >= 18 ? 30 : 10;
+}
+
+/** An aura works while its paladin isn't Incapacitated or dead. */
+export function auraActive(paladin) {
+  return !has(paladin, "incapacitated") && !has(paladin, "dead");
 }
 
 /** The paladin's Charisma modifier, at least +1. */
@@ -420,7 +429,7 @@ export function aurasAroundToken(token, identifier) {
     if (other.disposition !== token.disposition) continue;
     const paladin = other.actor;
     const feature = featureItem(paladin, identifier);
-    if (!feature || has(paladin, "incapacitated") || has(paladin, "dead")) continue;
+    if (!feature || !auraActive(paladin)) continue;
     const self = other === token || (!!actor && paladin === actor);
     if (!self && !withinFeet(token, other, auraReach(paladin))) continue;
     found.push({ paladin, token: other, feature });

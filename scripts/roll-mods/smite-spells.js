@@ -5,7 +5,7 @@ import {
   rollsChanged, getRolls, rollTarget
 } from "./rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken, tokenFrom } from "../socket.js";
-import { rollExtraDamage, isMeleeWeaponHit, weaponOf, struckToken, markUsedThisTurn, sizeAbove, damageTypeLabel } from "./damage-bonus.js";
+import { rollExtraDamage, isMeleeWeaponHit, weaponOf, struckToken, markUsedThisTurn, usedThisTurn, currentTurnKey, sizeAbove, damageTypeLabel } from "./damage-bonus.js";
 import { featureItem, findLinkedItem, changeSpent, profileEffect, concentrationItem } from "./items.js";
 import { describeTargets, speakerToken, userTargets, withinFeet, tokenDocument } from "./distance.js";
 import { useQuietly, freeUse, quickRolled, rollFromCard } from "./card-rolls.js";
@@ -91,8 +91,9 @@ export function fitsHit(hit, message) {
   return hit === "weapon" || (weapon.system?.type?.value ?? "").endsWith("R");
 }
 
-/** Ways to pay: the spell's own free use, slots of its level or higher, and Pact Magic. */
+/** Ways to pay: the spell's own free use, slots of its level or higher, and Pact Magic. Each spends from the count at that moment. */
 export function payOptions(actor, spell, freeLabel = null) {
+  const left = key => Number(actor.system.spells?.[key]?.value) || 0;
   const base = Math.max(1, spell.system.level || 1);
   const options = [];
   const uses = spell.system.uses;
@@ -100,7 +101,7 @@ export function payOptions(actor, spell, freeLabel = null) {
     options.push({
       key: "free", level: base,
       label: freeLabel ?? text("Free", { left: uses.value }),
-      spend: () => spell.update({ "system.uses.spent": (uses.spent ?? 0) + 1 })
+      spend: () => spell.update({ "system.uses.spent": (spell.system.uses?.spent ?? 0) + 1 })
     });
   }
   const spells = actor.system.spells ?? {};
@@ -110,7 +111,7 @@ export function payOptions(actor, spell, freeLabel = null) {
     options.push({
       key: `spell${level}`, level,
       label: game.i18n.format(`${I18N}.DivineSmite.Slot`, { level, left: slot.value }),
-      spend: () => actor.update({ [`system.spells.spell${level}.value`]: slot.value - 1 })
+      spend: () => actor.update({ [`system.spells.spell${level}.value`]: Math.max(0, left(`spell${level}`) - 1) })
     });
   }
   const pact = spells.pact;
@@ -118,7 +119,7 @@ export function payOptions(actor, spell, freeLabel = null) {
     options.push({
       key: "pact", level: pact.level,
       label: game.i18n.format(`${I18N}.DivineSmite.Pact`, { level: pact.level, left: pact.value }),
-      spend: () => actor.update({ "system.spells.pact.value": pact.value - 1 })
+      spend: () => actor.update({ "system.spells.pact.value": Math.max(0, left("pact") - 1) })
     });
   }
   return options;
@@ -503,6 +504,8 @@ async function placeEffects(activity, target, { caster, item, damage, level, key
     });
     if (source) foundry.utils.setProperty(data, `_stats.${sourceKey}`, source.uuid);
     if (until) Object.assign(data, untilYourNextTurn(caster, until));
+    // As dnd5e's tray does: an effect with no duration of its own lasts as long as the activity (Blinding Smite's minute)
+    else if (source) foundry.utils.mergeObject(data, activity.getAppliedEffectChanges?.(source, { target }) ?? {});
     if (data.system?.changes?.length && ActiveEffect.implementation.forApplication) {
       data.system.changes = await ActiveEffect.implementation.forApplication(data.system.changes, activity, target);
     }
@@ -538,12 +541,12 @@ async function applyOutcome({ message, actor, entry, def, item, activity }, toke
       await placeEffects(activity, target, common, { fallback: "stunned", until: "turnEnd" });
       return { result: "stunned" };
     case "banish": {
-      // Only at 50 Hit Points or fewer, read when the save lands. The GM's note can change it either way
+      // Only if the hit leaves it at 50 Hit Points or fewer. Above that, onDamageApplied() checks again when the hit's damage lands
       const hp = target.system?.attributes?.hp?.value;
-      const healthy = Number.isFinite(hp) && hp > 50;
-      if (!healthy) await placeEffects(activity, target, common);
-      await banishNote(message, entry, token, !healthy);
-      return { result: healthy ? "tooHealthy" : "banished" };
+      const waiting = Number.isFinite(hp) && hp > 50;
+      if (!waiting) await placeEffects(activity, target, common);
+      await banishNote(message, entry, token, waiting ? "Waiting" : "Banished");
+      return { result: waiting ? "waiting" : "banished" };
     }
     default:
       await placeEffects(activity, target, common);
@@ -565,7 +568,11 @@ function castLevel(entry, item) {
 
 /** Ensnaring Strike ends on a success: so does the concentration the cast began. */
 async function endOnSuccess(def, caster, item) {
-  if (!def.endsOnSave) return false;
+  return def.endsOnSave ? endConcentrationOn(caster, item) : false;
+}
+
+/** End the caster's concentration on this item. False when there was none. */
+async function endConcentrationOn(caster, item) {
   const concentration = concentrationOf(caster, item);
   if (!concentration) return false;
   if (caster.endConcentration) await caster.endConcentration(concentration);
@@ -590,6 +597,8 @@ function openRequest(messageId, user, follow) {
   const entry = getUsedEntries(found.message)[index];
   const def = definition(entry);
   if (entry.rolling || !def || !familyOn(def.family)) return null;
+  // In combat the cast marks the turn after paying, so an entry typed onto the message alone gets nothing
+  if (currentTurnKey(found.actor) && !usedThisTurn(found.actor, TURN_FLAG)) return null;
   const item = itemFor(found.actor, entry, def);
   const activity = item ? stepActivity(item, def) : null;
   return activity ? { ...found, index, entry: { ...entry, level: castLevel(entry, item) }, def, item, activity } : null;
@@ -731,7 +740,7 @@ async function onSaveMessage(message) {
 /*  A failed save that later succeeds           */
 /* -------------------------------------------- */
 
-const FAILED = ["prone", "pushedProne", "effect", "stunned", "banished"];
+const FAILED = ["prone", "pushedProne", "effect", "stunned", "banished", "waiting"];
 const retracting = new Set();
 
 /** The damage message and entry this save decided: a GM-rolled save by its link, a card save by its card. */
@@ -799,15 +808,65 @@ function banishHtml(note, applied) {
 }
 
 /** Whisper the GMs what happened, with a button that banishes or brings back. */
-async function banishNote(damage, entry, token, applied) {
+async function banishNote(damage, entry, token, state) {
   const hp = token.actor.system?.attributes?.hp?.value ?? "?";
-  const note = text(`Banish.${applied ? "Banished" : "TooHealthy"}`, { target: token.name, spell: entry.name, hp });
+  const applied = state === "Banished";
+  const note = text(`Banish.${state}`, { target: token.name, spell: entry.name, hp });
   await ChatMessage.implementation.create({
     speaker: damage.speaker,
     whisper: game.users.filter(user => user.isGM).map(user => user.id),
     content: banishHtml(note, applied),
     flags: { [MODULE_ID]: { banishNote: { damage: damage.id, holder: token.actor.uuid, target: token.name, applied } } }
   });
+}
+
+/** The newest GM note for this hit and creature. */
+function noteFor(damage, holder) {
+  return chatLog().findLast(note => note.author?.isGM && note.getFlag?.(MODULE_ID, "banishNote")?.damage === damage.id
+    && note.getFlag(MODULE_ID, "banishNote").holder === holder.uuid) ?? null;
+}
+
+const checking = new Set();
+
+/**
+ * dnd5e.applyDamage on the active GM's browser: a creature that failed the save above 50 Hit Points is checked again
+ * once this hit's damage lands ("if that attack reduces the target to 50 Hit Points or fewer").
+ * Damage applied from a player's browser isn't heard here; the GM's note still banishes by hand.
+ */
+async function onDamageApplied(actor, amount, options) {
+  if (!game.users.activeGM?.isSelf || !actor) return;
+  const origin = options?.originatingMessage;
+  const damage = typeof origin === "string" ? game.messages.get(origin) : origin;
+  if (!damage?.id) return;
+  const waits = entry => IDS.includes(entry.id) && entry.spell === "banishing-smite"
+    && (entry.outcomes ?? []).some(outcome => outcome.holder === actor.uuid && outcome.result === "waiting");
+  const index = getUsedEntries(damage).findLastIndex(waits);
+  const lock = `${damage.id}.${actor.uuid}`;
+  if (index === -1 || checking.has(lock)) return;
+  const entry = getUsedEntries(damage)[index];
+  const def = definition(entry);
+  const caster = def && familyOn(def.family) ? ChatMessage.getSpeakerActor(damage.speaker) : null;
+  const item = caster ? itemFor(caster, entry, def) : null;
+  const activity = item ? stepActivity(item, def) : null;
+  if (!activity) return;
+  checking.add(lock);
+  try {
+    const hp = actor.system?.attributes?.hp?.value;
+    const banish = Number.isFinite(hp) && hp <= 50;
+    if (banish) await placeEffects(activity, actor, { caster, item, damage, level: castLevel(entry, item), key: keyOf(entry) });
+    // Nothing to hold, so the paladin's concentration ends; the GM's note begins it again
+    else await endConcentrationOn(caster, item);
+    const result = banish ? "banished" : "tooHealthy";
+    const outcomes = (getUsedEntries(damage)[index].outcomes ?? [])
+      .map(outcome => (outcome.holder === actor.uuid && outcome.result === "waiting" ? { ...outcome, result } : outcome));
+    await updateUsedEntry(damage, index, { outcomes });
+    const note = noteFor(damage, actor);
+    const name = note?.getFlag(MODULE_ID, "banishNote")?.target ?? actor.name;
+    const line = text(`Banish.${banish ? "BanishedAfter" : "TooHealthy"}`, { target: name, spell: entry.name, hp: hp ?? "?" });
+    if (note) await note.update({ content: banishHtml(line, banish), [`flags.${MODULE_ID}.banishNote.applied`]: banish });
+  } finally {
+    checking.delete(lock);
+  }
 }
 
 /** Only a GM's click on a note a GM wrote counts. */
@@ -824,8 +883,14 @@ export async function onBanishClick(button) {
   const index = getUsedEntries(damage).findLastIndex(entry => IDS.includes(entry.id) && entry.spell === "banishing-smite");
   const entry = getUsedEntries(damage)[index];
   button.disabled = true;
-  if (data.applied) await removeEffects(holder, damage.id, "banishing-smite");
-  else await placeEffects(activity, holder, { caster, item, damage, level: castLevel(entry, item), key: "banishing-smite" });
+  if (data.applied) {
+    // Brought back: the spell is over, so its concentration goes too
+    await removeEffects(holder, damage.id, "banishing-smite");
+    await endConcentrationOn(caster, item);
+  }
+  // A creature found too healthy ended the concentration, so banishing it anyway begins it again
+  else if (!concentrationOf(caster, item)) await concentrate(caster, item, castLevel(entry, item) ?? item.system.level);
+  if (!data.applied) await placeEffects(activity, holder, { caster, item, damage, level: castLevel(entry, item), key: "banishing-smite" });
   const applied = !data.applied;
   const line = text(`Banish.${applied ? "GMBanished" : "GMReturned"}`, { target: data.target, spell: item.name });
   await note.update({ content: banishHtml(line, applied), [`flags.${MODULE_ID}.banishNote.applied`]: applied });
@@ -884,5 +949,6 @@ export function entryTooltip(entry) {
 export function initSmiteSpells() {
   Hooks.on("createChatMessage", guard("Smite spells: applying the save result", onSaveMessage));
   Hooks.on("updateChatMessage", guard("Smite spells: taking back a rerolled save", onSaveUpdate));
+  Hooks.on("dnd5e.applyDamage", guard("Banishing Smite after the damage", onDamageApplied));
   onPageClick(`.${BANISH}`, guard("Banishing Smite note", onBanishClick));
 }

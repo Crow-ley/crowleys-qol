@@ -4,7 +4,7 @@ Reviewed on 2026-11-22 against the repo at commit aa9b316 (1.1.1 to 1.2.0, `git 
 
 Checked against dnd5e 6.1.1 (`systems/dnd5e/dnd5e.mjs`), Foundry core build 369 (`resources/app/client` and `common`), Player's Handbook 3.0.0 and Heroes of Faerûn 2.0.1. The PHB and HoF packs were copied to the scratchpad and read with classic-level, so the item findings below come from the real items. Only PHB 3.0.0 item shapes were read; a world still holding PHB 2.2.0 items may differ. Nothing here was run in Foundry. Findings marked **(re-read)** were traced a second time against the source while this file was written.
 
-**Status (2026-11-22):** B1 to B5 are fixed as part of 1.2.0 (How and Why 7zzj; `module.json` stays at 1.1.0 until release), and N11's `featureMark` smoke cases are added. 950 of 950 smoke checks pass. R0 to R9 and the other nits are open for the owner to pick. Nothing is checked in Foundry yet; the checklist lines marked B1 to B5 should now show the expected result.
+**Status (2026-11-22):** B1 to B5 are fixed as part of 1.2.0 (How and Why 7zzj; `module.json` stays at 1.1.0 until release), and N11's `featureMark` smoke cases are added. The owner then picked R1 to R8 and N1 to N8, fixed too (How and Why 7zzk). 974 of 974 smoke checks pass. R0 (release prep), R9 (kept as designed), N9 and N10 are left. Nothing is checked in Foundry yet; the checklist lines marked B1 to B5 should now show the expected result.
 
 Severity: **bug** is wrong behaviour players will hit, **risk** is a plausible failure, a hole a player could use, or a dependency nobody has confirmed, **nit** is minor.
 
@@ -158,7 +158,7 @@ For the owner, in the `dfv` world. Each line: try it as GM and as a player who o
 - [ ] Aura of Devotion: allies within 10 ft get the marker with Charmed immunity. Apply Charmed: refused with an Apply anyway line; Apply anyway works.
 - [ ] Aura of Warding: marker gives Necrotic, Psychic and Radiant resistance; damage of those types is halved.
 - [ ] Aura of Elemental Shielding: enable Fire Shielding on the item; allies in the aura resist fire. Switch to Cold: the markers follow.
-- [ ] Aura of Alacrity (combat started): an ally walking into the aura gets +10 ft until the end of its next turn, once per turn. Same ally next round: gets it again (B3). Starting its turn inside also grants it.
+- [ ] Aura of Alacrity (combat started): an ally walking into the aura gets +10 ft until the end of its next turn, once per turn. Same ally next round: gets it again (B3). Starting its turn inside also grants it. An ally dragged straight through the aura and out the other side gets it too (R3).
 
 ## 1.1.4 Sheet upkeep
 
@@ -174,7 +174,7 @@ For the owner, in the `dfv` world. Each line: try it as GM and as a player who o
 - [ ] Divine Smite with the Fiend or Undead box, free use, spell slot and pact slot: dice and spend as before 1.1.5.
 - [ ] Searing, Shining, Blinding Smite: dice in the hit, effect placed on the creature hit with no save. Concentration spells end the oldest concentration when at the limit, as the picker warned.
 - [ ] Thunderous, Wrathful, Staggering, Banishing Smite: save card posted (setting off) or GM rolls (`smiteAutoSaves` on). Failure: pushed 10 ft and Prone, Frightened, Stunned until the end of the paladin's next turn, banished. Reroll a failure to a success with Heroic Inspiration: the outcome comes off.
-- [ ] Banishing Smite on a creature that drops from 70 to 40 HP: today the note says too healthy (R9). The GM note's button banishes or brings back.
+- [ ] Banishing Smite on a creature that drops from 70 to 40 HP: the note says too healthy (R9, kept) and the paladin's concentration ends (N5). The GM note's button banishes, which begins it again, or brings back, which ends it.
 - [ ] Ensnaring Strike on any weapon hit (not Unarmed Strike): a Large target saves with Advantage. Success ends the concentration. Failure, then reroll to success: check the concentration ends too (B5).
 - [ ] Hail of Thorns on a ranged weapon hit: save card names the target and creatures within 5 ft; with `strikeAutoSaves` the GM rolls the saves and the damage halves on a success.
 - [ ] One smite or strike spell per turn in combat, shared between both icons.
@@ -187,7 +187,7 @@ Run these on a square grid, then repeat two of them on a gridless scene (R2).
 
 - [ ] A player drags their token into Moonbeam, Cloudkill, Spirit Guardians, Black Tentacles, Cloud of Daggers, Wall of Thorns, Insect Plague, Web, Sleet Storm, Storm of Radiance: one entry prompt each. Dragging through and out the other side in one move also prompts.
 - [ ] Leave and re-enter on the same turn: no second prompt. End the turn inside a once-per-turn area after entering: no turn-end prompt. Wall of Fire: entering prompts, ending the turn there prompts again.
-- [ ] The Spirit Guardians caster walks up to two enemies: a prompt for each (N2), none for allies.
+- [ ] The Spirit Guardians caster walks up to two enemies: one prompt naming both (N2), none for allies.
 - [ ] Ctrl+Z on the move: the prompt is crossed out and its button refused. Move again into the area: a new prompt.
 - [ ] Thunderous Smite pushes a creature into Moonbeam: entry prompt.
 - [ ] Misty Step (teleport) over an area without landing in it: no prompt.

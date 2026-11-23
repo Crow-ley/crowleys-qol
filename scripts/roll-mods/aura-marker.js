@@ -2,10 +2,12 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { setting, escape, guard, onPageClick } from "../util.js";
 import { rulesVersion } from "./rolls.js";
 import { featureItem } from "./items.js";
-import { AURA, COURAGE, DEVOTION, auraBonus, aurasAroundToken } from "./advantage.js";
+import { AURA, COURAGE, DEVOTION, auraBonus, aurasAroundToken, auraReach, auraActive } from "./advantage.js";
 import { untilYourNextTurn } from "./modifiers/weapon-masteries.js";
 import { currentTurnKey, ownTurn } from "./damage-bonus.js";
 import { turnStates, movedForward, turnMembers } from "./initiative-groups.js";
+import { registerMoveWatcher, firstEntry } from "./movement.js";
+import { withinFeetAt } from "./distance.js";
 
 // Aura markers (How and Why 7p): token effects for creatures in a paladin's aura, placed by the active GM.
 
@@ -349,6 +351,29 @@ async function grantAlacrity(token, source) {
   else await actor.createEmbeddedDocuments("ActiveEffect", [data]);
 }
 
+/** An ally's paladin with a working Aura of Alacrity, as an aurasAroundToken() source. */
+function alacrityPaladin(token, other) {
+  const paladin = other.actor;
+  if (!paladin || other === token || paladin === token.actor || other.disposition !== token.disposition || !auraActive(paladin)) return null;
+  const feature = featureItem(paladin, ALACRITY);
+  return feature ? { paladin, token: other, feature } : null;
+}
+
+/** movement.js watcher: a move that took an ally into an Alacrity aura, even one it walked straight through, or a paladin's aura onto allies. */
+async function onMoveAlacrity({ token, path }) {
+  if (!isMarkerGM() || !alacrityOn() || !token.actor) return;
+  const others = [...(token.parent?.tokens ?? [])];
+  const entered = (other, feet) => firstEntry(path, spot => withinFeetAt(token, spot, other, feet)) > 0;
+  for (const other of others) {
+    // The ally walked into the paladin's aura
+    const source = alacrityPaladin(token, other);
+    if (source && entered(other, auraReach(source.paladin))) enqueue(() => grantAlacrity(token, source), "Aura of Alacrity failed");
+    // The paladin walked the aura onto the ally
+    const reached = alacrityPaladin(other, token);
+    if (reached && entered(other, auraReach(token.actor))) enqueue(() => grantAlacrity(other, reached), "Aura of Alacrity failed");
+  }
+}
+
 /** A creature (or its initiative group) starting its turn inside an Alacrity aura. */
 function onTurnChange(combat, prior, now) {
   if (!isMarkerGM() || !alacrityOn() || !combat?.started) return;
@@ -605,6 +630,7 @@ export function initAuraMarker() {
     if (isMarkerGM() && hasAura(actor)) scheduleActor(actor);
   });
   Hooks.on("combatTurnChange", guard("Aura of Alacrity", onTurnChange));
+  registerMoveWatcher(onMoveAlacrity);
 
   for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, onItemChange);
   for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(hook, onEffectChange);

@@ -50,11 +50,14 @@ async function onUseActivity(activity, config, results) {
   if (!done && game.users.activeGM) warn("Refused", { feature: activity.item.name, target: token.name });
 }
 
+/** Cards the GM already cured from. The card's own flag is its author's to clear. */
+const claimedCards = new Set();
+
 /** GM side: Poisoned comes off a creature the player doesn't own, after checking the use card. */
 registerSocketHandler("layOnHandsPoison", async ({ messageId, token: uuid }, user) => {
   if (!setting("layOnHandsPoisonEnabled")) return false;
   const card = typeof messageId === "string" ? game.messages.get(messageId) : null;
-  if (!card || card.type !== "usage" || card.getFlag(MODULE_ID, "layOnHandsDone")) return false;
+  if (!card || card.type !== "usage" || card.getFlag(MODULE_ID, "layOnHandsDone") || claimedCards.has(card.id)) return false;
   if (Date.now() - card.timestamp > CARD_AGE) return false;
   const activity = card.getAssociatedActivity?.() ?? null;
   const paladin = card.getAssociatedActor?.() ?? null;
@@ -63,6 +66,7 @@ registerSocketHandler("layOnHandsPoison", async ({ messageId, token: uuid }, use
   const token = await requestedToken(card, uuid);
   if (!token?.actor) return false;
   // Claimed first, so one use cures once
+  claimedCards.add(card.id);
   await card.setFlag(MODULE_ID, "layOnHandsDone", token.uuid);
   return curePoison(token.actor);
 });

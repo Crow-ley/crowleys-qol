@@ -25,6 +25,8 @@ Features that change someone else's creature need a GM logged in, because the GM
 
 When the GM hides hit and miss or the DC from players, buttons meant for a miss or a failed roll show on every roll, so a missing button never gives the result away.
 
+Some Player's Handbook items keep an activity that does by hand what this module now does for you. Leave these alone, or the bonus is added twice: Assassinate's *Surprising Strikes* and Empowered Evocation's *Extra Damage* (the module adds both to the roll), Mindless Rage's *Apply* and Aura of Warding's *Grant Resistances* (the module places both effects). Feinting Attack's activity is still how you feint; with its Condition Rule on, it no longer rolls the die, which the Maneuver button adds to the hit.
+
 ## Settings
 
 Every feature can be turned off. In Configure Settings, *Open Settings* (GM only) opens a window with a tab per class and per kind of feature, and a search box. *Export* saves the world's settings to a JSON file, and *Import* loads one into another world, skipping anything it doesn't recognise. Only a GM can import. *Ask About Reckless Attack* is each player's own setting, so it stays in Foundry's list.
@@ -242,7 +244,7 @@ In combat, when a creature's turn starts or ends in a spell's effect, the GM and
 
 Area spells count while the caster concentrates. With the 2014 rules, Spirit Guardians, Moonbeam and Cloudkill prompt at the start of the turn. Prompts about a hidden creature go to the GM only. Needs a GM. A success on Searing, Blinding or Wrathful Smite's save ends that spell on the creature (*Turn Prompts: End the Spell on a Success*).
 
-**Entering an area (2024 rules).** In a started combat, a creature that moves into Spirit Guardians, Moonbeam, Cloudkill, Wall of Fire (the wall itself), Cloud of Daggers, Evard's Black Tentacles, Wall of Thorns, Insect Plague, Web, Sleet Storm or Storm of Radiance gets the same prompt as it moves, once per turn. A creature that entered on its turn isn't asked again when that turn ends. A creature pushed or teleported in counts. A Spirit Guardians caster who walks up to creatures gets a prompt for each of them. Undo the move with Ctrl+Z and the prompt is crossed out; drag the token back by hand and it stays, since the creature really moved. Only tokens in the combat tracker count.
+**Entering an area (2024 rules).** In a started combat, a creature that moves into Spirit Guardians, Moonbeam, Cloudkill, Wall of Fire (the wall itself), Cloud of Daggers, Evard's Black Tentacles, Wall of Thorns, Insect Plague, Web, Sleet Storm or Storm of Radiance gets the same prompt as it moves, once per turn. A creature that entered on its turn isn't asked again when that turn ends. A creature pushed or teleported in counts. A Spirit Guardians caster who walks up to creatures gets one prompt for all of them. Undo the move with Ctrl+Z and the prompt is crossed out; drag the token back by hand and it stays, since the creature really moved. Only tokens in the combat tracker count. Moving the area itself (Moonbeam moved by its caster, Cloudkill drifting) prompts nobody, so ask for those saves by hand.
 
 Settings: *Turn Prompts*, *Turn Prompts: Entering an Area*, *Turn Prompts: Roll Saves Automatically* (off by default, the GM's Foundry also rolls the save and the damage).
 
@@ -339,7 +341,7 @@ A Smite button on melee weapon and Unarmed Strike damage. Its picker lists Divin
 
 - Divine Smite: a Fiend or Undead box adds 1d8 and is ticked for you when it applies.
 - Searing, Shining and Blinding Smite put their effect on the creature.
-- Thunderous, Wrathful, Staggering and Banishing Smite post their save card, and the GM's Foundry applies a failure: pushed 10 feet and Prone, Frightened, Stunned until the end of your next turn, or banished. Banishing Smite only banishes at 50 Hit Points or fewer, and the GM gets a note with a button to change it either way. With *Smite Spells: GM Rolls the Saves* on, the GM's Foundry rolls the save too.
+- Thunderous, Wrathful, Staggering and Banishing Smite post their save card, and the GM's Foundry applies a failure: pushed 10 feet and Prone, Frightened, Stunned until the end of your next turn, or banished. Banishing Smite only banishes at 50 Hit Points or fewer, and the GM gets a note with a button to change it either way. When it doesn't banish, or the GM brings the creature back, your concentration on it ends. With *Smite Spells: GM Rolls the Saves* on, the GM's Foundry rolls the save too.
 - Shining and Banishing Smite start your concentration.
 - Elemental Smite (Heroes of Faerûn): after Divine Smite, pick Dao's Crush, Djinni's Escape, Efreeti's Fury or Marid's Surge for a Channel Divinity use. For Efreeti's Fury and Marid's Surge, target the other creatures too.
 
@@ -445,7 +447,7 @@ Each needs a GM connected, and each reaches as far as the paladin's Aura of Prot
 
 - **Aura of Devotion:** the paladin and allies in the aura get a token effect with Immunity to Charmed. A new Charmed effect on them is refused with a chat line and an "Apply anyway" button, as for Aura of Courage. A save against something that charms shows an "Immune to Charmed" chip.
 - **Aura of Warding:** allies in the aura get a token effect with Resistance to Necrotic, Psychic and Radiant damage.
-- **Aura of Alacrity:** in combat, an ally that enters the aura or starts its turn there gets +10 ft Speed until the end of its next turn, even after it leaves. Once per turn.
+- **Aura of Alacrity:** in combat, an ally that enters the aura (walking straight through counts) or starts its turn there gets +10 ft Speed until the end of its next turn, even after it leaves. Once per turn.
 - **Aura of Elemental Shielding** (Heroes of Faerûn): allies in the aura get the resistance the paladin chose. Pick the type by turning on one of the feature's effects on the paladin's sheet; switch it at the start of the paladin's turn the same way.
 
 Settings: *Condition Rules*, *Automatic Strength and Dexterity Save Failures*, *Show Advantage Reasons on Chat Cards*, *Pick Thrown by Distance*, *Read AC5E Effect Flags*, *Aura of Protection*, *Paladin Aura Effects on Tokens* (turning it off also removes Aura of Courage's immunity), *Aura of Courage*, *Aura of Devotion*, *Aura of Warding*, *Aura of Alacrity*, *Aura of Elemental Shielding*. All on by default.

@@ -721,7 +721,8 @@
         "effect": "{target} failed the save and has the spell's effect.",
         "stunned": "{target} failed the save and is Stunned until the end of your next turn.",
         "banished": "{target} failed the save and is banished.",
-        "tooHealthy": "{target} failed the save but has more than 50 Hit Points, so it stays. The GM can banish it from the note.",
+        "tooHealthy": "{target} failed the save but still has more than 50 Hit Points after the hit, so it stays and the concentration ended. The GM can banish it from the note.",
+        "waiting": "{target} failed the save above 50 Hit Points. It is banished if this hit's damage brings it to 50 or fewer.",
         "returned": "The GM brought {target} back.",
         "rerolled": "{target}'s save was rerolled to a success, so the effect was taken back.",
         "rerolledMoved": "{target}'s save was rerolled to a success. The effect was taken back, but it had moved, so it wasn't pushed back.",
@@ -735,9 +736,11 @@
       },
       "Banish": {
         "Banished": "{spell}: {target} failed the save at {hp} Hit Points and is banished.",
-        "TooHealthy": "{spell}: {target} failed the save but has {hp} Hit Points, more than 50, so it isn't banished.",
+        "TooHealthy": "{spell}: after the hit's damage {target} still has {hp} Hit Points, more than 50, so it isn't banished and the concentration ended. Banish anyway begins it again.",
+        "Waiting": "{spell}: {target} failed the save at {hp} Hit Points. It is banished when this hit's damage is applied, if that brings it to 50 or fewer.",
+        "BanishedAfter": "{spell}: this hit's damage brought {target} to {hp} Hit Points, so it is banished.",
         "GMBanished": "{spell}: the GM banished {target}.",
-        "GMReturned": "{spell}: the GM brought {target} back.",
+        "GMReturned": "{spell}: the GM brought {target} back, and the concentration ended.",
         "Apply": "Banish anyway",
         "Undo": "Bring back"
       }

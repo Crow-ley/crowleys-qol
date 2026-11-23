@@ -15,6 +15,9 @@ const IMMUNE_FLAG = "mindlessRage";
 
 const isGM = () => !!game.users.activeGM?.isSelf;
 
+/** Deletes a key in an update. Foundry v14 deprecates the old "-=key" form. */
+const forget = () => new foundry.data.operators.ForcedDeletion();
+
 /** The actor whose Rage this effect is: an applied copy on the actor, or the item's own effect. */
 function rageActor(effect) {
   if (sourceItem(effect)?.system?.identifier !== RAGE) return null;
@@ -87,24 +90,40 @@ function onPreApplyDamage(actor, amount, updates, options) {
   const barbarian = setting("vitalityOfTheTreeEnabled") ? lifeGivingFrom(options) : null;
   if (barbarian) updates[`flags.${MODULE_ID}.${LIFE_FLAG}`] = { by: barbarian.uuid };
   // A larger grant from anything else replaces the temporary hit points, so they no longer vanish with Rage
-  else if (actor.getFlag?.(MODULE_ID, LIFE_FLAG)) updates[`flags.${MODULE_ID}.-=${LIFE_FLAG}`] = null;
+  else if (actor.getFlag?.(MODULE_ID, LIFE_FLAG)) updates[`flags.${MODULE_ID}.${LIFE_FLAG}`] = forget();
 }
 
-/** Every actor the GM could hold a flag on: world actors and unlinked tokens. */
-function everyActor() {
-  const found = new Set(game.actors?.contents ?? game.actors ?? []);
+/** preUpdateActor: temporary hit points raised outside applyDamage() (the sheet, another module) replace Life-Giving Force's, so the note goes. */
+function onPreUpdateActor(actor, changes) {
+  const temp = foundry.utils.getProperty(changes, "system.attributes.hp.temp");
+  if (!Number.isFinite(temp) || !actor.getFlag?.(MODULE_ID, LIFE_FLAG)) return;
+  // applyDamage() writes or drops the note in the same update (onPreApplyDamage)
+  const path = `flags.${MODULE_ID}.${LIFE_FLAG}`;
+  if (foundry.utils.hasProperty(changes, path)) return;
+  if (temp > (actor.system?.attributes?.hp?.temp ?? 0)) foundry.utils.setProperty(changes, path, forget());
+}
+
+/** Creatures holding this barbarian's flag: world actors, and unlinked tokens whose own data carries it. */
+function flaggedBy(barbarian) {
+  const holds = flags => flags?.[MODULE_ID]?.[LIFE_FLAG]?.by === barbarian.uuid;
+  const found = new Set((game.actors?.contents ?? game.actors ?? []).filter(actor => holds(actor.flags)));
   for (const scene of game.scenes ?? []) {
-    for (const token of scene.tokens ?? []) if (!token.actorLink && token.actor) found.add(token.actor);
+    for (const token of scene.tokens ?? []) {
+      // token.actor builds a token actor, so read the token's raw changes first
+      if (token.actorLink || !holds(token._source?.delta?.flags)) continue;
+      const actor = token.actor;
+      if (actor) found.add(actor);
+    }
   }
   return found;
 }
 
 async function vanishTemporary(barbarian) {
   const names = [];
-  for (const actor of everyActor()) {
+  for (const actor of flaggedBy(barbarian)) {
     if (actor.getFlag?.(MODULE_ID, LIFE_FLAG)?.by !== barbarian.uuid) continue;
     const temp = actor.system?.attributes?.hp?.temp ?? 0;
-    await actor.update({ ...(temp > 0 ? { "system.attributes.hp.temp": 0 } : {}), [`flags.${MODULE_ID}.-=${LIFE_FLAG}`]: null });
+    await actor.update({ ...(temp > 0 ? { "system.attributes.hp.temp": 0 } : {}), [`flags.${MODULE_ID}.${LIFE_FLAG}`]: forget() });
     if (temp > 0) names.push(actor.name);
   }
   if (names.length) {
@@ -150,4 +169,5 @@ export function initRageUpkeep() {
   Hooks.on("updateActiveEffect", guard("Rage changing", onUpdate));
   Hooks.on("deleteActiveEffect", guard("Rage ending", onDelete));
   Hooks.on("dnd5e.preApplyDamage", guard("Life-Giving Force", onPreApplyDamage));
+  Hooks.on("preUpdateActor", guard("Life-Giving Force replaced", onPreUpdateActor));
 }

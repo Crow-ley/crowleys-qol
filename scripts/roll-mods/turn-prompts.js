@@ -322,10 +322,16 @@ async function onEnter({ token, movement, path, combat }) {
   const moved = { ...moveStamp(token, movement, combat), flag: "turnPrompt" };
   for (const row of ROWS) {
     if (!row.enters || !ticked("turnPrompts", row.key)) continue;
+    // A caster who reaches several creatures in one move gets one prompt and one save card for all of them
+    const merged = new Map();
     for (const found of enteredSources(row, token, path)) {
       if (enteredThisTurn(row, found, combat, at)) continue;
-      await postPrompt(row, { ...found, targets: [found.target] }, { combat, at, timing: "enter", moved });
+      const key = `${found.item.uuid}|${found.scaling ?? 0}|${found.reached ? "reached" : "entered"}`;
+      const entry = merged.get(key);
+      if (!entry) merged.set(key, { ...found, targets: [found.target] });
+      else if (!entry.targets.includes(found.target)) entry.targets.push(found.target);
     }
+    for (const found of merged.values()) await postPrompt(row, found, { combat, at, timing: "enter", moved });
   }
 }
 
