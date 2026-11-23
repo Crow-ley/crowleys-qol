@@ -4,7 +4,7 @@ Reviewed on 2026-11-22 against the repo at commit aa9b316 (1.1.1 to 1.2.0, `git 
 
 Checked against dnd5e 6.1.1 (`systems/dnd5e/dnd5e.mjs`), Foundry core build 369 (`resources/app/client` and `common`), Player's Handbook 3.0.0 and Heroes of Faerûn 2.0.1. The PHB and HoF packs were copied to the scratchpad and read with classic-level, so the item findings below come from the real items. Only PHB 3.0.0 item shapes were read; a world still holding PHB 2.2.0 items may differ. Nothing here was run in Foundry. Findings marked **(re-read)** were traced a second time against the source while this file was written.
 
-**Status (2026-11-22):** B1 to B5 are fixed as part of 1.2.0 (How and Why 7zzj; `module.json` stays at 1.1.0 until release), and N11's `featureMark` smoke cases are added. The owner then picked R1 to R8 and N1 to N8, fixed too (How and Why 7zzk). 974 of 974 smoke checks pass. R0 (release prep), R9 (kept as designed), N9 and N10 are left. Nothing is checked in Foundry yet; the checklist lines marked B1 to B5 should now show the expected result.
+**Status (2026-11-22):** B1 to B5 are fixed as part of 1.2.0 (How and Why 7zzj; `module.json` stays at 1.1.0 until release), and N11's `featureMark` smoke cases are added. The owner then picked R1 to R8 and N1 to N8, fixed too (How and Why 7zzk). R9 is fixed after all at the owner's request (How and Why 7zzl). 978 of 978 smoke checks pass. R0 (release prep), N9 and N10 are left. Nothing is checked in Foundry yet; the checklist lines marked B1 to B5 should now show the expected result.
 
 Severity: **bug** is wrong behaviour players will hit, **risk** is a plausible failure, a hole a player could use, or a dependency nobody has confirmed, **nit** is minor.
 
@@ -174,7 +174,7 @@ For the owner, in the `dfv` world. Each line: try it as GM and as a player who o
 - [ ] Divine Smite with the Fiend or Undead box, free use, spell slot and pact slot: dice and spend as before 1.1.5.
 - [ ] Searing, Shining, Blinding Smite: dice in the hit, effect placed on the creature hit with no save. Concentration spells end the oldest concentration when at the limit, as the picker warned.
 - [ ] Thunderous, Wrathful, Staggering, Banishing Smite: save card posted (setting off) or GM rolls (`smiteAutoSaves` on). Failure: pushed 10 ft and Prone, Frightened, Stunned until the end of the paladin's next turn, banished. Reroll a failure to a success with Heroic Inspiration: the outcome comes off.
-- [ ] Banishing Smite on a creature that drops from 70 to 40 HP: the note says too healthy (R9, kept) and the paladin's concentration ends (N5). The GM note's button banishes, which begins it again, or brings back, which ends it.
+- [ ] Banishing Smite on a creature that drops from 70 to 40 HP: the save waits and, once the damage card is applied, it is banished (R9). Above 50 after the damage: not banished and the paladin's concentration ends (N5). The GM note's button banishes, which begins it again, or brings back, which ends it.
 - [ ] Ensnaring Strike on any weapon hit (not Unarmed Strike): a Large target saves with Advantage. Success ends the concentration. Failure, then reroll to success: check the concentration ends too (B5).
 - [ ] Hail of Thorns on a ranged weapon hit: save card names the target and creatures within 5 ft; with `strikeAutoSaves` the GM rolls the saves and the damage halves on a success.
 - [ ] One smite or strike spell per turn in combat, shared between both icons.

@@ -341,7 +341,7 @@ A Smite button on melee weapon and Unarmed Strike damage. Its picker lists Divin
 
 - Divine Smite: a Fiend or Undead box adds 1d8 and is ticked for you when it applies.
 - Searing, Shining and Blinding Smite put their effect on the creature.
-- Thunderous, Wrathful, Staggering and Banishing Smite post their save card, and the GM's Foundry applies a failure: pushed 10 feet and Prone, Frightened, Stunned until the end of your next turn, or banished. Banishing Smite only banishes at 50 Hit Points or fewer, and the GM gets a note with a button to change it either way. When it doesn't banish, or the GM brings the creature back, your concentration on it ends. With *Smite Spells: GM Rolls the Saves* on, the GM's Foundry rolls the save too.
+- Thunderous, Wrathful, Staggering and Banishing Smite post their save card, and the GM's Foundry applies a failure: pushed 10 feet and Prone, Frightened, Stunned until the end of your next turn, or banished. Banishing Smite only banishes when the hit leaves the creature at 50 Hit Points or fewer: above that, it waits until the GM applies the hit's damage from its card, then checks again. The GM gets a note with a button to change it either way. When it doesn't banish, or the GM brings the creature back, your concentration on it ends. With *Smite Spells: GM Rolls the Saves* on, the GM's Foundry rolls the save too.
 - Shining and Banishing Smite start your concentration.
 - Elemental Smite (Heroes of Faerûn): after Divine Smite, pick Dao's Crush, Djinni's Escape, Efreeti's Fury or Marid's Surge for a Channel Divinity use. For Efreeti's Fury and Marid's Surge, target the other creatures too.
 

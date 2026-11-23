@@ -5607,12 +5607,26 @@ canvas.scene = null;
   const bnBefore = created0();
   await ask("smiteSave", { messageId: bnHit.id, targets: [gobToken.uuid] });
   const note = created.slice(bnBefore).find(each => each.flags?.[MODULE_ID]?.banishNote);
-  check("a creature above 50 Hit Points isn't banished, and the GM gets a note to banish it anyway",
-    !effectsSince(bnBefore).length && getProperty(bnHit.flags, `${MODULE_ID}.used`)[0].outcomes[0].result === "tooHealthy"
+  const banResult = message => getProperty(message.flags, `${MODULE_ID}.used`)[0].outcomes?.[0]?.result;
+  // The rule checks after the hit's damage, so above 50 the creature waits for it (test pass 1.2.0, R9)
+  check("a failed save above 50 Hit Points waits for the hit's damage, with a GM note to banish anyway",
+    !effectsSince(bnBefore).length && banResult(bnHit) === "waiting"
     && note?.flags[MODULE_ID].banishNote.applied === false && note.whisper.includes("gm") && note.content.includes("crowleys-qol-banish"), JSON.stringify(note));
-  check("a creature too healthy to banish ends the paladin's concentration on it (test pass 1.2.0, N5)", ended.includes(banConc) && !pal.concentration.effects.has(banConc));
-  const begunBefore = begun.length;
+  check("while it waits, the paladin keeps concentrating", pal.concentration.effects.has(banConc));
+  Hooks.callAll("dnd5e.applyDamage", gob, 5, { originatingMessage: hit(pal) });
+  await tick();
+  check("damage from another hit changes nothing", banResult(bnHit) === "waiting");
   const noteMessage = [...messages.values()].find(m => m.flags?.[MODULE_ID]?.banishNote?.damage === bnHit.id);
+  gob.system.attributes.hp.value = 55;
+  messages.contents = [...messages.values()];
+  // chatLog() keeps its copy until the next tick
+  await tick(5);
+  Hooks.callAll("dnd5e.applyDamage", gob, 5, { originatingMessage: bnHit });
+  await tick(50);
+  check("the hit's damage leaves it above 50: not banished, the concentration ends and the note says so (N5)",
+    banResult(bnHit) === "tooHealthy" && !effectsSince(bnBefore).length && ended.includes(banConc) && !pal.concentration.effects.has(banConc)
+    && noteMessage.content.includes("still has 55"), noteMessage.content);
+  const begunBefore = begun.length;
   const button = { disabled: false, closest: () => ({ dataset: { messageId: noteMessage.id } }) };
   game.user = player;
   const playerClick = created0();
@@ -5634,8 +5648,41 @@ canvas.scene = null;
   const bn2 = openSave("banishing-smite", { level: 5 });
   const bn2Before = created0();
   await ask("smiteSave", { messageId: bn2.id, targets: [gobToken.uuid] });
-  check("at 50 Hit Points or fewer a failed save banishes, with a note to bring it back",
+  check("damage applied before the save: at 50 Hit Points or fewer a failed save banishes at once, with a note to bring it back",
     effectsSince(bn2Before)[0]?.statuses?.includes("incapacitated") && created.slice(bn2Before).some(each => each.flags?.[MODULE_ID]?.banishNote?.applied === true));
+
+  // Damage applied after the save brings it to 50 or fewer: banished then
+  gob.system.attributes.hp.value = 60;
+  const bn3 = openSave("banishing-smite", { level: 5 });
+  await ask("smiteSave", { messageId: bn3.id, targets: [gobToken.uuid] });
+  const bn3Note = [...messages.values()].find(m => m.flags?.[MODULE_ID]?.banishNote?.damage === bn3.id);
+  const bn3Before = created0();
+  gob.system.attributes.hp.value = 30;
+  messages.contents = [...messages.values()];
+  // chatLog() keeps its copy until the next tick
+  await tick(5);
+  Hooks.callAll("dnd5e.applyDamage", gob, 30, { originatingMessage: bn3 });
+  await tick(50);
+  check("damage applied after the save that brings it to 50 or fewer banishes it, and the note says so",
+    banResult(bn3) === "banished" && effectsSince(bn3Before)[0]?.statuses?.includes("incapacitated")
+    && bn3Note.flags[MODULE_ID].banishNote.applied === true && bn3Note.content.includes("brought"), bn3Note.content);
+
+  // A save rerolled to a success while it waits: nothing happens when the damage lands
+  gob.system.attributes.hp.value = 60;
+  const bn4 = openSave("banishing-smite", { level: 5 });
+  await ask("smiteSave", { messageId: bn4.id, targets: [gobToken.uuid] });
+  const bn4Roll = new D20Roll("1d20", {}, { target: 15 });
+  bn4Roll._total = 18;
+  const bn4Save = makeMessage({ id: "smbn4-save", type: "save", author: gm, rolls: [bn4Roll], speaker: { actor: gob.id },
+    flags: { [MODULE_ID]: { smiteSaveFor: { damage: bn4.id, index: 0 } } } });
+  Hooks.callAll("updateChatMessage", bn4Save, { rolls: [] });
+  await tick();
+  const bn4Before = created0();
+  gob.system.attributes.hp.value = 30;
+  Hooks.callAll("dnd5e.applyDamage", gob, 30, { originatingMessage: bn4 });
+  await tick();
+  check("a waiting creature whose save is rerolled to a success isn't banished when the damage lands",
+    banResult(bn4) === "rerolled" && !effectsSince(bn4Before).length, JSON.stringify(getProperty(bn4.flags, `${MODULE_ID}.used`)[0].outcomes));
   gob.system.attributes.hp.value = 7;
   await game.settings.set(MODULE_ID, "smiteAutoSaves", false);
 
@@ -5870,9 +5917,9 @@ canvas.scene = null;
   check("a successful repeat save ends Blinding Smite's effect on that creature", gobDeleted.includes("blinded1"));
 
   check("lang: every outcome, Elemental Smite and marker text exists",
-    ["placed", "noEffect", "saved", "savedEnded", "prone", "pushedProne", "effect", "stunned", "banished", "tooHealthy", "returned", "rerolled", "rerolledMoved", "rerolledEnded"].every(key => getProperty(lang, `CROWLEYS_QOL.Smite.Outcome.${key}`))
+    ["placed", "noEffect", "saved", "savedEnded", "prone", "pushedProne", "effect", "stunned", "banished", "tooHealthy", "returned", "rerolled", "rerolledMoved", "rerolledEnded", "waiting"].every(key => getProperty(lang, `CROWLEYS_QOL.Smite.Outcome.${key}`))
     && ["crush", "escape", "fury", "surge"].every(key => getProperty(lang, `CROWLEYS_QOL.Smite.Elemental.${key}`))
-    && ["Banished", "TooHealthy", "GMBanished", "GMReturned", "Apply", "Undo"].every(key => getProperty(lang, `CROWLEYS_QOL.Smite.Banish.${key}`))
+    && ["Banished", "TooHealthy", "Waiting", "BanishedAfter", "GMBanished", "GMReturned", "Apply", "Undo"].every(key => getProperty(lang, `CROWLEYS_QOL.Smite.Banish.${key}`))
     && ["Free", "SaveOnly", "EndsConcentration", "ElementalPick", "ElementalNone", "NeedTarget", "NoDamage", "NotApplied", "NoChannel", "Cast", "CastOn", "Rolled",
       "Rolling", "Posted", "Waiting", "AreaPosted", "AreaRolled", "PickSpell", "Title", "Effect.stunned", "Effect.prone"].every(key => getProperty(lang, `CROWLEYS_QOL.Smite.${key}`)));
   check("lang: every new text exists", ["Smite.Use", "Smite.UseOne", "Smite.Outcome.pushedProne", "Smite.Banish.Apply", "Smite.Elemental.fury", "StrikeSpells.Use",
