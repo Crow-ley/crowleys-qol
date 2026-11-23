@@ -333,6 +333,8 @@ async function grantAlacrity(token, source) {
   const timing = untilYourNextTurn(actor, "turnEnd");
   // Two turns covers this turn and the next one; on someone else's turn the ally's next turnEnd is the first
   if (!ownTurn(actor) && timing.duration.units === "turns") timing.duration.value = 1;
+  // A run-out grant stays in combat with expired set, and an update would keep it off
+  timing.duration.expired = false;
   const values = { feature: source.feature.name, paladin: source.token.name };
   const data = {
     name: game.i18n.format(`${I18N}.AuraMarker.AlacrityName`, values),

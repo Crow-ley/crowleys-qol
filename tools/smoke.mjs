@@ -4325,7 +4325,7 @@ canvas.scene = null;
   const { addMarkReasons, markOf, CHIP_MARK_RULES } = await load("scripts/roll-mods/marks.js");
   const { CONDITION_RULES, FEATURE_RULES } = await load("scripts/roll-mods/advantage.js");
   const { ADDED_CHOICES } = await load("scripts/settings.js");
-  const { eldritchStrike, onEldritchStrikeRoll, eldritchStrikeReasons } = await load("scripts/roll-mods/modifiers/feature-marks.js");
+  const { eldritchStrike, onEldritchStrikeRoll, eldritchStrikeReasons, quietFeint } = await load("scripts/roll-mods/modifiers/feature-marks.js");
   const { maneuver } = await load("scripts/roll-mods/modifiers/maneuvers.js");
   const savedRules = [...await game.settings.get(MODULE_ID, "conditionRules")];
   await game.settings.set(MODULE_ID, "conditionRules", [...new Set([...savedRules, ...CHIP_MARK_RULES, ...FEATURE_RULES])]);
@@ -4374,6 +4374,20 @@ canvas.scene = null;
   const feintReason = addMarkReasons([], fighter, ogreToken, "attack").find(r => r.key === "feintingAttack");
   check("Feinting Attack gives the fighter's next attack Advantage, used up by it", feintReason?.mode === 1 && feintReason.effect === ogre.effects[0].uuid, JSON.stringify(feintReason));
   check("Feinting Attack gives the paladin nothing", !addMarkReasons([], paladin, ogreToken, "attack").some(r => r.key === "feintingAttack"));
+  // The feint rolls nothing of its own; the Maneuver button adds the die to the hit (test pass 1.2.0, B4)
+  const rsrUse = () => ({ usage: { subsequentActions: true }, message: { data: { flags: { rsreforged: { quickRoll: true } } } } });
+  const feintSetup = rsrUse();
+  quietFeint({ item: feint }, feintSetup.usage, {}, feintSetup.message);
+  check("using Feinting Attack rolls no die, on plain dnd5e or with RSR's quick roll",
+    feintSetup.usage.subsequentActions === false && feintSetup.message.data.flags.rsreforged.quickRoll === false);
+  const vowUse = rsrUse();
+  quietFeint({ item: vow }, vowUse.usage, {}, vowUse.message);
+  check("other features keep their own rolls", vowUse.usage.subsequentActions === true && vowUse.message.data.flags.rsreforged.quickRoll === true);
+  await game.settings.set(MODULE_ID, "conditionRules", savedRules.filter(key => key !== "feintingAttack"));
+  const offUse = rsrUse();
+  quietFeint({ item: feint }, offUse.usage, {}, offUse.message);
+  await game.settings.set(MODULE_ID, "conditionRules", [...new Set([...savedRules, ...CHIP_MARK_RULES, ...FEATURE_RULES])]);
+  check("with the Feinting Attack rule off, the PHB activity rolls its die as before", offUse.usage.subsequentActions === true);
 
   // Clairvoyant Combatant: both ways from one effect on the bonded creature
   const warlock = makeActor("mc-wlk", "Warlock");
@@ -4420,6 +4434,20 @@ canvas.scene = null;
   await tick();
   game.users.activeGM = gm;
   check("only the active GM's browser places it", created.length === before);
+  // A mark from an earlier turn stays in combat with duration.expired set (test pass 1.2.0, B2)
+  const madFlags = { [MODULE_ID]: { mark: "multiattackDefense", by: ranger.uuid } };
+  ogre.effects = [markFrom(ogre, tactics, "mad-old", { flags: madFlags })];
+  ogre.effects[0].duration = { expired: true };
+  ogre.deleteEmbeddedDocuments = async (type, ids) => { ogre.effects = ogre.effects.filter(effect => !ids.includes(effect.id)); };
+  Hooks.callAll("createChatMessage", attackOn("mc-next-turn", 12));
+  await tick();
+  check("an expired Multiattack Defense mark doesn't stop a new one", created.slice(before).some(c => c.effect?.flags?.[MODULE_ID]?.mark === "multiattackDefense"));
+  before = created.length;
+  ogre.effects = [markFrom(ogre, tactics, "mad-live", { flags: madFlags })];
+  Hooks.callAll("createChatMessage", attackOn("mc-same-turn", 12));
+  await tick();
+  check("a live Multiattack Defense mark isn't placed twice", created.length === before);
+  ogre.effects = [];
 
   // Grappler: Advantage against a creature the attacker grapples
   const grappler = makeActor("mc-grp", "Wrestler");
@@ -4557,6 +4585,47 @@ canvas.scene = null;
   check("the Feinting die goes into the hit and spends nothing more", feintEntry?.maneuver === "feinting" && feintEntry.paid === true && !spent.length, JSON.stringify({ feintEntry, spent }));
   feintRoll.options[MODULE_ID].reasons[0].off = true;
   check("an attack whose Feinting chip was clicked off isn't feinted", maneuver.findSource(fighter, { message: feintHit }) === null);
+
+  // featureMark: what the GM places for a player, and the forged requests it refuses (test pass 1.2.0, N11)
+  const fmGrid = { isGridless: false, size: 100, distance: 5, units: "ft", getCenterPoint: p => p, measurePath: ([a, b]) => ({ distance: Math.abs(a.i - b.i) * 5 }) };
+  const fmScene = { id: "fm", grid: fmGrid, tokens: [] };
+  const fmPlace = (actor, pos) => {
+    const t = flagged({ documentName: "Token", id: `fm-${actor.id}`, uuid: `Scene.fm.Token.fm-${actor.id}`, name: actor.name, actor, parent: fmScene, _source: {}, pos, flags: {} });
+    t.getOccupiedGridSpaceOffsets = () => [{ i: t.pos, j: 0 }];
+    fmScene.tokens.push(t);
+    docs.set(t.uuid, t);
+    return t;
+  };
+  const fmPaladin = fmPlace(paladin, 0);
+  const fmNear = fmPlace(ogre, 4);
+  const fmFar = fmPlace(makeActor("mc-far", "Far Ogre"), 10);
+  ogre.effects = [];
+  let fmCount = 0;
+  const vowCard = (extra = {}) => {
+    const m = makeMessage({ id: `mc-vow${++fmCount}`, type: "usage", speaker: { actor: paladin.id } });
+    Object.assign(m, { getAssociatedActor: () => paladin, getAssociatedItem: () => vow, getAssociatedActivity: () => null }, extra);
+    return m;
+  };
+  const vowed = () => created.slice(fmBefore).some(c => c.effect?.flags?.[MODULE_ID]?.mark === "vowOfEnmity" && c.effect.flags[MODULE_ID].by === paladin.uuid);
+  let fmBefore = created.length;
+  const goodCard = vowCard();
+  check("featureMark places the vow on a creature within 30 ft", (await ask("featureMark", { key: "vowOfEnmity", messageId: goodCard.id, holder: fmNear.uuid })) === true && vowed());
+  check("featureMark claims the card, so a second request is refused",
+    (await ask("featureMark", { key: "vowOfEnmity", messageId: goodCard.id, holder: fmNear.uuid })) === false && goodCard.getFlag(MODULE_ID, "featureMark") === fmNear.uuid);
+  fmBefore = created.length;
+  check("featureMark refuses a key that isn't a placed mark", (await ask("featureMark", { key: "bogus", messageId: vowCard().id, holder: fmNear.uuid })) === false);
+  check("featureMark refuses a key that doesn't match the card's feature", (await ask("featureMark", { key: "feintingAttack", messageId: vowCard().id, holder: fmNear.uuid })) === false);
+  check("featureMark refuses a card that isn't a usage card", (await ask("featureMark", { key: "vowOfEnmity", messageId: vowCard({ type: "attack" }).id, holder: fmNear.uuid })) === false);
+  check("featureMark refuses a card older than 10 minutes",
+    (await ask("featureMark", { key: "vowOfEnmity", messageId: vowCard({ timestamp: Date.now() - 11 * 60 * 1000 }).id, holder: fmNear.uuid })) === false);
+  check("featureMark refuses a creature out of reach", (await ask("featureMark", { key: "vowOfEnmity", messageId: vowCard().id, holder: fmFar.uuid })) === false);
+  check("featureMark refuses the paladin's own token", (await ask("featureMark", { key: "vowOfEnmity", messageId: vowCard().id, holder: fmPaladin.uuid })) === false);
+  check("featureMark refuses a holder that isn't a token uuid", (await ask("featureMark", { key: "vowOfEnmity", messageId: vowCard().id, holder: ogre.uuid })) === false);
+  paladin.testUserPermission = () => false;
+  check("featureMark refuses a sender who doesn't own the paladin", (await ask("featureMark", { key: "vowOfEnmity", messageId: vowCard().id, holder: fmNear.uuid })) === false);
+  paladin.testUserPermission = () => true;
+  check("none of the refused requests placed a mark", !vowed());
+  ogre.effects = [];
 
   game.user.targets = new Set();
   await game.settings.set(MODULE_ID, "conditionRules", savedRules);
@@ -4834,11 +4903,14 @@ canvas.scene = null;
 
   fight.turn = 1;
   fight.combatant = allyCombatant;
+  // Core keeps a run-out effect in combat with expired set (test pass 1.2.0, B3)
+  alacrityOf(ally).duration.expired = true;
   Hooks.callAll("combatTurnChange", fight, { round: 1, turn: 0, combatantId: "cPal" }, { round: 1, turn: 1, combatantId: "cAlly" });
   await tick(100);
   const started = alacrityOf(ally);
   check("starting its turn inside restarts Alacrity for this turn and the next",
     started?.getFlag(MODULE_ID, "alacrityTurn") === "f7.1.cAlly" && started.duration.value === 2, JSON.stringify(started?.duration));
+  check("restarting a run-out Alacrity switches it back on", started?.duration?.expired === false, JSON.stringify(started?.duration));
   check("the turn start reuses the effect", ally.effects.filter(effect => effect.getFlag(MODULE_ID, "alacrity")).length === 1);
 
   ally.effects = ally.effects.filter(effect => !effect.getFlag(MODULE_ID, "alacrity"));
@@ -5547,6 +5619,24 @@ canvas.scene = null;
   await ask("smiteSave", { messageId: linkMessage.id, targets: [gobToken.uuid] });
   check("a success against Ensnaring Strike ends the ranger's concentration on it",
     rangerEnded[0] === ensConc && getProperty(linkMessage.flags, `${MODULE_ID}.used`)[0].outcomes?.[0]?.result === "savedEnded");
+  // A failure rerolled to a success ends the spell too (test pass 1.2.0, B5)
+  rangerEnded.length = 0;
+  const ensFailed = hit(ranger);
+  ensFailed.flags[MODULE_ID] = { used: [{
+    id: "strikeSpell", name: "Ensnaring Strike", spell: "ensnaring-strike", follow: "save", level: 1, done: true, dc: 14,
+    outcomes: [{ holder: gob.uuid, name: "Goblin", result: "effect" }]
+  }] };
+  const ensRoll = new D20Roll("1d20", {}, { target: 14 });
+  ensRoll._total = 6;
+  const ensSave = makeMessage({ id: "smens-save", type: "save", author: gm, rolls: [ensRoll], speaker: { actor: gob.id },
+    flags: { [MODULE_ID]: { smiteSaveFor: { damage: ensFailed.id, index: 0 } } } });
+  gob.effects.push(flagged({ id: "smens", flags: { [MODULE_ID]: { smite: "ensnaring-strike", smiteFrom: ensFailed.id } } }));
+  ensRoll._total = 18;
+  Hooks.callAll("updateChatMessage", ensSave, { rolls: [] });
+  await tick();
+  check("an Ensnaring Strike save rerolled to a success takes Restrained back and ends the concentration",
+    gobDeleted.includes("smens") && rangerEnded[0] === ensConc && getProperty(ensFailed.flags, `${MODULE_ID}.used`)[0].outcomes[0].result === "rerolledEnded",
+    JSON.stringify(getProperty(ensFailed.flags, `${MODULE_ID}.used`)[0].outcomes));
   gob.rollSavingThrow = async () => [{ total: 5 }];
   ranger.concentration = { effects: new Set() };
   await game.settings.set(MODULE_ID, "strikeAutoSaves", false);
@@ -5587,7 +5677,8 @@ canvas.scene = null;
 
   // Elemental Smite after Divine Smite
   pal.system.spells.spell1.value = 2;
-  const channel = makeItem(pal, "channel-divinity", { uses: { value: 1, spent: 1, max: 2 } });
+  // The PHB 3.0.0 identifier, while HoF's activities still link "channel-divinity" (test pass 1.2.0, B1)
+  const channel = makeItem(pal, "channel-divinity-paladin", { uses: { value: 1, spent: 1, max: 2 } });
   const channelUpdates = [];
   channel.update = async data => { channelUpdates.push(data); };
   const elemental = makeItem(pal, "elemental-smite", { activities: [
@@ -5599,6 +5690,11 @@ canvas.scene = null;
   Object.assign(elemental, { type: "feat", documentName: "Item" });
   for (const activity of elemental.system.activities) Object.assign(activity, { uuid: `${elemental.uuid}.Activity.${activity.type}`, actor: pal });
   check("Elemental Smite offers its four options while a Channel Divinity use is left", elementalOptions(pal).map(each => each.value).join() === "crush,escape,fury,surge");
+  const otherPal = makeActor("sm-otherpal", "Other Paladin");
+  makeItem(otherPal, "elemental-smite", { activities: [{ type: "check", name: "Dao's Crush" }] });
+  check("Elemental Smite needs a Channel Divinity item", elementalOptions(otherPal).length === 0);
+  makeItem(otherPal, "channel-divinity", { uses: { value: 1, spent: 0, max: 1 } });
+  check("a Channel Divinity identified plain channel-divinity still counts", elementalOptions(otherPal).map(each => each.value).join() === "crush");
   const elHit = hit(pal);
   const elBefore = created0();
   api.DialogV2.wait = pick("divine-smite", "divine-smite|spell1", { elemental: "crush" });
@@ -5684,7 +5780,7 @@ canvas.scene = null;
   check("a successful repeat save ends Blinding Smite's effect on that creature", gobDeleted.includes("blinded1"));
 
   check("lang: every outcome, Elemental Smite and marker text exists",
-    ["placed", "noEffect", "saved", "savedEnded", "prone", "pushedProne", "effect", "stunned", "banished", "tooHealthy", "returned", "rerolled", "rerolledMoved"].every(key => getProperty(lang, `CROWLEYS_QOL.Smite.Outcome.${key}`))
+    ["placed", "noEffect", "saved", "savedEnded", "prone", "pushedProne", "effect", "stunned", "banished", "tooHealthy", "returned", "rerolled", "rerolledMoved", "rerolledEnded"].every(key => getProperty(lang, `CROWLEYS_QOL.Smite.Outcome.${key}`))
     && ["crush", "escape", "fury", "surge"].every(key => getProperty(lang, `CROWLEYS_QOL.Smite.Elemental.${key}`))
     && ["Banished", "TooHealthy", "GMBanished", "GMReturned", "Apply", "Undo"].every(key => getProperty(lang, `CROWLEYS_QOL.Smite.Banish.${key}`))
     && ["Free", "SaveOnly", "EndsConcentration", "ElementalPick", "ElementalNone", "NeedTarget", "NoDamage", "NotApplied", "NoChannel", "Cast", "CastOn", "Rolled",

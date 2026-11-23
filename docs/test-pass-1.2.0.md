@@ -4,6 +4,8 @@ Reviewed on 2026-11-22 against the repo at commit aa9b316 (1.1.1 to 1.2.0, `git 
 
 Checked against dnd5e 6.1.1 (`systems/dnd5e/dnd5e.mjs`), Foundry core build 369 (`resources/app/client` and `common`), Player's Handbook 3.0.0 and Heroes of Faerûn 2.0.1. The PHB and HoF packs were copied to the scratchpad and read with classic-level, so the item findings below come from the real items. Only PHB 3.0.0 item shapes were read; a world still holding PHB 2.2.0 items may differ. Nothing here was run in Foundry. Findings marked **(re-read)** were traced a second time against the source while this file was written.
 
+**Status (2026-11-22):** B1 to B5 are fixed as part of 1.2.0 (How and Why 7zzj; `module.json` stays at 1.1.0 until release), and N11's `featureMark` smoke cases are added. 950 of 950 smoke checks pass. R0 to R9 and the other nits are open for the owner to pick. Nothing is checked in Foundry yet; the checklist lines marked B1 to B5 should now show the expected result.
+
 Severity: **bug** is wrong behaviour players will hit, **risk** is a plausible failure, a hole a player could use, or a dependency nobody has confirmed, **nit** is minor.
 
 ## Release prep

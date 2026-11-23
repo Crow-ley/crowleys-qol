@@ -724,7 +724,8 @@
         "tooHealthy": "{target} failed the save but has more than 50 Hit Points, so it stays. The GM can banish it from the note.",
         "returned": "The GM brought {target} back.",
         "rerolled": "{target}'s save was rerolled to a success, so the effect was taken back.",
-        "rerolledMoved": "{target}'s save was rerolled to a success. The effect was taken back, but it had moved, so it wasn't pushed back."
+        "rerolledMoved": "{target}'s save was rerolled to a success. The effect was taken back, but it had moved, so it wasn't pushed back.",
+        "rerolledEnded": "{target}'s save was rerolled to a success, so the effect was taken back and the spell ended."
       },
       "Elemental": {
         "crush": "{name}: Dao's Crush on {target}.",

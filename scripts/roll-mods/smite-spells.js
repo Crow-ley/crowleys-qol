@@ -203,8 +203,9 @@ export function spellChoices(actor, message, family) {
 /*  Elemental Smite                             */
 /* -------------------------------------------- */
 
+/** The paladin's Channel Divinity. HoF links "channel-divinity", but the PHB 3.0.0 item is "channel-divinity-paladin". */
 function channelDivinity(actor, feature) {
-  const item = findLinkedItem(actor, feature, "channel-divinity");
+  const item = findLinkedItem(actor, feature, "channel-divinity-paladin") ?? actor.identifiedItems?.get("channel-divinity")?.first();
   return item?.system?.uses ? item : null;
 }
 
@@ -770,8 +771,13 @@ async function retract(save) {
     // pushBack() checks the token still stands where the push left it
     const movedBack = outcome.pushed?.spaces ? await pushBack(outcome.pushed.token, outcome.pushed.from) : true;
     await removeEffects(saver, damage.id, keyOf(entry));
+    // Ensnaring Strike ends on a success, so the concentration the cast began goes too
+    const def = definition(entry);
+    const caster = def?.endsOnSave ? ChatMessage.getSpeakerActor(damage.speaker) : null;
+    const item = caster ? itemFor(caster, entry, def) : null;
+    const ended = item ? await endOnSuccess(def, caster, item) : false;
     const outcomes = [...entry.outcomes];
-    outcomes[at] = { ...outcome, result: movedBack ? "rerolled" : "rerolledMoved", failedWith: outcome.result };
+    outcomes[at] = { ...outcome, result: ended ? "rerolledEnded" : movedBack ? "rerolled" : "rerolledMoved", failedWith: outcome.result };
     await updateUsedEntry(damage, index, { outcomes });
   } finally {
     retracting.delete(save.id);

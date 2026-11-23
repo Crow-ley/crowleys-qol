@@ -42,6 +42,11 @@ function isMarkFrom(effect, key, by) {
   return !effect.disabled && effect.getFlag?.(MODULE_ID, "mark") === key && effect.getFlag?.(MODULE_ID, "by") === by.uuid;
 }
 
+/** A mark still working: core keeps a run-out effect in combat with duration.expired set. */
+function isLiveMarkFrom(effect, key, by) {
+  return isMarkFrom(effect, key, by) && effect.active !== false && !effect.duration?.expired;
+}
+
 /** Until the end of a turn: the actor's own, or with `current` the one going on now. Outside combat, one round. */
 function untilTurnEnds(actor, { current = false } = {}) {
   const combat = game.combats?.find(c => c.started && c.getCombatantsByActor?.(actor)?.length);
@@ -122,6 +127,15 @@ function checkUse(activity) {
   }
 }
 
+/** Feinting Attack's PHB activity rolls its die on use; the feint rolls nothing, since the Maneuver button adds the die to the hit. */
+export function quietFeint(activity, usageConfig, dialogConfig, messageConfig) {
+  if (keyFor(activity?.item) !== "feintingAttack" || !ruleOn("feintingAttack")) return;
+  if (usageConfig) usageConfig.subsequentActions = false;
+  // RSR's quick roll reads its own card flag after the use, whatever subsequentActions says
+  const rsr = messageConfig?.data?.flags?.rsreforged;
+  if (rsr?.quickRoll) rsr.quickRoll = false;
+}
+
 /** dnd5e.postUseActivity: the feature was used with one creature targeted. */
 async function onUseActivity(activity, config, results) {
   const item = activity?.item;
@@ -176,7 +190,7 @@ async function onAttackMessage(message) {
     const ac = descriptor?.ac;
     if (!Number.isFinite(ac) || misses(roll, ac)) continue;
     const once = `${message.id}.${ranger.uuid}`;
-    if (marked.has(once) || attacker.effects.some(effect => isMarkFrom(effect, "multiattackDefense", ranger))) continue;
+    if (marked.has(once) || attacker.effects.some(effect => isLiveMarkFrom(effect, "multiattackDefense", ranger))) continue;
     marked.add(once);
     if (marked.size > 200) marked.clear();
     const activities = feature.system.activities;
@@ -275,6 +289,8 @@ export function eldritchStrikeReasons(actor, message) {
 export function initFeatureMarks() {
   Hooks.on("dnd5e.preUseActivity", guard("checking a feature mark's target", checkUse));
   Hooks.on("dnd5e.postUseActivity", guard("placing a feature mark", onUseActivity));
+  // On "ready", so it runs after RSR's init-time hook has set its quick roll flag
+  Hooks.once("ready", () => Hooks.on("dnd5e.preUseActivity", guard("Feinting Attack's roll", quietFeint)));
   Hooks.on("createChatMessage", guard("Multiattack Defense", onAttackMessage));
   Hooks.on("updateChatMessage", guard("Multiattack Defense", (message, changes) => {
     if (rollsChanged(changes)) return onAttackMessage(message);
