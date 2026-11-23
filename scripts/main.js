@@ -11,6 +11,8 @@ import { initSocket } from "./socket.js";
 import { multiRay } from "./roll-mods/modifiers/multi-ray.js";
 import { chromaticOrb } from "./roll-mods/modifiers/chromatic-orb.js";
 import { divineSmite } from "./roll-mods/modifiers/divine-smite.js";
+import { strikeSpell } from "./roll-mods/modifiers/strike-spells.js";
+import { initSmiteSpells } from "./roll-mods/smite-spells.js";
 import { huntersMark, hex } from "./roll-mods/modifiers/mark-and-hex.js";
 import { colossusSlayer, initColossusSlayer } from "./roll-mods/modifiers/colossus-slayer.js";
 import { savageAttacker } from "./roll-mods/modifiers/savage-attacker.js";
@@ -69,7 +71,7 @@ const MODIFIERS = [
   nick, graze, topple, cleave, slow, push, sap, vex, repellingBlast,
   // Savage Attacker and Piercer reroll the weapon's own dice, so they come before the add-ons
   savageAttacker, metamagicDamage, piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical,
-  sneakAttack, cunningStrike, brutalStrike, stunningStrike, openHand, maneuver, divineSmite, eldritchSmite, huntersMark, hex,
+  sneakAttack, cunningStrike, brutalStrike, stunningStrike, openHand, maneuver, divineSmite, strikeSpell, eldritchSmite, huntersMark, hex,
   colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, heavyWeaponMastery, hew, combatOffense,
   chromaticOrb, multiRay, flurryStrike, heatMetal, firearmReload, firearmReloadCard, metamagicCast, sculptSpells, instantArea
 ];
@@ -95,6 +97,7 @@ Hooks.once("init", () => {
   initAimedAttacks();
   initFeatureMarks();
   initStunningStrike();
+  initSmiteSpells();
   initFlurryOfBlows();
   initOpenHand();
   initManeuvers();

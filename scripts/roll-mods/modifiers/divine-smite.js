@@ -1,145 +1,67 @@
 import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
-import { isDamageMessage, addRollToMessage, sourceOf, rolledEntry } from "../rolls.js";
-import { rollExtraDamage, isMeleeWeaponHit, knownMiss, damageTargets, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
+import { isDamageMessage, sourceOf } from "../rolls.js";
+import { isMeleeWeaponHit, knownMiss, damageTargets, usedThisTurn } from "../damage-bonus.js";
+import { TURN_FLAG, familyOn, payOptions, spellChoices, elementalOptions, pickCast, castOnHit, entryTooltip } from "../smite-spells.js";
 
-// Divine Smite (2024): smite dice into the weapon's damage roll, spending the chosen slot.
-
-/** A Bonus Action spell: once per turn in combat. */
-const TURN_FLAG = "divineSmiteTurn";
+// The Smite icon (1.1.5, How and Why 7zzh): Divine Smite and the smite spells in one picker, dice into the hit's own roll.
 
 export const divineSmite = {
+  // The id stays from 0.4.0, so older entries keep their markers
   id: "divineSmite",
   rollType: "damage",
   rules: ["modern"],
   oncePerRoll: true,
-  enabled: () => setting("divineSmiteEnabled"),
+  enabled: () => setting("divineSmiteEnabled") || familyOn("smite"),
 
   findSource(actor, { message }) {
-    if (!isDamageMessage(message) || !isMeleeWeaponHit(message) || knownMiss(message)) return null;
-    const spell = actor.identifiedItems?.get("divine-smite")?.first();
-    if (!spell || usedThisTurn(actor, TURN_FLAG)) return null;
-    if (!smiteOptions(actor, spell).length) return null;
-    return sourceOf(spell, game.i18n.format(`${I18N}.DivineSmite.Use`, { name: escape(spell.name) }));
+    if (!isDamageMessage(message) || knownMiss(message) || usedThisTurn(actor, TURN_FLAG)) return null;
+    const choices = smiteChoices(actor, message);
+    if (!choices.length) return null;
+    const first = choices[0];
+    const label = choices.length > 1
+      ? game.i18n.format(`${I18N}.Smite.Use`, { names: escape(choices.map(choice => choice.item.name).join(", ")) })
+      : game.i18n.format(`${I18N}.${first.divine ? "DivineSmite" : "Smite"}.${first.divine ? "Use" : "UseOne"}`, { name: escape(first.item.name) });
+    return sourceOf(first.item, label);
   },
 
-  async use({ message, rollIndex, actor, source: spell }) {
+  async use({ message, rollIndex, actor, source }) {
     if (usedThisTurn(actor, TURN_FLAG)) {
-      ui.notifications.warn(game.i18n.format(`${I18N}.DivineSmite.AlreadyUsed`, { name: spell.name }));
+      ui.notifications.warn(game.i18n.format(`${I18N}.DivineSmite.AlreadyUsed`, { name: source.name }));
       return;
     }
-    const choice = await pickSmite(spell, smiteOptions(actor, spell), targetIsUnholy(message));
-    if (!choice) return;
-
-    const roll = await rollExtraDamage(actor, message, rollIndex, `${smiteDice(choice.option.level, choice.unholy)}d8`, {
-      type: "radiant", flavor: spell.name
+    const choices = smiteChoices(actor, message);
+    if (!choices.length) return;
+    const pick = await pickCast({
+      title: game.i18n.localize(`${I18N}.Smite.Title`),
+      icon: "fa-solid fa-sun",
+      choices,
+      unholy: targetIsUnholy(message),
+      elemental: elementalOptions(actor)
     });
-    await addRollToMessage(message, roll, rolledEntry(this.id, spell, roll, { slot: choice.option.label }));
-
-    // Spent after the roll is saved, so a failure never costs a slot
-    await choice.option.spend();
-    await markUsedThisTurn(actor, TURN_FLAG);
+    if (!pick) return;
+    await castOnHit(this.id, {
+      message, rollIndex, actor, item: pick.choice.item, option: pick.option, unholy: pick.unholy, elemental: pick.elemental
+    });
   },
 
-  usedTooltip(entry) {
-    return game.i18n.format(`${I18N}.DivineSmite.Used`, {
-      name: escape(entry.name), formula: entry.formula, result: entry.result, slot: entry.slot ?? ""
-    });
-  }
+  usedTooltip: entryTooltip
 };
 
-/** 2d8 at level 1, +1d8 per level above, +1d8 against a Fiend or Undead. */
-function smiteDice(level, unholy) {
-  return 2 + (level - 1) + (unholy ? 1 : 0);
-}
-
-/** Ways to pay now: the free Paladin's Smite use, spell slots and Pact Magic. */
-function smiteOptions(actor, spell) {
-  const options = [];
-
-  // Paladin's Smite gives the spell its own use
-  const uses = spell.system.uses;
-  if (uses?.max && uses.value > 0) {
-    options.push({
-      key: "free",
-      level: spell.system.level || 1,
-      label: game.i18n.localize(`${I18N}.DivineSmite.Free`),
-      spend: () => spell.update({ "system.uses.spent": (uses.spent ?? 0) + 1 })
-    });
+/** Divine Smite with a way to pay, then each smite spell the paladin can cast. Melee hits only. */
+function smiteChoices(actor, message) {
+  if (!isMeleeWeaponHit(message)) return [];
+  const list = [];
+  const spell = setting("divineSmiteEnabled") ? actor.identifiedItems?.get("divine-smite")?.first() : null;
+  if (spell) {
+    // Paladin's Smite gives the spell its own use
+    const options = payOptions(actor, spell, game.i18n.localize(`${I18N}.DivineSmite.Free`));
+    if (options.length) list.push({ key: "divine-smite", item: spell, divine: true, options, ends: null });
   }
-
-  const spells = actor.system.spells ?? {};
-  for (let level = 1; level <= 9; level++) {
-    const slot = spells[`spell${level}`];
-    if (!(slot?.value > 0)) continue;
-    options.push({
-      key: `spell${level}`,
-      level,
-      label: game.i18n.format(`${I18N}.DivineSmite.Slot`, { level, left: slot.value }),
-      spend: () => actor.update({ [`system.spells.spell${level}.value`]: slot.value - 1 })
-    });
-  }
-
-  const pact = spells.pact;
-  if (pact?.value > 0 && pact.level > 0) {
-    options.push({
-      key: "pact",
-      level: pact.level,
-      label: game.i18n.format(`${I18N}.DivineSmite.Pact`, { level: pact.level, left: pact.value }),
-      spend: () => actor.update({ "system.spells.pact.value": pact.value - 1 })
-    });
-  }
-  return options;
+  return [...list, ...spellChoices(actor, message, "smite")];
 }
 
 /** Is a target of this hit a Fiend or an Undead? Ticks the box for the player. */
 function targetIsUnholy(message) {
   return damageTargets(message).some(target => ["fiend", "undead"].includes(target.system?.details?.type?.value));
-}
-
-/** Ask which slot to use, showing the dice each would roll. Returns { option, unholy }, or null. */
-async function pickSmite(spell, options, unholy) {
-  const { DialogV2 } = foundry.applications.api;
-  const rows = options.map((option, index) => `<label class="crowleys-qol-strike">
-      <input type="radio" name="slot" value="${option.key}" data-level="${option.level}" ${index === 0 ? "checked" : ""}>
-      <span>${option.label}</span>
-      <span class="crowleys-qol-strike-cost" data-dice></span>
-    </label>`).join("");
-  const content = `<p>${game.i18n.localize(`${I18N}.DivineSmite.Pick`)}</p>
-    <div class="crowleys-qol-strikes">${rows}</div>
-    <label class="crowleys-qol-strike"><input type="checkbox" name="unholy" ${unholy ? "checked" : ""}>
-      <span>${game.i18n.localize(`${I18N}.DivineSmite.Unholy`)}</span></label>`;
-
-  const result = await DialogV2.wait({
-    window: { title: spell.name, icon: "fa-solid fa-sun" },
-    content,
-    rejectClose: false,
-    render: (event, dialog) => {
-      const root = dialog.element;
-      const box = root.querySelector('input[name="unholy"]');
-      // Each slot's dice follow the Fiend or Undead box
-      const update = () => {
-        for (const radio of root.querySelectorAll('input[name="slot"]')) {
-          radio.closest("label").querySelector("[data-dice]").textContent = `${smiteDice(Number(radio.dataset.level), box.checked)}d8`;
-        }
-      };
-      box.addEventListener("change", update);
-      update();
-    },
-    buttons: [
-      {
-        action: "smite",
-        label: game.i18n.localize(`${I18N}.DivineSmite.Confirm`),
-        icon: "fa-solid fa-sun",
-        default: true,
-        callback: (event, button) => ({
-          key: button.form.querySelector('input[name="slot"]:checked')?.value,
-          unholy: button.form.querySelector('input[name="unholy"]').checked
-        })
-      },
-      { action: "cancel", label: game.i18n.localize(`${I18N}.CunningStrike.Cancel`) }
-    ]
-  });
-  const option = options.find(entry => entry.key === result?.key);
-  return option ? { option, unholy: !!result.unholy } : null;
 }

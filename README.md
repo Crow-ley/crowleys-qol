@@ -226,6 +226,8 @@ In combat, when a creature's turn starts or ends in a spell's effect, the GM and
 - Wall of Fire: ends its turn in the wall or within 10 feet. The GM decides which side burns.
 - Hunger of Hadar: damage at the start of the turn, save at the end.
 - Searing Smite: damage and save at the start of the turn.
+- Blinding Smite and Wrathful Smite: the save at the end of the Blinded or Frightened creature's turn.
+- Ensnaring Strike: damage at the start of the Restrained creature's turn.
 - Heat Metal: Reheat at the start of the caster's turn.
 - Regeneration: heals at the start of the monster's turn while it has at least 1 Hit Point.
 - Cloud of Daggers: damage when a creature ends its turn in the cube.
@@ -237,7 +239,7 @@ In combat, when a creature's turn starts or ends in a spell's effect, the GM and
 - Aura of Vitality: at the start of the caster's turn, a button rolls the healing to apply to one creature in the aura.
 - Heroic Warrior (2024 rules): Heroic Inspiration at the start of the turn, with no button.
 
-Area spells count while the caster concentrates. With the 2014 rules, Spirit Guardians, Moonbeam and Cloudkill prompt at the start of the turn. Prompts about a hidden creature go to the GM only. Needs a GM.
+Area spells count while the caster concentrates. With the 2014 rules, Spirit Guardians, Moonbeam and Cloudkill prompt at the start of the turn. Prompts about a hidden creature go to the GM only. Needs a GM. A success on Searing, Blinding or Wrathful Smite's save ends that spell on the creature (*Turn Prompts: End the Spell on a Success*).
 
 Settings: *Turn Prompts*, *Turn Prompts: Roll Saves Automatically* (off by default, the GM's Foundry also rolls the save and the damage).
 
@@ -328,9 +330,19 @@ A second button next to Sneak Attack lets you pick effects: one, two with Improv
 
 Setting: *Cunning Strike Button*.
 
-### Divine Smite (2024 rules)
+### Smite (2024 rules)
 
-A button on melee weapon and Unarmed Strike damage. Pick the free Paladin's Smite use, a spell slot or a Pact Magic slot. A Fiend or Undead box adds 1d8 and is ticked for you when it applies. The Radiant damage goes into the hit, doubled on a Critical Hit. Once per turn.
+A Smite button on melee weapon and Unarmed Strike damage. Its picker lists Divine Smite and every smite spell you have prepared: Searing, Thunderous, Wrathful, Shining, Blinding, Staggering and Banishing Smite. Pick the spell, then the free Paladin's Smite use, a spell slot of the spell's level or higher, or a Pact Magic slot. The spell's dice go into the hit, doubled on a Critical Hit, and the slot is spent. Once per turn. Target the creature first.
+
+- Divine Smite: a Fiend or Undead box adds 1d8 and is ticked for you when it applies.
+- Searing, Shining and Blinding Smite put their effect on the creature.
+- Thunderous, Wrathful, Staggering and Banishing Smite post their save card, and the GM's Foundry applies a failure: pushed 10 feet and Prone, Frightened, Stunned until the end of your next turn, or banished. Banishing Smite only banishes at 50 Hit Points or fewer, and the GM gets a note with a button to change it either way. With *Smite Spells: GM Rolls the Saves* on, the GM's Foundry rolls the save too.
+- Shining and Banishing Smite start your concentration.
+- Elemental Smite (Heroes of Faerûn): after Divine Smite, pick Dao's Crush, Djinni's Escape, Efreeti's Fury or Marid's Surge for a Channel Divinity use. For Efreeti's Fury and Marid's Surge, target the other creatures too.
+
+### Strike spells (2024 rules)
+
+A ranger's button on weapon damage for Ensnaring Strike, and on a Ranged weapon hit also for Hail of Thorns. The slot is spent and the save card is posted at the slot's level. Hail of Thorns names the creature hit and each creature within 5 feet of it. A Large or larger creature gets Advantage against Ensnaring Strike, and a success ends the spell. With *Strike Spells: GM Rolls the Saves* on, the GM's Foundry rolls the saves. Shares the once per turn with the Smite button.
 
 ### Hunter's Mark and Hex (2024 rules)
 
@@ -344,7 +356,7 @@ A Hunter ranger's button on weapon damage adds 1d8 once per turn when the target
 
 A button on weapon damage, once per turn, rolls the weapon's damage again and keeps the higher.
 
-Settings: *Divine Smite Button*, *Hunter's Mark Button*, *Hex Button*, *Colossus Slayer Button*, *Savage Attacker Button*.
+Settings: *Smite Button: Divine Smite*, *Smite Button: Smite Spells*, *Smite Button: Elemental Smite*, *Smite Spells: GM Rolls the Saves*, *Strike Spells Button*, *Strike Spells: GM Rolls the Saves*, *Hunter's Mark Button*, *Hex Button*, *Colossus Slayer Button*, *Savage Attacker Button*.
 
 ### Multiple rays
 

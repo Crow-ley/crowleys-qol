@@ -671,7 +671,7 @@ game.combats.length = 0;
 /* ---------- 7. turn prompts (0.10.0) ---------- */
 const { findSources, promptActivity, edgeDistance } = await load("scripts/roll-mods/turn-prompts.js");
 check("turnPrompt GM query registered", queries.includes("turnPrompt"));
-check("turnPrompts default ticks every feature", registry.get(`${MODULE_ID}.turnPrompts`)?.default.length === 17);
+check("turnPrompts default ticks every feature", registry.get(`${MODULE_ID}.turnPrompts`)?.default.length === 20);
 
 // A gridless scene: 100 px squares of 5 ft
 const scene = { grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [], regions: [] };
@@ -5177,6 +5177,520 @@ canvas.scene = null;
   check("the GM is told", notes.slice(notesBefore).some(([kind, text]) => kind === "info" && text.includes("Pip") && text.includes("Brunhild")));
   game.actors.contents = savedActors;
   check("lang: every new text exists", ["LayOnHands.OneTarget", "LayOnHands.Refused", "RageUpkeep.MindlessEffect", "RageUpkeep.Vanished", "SlotRecovery.Intro", "SlotRecovery.Done", "SlotRecovery.NoSlots"]
+    .every(key => getProperty(lang, `CROWLEYS_QOL.${key}`)));
+  game.user.targets = new Set();
+}
+
+/* ---------- 30. Smite and strike spells (1.1.5) ---------- */
+{
+  const { GROUPS } = await load("scripts/settings.js");
+  const { divineSmite } = await load("scripts/roll-mods/modifiers/divine-smite.js");
+  const { strikeSpell } = await load("scripts/roll-mods/modifiers/strike-spells.js");
+  const { payOptions, spellDice, pickCast, strikeSaveReasons, entryTooltip, elementalOptions, onBanishClick } = await load("scripts/roll-mods/smite-spells.js");
+  const { findSources } = await load("scripts/roll-mods/turn-prompts.js");
+  const ask = (action, data, user = player) => CONFIG.queries[`${MODULE_ID}.${action}`](data, { user });
+  const tab = key => GROUPS.filter(group => group.keys.includes(key)).map(group => group.id).join();
+  const fresh = { smiteSpellsEnabled: true, elementalSmiteEnabled: true, strikeSpellsEnabled: true, turnPromptsEndOnSave: true, smiteAutoSaves: false, strikeAutoSaves: false };
+  check("the 1.1.5 settings are registered with their defaults",
+    Object.entries(fresh).every(([key, value]) => registry.get(`${MODULE_ID}.${key}`)?.default === value));
+  check("they sit in the Paladin, Ranger and Areas tabs",
+    tab("smiteSpellsEnabled") === "paladin" && tab("elementalSmiteEnabled") === "paladin" && tab("smiteAutoSaves") === "paladin"
+    && tab("strikeSpellsEnabled") === "ranger" && tab("strikeAutoSaves") === "ranger" && tab("turnPromptsEndOnSave") === "areas");
+
+  // A paladin who keeps its own items, updates and concentration
+  const pal = makeActor("pal", "Paladin");
+  const palItems = new Map();
+  pal.items = Object.assign([], { get: id => palItems.get(id) });
+  pal.system.spells = { spell1: { value: 2, max: 2 }, spell2: { value: 1, max: 1 }, pact: { value: 0, level: 0 } };
+  pal.system.attributes.concentration = { limit: 1 };
+  const palUpdates = [];
+  pal.update = async data => { palUpdates.push(data); for (const [key, value] of Object.entries(data)) setProperty(pal, key, value); };
+  pal.concentration = { effects: new Set() };
+  const begun = [];
+  // dnd5e's createConcentrationEffectData() throws for an activity whose duration has no concentration
+  pal.beginConcentrating = async (activity, data) => {
+    if (!activity.duration?.concentration) throw new Error("You may not begin concentrating on this item!");
+    begun.push(data);
+    const effect = flagged({ id: `conc${begun.length}`, uuid: `Actor.pal.ActiveEffect.conc${begun.length}`, name: activity.item.name, flags: { dnd5e: { item: { id: activity.item.id } } } });
+    pal.concentration.effects.add(effect);
+    return effect;
+  };
+  const ended = [];
+  pal.endConcentration = async effect => { ended.push(effect); pal.concentration.effects.delete(effect); };
+
+  const effectDoc = (id, name, statuses = []) => ({
+    documentName: "ActiveEffect", uuid: `Compendium.phb.Item.x.ActiveEffect.${id}`, inCompendium: true, statuses: new Set(statuses),
+    toObject: () => ({ _id: id, name, statuses: [...statuses], duration: { value: 60, units: "seconds" }, system: { changes: [] }, flags: {} })
+  });
+  const part = (number, faces, type) => ({ number, denomination: faces, types: new Set([type]), formula: `${number}d${faces}`, scaledFormula: n => `${number + n}d${faces}` });
+  const smiteSpell = (actor, identifier, level, { damage = null, save = null, effects = [], saveEffects = [], concentration = false, uses = {} } = {}) => {
+    const activities = [];
+    if (damage) activities.push({ id: `${identifier}-d`, type: "damage", activation: { type: "bonus" }, duration: { concentration }, damage: { parts: [damage] }, applicableEffects: effects });
+    if (save) activities.push({ id: `${identifier}-s`, type: "save", activation: { type: "" }, save: { ability: new Set([save]), dc: { value: 15 } }, applicableEffects: saveEffects,
+      async use(usage, dialog, message) { cards.push({ usage, dialog, message, identifier }); return { message: castCard(identifier, message) }; } });
+    const item = makeItem(actor, identifier, { activities, uses });
+    Object.assign(item, { type: "spell", documentName: "Item", parent: actor });
+    Object.assign(item.system, { level, canPrepare: true, prepared: 1, properties: new Set(concentration ? ["concentration"] : []) });
+    item.update = async data => { for (const [key, value] of Object.entries(data)) setProperty(item, key, value); };
+    for (const activity of activities) Object.assign(activity, { uuid: `${item.uuid}.Activity.${activity.id}`, actor });
+    for (const activity of activities) docs.set(activity.uuid, activity);
+    docs.set(item.uuid, item);
+    palItems.set(item.id, item);
+    return item;
+  };
+  const cards = [];
+  let cardCount = 0;
+  const castCard = (identifier, data) => {
+    const card = makeMessage({ id: `smcard${++cardCount}`, type: "usage", author: gm, system: data.data.system, flags: foundry.utils.deepClone(data.data.flags) });
+    const item = pal.identifiedItems.get(identifier)?.first() ?? ranger.identifiedItems.get(identifier)?.first();
+    card.getAssociatedActivity = () => item.system.activities.find(a => a.type === "save");
+    card.getAssociatedItem = () => item;
+    return card;
+  };
+
+  const divine = smiteSpell(pal, "divine-smite", 1, { damage: part(2, 8, "radiant"), uses: { max: 1, value: 1, spent: 0 } });
+  const searing = smiteSpell(pal, "searing-smite", 1, { damage: part(1, 6, "fire"), save: "con", effects: [effectDoc("seared", "Seared")] });
+  const thunder = smiteSpell(pal, "thunderous-smite", 1, { damage: part(2, 6, "thunder"), save: "str", saveEffects: [effectDoc("prone", "Prone", ["prone"])] });
+  const wrath = smiteSpell(pal, "wrathful-smite", 1, { damage: part(1, 6, "necrotic"), save: "wis", saveEffects: [effectDoc("fear", "Frightened", ["frightened"])] });
+  const shining = smiteSpell(pal, "shining-smite", 2, { damage: part(2, 6, "radiant"), concentration: true, effects: [effectDoc("shine", "Shining", ["marked"])] });
+  const stagger = smiteSpell(pal, "staggering-smite", 4, { damage: part(4, 6, "psychic"), save: "wis" });
+
+  // A goblin hit by a longsword
+  const gob = makeActor("smgob", "Goblin");
+  gob.system.attributes.hp = { value: 7, max: 7 };
+  gob.system.traits.size = "sm";
+  gob.rollSavingThrow = async () => [{ total: 5 }];
+  const gobDeleted = [];
+  gob.deleteEmbeddedDocuments = async (type, ids) => { gobDeleted.push(...ids); gob.effects = gob.effects.filter(effect => !ids.includes(effect.id)); };
+  const tok = (id, actor) => { const t = { documentName: "Token", id, uuid: `Scene.sm.Token.${id}`, name: actor.name, actor, hidden: false }; docs.set(t.uuid, t); return t; };
+  const gobToken = tok("smgob", gob);
+  const orc = makeActor("smorc", "Orc");
+  const orcToken = tok("smorc", orc);
+  const longsword = { type: "weapon", name: "Longsword", system: { type: { value: "martialM" }, properties: new Set() } };
+  const longbow = { type: "weapon", name: "Longbow", system: { type: { value: "martialR" }, properties: new Set() } };
+  let hitCount = 0;
+  const hit = (actor, weapon = longsword, target = gobToken) => {
+    const m = makeMessage({ id: `smhit${++hitCount}`, type: "damage", author: player, rolls: [new DamageRoll("1d8", {}, { type: "slashing" })],
+      speaker: { actor: actor.id }, system: { targets: target ? [{ token: target.uuid, actor: target.actor.uuid }] : [] } });
+    m.getAssociatedItem = () => weapon;
+    return m;
+  };
+  const created0 = () => created.length;
+  const effectsSince = at => created.slice(at).map(each => each.effect).filter(Boolean);
+
+  // The icon and its choices
+  const first = hit(pal);
+  const source = divineSmite.findSource(pal, { message: first });
+  check("the Smite icon lists Divine Smite and every smite spell the paladin can cast with a slot of its level",
+    !!source && source.label.includes("Divine Smite") === false && ["divine-smite", "searing-smite", "thunderous-smite", "wrathful-smite", "shining-smite"].every(name => source.label.includes(name))
+    && !source.label.includes("staggering-smite"), source?.label);
+  check("the Smite icon stays off a ranged hit", divineSmite.findSource(pal, { message: hit(pal, longbow) }) === null);
+  wrath.system.prepared = 0;
+  check("an unprepared smite spell isn't listed", !divineSmite.findSource(pal, { message: first }).label.includes("wrathful-smite"));
+  wrath.system.prepared = 1;
+  await game.settings.set(MODULE_ID, "smiteSpellsEnabled", false);
+  check("with smite spells off the icon is Divine Smite alone, as before", /^Use divine-smite/.test(divineSmite.findSource(pal, { message: first })?.label ?? ""));
+  await game.settings.set(MODULE_ID, "smiteSpellsEnabled", true);
+
+  // Paying
+  const shiningPay = payOptions(pal, shining);
+  check("a level 2 spell offers only slots of level 2 or higher", shiningPay.map(each => each.key).join() === "spell2");
+  pal.system.spells.pact = { value: 1, level: 3 };
+  check("Pact Magic counts when its level is high enough, and a spell's own use is free", payOptions(pal, shining).map(each => each.key).join() === "spell2,pact"
+    && payOptions(pal, divine, "Free").map(each => each.key).join() === "free,spell1,spell2,pact");
+  pal.system.spells.pact = { value: 0, level: 0 };
+  check("the dice scale from the damage activity", spellDice(thunder, 1)?.formula === "3d6" && spellDice(thunder, 1)?.type === "thunder" && spellDice(shining, 0)?.formula === "2d6");
+
+  // The picker: every slot row is in the form, and a slot ticked for another spell falls back
+  const api = foundry.applications.api;
+  const realWait = api.DialogV2.wait;
+  const pick = (spell, slot, extra = {}) => async config => {
+    const form = document.createElement("form");
+    form.innerHTML = config.content;
+    form.querySelector(`input[name="spell"][value="${spell}"]`).checked = true;
+    const row = form.querySelector(`input[name="slot"][value="${slot}"]`);
+    if (row) row.checked = true;
+    if (extra.elemental) form.querySelector('select[name="elemental"]').value = extra.elemental;
+    if (extra.unholy) form.querySelector('input[name="unholy"]').checked = true;
+    return config.buttons[0].callback(null, { form });
+  };
+  const choices = [
+    { key: "divine-smite", item: divine, divine: true, options: payOptions(pal, divine, "Free"), ends: null },
+    { key: "thunderous-smite", item: thunder, def: { follow: "save" }, options: payOptions(pal, thunder), ends: null }
+  ];
+  api.DialogV2.wait = pick("thunderous-smite", "thunderous-smite|spell2");
+  const picked = await pickCast({ title: "Smite", icon: "fa-sun", choices });
+  check("the picker returns the spell and slot ticked", picked?.choice.key === "thunderous-smite" && picked.option.key === "spell2" && picked.unholy === false);
+  api.DialogV2.wait = pick("thunderous-smite", "divine-smite|free");
+  check("a slot row of another spell falls back to the picked spell's first slot", (await pickCast({ title: "Smite", icon: "fa-sun", choices }))?.option.key === "spell1");
+  api.DialogV2.wait = realWait;
+
+  // Divine Smite through the picker: same dice as before, the free use spent
+  const dsHit = hit(pal);
+  api.DialogV2.wait = pick("divine-smite", "divine-smite|free", { unholy: true });
+  await divineSmite.use({ message: dsHit, rollIndex: 0, actor: pal, source });
+  api.DialogV2.wait = realWait;
+  const dsEntry = getProperty(dsHit.flags, `${MODULE_ID}.used`)?.[0];
+  check("Divine Smite still rolls 3d8 radiant for a Fiend or Undead at level 1 and spends its free use",
+    dsEntry?.formula === "3d8" && dsEntry.type === "radiant" && dsEntry.slot === "Free (Paladin's Smite)" && divine.system.uses.spent === 1, JSON.stringify(dsEntry));
+  check("an entry from 0.4.0 still has its tooltip", entryTooltip({ id: "divineSmite", name: "Divine Smite", formula: "2d8", result: 8, slot: "Level 1 slot" }).includes("2d8 rolled 8"));
+
+  // Searing Smite: dice into the hit, the slot spent, the Seared effect placed by the GM
+  const seHit = hit(pal);
+  const before = created0();
+  api.DialogV2.wait = pick("searing-smite", "searing-smite|spell2");
+  await divineSmite.use({ message: seHit, rollIndex: 0, actor: pal, source });
+  api.DialogV2.wait = realWait;
+  const seEntry = getProperty(seHit.flags, `${MODULE_ID}.used`)?.[0];
+  const seared = effectsSince(before)[0];
+  check("Searing Smite at level 2 adds 2d6 fire to the hit and spends the level 2 slot",
+    seEntry?.formula === "2d6" && seEntry.type === "fire" && seHit.updates.some(update => update.rolls?.length === 2) && pal.system.spells.spell2.value === 0, JSON.stringify(seEntry));
+  check("the Seared effect goes on the creature hit, carrying the cast level and its source for the turn prompt",
+    seared?.name === "Seared" && seared.flags[MODULE_ID].smite === "searing-smite" && seared.flags.dnd5e.spellLevel === 2 && seared.flags.dnd5e.scaling === 1
+    && seared.system.origin.activity === searing.system.activities[0].uuid && seEntry.done === true && seEntry.outcomes?.[0]?.result === "placed", JSON.stringify(seared));
+  check("smiteEffect refuses a second request for the same hit", (await ask("smiteEffect", { messageId: seHit.id, target: gobToken.uuid })) === false);
+  pal.system.spells.spell2.value = 1;
+
+  // smiteEffect: forged requests
+  const openHit = (spell, extra = {}) => {
+    const m = hit(pal);
+    m.flags[MODULE_ID] = { used: [{ id: "divineSmite", name: spell, spell, follow: "place", level: 1, ...extra }] };
+    return m;
+  };
+  pal.testUserPermission = () => false;
+  check("smiteEffect refuses a user who doesn't own the caster", (await ask("smiteEffect", { messageId: openHit("searing-smite").id, target: gobToken.uuid })) === false);
+  pal.testUserPermission = () => true;
+  check("smiteEffect refuses a creature that isn't the hit's target", (await ask("smiteEffect", { messageId: openHit("searing-smite").id, target: orcToken.uuid })) === false);
+  check("smiteEffect refuses a spell the caster doesn't have", (await ask("smiteEffect", { messageId: openHit("blinding-smite").id, target: gobToken.uuid })) === false);
+  check("smiteEffect refuses with no open entry", (await ask("smiteEffect", { messageId: hit(pal).id, target: gobToken.uuid })) === false);
+  await game.settings.set(MODULE_ID, "smiteSpellsEnabled", false);
+  check("smiteEffect refuses while smite spells are off", (await ask("smiteEffect", { messageId: openHit("searing-smite").id, target: gobToken.uuid })) === false);
+  await game.settings.set(MODULE_ID, "smiteSpellsEnabled", true);
+
+  // The cast level on an entry is the player's to edit, so the GM keeps it between the spell's level and 9
+  const tall = openHit("searing-smite", { level: 40 });
+  const tallBefore = created0();
+  await ask("smiteEffect", { messageId: tall.id, target: gobToken.uuid });
+  const low = openHit("searing-smite", { level: -3 });
+  await ask("smiteEffect", { messageId: low.id, target: gobToken.uuid });
+  const [tallEffect, lowEffect] = effectsSince(tallBefore);
+  check("a forged cast level is kept between the spell's level and 9", tallEffect?.flags.dnd5e.spellLevel === 9 && lowEffect?.flags.dnd5e.spellLevel === 1);
+
+  // A spell is listed only when the activity its step needs is there
+  const broken = smiteSpell(pal, "wrathful-smite", 1, { damage: part(1, 6, "necrotic") });
+  check("a smite spell with no save activity isn't offered", !divineSmite.findSource(pal, { message: hit(pal) }).label.includes("wrathful-smite"));
+  pal.identifiedItems.set("wrathful-smite", new Set([wrath]));
+  palItems.delete(broken.id);
+
+  // Shining Smite: concentration begins, and the effect depends on it
+  const shHit = hit(pal);
+  const shBefore = created0();
+  api.DialogV2.wait = pick("shining-smite", "shining-smite|spell2");
+  await divineSmite.use({ message: shHit, rollIndex: 0, actor: pal, source });
+  api.DialogV2.wait = realWait;
+  const shine = effectsSince(shBefore)[0];
+  check("Shining Smite begins concentration on its concentration activity, one level above its own", begun.at(-1)?.["flags.dnd5e.scaling"] === 0 && begun.length === 1);
+  check("its Shining effect ends with that concentration", shine?.flags?.dnd5e?.dependentOn === "Actor.pal.ActiveEffect.conc1", JSON.stringify(shine?.flags));
+
+  // Saves: the card when the setting is off
+  const thHit = hit(pal);
+  api.DialogV2.wait = pick("thunderous-smite", "thunderous-smite|spell1");
+  await divineSmite.use({ message: thHit, rollIndex: 0, actor: pal, source });
+  api.DialogV2.wait = realWait;
+  const thCard = cards.at(-1);
+  const thEntry = getProperty(thHit.flags, `${MODULE_ID}.used`)?.[0];
+  check("Thunderous Smite posts its save card for the creature hit, spending nothing, and the entry remembers the card",
+    thCard?.identifier === "thunderous-smite" && thCard.usage.consume === false && thCard.message.data.system.targets[0]?.token === gobToken.uuid
+    && thCard.message.data.flags[MODULE_ID].smiteFrom === thHit.id && thEntry?.card === `smcard${cardCount}` && thEntry.formula === "2d6", JSON.stringify(thEntry));
+  check("smiteSave refuses while its setting is off", (await ask("smiteSave", { messageId: thHit.id, targets: [gobToken.uuid] })) === false);
+
+  // A save rolled from the card: the active GM applies a failure, once
+  const cardMessage = messages.get(thEntry.card);
+  const saveFrom = (actor, total, id) => {
+    const roll = new D20Roll("1d20", {}, { target: 15 });
+    roll._total = total;
+    const save = makeMessage({ id, type: "save", author: player, rolls: [roll], speaker: { actor: actor.id } });
+    save.getOriginatingMessage = () => cardMessage;
+    return save;
+  };
+  const cardBefore = created0();
+  const failed = saveFrom(gob, 4, "smsave1");
+  Hooks.callAll("createChatMessage", failed);
+  await tick();
+  const prone = effectsSince(cardBefore)[0];
+  check("a failed save from the card knocks the creature Prone", prone?.statuses?.includes("prone") && getProperty(thHit.flags, `${MODULE_ID}.used`)[0].outcomes?.[0]?.result === "prone",
+    JSON.stringify(getProperty(thHit.flags, `${MODULE_ID}.used`)[0]));
+  Hooks.callAll("createChatMessage", saveFrom(gob, 3, "smsave2"));
+  await tick();
+  check("a second save by the same creature applies nothing more", effectsSince(cardBefore).length === 1);
+
+  // The failure rerolled to a success takes the Prone back
+  gob.effects.push(flagged({ id: "smprone", flags: { [MODULE_ID]: { smite: "thunderous-smite", smiteFrom: thHit.id } } }));
+  failed.rolls[0]._total = 18;
+  Hooks.callAll("updateChatMessage", failed, { rolls: [] });
+  await tick();
+  check("a save rerolled to a success removes what the failure placed", gobDeleted.includes("smprone")
+    && getProperty(thHit.flags, `${MODULE_ID}.used`)[0].outcomes[0].result === "rerolled");
+
+  // Saves rolled by the GM
+  await game.settings.set(MODULE_ID, "smiteAutoSaves", true);
+  const openSave = (spell, extra = {}) => {
+    const m = hit(pal);
+    m.flags[MODULE_ID] = { used: [{ id: "divineSmite", name: spell, spell, follow: "save", level: 1, ...extra }] };
+    return m;
+  };
+  pal.testUserPermission = () => false;
+  check("smiteSave refuses a user who doesn't own the caster", (await ask("smiteSave", { messageId: openSave("wrathful-smite").id, targets: [gobToken.uuid] })) === false);
+  pal.testUserPermission = () => true;
+  check("smiteSave refuses a creature that isn't the hit's target", (await ask("smiteSave", { messageId: openSave("wrathful-smite").id, targets: [orcToken.uuid] })) === false);
+  check("smiteSave refuses two creatures for a one-target spell", (await ask("smiteSave", { messageId: openSave("wrathful-smite").id, targets: [gobToken.uuid, orcToken.uuid] })) === false);
+  check("smiteSave refuses a step of the wrong kind", (await ask("smiteSave", { messageId: openHit("searing-smite").id, targets: [gobToken.uuid] })) === false);
+  const wrHit = openSave("wrathful-smite");
+  const wrBefore = created0();
+  const wrSent = await ask("smiteSave", { messageId: wrHit.id, targets: [gobToken.uuid] });
+  const fear = effectsSince(wrBefore)[0];
+  check("smiteSave rolls the save and places Wrathful Smite's Frightened on a failure",
+    wrSent === true && fear?.statuses?.includes("frightened") && getProperty(wrHit.flags, `${MODULE_ID}.used`)[0].outcomes?.[0]?.result === "effect", JSON.stringify(fear));
+  check("smiteSave refuses a second request", (await ask("smiteSave", { messageId: wrHit.id, targets: [gobToken.uuid] })) === false);
+
+  // Staggering Smite: the item has no effect, so a Stunned one is built until the end of the paladin's next turn
+  const stHit = openSave("staggering-smite", { level: 4 });
+  const stBefore = created0();
+  await ask("smiteSave", { messageId: stHit.id, targets: [gobToken.uuid] });
+  const stun = effectsSince(stBefore)[0];
+  check("Staggering Smite stuns until the end of the paladin's next turn", stun?.statuses?.includes("stunned") && stun.duration?.expiry === "turnEnd", JSON.stringify(stun));
+
+  // Banishing Smite: only at 50 Hit Points or fewer, with a GM note that can change it
+  const banish = smiteSpell(pal, "banishing-smite", 5, { damage: part(5, 10, "force"), save: "cha", concentration: true, saveEffects: [effectDoc("ban", "Banished", ["incapacitated"])] });
+  gob.system.attributes.hp.value = 60;
+  const bnHit = openSave("banishing-smite", { level: 5 });
+  const bnBefore = created0();
+  await ask("smiteSave", { messageId: bnHit.id, targets: [gobToken.uuid] });
+  const note = created.slice(bnBefore).find(each => each.flags?.[MODULE_ID]?.banishNote);
+  check("a creature above 50 Hit Points isn't banished, and the GM gets a note to banish it anyway",
+    !effectsSince(bnBefore).length && getProperty(bnHit.flags, `${MODULE_ID}.used`)[0].outcomes[0].result === "tooHealthy"
+    && note?.flags[MODULE_ID].banishNote.applied === false && note.whisper.includes("gm") && note.content.includes("crowleys-qol-banish"), JSON.stringify(note));
+  const noteMessage = [...messages.values()].find(m => m.flags?.[MODULE_ID]?.banishNote?.damage === bnHit.id);
+  const button = { disabled: false, closest: () => ({ dataset: { messageId: noteMessage.id } }) };
+  game.user = player;
+  const playerClick = created0();
+  await onBanishClick(button);
+  game.user = gm;
+  check("a player can't use the GM's note", created0() === playerClick);
+  const clickBefore = created0();
+  await onBanishClick(button);
+  check("the GM's note banishes the creature anyway", effectsSince(clickBefore)[0]?.statuses?.includes("incapacitated") && noteMessage.flags[MODULE_ID].banishNote.applied === true
+    && getProperty(bnHit.flags, `${MODULE_ID}.used`)[0].outcomes[0].result === "banished");
+  const forgedNote = makeMessage({ id: "smforged", author: player, flags: { [MODULE_ID]: { banishNote: { damage: bnHit.id, holder: gob.uuid, applied: false } } } });
+  const forgedBefore = created0();
+  await onBanishClick({ disabled: false, closest: () => ({ dataset: { messageId: forgedNote.id } }) });
+  check("a note a player wrote does nothing", created0() === forgedBefore);
+  gob.system.attributes.hp.value = 40;
+  const bn2 = openSave("banishing-smite", { level: 5 });
+  const bn2Before = created0();
+  await ask("smiteSave", { messageId: bn2.id, targets: [gobToken.uuid] });
+  check("at 50 Hit Points or fewer a failed save banishes, with a note to bring it back",
+    effectsSince(bn2Before)[0]?.statuses?.includes("incapacitated") && created.slice(bn2Before).some(each => each.flags?.[MODULE_ID]?.banishNote?.applied === true));
+  gob.system.attributes.hp.value = 7;
+  await game.settings.set(MODULE_ID, "smiteAutoSaves", false);
+
+  // The ranger's strike spells
+  const ranger = makeActor("rng", "Ranger");
+  ranger.items = Object.assign([], { get: () => null });
+  ranger.system.spells = { spell1: { value: 2, max: 2 } };
+  ranger.update = async data => { for (const [key, value] of Object.entries(data)) setProperty(ranger, key, value); };
+  const rItem = (identifier, save, saveEffects = [], concentration = false) => {
+    const activity = { id: `${identifier}-s`, type: "save", activation: { type: "action" }, save: { ability: new Set([save]), dc: { value: 14 } }, applicableEffects: saveEffects,
+      async use(usage, dialog, message) { cards.push({ usage, dialog, message, identifier }); return { message: castCard(identifier, message) }; } };
+    const item = makeItem(ranger, identifier, { activities: [activity] });
+    Object.assign(item, { type: "spell", documentName: "Item", parent: ranger });
+    Object.assign(item.system, { level: 1, canPrepare: true, prepared: 1, properties: new Set(concentration ? ["concentration"] : []) });
+    Object.assign(activity, { uuid: `${item.uuid}.Activity.${activity.id}`, actor: ranger });
+    return item;
+  };
+  rItem("ensnaring-strike", "str", [effectDoc("ens", "Ensnared", ["restrained"])], true);
+  rItem("hail-of-thorns", "dex");
+  check("a ranger's melee hit offers Ensnaring Strike only", /ensnaring-strike/.test(strikeSpell.findSource(ranger, { message: hit(ranger) })?.label ?? "")
+    && !strikeSpell.findSource(ranger, { message: hit(ranger) }).label.includes("hail-of-thorns"));
+  check("a Ranged weapon hit offers Hail of Thorns too", strikeSpell.findSource(ranger, { message: hit(ranger, longbow) })?.label.includes("hail-of-thorns"));
+  check("the Smite icon doesn't offer the ranger's spells", divineSmite.findSource(ranger, { message: hit(ranger) }) === null);
+
+  const unarmed = { type: "weapon", name: "Unarmed Strike", system: { identifier: "unarmed-strike", type: { value: "simpleM" }, properties: new Set() } };
+  check("Ensnaring Strike isn't offered on an Unarmed Strike, which the rules don't count as a weapon", strikeSpell.findSource(ranger, { message: hit(ranger, unarmed) }) === null);
+  const enHit = hit(ranger, longbow);
+  api.DialogV2.wait = pick("ensnaring-strike", "ensnaring-strike|spell1");
+  await strikeSpell.use({ message: enHit, rollIndex: 0, actor: ranger, source: {} });
+  api.DialogV2.wait = realWait;
+  const enEntry = getProperty(enHit.flags, `${MODULE_ID}.used`)?.[0];
+  check("Ensnaring Strike adds no dice, spends the slot and posts its save card",
+    enEntry?.id === "strikeSpell" && !enEntry.formula && ranger.system.spells.spell1.value === 1 && cards.at(-1)?.identifier === "ensnaring-strike" && enEntry.card, JSON.stringify(enEntry));
+  const ensCard = messages.get(enEntry.card);
+  const big = makeActor("smogre", "Ogre");
+  big.system.traits.size = "lg";
+  const config = { data: { system: { origin: ensCard.id } } };
+  check("a Large creature saving from an Ensnaring Strike card gets Advantage", strikeSaveReasons(big, config)[0]?.why === "EnsnaringLarge"
+    && strikeSaveReasons(gob, config).length === 0);
+
+  // The GM's roll: Advantage for a Large creature through the save's link, and a success ends the spell's concentration
+  const linkMessage = hit(ranger);
+  linkMessage.flags[MODULE_ID] = { used: [{ id: "strikeSpell", name: "Ensnaring Strike", spell: "ensnaring-strike", follow: "save", level: 1 }] };
+  const linked = { data: { flags: { [MODULE_ID]: { smiteSaveFor: { damage: linkMessage.id, index: 0 } } } } };
+  check("a Large creature gets Advantage on the save the GM rolls for Ensnaring Strike", strikeSaveReasons(big, linked)[0]?.why === "EnsnaringLarge");
+  await game.settings.set(MODULE_ID, "strikeAutoSaves", true);
+  const ensItem = ranger.identifiedItems.get("ensnaring-strike").first();
+  const ensConc = flagged({ id: "rconc", flags: { dnd5e: { item: { id: ensItem.id } } } });
+  ranger.items = Object.assign([], { get: id => (id === ensItem.id ? ensItem : null) });
+  ranger.concentration = { effects: new Set([ensConc]) };
+  const rangerEnded = [];
+  ranger.endConcentration = async effect => { rangerEnded.push(effect); };
+  gob.rollSavingThrow = async () => [{ total: 20 }];
+  await ask("smiteSave", { messageId: linkMessage.id, targets: [gobToken.uuid] });
+  check("a success against Ensnaring Strike ends the ranger's concentration on it",
+    rangerEnded[0] === ensConc && getProperty(linkMessage.flags, `${MODULE_ID}.used`)[0].outcomes?.[0]?.result === "savedEnded");
+  gob.rollSavingThrow = async () => [{ total: 5 }];
+  ranger.concentration = { effects: new Set() };
+  await game.settings.set(MODULE_ID, "strikeAutoSaves", false);
+
+  // Hail of Thorns: the creature hit and each creature within 5 feet
+  const near = makeActor("smnear", "Kobold");
+  const hailScene = { tokens: [] };
+  const sceneTok = (id, actor, x) => { const t = { documentName: "Token", id, uuid: `Scene.h.Token.${id}`, name: actor.name, actor, parent: hailScene, x, y: 0, width: 1, height: 1, hidden: false, _source: { x, y: 0, width: 1, height: 1 } }; hailScene.tokens.push(t); docs.set(t.uuid, t); return t; };
+  hailScene.grid = { isGridless: true, size: 100, distance: 5, units: "ft" };
+  const hailTarget = sceneTok("hgob", gob, 0);
+  sceneTok("hnear", near, 100);
+  sceneTok("hfar", orc, 500);
+  const hailHit = hit(ranger, longbow, hailTarget);
+  api.DialogV2.wait = pick("hail-of-thorns", "hail-of-thorns|spell1");
+  await strikeSpell.use({ message: hailHit, rollIndex: 0, actor: ranger, source: {} });
+  api.DialogV2.wait = realWait;
+  const hailTargets = cards.at(-1)?.message.data.system.targets.map(each => each.token) ?? [];
+  check("Hail of Thorns' card names the creature hit and the one within 5 feet, not the one further off",
+    hailTargets.includes(hailTarget.uuid) && hailTargets.includes("Scene.h.Token.hnear") && !hailTargets.includes("Scene.h.Token.hfar"), JSON.stringify(hailTargets));
+  const hailEntry = getProperty(hailHit.flags, `${MODULE_ID}.used`)?.[0];
+  check("smiteAreaSaves refuses while its setting is off", (await ask("smiteAreaSaves", { messageId: hailHit.id, card: hailEntry.card })) === false);
+  await game.settings.set(MODULE_ID, "strikeAutoSaves", true);
+  check("smiteAreaSaves refuses a card that isn't the entry's", (await ask("smiteAreaSaves", { messageId: hailHit.id, card: thEntry.card })) === false);
+  const hailCard = messages.get(hailEntry.card);
+  const honest = hailCard.system.targets;
+  hailCard.system = { ...hailCard.system, targets: [...honest, { token: "Scene.h.Token.hfar", actor: orc.uuid }] };
+  check("smiteAreaSaves refuses a card edited to name a creature further than 5 feet from the one hit",
+    (await ask("smiteAreaSaves", { messageId: hailHit.id, card: hailEntry.card })) === false);
+  hailCard.system = { ...hailCard.system, targets: honest };
+  const savesAsked = [];
+  gob.rollSavingThrow = async (cfg, dialog, message) => { savesAsked.push(message?.data?.system?.origin); return [{ total: 5 }]; };
+  near.rollSavingThrow = gob.rollSavingThrow;
+  check("smiteAreaSaves rolls each creature's save from the card", (await ask("smiteAreaSaves", { messageId: hailHit.id, card: hailEntry.card })) === true
+    && savesAsked.length === 2 && savesAsked.every(origin => origin === hailEntry.card));
+  check("smiteAreaSaves refuses a second request", (await ask("smiteAreaSaves", { messageId: hailHit.id, card: hailEntry.card })) === false);
+  await game.settings.set(MODULE_ID, "strikeAutoSaves", false);
+  gob.rollSavingThrow = async () => [{ total: 5 }];
+
+  // Elemental Smite after Divine Smite
+  pal.system.spells.spell1.value = 2;
+  const channel = makeItem(pal, "channel-divinity", { uses: { value: 1, spent: 1, max: 2 } });
+  const channelUpdates = [];
+  channel.update = async data => { channelUpdates.push(data); };
+  const elemental = makeItem(pal, "elemental-smite", { activities: [
+    { type: "check", name: "Dao's Crush", applicableEffects: [effectDoc("crush", "Crushed", ["grappled", "restrained"])], consumption: { targets: [{ type: "itemUses", target: "channel-divinity" }] } },
+    { type: "utility", name: "Djinni's Escape", applicableEffects: [] },
+    { type: "damage", name: "Efreeti's Fury", damage: { parts: [part(2, 4, "fire")] } },
+    { type: "save", name: "Marid's Surge", save: { ability: new Set(["str"]), dc: { value: 15 } }, applicableEffects: [] }
+  ] });
+  Object.assign(elemental, { type: "feat", documentName: "Item" });
+  for (const activity of elemental.system.activities) Object.assign(activity, { uuid: `${elemental.uuid}.Activity.${activity.type}`, actor: pal });
+  check("Elemental Smite offers its four options while a Channel Divinity use is left", elementalOptions(pal).map(each => each.value).join() === "crush,escape,fury,surge");
+  const elHit = hit(pal);
+  const elBefore = created0();
+  api.DialogV2.wait = pick("divine-smite", "divine-smite|spell1", { elemental: "crush" });
+  await divineSmite.use({ message: elHit, rollIndex: 0, actor: pal, source });
+  api.DialogV2.wait = realWait;
+  const elEntries = getProperty(elHit.flags, `${MODULE_ID}.used`) ?? [];
+  check("Dao's Crush follows the Divine Smite: Channel Divinity spent and the Crushed effect placed",
+    elEntries.length === 2 && elEntries[1].option === "crush" && channelUpdates.at(-1)?.["system.uses.spent"] === 2
+    && effectsSince(elBefore).some(effect => effect.name === "Crushed" && effect.flags[MODULE_ID].smite === "elemental-smite.crush"), JSON.stringify(elEntries));
+  // Efreeti's Fury: 2d4 fire into the hit, and 2d4 to the one other creature targeted
+  pal.system.spells.spell1.value = 2;
+  game.user.targets = new Set([{ document: gobToken }, { document: orcToken }]);
+  const furyHit = hit(pal);
+  const furyBefore = created0();
+  api.DialogV2.wait = pick("divine-smite", "divine-smite|spell1", { elemental: "fury" });
+  await divineSmite.use({ message: furyHit, rollIndex: 0, actor: pal, source });
+  api.DialogV2.wait = realWait;
+  game.user.targets = new Set();
+  const furyEntry = (getProperty(furyHit.flags, `${MODULE_ID}.used`) ?? [])[1];
+  check("Efreeti's Fury adds 2d4 fire to the hit and deals 2d4 to the other creature targeted",
+    furyEntry?.formula === "2d4" && furyEntry.type === "fire" && furyEntry.second === "Orc"
+    && created.slice(furyBefore).some(data => data.type === "damage" && data.system?.targets?.[0]?.token === orcToken.uuid), JSON.stringify(furyEntry));
+
+  // Marid's Surge with the GM rolling: other creatures must be within 10 feet of the paladin
+  await game.settings.set(MODULE_ID, "smiteAutoSaves", true);
+  const surgeHit = () => {
+    const m = hit(pal);
+    m.flags[MODULE_ID] = { used: [{ id: "divineSmite", name: "elemental-smite", spell: "elemental-smite", option: "surge", follow: "save" }] };
+    return m;
+  };
+  check("smiteSave refuses a Marid's Surge creature that isn't the target and isn't near the paladin",
+    (await ask("smiteSave", { messageId: surgeHit().id, targets: [gobToken.uuid, orcToken.uuid] })) === false);
+  const surge = surgeHit();
+  const surgeBefore = created0();
+  await ask("smiteSave", { messageId: surge.id, targets: [gobToken.uuid] });
+  check("Marid's Surge knocks a failed creature Prone", effectsSince(surgeBefore).some(effect => effect.statuses?.includes("prone"))
+    && getProperty(surge.flags, `${MODULE_ID}.used`)[0].outcomes?.[0]?.result === "prone");
+  await game.settings.set(MODULE_ID, "smiteAutoSaves", false);
+  pal.system.spells.spell1.value = 2;
+  check("Elemental Smite isn't offered after a smite spell", (await (async () => {
+    const h = hit(pal);
+    api.DialogV2.wait = pick("searing-smite", "searing-smite|spell1", { elemental: "fury" });
+    await divineSmite.use({ message: h, rollIndex: 0, actor: pal, source });
+    api.DialogV2.wait = realWait;
+    return (getProperty(h.flags, `${MODULE_ID}.used`) ?? []).length === 1;
+  })()));
+
+  // Turn prompts for the lasting parts
+  const blindItem = smiteSpell(pal, "blinding-smite", 3, { damage: part(3, 8, "radiant"), save: "con" });
+  const blinded = flagged({ id: "blinded1", disabled: false, flags: { dnd5e: { spellLevel: 3 } }, system: { origin: { activity: blindItem.system.activities[0].uuid } } });
+  gob.effects.push(blinded);
+  const blindRow = { key: "blindingSmite", identifier: "blinding-smite", find: "effect" };
+  const foundBlind = findSources(blindRow, gobToken, gob);
+  check("Blinding Smite's effect on a creature is found for its end-of-turn save", foundBlind.length === 1 && foundBlind[0].caster === pal && foundBlind[0].item === blindItem);
+
+  // A success on the prompt's save ends the spell on that creature
+  const promptCard = makeMessage({ id: "smprompt", type: "usage", author: gm, flags: { [MODULE_ID]: { turnPromptKey: "blindingSmite" } } });
+  promptCard.getAssociatedItem = () => blindItem;
+  promptCard.getAssociatedActivity = () => blindItem.system.activities[1];
+  const promptSave = (total, card = promptCard) => {
+    const roll = new D20Roll("1d20", {}, { target: 15 });
+    roll._total = total;
+    const save = makeMessage({ id: `smps${total}${card.id}`, type: "save", author: player, rolls: [roll], speaker: { actor: gob.id } });
+    save.getOriginatingMessage = () => card;
+    return save;
+  };
+  gobDeleted.length = 0;
+  Hooks.callAll("createChatMessage", promptSave(9));
+  await tick();
+  check("a failed repeat save leaves Blinding Smite's effect", !gobDeleted.includes("blinded1"));
+  const forgedCard = makeMessage({ id: "smpromptf", type: "usage", author: player, flags: { [MODULE_ID]: { turnPromptKey: "blindingSmite" } } });
+  forgedCard.getAssociatedItem = () => blindItem;
+  Hooks.callAll("createChatMessage", promptSave(19, forgedCard));
+  await tick();
+  check("a card a player wrote ends nothing", !gobDeleted.includes("blinded1"));
+  await game.settings.set(MODULE_ID, "turnPromptsEndOnSave", false);
+  Hooks.callAll("createChatMessage", promptSave(18));
+  await tick();
+  check("with the setting off a success ends nothing", !gobDeleted.includes("blinded1"));
+  await game.settings.set(MODULE_ID, "turnPromptsEndOnSave", true);
+  Hooks.callAll("createChatMessage", promptSave(17));
+  await tick();
+  check("a successful repeat save ends Blinding Smite's effect on that creature", gobDeleted.includes("blinded1"));
+
+  check("lang: every outcome, Elemental Smite and marker text exists",
+    ["placed", "noEffect", "saved", "savedEnded", "prone", "pushedProne", "effect", "stunned", "banished", "tooHealthy", "returned", "rerolled", "rerolledMoved"].every(key => getProperty(lang, `CROWLEYS_QOL.Smite.Outcome.${key}`))
+    && ["crush", "escape", "fury", "surge"].every(key => getProperty(lang, `CROWLEYS_QOL.Smite.Elemental.${key}`))
+    && ["Banished", "TooHealthy", "GMBanished", "GMReturned", "Apply", "Undo"].every(key => getProperty(lang, `CROWLEYS_QOL.Smite.Banish.${key}`))
+    && ["Free", "SaveOnly", "EndsConcentration", "ElementalPick", "ElementalNone", "NeedTarget", "NoDamage", "NotApplied", "NoChannel", "Cast", "CastOn", "Rolled",
+      "Rolling", "Posted", "Waiting", "AreaPosted", "AreaRolled", "PickSpell", "Title", "Effect.stunned", "Effect.prone"].every(key => getProperty(lang, `CROWLEYS_QOL.Smite.${key}`)));
+  check("lang: every new text exists", ["Smite.Use", "Smite.UseOne", "Smite.Outcome.pushedProne", "Smite.Banish.Apply", "Smite.Elemental.fury", "StrikeSpells.Use",
+    "TurnPrompts.Text.Blinded", "TurnPrompts.Text.EnsnaredGroup", "Advantage.Why.EnsnaringLarge", "Settings.TurnPrompts.WrathfulSmite"]
     .every(key => getProperty(lang, `CROWLEYS_QOL.${key}`)));
   game.user.targets = new Set();
 }

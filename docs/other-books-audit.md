@@ -34,7 +34,7 @@ Ranked by value for the size of the change. Sizes: **row** is a table row on an 
 | 5 | Arcane Shot | Arcane Archer fighter 3, eight options | `maneuvers.js` | new code, the largest of the ten | New patch |
 | 6 | Once-per-turn dice rows | Polar Strikes (Winter Walker 3), Pull of Death (Grave 3), Arcane Jolt (Battle Smith 9), Lightning Launcher (Armorer 3) | `strike-dice.js` `DEFINITIONS` | row each (Pull of Death also covers spells) | New patch |
 | 7 | Damage parts with a chip | Alchemical Savant (Alchemist 5), Guided Precision (Cartographer 5), Arcane Firearm (Artillerist 5), Arcane Overload (origin feat) | `damage-dice.js`, Potent Spellcasting | small each | Same patch as 6 |
-| 8 | Elemental Smite with the smite picker | Noble Genies paladin 3 | 1.1.5 Smite picker | small, rides on 1.1.5 | 1.1.5 |
+| 8 | Elemental Smite with the smite picker | Noble Genies paladin 3 | 1.1.5 Smite picker | small, rides on 1.1.5 | Built in 1.1.5 |
 | 9 | Ignore Resistance | Biting Cold (Winter Walker 3), Arcane Necrosis (Undead Patron 6), Overwhelming Necrosis (Necromancer 6), Searing Spellfire (feat), Death Touch (Touch of Death, Dark Gift) | Elemental Adept in `damage-dice.js` | small, one table | Same patch as 6 |
 | 10 | Rogue and attack-roll rows | Strike Fear (Scion of the Three 9), Wails from the Grave (Phantom 3), Street Justice (feat), Last Stand (Purple Dragon Commandant, feat) | Cunning Strike, Sneak Attack, advantage engine | row to small | New patch |
 

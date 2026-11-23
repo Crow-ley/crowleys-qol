@@ -1,7 +1,7 @@
 import { MODULE_ID, I18N } from "../constants.js";
 import { setting, ticked, escape, guard, onPageClick, chatLog } from "../util.js";
 import { askGM, registerSocketHandler, tokenFrom } from "../socket.js";
-import { rulesVersion, isDamageMessage } from "./rolls.js";
+import { rulesVersion, isDamageMessage, isSavingThrow, rollsChanged, getRolls, rollTarget } from "./rolls.js";
 import { tokenDocument, tokenCenter, withinFeet, toFeet, describeTargets, userTargets } from "./distance.js";
 import { featureItem, concentrationItem } from "./items.js";
 import { sourceItem } from "./marks.js";
@@ -19,9 +19,12 @@ export const ADDED_TURN_PROMPTS = [
   "cloudOfDaggers", "blackTentacles", "wallOfThorns", "stinkingCloud", "insectPlague", "flamingSphere", "callLightning", "auraOfVitality"
 ];
 
+// 1.1.5's rows for the smite and strike spells
+export const SMITE_TURN_PROMPTS = ["blindingSmite", "wrathfulSmite", "ensnaringStrike"];
+
 export const TURN_PROMPTS = [
   "spiritGuardians", "moonbeam", "cloudkill", "wallOfFire", "hungerOfHadar", "searingSmite", "heatMetal", "regeneration",
-  ...ADDED_TURN_PROMPTS, "heroicWarrior"
+  ...ADDED_TURN_PROMPTS, ...SMITE_TURN_PROMPTS, "heroicWarrior"
 ];
 
 // 2014 area spells hit at the start of a turn, 2024 ones at the end
@@ -31,6 +34,7 @@ const END = { modern: "turnEnd", legacy: "turnEnd" };
 
 // find: where the creature and caster come from. use: "save" posts the save card, the rest roll damage or healing.
 // trigger: prefer the activity with no activation type, the one the PHB keeps for later turns.
+// endsOnSave: a success on the posted save ends the spell's effect on that creature (setting turnPromptsEndOnSave).
 const ROWS = [
   { key: "spiritGuardians", identifier: "spirit-guardians", find: "emanation", feet: 15, when: IN_AREA, use: "save", text: "InArea" },
   { key: "moonbeam", identifier: "moonbeam", find: "region", when: IN_AREA, use: "save", text: "InArea" },
@@ -38,7 +42,7 @@ const ROWS = [
   { key: "wallOfFire", identifier: "wall-of-fire", find: "region", feet: 10, when: END, use: "damage", text: "WallOfFire" },
   { key: "hungerOfHadar", identifier: "hunger-of-hadar", find: "region", when: START, use: "damage", text: "InArea" },
   { key: "hungerOfHadar", identifier: "hunger-of-hadar", find: "region", when: END, use: "save", text: "InArea" },
-  { key: "searingSmite", identifier: "searing-smite", find: "effect", when: START, use: "save", text: "Seared" },
+  { key: "searingSmite", identifier: "searing-smite", find: "effect", when: START, use: "save", text: "Seared", endsOnSave: true },
   { key: "heatMetal", identifier: "heat-metal", find: "caster", when: START, use: "reheat", text: "Reheat" },
   { key: "regeneration", identifier: "regeneration", find: "self", when: START, use: "heal", text: "Regeneration" },
   { key: "cloudOfDaggers", identifier: "cloud-of-daggers", find: "region", when: IN_AREA, use: "damage", text: "InArea" },
@@ -49,11 +53,20 @@ const ROWS = [
   { key: "flamingSphere", identifier: "flaming-sphere", find: "summon", feet: 5, when: END, use: "save", text: "FlamingSphere" },
   // On the caster's own turn, while concentrating
   { key: "callLightning", identifier: "call-lightning", find: "own", when: START, use: "save", text: "CallLightning" },
-  { key: "auraOfVitality", identifier: "aura-of-vitality", find: "own", when: START, use: "heal", trigger: true, text: "AuraOfVitality" }
+  { key: "auraOfVitality", identifier: "aura-of-vitality", find: "own", when: START, use: "heal", trigger: true, text: "AuraOfVitality" },
+  // The effect the smite placed: while it lasts the creature is Blinded, Frightened or Restrained
+  { key: "blindingSmite", identifier: "blinding-smite", find: "effect", when: END, use: "save", text: "Blinded", endsOnSave: true },
+  { key: "wrathfulSmite", identifier: "wrathful-smite", find: "effect", when: END, use: "save", text: "Frightened", endsOnSave: true },
+  { key: "ensnaringStrike", identifier: "ensnaring-strike", find: "effect", when: START, use: "damage", trigger: true, text: "Ensnared" }
 ];
+
+/** Rows whose spell a successful repeat save ends. */
+const ENDS_ON_SAVE = new Set(ROWS.filter(row => row.endsOnSave).map(row => row.key));
 
 export function initTurnPrompts() {
   Hooks.on("combatTurnChange", guard("turn prompts", onTurnChange));
+  Hooks.on("createChatMessage", guard("turn prompts: ending a spell on a saved creature", endOnSave));
+  Hooks.on("updateChatMessage", guard("turn prompts: ending a spell on a rerolled save", (message, changes) => (rollsChanged(changes) ? endOnSave(message) : null)));
   onPageClick(`.${BUTTON}`, guard("turn prompt click", pressPrompt("turnPrompt", `${I18N}.TurnPrompts.Refused`, presserTargets)));
 }
 
@@ -430,7 +443,7 @@ async function runPrompt(data, activity, pressed = []) {
   const targets = describeTargets(tokens);
   aimAt(tokens);
   const scaling = Number.isFinite(data.scaling) && data.scaling > 0 ? data.scaling : 0;
-  if (data.use === "save" && activity.type === "save") return postSave(activity, scaling, targets, tokens);
+  if (data.use === "save" && activity.type === "save") return postSave(activity, scaling, targets, tokens, data.key);
 
   const scaled = scaling ? activity.item.scaledClone(scaling).system.activities.get(activity.id) : activity;
   const rolls = await scaled.rollDamage({}, { configure: false }, { data: { system: { targets } } });
@@ -447,13 +460,15 @@ function aimAt(tokens) {
 }
 
 /** One save card for the creatures, spending nothing. With the setting on, also roll each save and the damage. */
-async function postSave(activity, scaling, targets, tokens) {
+async function postSave(activity, scaling, targets, tokens, key = null) {
   const item = activity.item;
   const usage = freeUse();
   // dnd5e works the scaling out from the slot level; nothing is spent with consume off
   if (scaling && item.type === "spell") usage.spell = { slot: `spell${(item.system.level ?? 0) + scaling}` };
   const system = { targets, ...(scaling ? { scaling } : {}) };
-  const results = await useQuietly(activity, usage, { data: { system } });
+  // The row goes on the card, so a success can end the spell (endOnSave)
+  const flags = key ? { [MODULE_ID]: { turnPromptKey: key } } : {};
+  const results = await useQuietly(activity, usage, { data: { system, flags } });
   const card = results?.message;
   if (!card) return false;
   const savers = tokens.filter(token => token.actor);
@@ -472,6 +487,21 @@ async function postSave(activity, scaling, targets, tokens) {
   }
   if (scaled.damage?.parts?.length && !rsrRollsDamage(card, scaled)) await rollFromCard(card, { targets });
   return true;
+}
+
+/** A success on a save from a GM-posted prompt card ends that caster's spell effect on the saver: Searing, Blinding, Wrathful Smite. */
+async function endOnSave(message) {
+  if (!game.users.activeGM?.isSelf || !setting("turnPromptsEndOnSave") || !isSavingThrow(message)) return;
+  const card = message.getOriginatingMessage?.();
+  const key = card && card !== message && card.author?.isGM ? card.getFlag(MODULE_ID, "turnPromptKey") : null;
+  if (!ENDS_ON_SAVE.has(key) || !ticked("turnPrompts", key)) return;
+  const item = card.getAssociatedItem?.();
+  const saver = ChatMessage.getSpeakerActor(message.speaker);
+  const roll = getRolls(message)[0];
+  const dc = rollTarget(roll) ?? card.getAssociatedActivity?.()?.save?.dc?.value;
+  if (!item || !saver || !roll || !Number.isFinite(dc) || roll.total < dc) return;
+  const ids = (saver.effects ?? []).filter(effect => sourceItem(effect)?.uuid === item.uuid).map(effect => effect.id);
+  if (ids.length) await saver.deleteEmbeddedDocuments("ActiveEffect", ids);
 }
 
 /** RSR's quick roll rolls the card's damage itself, unless its Roll Damage Manually setting leaves a button. */

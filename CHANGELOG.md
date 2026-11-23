@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.5 (not released yet)
+
+New features:
+
+- The Divine Smite button is now a Smite button. Its picker also lists Searing, Thunderous, Wrathful, Shining, Blinding, Staggering and Banishing Smite. The spell's dice go into the hit and the slot is spent, then its effect is placed or its save card posted.
+- Banishing Smite only banishes at 50 Hit Points or fewer, and the GM gets a note to change that either way.
+- A new button for the ranger's Ensnaring Strike and Hail of Thorns.
+- Elemental Smite from Heroes of Faerûn joins the Smite picker after Divine Smite.
+- Turn prompts for Blinding Smite, Wrathful Smite and Ensnaring Strike. A success on Searing, Blinding or Wrathful Smite's save ends the spell on that creature.
+
 ## 1.1.4 (not released yet)
 
 New features:

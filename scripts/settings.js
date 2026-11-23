@@ -2,7 +2,7 @@ import { MODULE_ID, I18N } from "./constants.js";
 import { forgetSettings } from "./util.js";
 import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES, FEATURE_RULES } from "./roll-mods/advantage.js";
 import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, CHIP_MARK_RULES } from "./roll-mods/marks.js";
-import { TURN_PROMPTS, ADDED_TURN_PROMPTS } from "./roll-mods/turn-prompts.js";
+import { TURN_PROMPTS, ADDED_TURN_PROMPTS, SMITE_TURN_PROMPTS } from "./roll-mods/turn-prompts.js";
 import { DROP_PROMPTS } from "./roll-mods/damage-prompts.js";
 import { METAMAGIC } from "./roll-mods/modifiers/metamagic.js";
 import { registerSettingsMenu } from "./settings-menu.js";
@@ -19,11 +19,11 @@ export const GROUPS = [
   {
     id: "paladin",
     keys: [
-      "divineSmiteEnabled", "layOnHandsPoisonEnabled", "auraOfProtection", "auraOfCourage", "auraOfDevotion", "auraOfWarding", "auraOfAlacrity",
+      "divineSmiteEnabled", "smiteSpellsEnabled", "elementalSmiteEnabled", "smiteAutoSaves", "layOnHandsPoisonEnabled", "auraOfProtection", "auraOfCourage", "auraOfDevotion", "auraOfWarding", "auraOfAlacrity",
       "auraOfElementalShielding", "auraMarker"
     ]
   },
-  { id: "ranger", keys: ["huntersMarkEnabled", "colossusSlayerEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled"] },
+  { id: "ranger", keys: ["huntersMarkEnabled", "colossusSlayerEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled", "strikeSpellsEnabled", "strikeAutoSaves"] },
   { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic", "strokeOfLuckEnabled", "surprisingStrikesEnabled"] },
   { id: "sorcerer", keys: ["metamagic"] },
   { id: "wizard", keys: ["arcaneRecoveryEnabled", "sculptSpellsEnabled", "empoweredEvocationEnabled"] },
@@ -40,7 +40,7 @@ export const GROUPS = [
   },
   { id: "weapons", keys: ["masteries", "masteryAutoSaves", "npcMasteries", "firearmReloadEnabled", "reloadWithoutAmmo"] },
   { id: "advantage", keys: ["conditionRules", "lateAdvantage", "autoFailSaves", "autoThrown", "advantageCardChips", "ac5eFlags"] },
-  { id: "areas", keys: ["turnPrompts", "turnPromptsAutoSaves", "selfEmanationsEnabled", "areaTargetsEnabled", "concentrationRegions", "instantAreasEnabled", "instantAreasButton"] },
+  { id: "areas", keys: ["turnPrompts", "turnPromptsAutoSaves", "turnPromptsEndOnSave", "selfEmanationsEnabled", "areaTargetsEnabled", "concentrationRegions", "instantAreasEnabled", "instantAreasButton"] },
   { id: "combat", keys: ["initiativeGroupsEnabled", "dropPrompts", "parryEnabled"] }
 ];
 
@@ -95,6 +95,8 @@ export function registerSettings() {
   ]);
   toggles(["auraOfDevotion", "auraOfWarding", "auraOfAlacrity", "auraOfElementalShielding"]);
   toggles(["layOnHandsPoisonEnabled", "vitalityOfTheTreeEnabled", "mindlessRageEnabled", "arcaneRecoveryEnabled", "naturalRecoveryEnabled"]);
+  toggles(["smiteSpellsEnabled", "elementalSmiteEnabled", "strikeSpellsEnabled", "turnPromptsEndOnSave"]);
+  toggles(["smiteAutoSaves", "strikeAutoSaves"], false);
 
   // Hidden: has migrateSettings() added each batch of new choices in this world?
   for (const { flag } of ADDED_CHOICES) {
@@ -145,7 +147,8 @@ export const ADDED_CHOICES = [
   { flag: "maneuverRulesAdded", setting: "conditionRules", keys: MANEUVER_RULES },
   { flag: "mockeryRulesAdded", setting: "conditionRules", keys: MOCKERY_RULES },
   { flag: "chipRulesAdded", setting: "conditionRules", keys: [...CHIP_MARK_RULES, ...FEATURE_RULES] },
-  { flag: "turnPromptsAdded", setting: "turnPrompts", keys: ADDED_TURN_PROMPTS }
+  { flag: "turnPromptsAdded", setting: "turnPrompts", keys: ADDED_TURN_PROMPTS },
+  { flag: "smitePromptsAdded", setting: "turnPrompts", keys: SMITE_TURN_PROMPTS }
 ];
 
 /** The keys a multi-select setting accepts, or null when they can't be read. */

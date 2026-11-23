@@ -42,8 +42,28 @@
         "Hint": "2024. Chromatic Orb damage gets a leap button when two or more d8s match."
       },
       "DivineSmiteEnabled": {
-        "Name": "Divine Smite Button",
-        "Hint": "2024. A paladin's melee hit gets a Divine Smite button. It asks which slot to spend and adds radiant damage, once per turn."
+        "Name": "Smite Button: Divine Smite",
+        "Hint": "2024. A paladin's melee hit gets a Smite button. Its picker lists Divine Smite, asks which slot to spend and adds radiant damage to the hit, once per turn."
+      },
+      "SmiteSpellsEnabled": {
+        "Name": "Smite Button: Smite Spells",
+        "Hint": "2024. The Smite picker also lists Searing, Thunderous, Wrathful, Shining, Blinding, Staggering and Banishing Smite when they are prepared. The dice go into the hit, the slot is spent, and the effect or save follows. Effects on a creature you don't own need a GM connected."
+      },
+      "ElementalSmiteEnabled": {
+        "Name": "Smite Button: Elemental Smite",
+        "Hint": "Heroes of Faerûn. After Divine Smite, the picker offers Elemental Smite for a Channel Divinity use: Dao's Crush, Djinni's Escape, Efreeti's Fury or Marid's Surge. Effects on other creatures need a GM connected."
+      },
+      "SmiteAutoSaves": {
+        "Name": "Smite Spells: GM Rolls the Saves",
+        "Hint": "On: the GM's browser rolls the target's save for Thunderous, Wrathful, Staggering and Banishing Smite and Marid's Surge, and applies a failure. Off: the spell's save card is posted, and the GM's browser applies the result when the save is rolled from it."
+      },
+      "StrikeSpellsEnabled": {
+        "Name": "Strike Spells Button",
+        "Hint": "2024. A ranger's weapon hit gets a button for Ensnaring Strike, and a Ranged weapon hit also for Hail of Thorns, when prepared. The slot is spent and the save card is posted at the slot's level. Once per turn, shared with the Smite button."
+      },
+      "StrikeAutoSaves": {
+        "Name": "Strike Spells: GM Rolls the Saves",
+        "Hint": "On: the GM's browser rolls the saves for Ensnaring Strike (Restrained on a failure) and Hail of Thorns (then the damage is rolled from the card). Off: the save card is posted to roll from."
       },
       "HuntersMarkEnabled": {
         "Name": "Hunter's Mark Button",
@@ -385,11 +405,18 @@
         "FlamingSphere": "Flaming Sphere",
         "CallLightning": "Call Lightning (caster's turn)",
         "AuraOfVitality": "Aura of Vitality (caster's turn)",
+        "BlindingSmite": "Blinding Smite",
+        "WrathfulSmite": "Wrathful Smite",
+        "EnsnaringStrike": "Ensnaring Strike",
         "HeroicWarrior": "Heroic Warrior (2024)"
       },
       "TurnPromptsAutoSaves": {
         "Name": "Turn Prompts: Roll Saves Automatically",
         "Hint": "On: the GM's browser also rolls the save and damage. Off: the prompt posts the spell's save card to roll from."
+      },
+      "TurnPromptsEndOnSave": {
+        "Name": "Turn Prompts: End the Spell on a Success",
+        "Hint": "A success on the save a Searing, Blinding or Wrathful Smite prompt posted removes that spell's effect from the creature. Off: the GM removes it."
       },
       "SelfEmanationsEnabled": {
         "Name": "Place Self Emanations on the Caster",
@@ -647,8 +674,69 @@
       "Pact": "Pact slot, level {level} ({left} left)",
       "Unholy": "The target is a Fiend or an Undead (+1d8)",
       "Confirm": "Smite",
-      "Used": "{name} ({slot}): {formula} rolled {result} radiant damage.",
-      "AlreadyUsed": "{name} was already cast this turn."
+      "Used": "{name} ({slot}): {formula} rolled {result} {type} damage.",
+      "AlreadyUsed": "{name}: a smite or strike spell was already cast this turn."
+    },
+    "Smite": {
+      "Title": "Smite",
+      "Use": "Smite: cast one of {names} on this hit. Bonus Action, once per turn.",
+      "UseOne": "Cast {name} on this hit: the dice go into the hit and a slot is spent. Bonus Action, once per turn.",
+      "PickSpell": "Choose the spell.",
+      "Free": "Free use ({left} left)",
+      "SaveOnly": "save",
+      "EndsConcentration": "Casting this ends your concentration on {name}.",
+      "ElementalPick": "Elemental Smite (Channel Divinity)",
+      "ElementalNone": "None",
+      "NeedTarget": "{name}: target the creature you hit first.",
+      "NoDamage": "{name}: its damage activity has no dice to add.",
+      "NotApplied": "{name}: the GM's Foundry didn't place the effect.",
+      "NoChannel": "{name}: no Channel Divinity use left.",
+      "NoConcentration": "{name}: concentration couldn't begin. Start it from the sheet if the spell needs it.",
+      "Cast": "cast",
+      "CastOn": "{name} ({slot}) on {target}.",
+      "Rolled": "{formula} rolled {result}.",
+      "Rolling": "The GM's Foundry is rolling the save.",
+      "Posted": "The save card was posted. The GM's Foundry applies the result when the save is rolled from it.",
+      "Waiting": "The save hasn't been rolled yet.",
+      "AreaPosted": "The save card was posted for the creature hit and each creature within 5 feet. Apply the damage from the card once they have rolled.",
+      "AreaRolled": "The GM's Foundry rolled each creature's save from the card. Apply the damage from the card.",
+      "Effect": {
+        "stunned": "Stunned",
+        "prone": "Prone"
+      },
+      "Outcome": {
+        "placed": "{target} has the spell's effect.",
+        "noEffect": "The spell has no effect to place on {target}.",
+        "saved": "{target} succeeded on the save.",
+        "savedEnded": "{target} succeeded on the save, so the spell ended.",
+        "prone": "{target} failed the save and is Prone.",
+        "pushedProne": "{target} failed the save, was pushed {distance} and is Prone.",
+        "effect": "{target} failed the save and has the spell's effect.",
+        "stunned": "{target} failed the save and is Stunned until the end of your next turn.",
+        "banished": "{target} failed the save and is banished.",
+        "tooHealthy": "{target} failed the save but has more than 50 Hit Points, so it stays. The GM can banish it from the note.",
+        "returned": "The GM brought {target} back.",
+        "rerolled": "{target}'s save was rerolled to a success, so the effect was taken back.",
+        "rerolledMoved": "{target}'s save was rerolled to a success. The effect was taken back, but it had moved, so it wasn't pushed back."
+      },
+      "Elemental": {
+        "crush": "{name}: Dao's Crush on {target}.",
+        "escape": "{name}: Djinni's Escape. Move your token to where you teleport.",
+        "fury": "{name}: Efreeti's Fury on {target}.",
+        "surge": "{name}: Marid's Surge."
+      },
+      "Banish": {
+        "Banished": "{spell}: {target} failed the save at {hp} Hit Points and is banished.",
+        "TooHealthy": "{spell}: {target} failed the save but has {hp} Hit Points, more than 50, so it isn't banished.",
+        "GMBanished": "{spell}: the GM banished {target}.",
+        "GMReturned": "{spell}: the GM brought {target} back.",
+        "Apply": "Banish anyway",
+        "Undo": "Bring back"
+      }
+    },
+    "StrikeSpells": {
+      "Title": "Strike spell",
+      "Use": "Cast one of {names} on this hit: a slot is spent and the save card is posted. Bonus Action, once per turn."
     },
     "HuntersMark": {
       "Use": "Use {name}: add {formula} force damage. Only against the creature you marked.",
@@ -866,6 +954,7 @@
         "Assassinate": "it is the first round of combat and {target} hasn't taken a turn yet ({feature}).",
         "PsychicAvoid": "this save is against being Charmed or Frightened ({feature}).",
         "PsychicEnd": "this save can end a Charmed or Frightened condition on you ({feature}).",
+        "EnsnaringLarge": "you are Large or larger, and {feature} gives Advantage on this save.",
         "MarkVow": "you swore {spell} against {target}.",
         "MarkFeinting": "you feinted {target} with {spell} this turn.",
         "MarkMultiattack": "you hit {by} this turn, so {spell} gives your other attacks against {by} Disadvantage.",
@@ -1254,7 +1343,13 @@
         "FlamingSphere": "{target} ends its turn within 5 feet of {caster}'s {spell}.",
         "FlamingSphereGroup": "{targets} end their turn within 5 feet of {caster}'s {spell}.",
         "CallLightning": "{caster} is still concentrating on {spell}. As a Magic action it can call down another bolt. Target the creatures within 5 feet of the point first.",
-        "AuraOfVitality": "{caster} starts its turn with {spell} up. It can restore Hit Points to one creature in the aura."
+        "AuraOfVitality": "{caster} starts its turn with {spell} up. It can restore Hit Points to one creature in the aura.",
+        "Blinded": "{target} ends its turn Blinded by {caster}'s {spell}. It makes the Constitution save to end it.",
+        "BlindedGroup": "{targets} end their turn Blinded by {caster}'s {spell}. Each makes the Constitution save to end it.",
+        "Frightened": "{target} ends its turn Frightened by {caster}'s {spell}. It makes the Wisdom save to end it.",
+        "FrightenedGroup": "{targets} end their turn Frightened by {caster}'s {spell}. Each makes the Wisdom save to end it.",
+        "Ensnared": "{target} starts its turn Restrained by {caster}'s {spell} and takes the piercing damage.",
+        "EnsnaredGroup": "{targets} start their turn Restrained by {caster}'s {spell}. Each takes the piercing damage."
       },
       "Button": {
         "Save": "Post the save",

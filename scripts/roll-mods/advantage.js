@@ -8,6 +8,7 @@ import { potentReasons } from "./modifiers/potent-spellcasting.js";
 import { breakerReasons } from "./modifiers/mage-slayer.js";
 import { metamagicSaveReasons, distantCovers } from "./modifiers/metamagic.js";
 import { sculptSaveReasons } from "./modifiers/sculpt-spells.js";
+import { strikeSaveReasons } from "./smite-spells.js";
 import { damageDiceReasons } from "./damage-dice.js";
 import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, CHIP_MARK_RULES, addMarkReasons, useUpMarks, initMarks, aimedAt, sourceItem } from "./marks.js";
 import { eldritchStrikeReasons, onEldritchStrikeRoll } from "./modifiers/feature-marks.js";
@@ -613,7 +614,7 @@ function onPreRoll(config, dialog, message) {
     const breaker = concentration ? breakerReasons(actor) : [];
     const own = [
       ...auraReasons(actor), ...courageImmuneReasons(actor, message), ...breaker, ...metamagicSaveReasons(actor, message, { concentration }), ...sculptSaveReasons(actor, message),
-      ...psychicReasons(actor, message), ...eldritchStrikeReasons(actor, message), ...ac5eReasons("save", actor)
+      ...psychicReasons(actor, message), ...eldritchStrikeReasons(actor, message), ...strikeSaveReasons(actor, message), ...ac5eReasons("save", actor)
     ];
     reasons = addMarkReasons(own, actor, null, "save");
   } else if (names.has("abilitycheck")) {
