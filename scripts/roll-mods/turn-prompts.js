@@ -2,12 +2,13 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { setting, ticked, escape, guard, onPageClick, chatLog } from "../util.js";
 import { askGM, registerSocketHandler, tokenFrom } from "../socket.js";
 import { rulesVersion, isDamageMessage, isSavingThrow, rollsChanged, getRolls, rollTarget } from "./rolls.js";
-import { tokenDocument, tokenCenter, withinFeet, toFeet, describeTargets, userTargets } from "./distance.js";
+import { tokenDocument, tokenCenter, withinFeet, withinFeetAt, toFeet, describeTargets, userTargets } from "./distance.js";
 import { featureItem, concentrationItem } from "./items.js";
 import { sourceItem } from "./marks.js";
 import { rollFromCard, useQuietly, freeUse, quickRolled } from "./card-rolls.js";
 import { turnMembers, movedForward, turnStates, claimTurn } from "./initiative-groups.js";
 import { stopFollowing } from "./area-targets.js";
+import { registerMoveWatcher, firstEntry, moveStamp, combatantOf } from "./movement.js";
 
 // Turn prompts (How and Why 7zf): at a turn's start or end the active GM whispers a button that runs one activity.
 
@@ -22,9 +23,12 @@ export const ADDED_TURN_PROMPTS = [
 // 1.1.5's rows for the smite and strike spells
 export const SMITE_TURN_PROMPTS = ["blindingSmite", "wrathfulSmite", "ensnaringStrike"];
 
+// 1.2.0's rows, worth adding once entering an area could prompt
+export const MOVE_TURN_PROMPTS = ["web", "sleetStorm", "stormOfRadiance"];
+
 export const TURN_PROMPTS = [
   "spiritGuardians", "moonbeam", "cloudkill", "wallOfFire", "hungerOfHadar", "searingSmite", "heatMetal", "regeneration",
-  ...ADDED_TURN_PROMPTS, ...SMITE_TURN_PROMPTS, "heroicWarrior"
+  ...ADDED_TURN_PROMPTS, ...SMITE_TURN_PROMPTS, ...MOVE_TURN_PROMPTS, "heroicWarrior"
 ];
 
 // 2014 area spells hit at the start of a turn, 2024 ones at the end
@@ -35,21 +39,23 @@ const END = { modern: "turnEnd", legacy: "turnEnd" };
 // find: where the creature and caster come from. use: "save" posts the save card, the rest roll damage or healing.
 // trigger: prefer the activity with no activation type, the one the PHB keeps for later turns.
 // endsOnSave: a success on the posted save ends the spell's effect on that creature (setting turnPromptsEndOnSave).
+// enters: entering the area mid-move prompts too (2024). oncePerTurn: the spell says "only once per turn".
 const ROWS = [
-  { key: "spiritGuardians", identifier: "spirit-guardians", find: "emanation", feet: 15, when: IN_AREA, use: "save", text: "InArea" },
-  { key: "moonbeam", identifier: "moonbeam", find: "region", when: IN_AREA, use: "save", text: "InArea" },
-  { key: "cloudkill", identifier: "cloudkill", find: "region", when: IN_AREA, use: "save", text: "InArea" },
-  { key: "wallOfFire", identifier: "wall-of-fire", find: "region", feet: 10, when: END, use: "damage", text: "WallOfFire" },
+  { key: "spiritGuardians", identifier: "spirit-guardians", find: "emanation", feet: 15, when: IN_AREA, use: "save", text: "InArea", enters: true, oncePerTurn: true },
+  { key: "moonbeam", identifier: "moonbeam", find: "region", when: IN_AREA, use: "save", text: "InArea", enters: true, oncePerTurn: true },
+  { key: "cloudkill", identifier: "cloudkill", find: "region", when: IN_AREA, use: "save", text: "InArea", enters: true, oncePerTurn: true },
+  // Entering means the wall itself; the 10 ft band only counts at turn end
+  { key: "wallOfFire", identifier: "wall-of-fire", find: "region", feet: 10, when: END, use: "damage", text: "WallOfFire", enters: true },
   { key: "hungerOfHadar", identifier: "hunger-of-hadar", find: "region", when: START, use: "damage", text: "InArea" },
   { key: "hungerOfHadar", identifier: "hunger-of-hadar", find: "region", when: END, use: "save", text: "InArea" },
   { key: "searingSmite", identifier: "searing-smite", find: "effect", when: START, use: "save", text: "Seared", endsOnSave: true },
   { key: "heatMetal", identifier: "heat-metal", find: "caster", when: START, use: "reheat", text: "Reheat" },
   { key: "regeneration", identifier: "regeneration", find: "self", when: START, use: "heal", text: "Regeneration" },
-  { key: "cloudOfDaggers", identifier: "cloud-of-daggers", find: "region", when: IN_AREA, use: "damage", text: "InArea" },
-  { key: "blackTentacles", identifier: "black-tentacles", find: "region", when: IN_AREA, use: "save", text: "InArea" },
-  { key: "wallOfThorns", identifier: "wall-of-thorns", find: "region", when: END, use: "save", trigger: true, text: "InArea" },
+  { key: "cloudOfDaggers", identifier: "cloud-of-daggers", find: "region", when: IN_AREA, use: "damage", text: "InArea", enters: true, oncePerTurn: true },
+  { key: "blackTentacles", identifier: "black-tentacles", find: "region", when: IN_AREA, use: "save", text: "InArea", enters: true, oncePerTurn: true },
+  { key: "wallOfThorns", identifier: "wall-of-thorns", find: "region", when: END, use: "save", trigger: true, text: "InArea", enters: true, oncePerTurn: true },
   { key: "stinkingCloud", identifier: "stinking-cloud", find: "region", when: START, use: "save", text: "InArea" },
-  { key: "insectPlague", identifier: "insect-plague", find: "region", when: IN_AREA, use: "save", text: "InArea" },
+  { key: "insectPlague", identifier: "insect-plague", find: "region", when: IN_AREA, use: "save", text: "InArea", enters: true, oncePerTurn: true },
   { key: "flamingSphere", identifier: "flaming-sphere", find: "summon", feet: 5, when: END, use: "save", text: "FlamingSphere" },
   // On the caster's own turn, while concentrating
   { key: "callLightning", identifier: "call-lightning", find: "own", when: START, use: "save", text: "CallLightning" },
@@ -57,7 +63,11 @@ const ROWS = [
   // The effect the smite placed: while it lasts the creature is Blinded, Frightened or Restrained
   { key: "blindingSmite", identifier: "blinding-smite", find: "effect", when: END, use: "save", text: "Blinded", endsOnSave: true },
   { key: "wrathfulSmite", identifier: "wrathful-smite", find: "effect", when: END, use: "save", text: "Frightened", endsOnSave: true },
-  { key: "ensnaringStrike", identifier: "ensnaring-strike", find: "effect", when: START, use: "damage", trigger: true, text: "Ensnared" }
+  { key: "ensnaringStrike", identifier: "ensnaring-strike", find: "effect", when: START, use: "damage", trigger: true, text: "Ensnared" },
+  // Entering for the first time on a turn, and a turn's start (Web, Sleet Storm) or end (Storm of Radiance) in the area
+  { key: "web", identifier: "web", find: "region", when: START, use: "save", text: "InArea", enters: true },
+  { key: "sleetStorm", identifier: "sleet-storm", find: "region", when: START, use: "save", text: "InArea", enters: true },
+  { key: "stormOfRadiance", identifier: "storm-of-radiance", find: "region", when: IN_AREA, use: "save", text: "InArea", enters: true, oncePerTurn: true }
 ];
 
 /** Rows whose spell a successful repeat save ends. */
@@ -68,6 +78,7 @@ export function initTurnPrompts() {
   Hooks.on("createChatMessage", guard("turn prompts: ending a spell on a saved creature", endOnSave));
   Hooks.on("updateChatMessage", guard("turn prompts: ending a spell on a rerolled save", (message, changes) => (rollsChanged(changes) ? endOnSave(message) : null)));
   onPageClick(`.${BUTTON}`, guard("turn prompt click", pressPrompt("turnPrompt", `${I18N}.TurnPrompts.Refused`, presserTargets)));
+  registerMoveWatcher(onEnter);
 }
 
 /** The presser's targets go along, for rows like Call Lightning that name no creature. */
@@ -100,6 +111,8 @@ async function promptsFor(combat, combatants, timing, at) {
     const merged = new Map();
     for (const each of live) {
       for (const found of findSources(row, each.token, each.actor)) {
+        // "Only once per turn": a creature that entered on this turn has had its save
+        if (timing === "turnEnd" && row.oncePerTurn && found.target && enteredThisTurn(row, found, combat, at)) continue;
         const key = `${found.item.uuid}|${found.scaling ?? 0}`;
         const entry = merged.get(key);
         if (!entry) merged.set(key, { ...found, targets: found.target ? [found.target] : [] });
@@ -176,17 +189,26 @@ function inEmanation(row, token) {
 function inRegion(row, token) {
   const found = [];
   const seen = new Set();
-  for (const region of token.parent?.regions ?? []) {
+  for (const { region, item, scaling } of spellRegions(row, token.parent)) {
+    if (seen.has(item.uuid)) continue;
+    if (!region.tokens?.has(token) && !(row.feet && nearRegion(token, region, row.feet))) continue;
+    seen.add(item.uuid);
+    found.push({ caster: item.actor, item, scaling, target: token });
+  }
+  return found;
+}
+
+/** The scene's regions placed for the row's spell whose caster still concentrates on it, as { region, item, scaling }. */
+function spellRegions(row, scene) {
+  const found = [];
+  for (const region of scene?.regions ?? []) {
     const itemUuid = region.flags?.dnd5e?.item;
-    if (!itemUuid || seen.has(itemUuid)) continue;
+    if (!itemUuid) continue;
     const item = fromUuidSync(itemUuid, { strict: false });
     if (identifierOf(item) !== row.identifier) continue;
     const held = concentratingOn(item.actor, row.identifier);
     if (held?.item !== item) continue;
-    if (!region.tokens?.has(token) && !(row.feet && nearRegion(token, region, row.feet))) continue;
-    seen.add(itemUuid);
-    const scaling = held.scaling || scalingOf(null, item, region.flags.dnd5e.spellLevel);
-    found.push({ caster: item.actor, item, scaling, target: token });
+    found.push({ region, item, scaling: held.scaling || scalingOf(null, item, region.flags.dnd5e.spellLevel) });
   }
   return found;
 }
@@ -289,6 +311,87 @@ export function promptActivity(item, use, { trigger = false } = {}) {
 }
 
 /* -------------------------------------------- */
+/*  Entering an area mid-move (1.2.0)           */
+/* -------------------------------------------- */
+
+/** movement.js watcher: the moving creature walked into an area, or a Spirit Guardians caster walked up to creatures. */
+async function onEnter({ token, movement, path, combat }) {
+  if (!setting("turnPromptsOnEnter") || rulesVersion() !== "modern") return;
+  if (!token.actor || isDown(token)) return;
+  const at = { round: combat.round, turn: combat.turn, combatantId: combat.combatant?.id ?? null };
+  const moved = { ...moveStamp(token, movement, combat), flag: "turnPrompt" };
+  for (const row of ROWS) {
+    if (!row.enters || !ticked("turnPrompts", row.key)) continue;
+    for (const found of enteredSources(row, token, path)) {
+      if (enteredThisTurn(row, found, combat, at)) continue;
+      await postPrompt(row, { ...found, targets: [found.target] }, { combat, at, timing: "enter", moved });
+    }
+  }
+}
+
+function isDown(token) {
+  const combatant = combatantOf(token);
+  return !!combatant?.isDefeated || !!token.actor?.statuses?.has("dead");
+}
+
+/** Sources whose area this move took a creature into, as { caster, item, scaling, target, reached? }. */
+function enteredSources(row, token, path) {
+  const entered = inside => firstEntry(path, inside) > 0;
+  if (row.find === "region") {
+    const found = [];
+    const seen = new Set();
+    for (const { region, item, scaling } of spellRegions(row, token.parent)) {
+      if (seen.has(item.uuid) || !entered(spot => insideRegion(token, region, spot))) continue;
+      seen.add(item.uuid);
+      found.push({ caster: item.actor, item, scaling, target: token });
+    }
+    return found;
+  }
+  if (row.find !== "emanation") return [];
+
+  const found = [];
+  const seen = new Set();
+  const own = concentratingOn(token.actor, row.identifier);
+  for (const other of token.parent?.tokens ?? []) {
+    const actor = other.actor;
+    if (!actor || other === token || actor === token.actor || other.disposition === token.disposition) continue;
+    // The creature walked into a concentrating caster's emanation
+    const held = seen.has(actor) ? null : concentratingOn(actor, row.identifier);
+    if (held && entered(spot => withinFeetAt(token, spot, other, row.feet))) {
+      seen.add(actor);
+      found.push({ caster: actor, ...held, target: token });
+    }
+    // The caster walked its emanation onto this creature
+    if (own && !isDown(other) && entered(spot => withinFeetAt(token, spot, other, row.feet))) {
+      found.push({ caster: token.actor, ...own, target: other, reached: true });
+    }
+  }
+  return found;
+}
+
+function insideRegion(token, region, spot) {
+  try {
+    return !!token.testInsideRegion(region, spot);
+  } catch {
+    return false;
+  }
+}
+
+/** A GM's entry prompt from this turn for the row's spell and this creature, not taken back by an undo. */
+function enteredThisTurn(row, found, combat, at) {
+  const activity = promptActivity(found.item, row.use, row)?.uuid;
+  const target = found.target?.uuid;
+  if (!activity || !target) return false;
+  return chatLog().slice(-200).some(note => {
+    const data = note.flags?.[MODULE_ID]?.turnPrompt;
+    const moved = note.flags?.[MODULE_ID]?.moved;
+    return data?.timing === "enter" && note.author?.isGM && moved && !moved.takenBack && data.activity === activity
+      && targetUuids(data).includes(target) && data.combat === combat.id && data.round === at.round
+      && (at.combatantId && data.combatantId ? data.combatantId === at.combatantId : data.turn === at.turn);
+  });
+}
+
+/* -------------------------------------------- */
 /*  Prompts, shared with damage-prompts.js      */
 /* -------------------------------------------- */
 
@@ -349,6 +452,8 @@ function alreadyPosted(data) {
   const targets = targetUuids(data).join(",");
   return recent.some(message => {
     const old = message.flags?.[MODULE_ID]?.turnPrompt;
+    // A prompt an undo took back doesn't count
+    if (message.flags?.[MODULE_ID]?.moved?.takenBack) return false;
     return old && message.author?.isGM && old.combat === data.combat && old.round === data.round && old.turn === data.turn
       && old.timing === data.timing && old.activity === data.activity && targetUuids(old).join(",") === targets;
   });
@@ -358,17 +463,18 @@ function listOf(names) {
   return game.i18n.getListFormatter?.().format(names) ?? names.join(", ");
 }
 
-async function postPrompt(row, { caster, item, scaling, targets }, { combat, at, timing }) {
+async function postPrompt(row, { caster, item, scaling, targets, reached = false }, { combat, at, timing, moved = null }) {
   const activity = promptActivity(item, row.use, row);
   if (!activity) return;
   const uuids = targets.map(target => target.uuid);
   const data = {
     key: row.key, use: row.use, activity: activity.uuid, scaling: scaling || 0, target: uuids[0] ?? null, targets: uuids,
-    combat: combat.id, round: at.round, turn: at.turn, timing
+    combat: combat.id, round: at.round, turn: at.turn, combatantId: at.combatantId ?? null, timing
   };
   if (alreadyPosted(data)) return;
 
-  const baseKey = row.text === "InArea" ? `InArea${timing === "turnStart" ? "Start" : "End"}` : row.text;
+  const baseKey = timing === "enter" ? (reached ? "Reached" : "Entered")
+    : row.text === "InArea" ? `InArea${timing === "turnStart" ? "Start" : "End"}` : row.text;
   const plural = targets.length > 1 && game.i18n.has(`${I18N}.TurnPrompts.Text.${baseKey}Group`);
   const names = targets.length ? listOf(targets.map(target => target.name)) : game.i18n.localize(`${I18N}.TurnPrompts.NoTarget`);
   data.text = game.i18n.format(`${I18N}.TurnPrompts.Text.${baseKey}${plural ? "Group" : ""}`, {
@@ -379,7 +485,7 @@ async function postPrompt(row, { caster, item, scaling, targets }, { combat, at,
     speaker: ChatMessage.getSpeaker({ actor: caster }),
     whisper: recipients(caster, targets),
     content: `<p>${escape(data.text)}</p><button type="button" class="${BUTTON}"><i class="fa-solid fa-hourglass-half"></i> ${escape(label)}</button>`,
-    flags: { [MODULE_ID]: { turnPrompt: data } }
+    flags: { [MODULE_ID]: { turnPrompt: data, ...(moved ? { moved } : {}) } }
   });
 }
 
@@ -399,6 +505,7 @@ async function heroicWarrior(actor) {
 registerSocketHandler("turnPrompt", async ({ messageId, targets }, user) => {
   const { note, data } = openPrompt(messageId, "turnPrompt") ?? {};
   if (!note || !ticked("turnPrompts", data.key)) return false;
+  if (data.timing === "enter" && !setting("turnPromptsOnEnter")) return false;
   const activity = typeof data.activity === "string" ? await fromUuid(data.activity) : null;
   const caster = activity?.actor;
   if (!caster || !mayPress(user, caster, note)) return false;

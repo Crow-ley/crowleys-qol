@@ -41,6 +41,8 @@ export function oneTarget() {
   return targets.length === 1 ? targets[0] : null;
 }
 
+const POSITION = ["x", "y", "elevation", "width", "height", "depth", "shape", "level"];
+
 /** Foundry v14 animates token.x and y mid-move. _source holds where it stops. */
 function savedPosition(token) {
   return token?._source ?? token;
@@ -55,25 +57,42 @@ export function tokenCenter(token) {
 
 /** Gap in scene units between the nearest squares, gridless edge to edge. Other scenes: Infinity. */
 export function gapBetween(a, b) {
-  if (!a || !b || a.parent !== b.parent) return Infinity;
+  return gapAt(a, savedPosition(a), b);
+}
+
+/** gapBetween() with `a` standing at `spot` instead, such as a square on its movement path. */
+export function gapAt(a, spot, b) {
+  if (!a || !b || !spot || a.parent !== b.parent) return Infinity;
   const grid = a.parent.grid;
+  const here = savedPosition(a);
+  // Foundry falls back to the animated document for any field left out, so start from the saved one
+  const at = { ...here };
+  for (const key of POSITION) if (spot[key] !== undefined) at[key] = spot[key];
 
   if (grid.isGridless) {
-    const ca = tokenCenter(a);
+    const ca = { x: at.x + (at.width * grid.size) / 2, y: at.y + (at.height * grid.size) / 2 };
     const cb = tokenCenter(b);
-    const pixels = Math.hypot(ca.x - cb.x, ca.y - cb.y) - ((savedPosition(a).width + savedPosition(b).width) * grid.size) / 2;
+    const pixels = Math.hypot(ca.x - cb.x, ca.y - cb.y) - ((at.width + savedPosition(b).width) * grid.size) / 2;
     return Math.max(0, pixels) / grid.size * grid.distance;
   }
 
   // Passing _source makes Foundry read the saved position, not the animated one
   let best = Infinity;
-  for (const p of a.getOccupiedGridSpaceOffsets(a._source ?? {})) {
+  for (const p of a.getOccupiedGridSpaceOffsets(at)) {
     for (const q of b.getOccupiedGridSpaceOffsets(b._source ?? {})) {
       const distance = grid.measurePath([grid.getCenterPoint(p), grid.getCenterPoint(q)]).distance;
       if (distance < best) best = distance;
     }
   }
   return best;
+}
+
+/** Within this many feet of `b` while `a` stands at `spot`. */
+export function withinFeetAt(a, spot, b, feet) {
+  const gap = gapAt(a, spot, b);
+  if (!Number.isFinite(gap)) return false;
+  const inFeet = convertUnits(gap, a.parent?.grid?.units, "ft");
+  return inFeet <= feet + 0.5;
 }
 
 /** gapBetween() in a dnd5e length unit like "ft" or "m". Null when it can't be measured. */

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0 (not released yet)
+
+New features:
+
+- Area spells also prompt when a creature moves into them: Spirit Guardians, Moonbeam, Cloudkill, Wall of Fire, Cloud of Daggers, Evard's Black Tentacles, Wall of Thorns and Insect Plague. Once per turn, as the spells say, so a creature that entered on its turn doesn't save again when that turn ends.
+- A Spirit Guardians caster who walks up to creatures gets a prompt for each of them.
+- Undoing the move with Ctrl+Z takes its prompt back. A creature dragged back by hand has really moved, so its prompt stays.
+- New turn prompts for Web, Sleet Storm and Jallarzi's Storm of Radiance.
+- Setting *Turn Prompts: Entering an Area* (on).
+
 ## 1.1.5 (not released yet)
 
 New features:

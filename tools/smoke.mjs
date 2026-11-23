@@ -671,7 +671,7 @@ game.combats.length = 0;
 /* ---------- 7. turn prompts (0.10.0) ---------- */
 const { findSources, promptActivity, edgeDistance } = await load("scripts/roll-mods/turn-prompts.js");
 check("turnPrompt GM query registered", queries.includes("turnPrompt"));
-check("turnPrompts default ticks every feature", registry.get(`${MODULE_ID}.turnPrompts`)?.default.length === 20);
+check("turnPrompts default ticks every feature", registry.get(`${MODULE_ID}.turnPrompts`)?.default.length === 23);
 
 // A gridless scene: 100 px squares of 5 ft
 const scene = { grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [], regions: [] };
@@ -5061,7 +5061,7 @@ canvas.scene = null;
   const surge = { id: "v1", type: "heal", name: "Vitality Surge", target: { affects: { type: "self" } } };
   const lgf = { id: "v2", type: "heal", name: "Life-Giving Force", target: { affects: { type: "creature" } } };
   feature(barbarian, "vitality-of-the-tree", [surge, lgf]);
-  const rageEffect = (parent = barbarian) => flagged({ id: `rg${++itemCount}`, parent, disabled: false, duration: { expired: false }, statuses: new Set(), flags: {}, system: { origin: { item: rage.uuid } } });
+  const rageEffect = (parent = barbarian) => flagged({ id: `rg${++itemCount}`, uuid: `${parent.uuid}.ActiveEffect.rg${itemCount}`, parent, disabled: false, duration: { expired: false }, statuses: new Set(), flags: {}, system: { origin: { item: rage.uuid } } });
   const immunity = () => barbarian.effects.filter(effect => effect.getFlag(MODULE_ID, "mindlessRage"));
   const started = async effect => { Hooks.callAll("createActiveEffect", effect, {}, "gm"); await tick(); };
   const ended = async (effect, hook = "deleteActiveEffect", changes = {}) => { Hooks.callAll(hook, effect, changes, "gm"); await tick(); };
@@ -5693,6 +5693,268 @@ canvas.scene = null;
     "TurnPrompts.Text.Blinded", "TurnPrompts.Text.EnsnaredGroup", "Advantage.Why.EnsnaringLarge", "Settings.TurnPrompts.WrathfulSmite"]
     .every(key => getProperty(lang, `CROWLEYS_QOL.${key}`)));
   game.user.targets = new Set();
+}
+
+/* ---------- 31. Movement tracking: entering an area (1.2.0) ---------- */
+{
+  const { GROUPS, ADDED_CHOICES } = await load("scripts/settings.js");
+  const { firstEntry, movePath, moveStamp } = await load("scripts/roll-mods/movement.js");
+  const { gapAt, withinFeetAt } = await load("scripts/roll-mods/distance.js");
+  const { MOVE_TURN_PROMPTS } = await load("scripts/roll-mods/turn-prompts.js");
+  const ask = (action, data, user = player) => CONFIG.queries[`${MODULE_ID}.${action}`](data, { user });
+  const tab = key => GROUPS.filter(group => group.keys.includes(key)).map(group => group.id).join();
+  check("Entering an Area is on by default, in the Areas tab", registry.get(`${MODULE_ID}.turnPromptsOnEnter`)?.default === true && tab("turnPromptsOnEnter") === "areas");
+  check("Web, Sleet Storm and Storm of Radiance are ticked once in older worlds",
+    ADDED_CHOICES.some(b => b.flag === "movePromptsAdded" && b.setting === "turnPrompts" && b.keys.join() === "web,sleetStorm,stormOfRadiance")
+    && MOVE_TURN_PROMPTS.every(key => registry.get(`${MODULE_ID}.turnPrompts`).default.includes(key)));
+
+  // Path helpers
+  const path = [{ x: 0 }, { x: 100 }, { x: 200 }, { x: 300 }, { x: 200 }, { x: 300 }];
+  check("firstEntry finds the first square that is inside after one that isn't", firstEntry(path, spot => spot.x >= 300) === 3);
+  check("firstEntry: starting inside and staying inside is no entry", firstEntry([{ x: 300 }, { x: 400 }], spot => spot.x >= 300) === -1);
+  check("firstEntry: leaving and coming back counts", firstEntry([{ x: 300 }, { x: 200 }, { x: 300 }], spot => spot.x >= 300) === 2);
+  check("movePath puts the start first", movePath({ origin: { x: 1 }, passed: { waypoints: [{ x: 2 }] } }).map(s => s.x).join() === "1,2");
+
+  // A gridless scene of 100 px squares, 5 ft each
+  const mscene = { id: "mv", documentName: "Scene", grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [], regions: [] };
+  const place = (id, actor, x, y, disposition = -1) => {
+    const t = flagged({ uuid: `Scene.mv.Token.${id}`, id, documentName: "Token", name: actor.name, actor, parent: mscene, x, y, width: 1, height: 1, disposition, hidden: false, flags: {} });
+    t._source = { x, y, width: 1, height: 1, _movementHistory: [] };
+    t.testInsideRegion = (region, spot) => region.contains(spot);
+    mscene.tokens.push(t);
+    docs.set(t.uuid, t);
+    return t;
+  };
+  check("gapAt measures from a square on the path, not where the token stands", (() => {
+    const a = place("ga", makeActor("mv-ga", "A"), 0, 0);
+    const b = place("gb", makeActor("mv-gb", "B"), 500, 0);
+    const near = gapAt(a, { x: 400, y: 0 }, b) === 0 && withinFeetAt(a, { x: 300, y: 0 }, b, 5);
+    mscene.tokens.length = 0;
+    return near && !withinFeetAt(a, { x: 0, y: 0 }, b, 15);
+  })());
+
+  const druid = makeActor("mv-druid", "Druid");
+  const goblin = makeActor("mv-gob", "Goblin");
+  druid.testUserPermission = user => user.isGM || user.id === "p1";
+  const druidToken = place("druid", druid, 2000, 2000, 1);
+  const gobToken = place("gob", goblin, 0, 0, -1);
+  const moonUses = [];
+  const moonSave = { id: "mvms", type: "save", save: { ability: new Set(["con"]), dc: { value: 13 } },
+    async use(usage, dialog, message) { moonUses.push({ usage, message }); return { message: makeMessage({ id: `mvcard${moonUses.length}`, type: "usage" }) }; } };
+  const moon = spell(druid, "moonbeam", [moonSave], 2);
+  Object.assign(moon, { name: "Moonbeam" });
+  concentrate(druid, moon);
+  // The beam covers x 300 to 399
+  mscene.regions.push({ flags: { dnd5e: { item: moon.uuid } }, tokens: new Set(), contains: spot => spot.x >= 300 && spot.x < 400 });
+
+  const fighters = new Map([["mvG", { id: "mvG", token: gobToken, actor: goblin }], ["mvD", { id: "mvD", token: druidToken, actor: druid }]]);
+  fighters.find = fn => [...fighters.values()].find(fn);
+  const fight = { id: "mv-cb", started: true, round: 2, turn: 0, combatants: fighters, combatant: fighters.get("mvG"), turns: [...fighters.values()] };
+  // Foundry's token.combatant reads only the combat this browser views, so it is left empty here
+  for (const each of fighters.values()) Object.assign(each, { tokenId: each.token.id, sceneId: "mv", isDefeated: false, combatant: null });
+  const otherFight = { id: "mv-other", started: true, round: 1, turn: 0, combatants: Object.assign(new Map(), { find: () => undefined }) };
+  game.combats.push(otherFight, fight);
+
+  let moveCount = 0;
+  const move = (token, xs, { method = "dragging", recorded = true, before = token._source._movementHistory.length } = {}) => {
+    const origin = { x: token._source.x, y: token._source.y, width: 1, height: 1 };
+    const waypoints = xs.map(x => ({ x, y: origin.y, width: 1, height: 1, action: "walk" }));
+    const id = `mvm${++moveCount}`;
+    token._source.x = xs.at(-1);
+    token._source._movementHistory = [...token._source._movementHistory.slice(0, before), origin, ...waypoints].map(w => ({ ...w, movementId: id }));
+    Hooks.callAll("moveToken", token, { id, method, recorded, origin, passed: { waypoints }, history: { recorded: { waypoints: Array(before).fill({}) } } });
+  };
+  const undo = (token, length) => {
+    token._source._movementHistory = token._source._movementHistory.slice(0, length);
+    const origin = { x: token._source.x, y: 0 };
+    token._source.x = token._source._movementHistory.at(-1)?.x ?? 0;
+    Hooks.callAll("moveToken", token, { id: `mvu${++moveCount}`, method: "undo", recorded: false, origin, passed: { waypoints: [{ x: token._source.x, y: 0, action: "displace" }] } });
+  };
+  const settle = async () => { await tick(); messages.contents = [...messages.values()]; Hooks.callAll("createChatMessage", {}); };
+  const entryNotes = () => [...messages.values()].filter(m => m.flags?.[MODULE_ID]?.turnPrompt?.timing === "enter" && m.flags[MODULE_ID].turnPrompt.combat === "mv-cb");
+
+  move(gobToken, [100, 200, 300]);
+  await settle();
+  const first = entryNotes()[0];
+  const firstData = first?.flags[MODULE_ID].turnPrompt;
+  check("walking into Moonbeam whispers a prompt to the GM and the caster's player",
+    entryNotes().length === 1 && first.whisper.includes("gm") && first.whisper.includes("p1") && firstData.key === "moonbeam"
+    && first.content.includes("Goblin moved into Druid's Moonbeam.") && firstData.targets[0] === gobToken.uuid && firstData.combatantId === "mvG", first?.content);
+  check("the prompt remembers the move, for an undo",
+    first?.flags[MODULE_ID].moved?.token === gobToken.uuid && first.flags[MODULE_ID].moved.before === 0 && first.flags[MODULE_ID].moved.flag === "turnPrompt");
+
+  move(gobToken, [200, 300]);
+  await settle();
+  check("entering again on the same turn prompts nothing new", entryNotes().length === 1);
+
+  undo(gobToken, 4);
+  await settle();
+  check("undoing a later move leaves the earlier prompt", !first.flags[MODULE_ID].moved.takenBack && !firstData.done);
+
+  undo(gobToken, 0);
+  await settle();
+  check("undoing the move that entered takes its prompt back",
+    first.flags[MODULE_ID].moved.takenBack === true && first.flags[MODULE_ID].turnPrompt.done === true
+    && first.content.includes("<s>") && first.content.includes("Taken back: Goblin's move was undone."), first.content);
+  check("a taken-back prompt can't be pressed", (await ask("turnPrompt", { messageId: first.id })) === false && moonUses.length === 0);
+
+  move(gobToken, [100, 200, 300]);
+  await settle();
+  const second = entryNotes().find(m => m !== first);
+  check("walking in again after the undo prompts again", entryNotes().length === 2 && !!second);
+  // Dragged back out by hand: it really moved, so the prompt stays
+  move(gobToken, [200]);
+  await settle();
+  check("dragging back out by hand keeps the prompt", !second.flags[MODULE_ID].moved.takenBack);
+
+  // Pressing it: the existing turnPrompt handler runs it
+  check("the entry prompt's press posts the save card for the creature",
+    (await ask("turnPrompt", { messageId: second.id })) === true && moonUses[0]?.message.data.system.targets[0]?.token === gobToken.uuid);
+  undo(gobToken, 0);
+  await settle();
+  check("undoing after the press only notes it", second.flags[MODULE_ID].moved.takenBack === true && second.content.includes("was undone after this prompt was run"));
+
+  const forged = makeMessage({ id: "mv-forged", author: player, whisper: ["gm", "p1"], flags: { [MODULE_ID]: { turnPrompt: { ...firstData, done: false } } } });
+  check("an entry prompt a player wrote is refused", (await ask("turnPrompt", { messageId: forged.id })) === false && moonUses.length === 1);
+  const offNote = makeMessage({ id: "mv-off", author: gm, whisper: ["gm", "p1"], flags: { [MODULE_ID]: { turnPrompt: { ...firstData, done: false } } } });
+  await game.settings.set(MODULE_ID, "turnPromptsOnEnter", false);
+  check("an entry prompt is refused while Entering an Area is off", (await ask("turnPrompt", { messageId: offNote.id })) === false && moonUses.length === 1);
+
+  // Off, not recorded, legacy rules, a player's browser: nothing
+  const count = () => entryNotes().length;
+  let had = count();
+  gobToken._source.x = 0;
+  move(gobToken, [300]);
+  await settle();
+  check("with the setting off, entering prompts nothing", count() === had);
+  await game.settings.set(MODULE_ID, "turnPromptsOnEnter", true);
+  fight.round = 3;
+  gobToken._source.x = 0;
+  move(gobToken, [300], { recorded: false });
+  await settle();
+  check("a move Foundry didn't record (no started combat) prompts nothing", count() === had);
+  fight.started = false;
+  gobToken._source.x = 0;
+  move(gobToken, [300]);
+  await settle();
+  fight.started = true;
+  check("a combat that hasn't started prompts nothing", count() === had);
+  fighters.get("mvG").sceneId = "elsewhere";
+  gobToken._source.x = 0;
+  move(gobToken, [300]);
+  await settle();
+  fighters.get("mvG").sceneId = "mv";
+  check("a combatant on another scene with the same token id doesn't count", count() === had);
+  gm.isSelf = false;
+  gobToken._source.x = 0;
+  move(gobToken, [300]);
+  await settle();
+  gm.isSelf = true;
+  check("only the active GM's browser posts", count() === had);
+  store.set("dnd5e.rulesVersion", "legacy");
+  Hooks.callAll("updateSetting", { key: "dnd5e.rulesVersion" });
+  gobToken._source.x = 0;
+  move(gobToken, [300]);
+  await settle();
+  store.delete("dnd5e.rulesVersion");
+  Hooks.callAll("updateSetting", { key: "dnd5e.rulesVersion" });
+  check("2014 rules: entering prompts nothing", count() === had);
+
+  // A new turn: entering counts again, and the creature's own turn end then skips Moonbeam
+  fight.round = 4;
+  gobToken._source.x = 0;
+  move(gobToken, [300]);
+  await settle();
+  check("a new turn's entry prompts again", count() === had + 1);
+  had = count();
+  const before = created.length;
+  fight.turn = 1;
+  fight.combatant = fighters.get("mvD");
+  Hooks.callAll("combatTurnChange", fight, { round: 4, turn: 0, combatantId: "mvG" }, { round: 4, turn: 1, combatantId: "mvD" });
+  await settle();
+  const ends = created.slice(before).map(d => d.flags?.[MODULE_ID]?.turnPrompt).filter(p => p?.key === "moonbeam" && p.timing === "turnEnd");
+  check("Moonbeam's save is once per turn: no turn-end prompt after entering on that turn", ends.length === 0, JSON.stringify(ends));
+  fight.turn = 0;
+  fight.combatant = fighters.get("mvG");
+
+  // Concentration gone: the leftover region prompts nothing
+  const held = druid.concentration;
+  druid.concentration = { effects: new Set() };
+  fight.round = 5;
+  gobToken._source.x = 0;
+  move(gobToken, [300]);
+  await settle();
+  druid.concentration = held;
+  check("a region whose caster stopped concentrating prompts nothing", count() === had);
+
+  // Spirit Guardians: walking into the 15 ft, and the caster walking up to creatures
+  const cleric = makeActor("mv-cleric", "Cleric");
+  const clericToken = place("cleric", cleric, 1000, 0, 1);
+  fighters.set("mvC", { id: "mvC", token: clericToken, actor: cleric, tokenId: "cleric", sceneId: "mv", isDefeated: false });
+  const guardians = spell(cleric, "spirit-guardians", [{ id: "mvsg", type: "save" }], 3);
+  Object.assign(guardians, { name: "Spirit Guardians" });
+  concentrate(cleric, guardians);
+  const guardNotes = () => [...messages.values()].filter(m => m.flags?.[MODULE_ID]?.turnPrompt?.key === "spiritGuardians" && m.flags[MODULE_ID].turnPrompt.timing === "enter");
+  fight.round = 6;
+  gobToken._source.x = 400;
+  move(gobToken, [500, 600, 700]);
+  await settle();
+  check("walking into Spirit Guardians' 15 ft prompts", guardNotes().length === 1 && guardNotes()[0].content.includes("Goblin moved into Cleric's Spirit Guardians."), guardNotes()[0]?.content);
+  const ally = place("ally", makeActor("mv-ally", "Ally"), 1800, 0, 1);
+  const orc = place("orc", makeActor("mv-orc", "Orc"), 1800, 100, -1);
+  fight.round = 7;
+  move(clericToken, [1200, 1400, 1600]);
+  await settle();
+  const reached = guardNotes().filter(m => m.content.includes("moved Spirit Guardians onto"));
+  check("the caster walking up to a creature prompts for it, not for the caster's side",
+    reached.length === 1 && reached[0].content.includes("Cleric moved Spirit Guardians onto Orc.") && reached[0].flags[MODULE_ID].turnPrompt.targets[0] === orc.uuid
+    && !guardNotes().some(m => m.flags[MODULE_ID].turnPrompt.targets.includes(ally.uuid)), reached.map(m => m.content).join(" | "));
+
+  // Wall of Fire: entry means the wall, not the 10 ft band
+  const mage = makeActor("mv-mage", "Mage");
+  place("mage", mage, 3000, 3000, 1);
+  const wall = spell(mage, "wall-of-fire", [{ id: "mvwf", type: "damage" }], 4);
+  concentrate(mage, wall);
+  mscene.regions.push({ flags: { dnd5e: { item: wall.uuid } }, tokens: new Set(), contains: spot => spot.y >= 900 && spot.y < 1000 });
+  const wallNotes = () => [...messages.values()].filter(m => m.flags?.[MODULE_ID]?.turnPrompt?.key === "wallOfFire");
+  fight.round = 8;
+  Object.assign(gobToken._source, { x: 0, y: 700 });
+  const walk = (token, spots) => {
+    const origin = { x: token._source.x, y: token._source.y, width: 1, height: 1 };
+    const waypoints = spots.map(([x, y]) => ({ x, y, width: 1, height: 1, action: "walk" }));
+    Object.assign(token._source, { x: spots.at(-1)[0], y: spots.at(-1)[1] });
+    Hooks.callAll("moveToken", token, { id: `mvm${++moveCount}`, method: "dragging", recorded: true, origin, passed: { waypoints }, history: { recorded: { waypoints: [] } } });
+  };
+  walk(gobToken, [[0, 800]]);
+  await settle();
+  check("Wall of Fire: coming within 10 ft prompts nothing", wallNotes().length === 0);
+  walk(gobToken, [[0, 900]]);
+  await settle();
+  check("Wall of Fire: stepping into the wall prompts", wallNotes().length === 1);
+
+  // A push (displace) into an area still counts: a creature pushed in has entered it
+  fight.round = 9;
+  Object.assign(gobToken._source, { x: 0, y: 0 });
+  const pushed = { id: `mvm${++moveCount}`, method: "api", recorded: true, origin: { x: 0, y: 0 }, passed: { waypoints: [{ x: 300, y: 0, action: "displace" }] }, history: { recorded: { waypoints: [] } } };
+  gobToken._source.x = 300;
+  had = count();
+  Hooks.callAll("moveToken", gobToken, pushed);
+  await settle();
+  check("a creature pushed into Moonbeam gets the prompt", count() === had + 1);
+
+  check("moveStamp keys on the combatant whose turn it is", moveStamp(gobToken, pushed, fight).combatantId === "mvG");
+  const gridded = { getOccupiedGridSpaceOffsets: data => [data] , _source: { x: 5, y: 6, elevation: 30, width: 1, height: 1, depth: 1, level: "L1" }, parent: null };
+  const seen = [];
+  gridded.parent = { grid: { isGridless: false, getCenterPoint: o => o, measurePath: () => ({ distance: 0 }) } };
+  gridded.getOccupiedGridSpaceOffsets = data => { seen.push(data); return [data]; };
+  const other = { parent: gridded.parent, _source: { x: 0, y: 0 }, getOccupiedGridSpaceOffsets: data => [data] };
+  gapAt(gridded, { x: 100, y: 200 }, other);
+  check("gapAt keeps the saved elevation, depth and level when the spot leaves them out",
+    seen[0]?.x === 100 && seen[0].y === 200 && seen[0].elevation === 30 && seen[0].depth === 1 && seen[0].level === "L1", JSON.stringify(seen[0]));
+  game.combats.splice(game.combats.indexOf(otherFight), 1);
+  game.combats.splice(game.combats.indexOf(fight), 1);
+  check("lang: the movement texts exist", ["TurnPrompts.Text.Entered", "TurnPrompts.Text.Reached", "Movement.Undone", "Movement.UndoneAfter", "Settings.TurnPromptsOnEnter.Name",
+    "Settings.TurnPrompts.Web", "Settings.TurnPrompts.SleetStorm", "Settings.TurnPrompts.StormOfRadiance"].every(key => getProperty(lang, `CROWLEYS_QOL.${key}`)));
 }
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));

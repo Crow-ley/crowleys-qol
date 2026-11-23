@@ -51,6 +51,7 @@ import { initSpared } from "./roll-mods/spared.js";
 import { initDamageDice } from "./roll-mods/damage-dice.js";
 import { piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical, initDamageFeats } from "./roll-mods/modifiers/damage-type-feats.js";
 import { initTurnPrompts } from "./roll-mods/turn-prompts.js";
+import { initMovement } from "./roll-mods/movement.js";
 import { initQuietUse } from "./roll-mods/card-rolls.js";
 import { initSelfEmanations } from "./roll-mods/self-emanations.js";
 import { initConcentrationRegions } from "./roll-mods/concentration-regions.js";
@@ -111,6 +112,7 @@ Hooks.once("init", () => {
   initMetamagic();
   initSpared();
   initTurnPrompts();
+  initMovement();
   initQuietUse();
   initSelfEmanations();
   initAreaTargets();

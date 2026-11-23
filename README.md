@@ -237,11 +237,14 @@ In combat, when a creature's turn starts or ends in a spell's effect, the GM and
 - Flaming Sphere: ends its turn within 5 feet of the sphere.
 - Call Lightning: at the start of the caster's turn, a button posts another bolt's save card. Target the creatures near the point first.
 - Aura of Vitality: at the start of the caster's turn, a button rolls the healing to apply to one creature in the aura.
+- Web and Sleet Storm: starts its turn in the area. Jallarzi's Storm of Radiance: ends its turn there.
 - Heroic Warrior (2024 rules): Heroic Inspiration at the start of the turn, with no button.
 
 Area spells count while the caster concentrates. With the 2014 rules, Spirit Guardians, Moonbeam and Cloudkill prompt at the start of the turn. Prompts about a hidden creature go to the GM only. Needs a GM. A success on Searing, Blinding or Wrathful Smite's save ends that spell on the creature (*Turn Prompts: End the Spell on a Success*).
 
-Settings: *Turn Prompts*, *Turn Prompts: Roll Saves Automatically* (off by default, the GM's Foundry also rolls the save and the damage).
+**Entering an area (2024 rules).** In a started combat, a creature that moves into Spirit Guardians, Moonbeam, Cloudkill, Wall of Fire (the wall itself), Cloud of Daggers, Evard's Black Tentacles, Wall of Thorns, Insect Plague, Web, Sleet Storm or Storm of Radiance gets the same prompt as it moves, once per turn. A creature that entered on its turn isn't asked again when that turn ends. A creature pushed or teleported in counts. A Spirit Guardians caster who walks up to creatures gets a prompt for each of them. Undo the move with Ctrl+Z and the prompt is crossed out; drag the token back by hand and it stays, since the creature really moved. Only tokens in the combat tracker count.
+
+Settings: *Turn Prompts*, *Turn Prompts: Entering an Area*, *Turn Prompts: Roll Saves Automatically* (off by default, the GM's Foundry also rolls the save and the damage).
 
 ### Self emanations
 

@@ -408,7 +408,14 @@
         "BlindingSmite": "Blinding Smite",
         "WrathfulSmite": "Wrathful Smite",
         "EnsnaringStrike": "Ensnaring Strike",
+        "Web": "Web",
+        "SleetStorm": "Sleet Storm",
+        "StormOfRadiance": "Jallarzi's Storm of Radiance",
         "HeroicWarrior": "Heroic Warrior (2024)"
+      },
+      "TurnPromptsOnEnter": {
+        "Name": "Turn Prompts: Entering an Area",
+        "Hint": "2024 rules. In a started combat, a creature that moves into a ticked spell's area gets the prompt then too, once per turn. A Spirit Guardians caster walking up to creatures counts. Undoing the move (Ctrl+Z) takes the prompt back."
       },
       "TurnPromptsAutoSaves": {
         "Name": "Turn Prompts: Roll Saves Automatically",
@@ -1349,7 +1356,9 @@
         "Frightened": "{target} ends its turn Frightened by {caster}'s {spell}. It makes the Wisdom save to end it.",
         "FrightenedGroup": "{targets} end their turn Frightened by {caster}'s {spell}. Each makes the Wisdom save to end it.",
         "Ensnared": "{target} starts its turn Restrained by {caster}'s {spell} and takes the piercing damage.",
-        "EnsnaredGroup": "{targets} start their turn Restrained by {caster}'s {spell}. Each takes the piercing damage."
+        "EnsnaredGroup": "{targets} start their turn Restrained by {caster}'s {spell}. Each takes the piercing damage.",
+        "Entered": "{target} moved into {caster}'s {spell}.",
+        "Reached": "{caster} moved {spell} onto {target}."
       },
       "Button": {
         "Save": "Post the save",
@@ -1361,6 +1370,10 @@
       "Done": "Run by {user}.",
       "Ended": "Ended: the caster no longer concentrates on the spell.",
       "Refused": "That prompt was already used, its setting is off, the spell has ended, or you can't run it."
+    },
+    "Movement": {
+      "Undone": "Taken back: {target}'s move was undone.",
+      "UndoneAfter": "{target}'s move was undone after this prompt was run."
     },
     "InstantAreas": {
       "Use": "Remove the area {name} placed",
