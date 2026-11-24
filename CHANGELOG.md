@@ -1,5 +1,7 @@
 # Changelog
 
+I make and test this module alone. I test it a lot, but one person misses things, so please send bug reports on [Discord](https://discord.gg/HXHdzXR6mC).
+
 ## 1.2.0 (2026-11-23)
 
 New features:
