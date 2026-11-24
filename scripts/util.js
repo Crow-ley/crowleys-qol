@@ -110,7 +110,7 @@ export function guard(label, fn) {
       report(err);
     }
   };
-  // Named so profilers and tools/lag-probe.js show which handler ran
+  // Named so a profiler shows which handler ran
   Object.defineProperty(handler, "name", { value: `${MODULE_ID}: ${label}` });
   return handler;
 }
