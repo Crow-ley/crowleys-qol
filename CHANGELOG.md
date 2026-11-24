@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0 (not released yet)
+## 1.2.0 (2026-11-23)
 
 New features:
 
@@ -15,7 +15,7 @@ Fixes:
 - Pushes no longer count as the creature's own movement.
 - A condition added with Apply anyway can be turned off from the token HUD again.
 
-## 1.1.5 (not released yet)
+## 1.1.5 (shipped in 1.2.0)
 
 New features:
 
@@ -25,7 +25,7 @@ New features:
 - Elemental Smite (Heroes of Faerûn) is in the Smite picker.
 - Turn prompts for Blinding Smite, Wrathful Smite and Ensnaring Strike. A successful save against Searing, Blinding or Wrathful Smite ends it on that creature.
 
-## 1.1.4 (not released yet)
+## 1.1.4 (shipped in 1.2.0)
 
 New features:
 
@@ -34,7 +34,7 @@ New features:
 - Mindless Rage: immunity to Charmed and Frightened while raging, and both end when the Rage starts. New ones are refused with an Apply anyway button.
 - Arcane Recovery and Natural Recovery open a slot picker. Closing it gives the use back.
 
-## 1.1.3 (not released yet)
+## 1.1.3 (shipped in 1.2.0)
 
 New features:
 
@@ -43,7 +43,7 @@ New features:
 - Aura of Alacrity: an ally that enters the aura or starts its turn there gets +10 ft Speed until the end of its next turn.
 - Aura of Elemental Shielding (Heroes of Faerûn): allies in the aura resist the damage type the paladin picks after each rest.
 
-## 1.1.2 (not released yet)
+## 1.1.2 (shipped in 1.2.0)
 
 New features:
 
@@ -53,7 +53,7 @@ New features:
 - Empowered Evocation adds your Intelligence modifier to one damage roll of a Wizard Evocation spell.
 - Spellfire Flare (Heroes of Faerûn) gets a next blast button, like Scorching Ray.
 
-## 1.1.1 (not released yet)
+## 1.1.1 (shipped in 1.2.0)
 
 New features:
 
