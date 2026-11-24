@@ -4,64 +4,64 @@
 
 New features:
 
-- Area spells also prompt when a creature moves into them: Spirit Guardians, Moonbeam, Cloudkill, Wall of Fire, Cloud of Daggers, Evard's Black Tentacles, Wall of Thorns and Insect Plague. Once per turn, as the spells say, so a creature that entered on its turn doesn't save again when that turn ends.
-- A Spirit Guardians caster who walks up to creatures gets a prompt for each of them.
-- Undoing the move with Ctrl+Z takes its prompt back. A creature dragged back by hand has really moved, so its prompt stays.
-- New turn prompts for Web, Sleet Storm and Jallarzi's Storm of Radiance.
+- Area spells prompt when a creature moves into them, once per turn: Spirit Guardians, Moonbeam, Cloudkill, Wall of Fire, Cloud of Daggers, Evard's Black Tentacles, Wall of Thorns and Insect Plague.
+- A Spirit Guardians caster who walks up to creatures gets a prompt for each one.
+- Ctrl+Z on the move takes its prompt back.
+- Turn prompts for Web, Sleet Storm and Jallarzi's Storm of Radiance.
 - Setting *Turn Prompts: Entering an Area* (on).
 
 Fixes:
 
-- Pushes (Push, Forceful Blow, Repelling Blast, Crusher, Open Hand Technique, Thunderous Smite) are recorded as forced movement in the creature's movement history.
-- An effect given its condition with Apply anyway can be turned off from the token HUD again.
+- Pushes no longer count as the creature's own movement.
+- A condition added with Apply anyway can be turned off from the token HUD again.
 
 ## 1.1.5 (not released yet)
 
 New features:
 
-- The Divine Smite button is now a Smite button. Its picker also lists Searing, Thunderous, Wrathful, Shining, Blinding, Staggering and Banishing Smite. The spell's dice go into the hit and the slot is spent, then its effect is placed or its save card posted.
-- Banishing Smite only banishes at 50 Hit Points or fewer, and the GM gets a note to change that either way.
-- A new button for the ranger's Ensnaring Strike and Hail of Thorns.
-- Elemental Smite from Heroes of Faerûn joins the Smite picker after Divine Smite.
-- Turn prompts for Blinding Smite, Wrathful Smite and Ensnaring Strike. A success on Searing, Blinding or Wrathful Smite's save ends the spell on that creature.
+- The Divine Smite button is now a Smite button that also lists Searing, Thunderous, Wrathful, Shining, Blinding, Staggering and Banishing Smite. It adds the spell's dice to the hit and applies the effect or posts the save.
+- Banishing Smite only banishes at 50 Hit Points or fewer. The GM can override it.
+- Rangers get a button for Ensnaring Strike and Hail of Thorns.
+- Elemental Smite (Heroes of Faerûn) is in the Smite picker.
+- Turn prompts for Blinding Smite, Wrathful Smite and Ensnaring Strike. A successful save against Searing, Blinding or Wrathful Smite ends it on that creature.
 
 ## 1.1.4 (not released yet)
 
 New features:
 
-- Lay on Hands: Remove Poison also takes the Poisoned condition off the creature you target, or off you when you target no one.
-- Vitality of the Tree: the temporary hit points a creature got from Life-Giving Force vanish when the barbarian's Rage ends.
-- Mindless Rage: a raging Berserker is immune to Charmed and Frightened, and both conditions end when the Rage starts. A new one is refused with an Apply anyway button.
-- Arcane Recovery and Natural Recovery open a slot picker. Choose the expended slots to restore, up to half your class level in combined levels and none of level 6 or higher. Closing the picker gives the use back.
+- Lay on Hands: Remove Poison also removes Poisoned from the target, or from you with no target.
+- Vitality of the Tree: Life-Giving Force's temporary hit points end when the Rage ends.
+- Mindless Rage: immunity to Charmed and Frightened while raging, and both end when the Rage starts. New ones are refused with an Apply anyway button.
+- Arcane Recovery and Natural Recovery open a slot picker. Closing it gives the use back.
 
 ## 1.1.3 (not released yet)
 
 New features:
 
-- Aura of Devotion gives the paladin and allies in the aura Immunity to Charmed. A new Charmed effect on them is refused with a chat line and an Apply anyway button, and saves against Charmed show a chip.
-- Aura of Warding gives allies in the aura Resistance to Necrotic, Psychic and Radiant damage.
-- Aura of Alacrity gives an ally +10 ft Speed when it enters the aura or starts its turn there, until the end of its next turn.
-- Aura of Elemental Shielding from Heroes of Faerûn gives allies in the aura the resistance the paladin picked. The type is asked when the feature is added and after a rest, and can be changed on the feature's Details tab.
+- Aura of Devotion: the paladin and allies in the aura are immune to Charmed. New Charmed effects are refused with an Apply anyway button.
+- Aura of Warding: allies in the aura resist Necrotic, Psychic and Radiant damage.
+- Aura of Alacrity: an ally that enters the aura or starts its turn there gets +10 ft Speed until the end of its next turn.
+- Aura of Elemental Shielding (Heroes of Faerûn): allies in the aura resist the damage type the paladin picks after each rest.
 
 ## 1.1.2 (not released yet)
 
 New features:
 
-- Two-Weapon Fighting adds your ability modifier to the damage of an off-hand attack.
-- Crossbow Expert adds it to an off-hand attack with a Light crossbow.
-- Assassin Surprising Strikes adds your Rogue level to a Sneak Attack in round 1 of a combat.
+- Two-Weapon Fighting adds your ability modifier to off-hand damage.
+- Crossbow Expert does the same for an off-hand Light crossbow.
+- Surprising Strikes (Assassin) adds your Rogue level to Sneak Attack in round 1.
 - Empowered Evocation adds your Intelligence modifier to one damage roll of a Wizard Evocation spell.
-- Spellfire Flare from Heroes of Faerûn gets the next blast button, like Scorching Ray.
+- Spellfire Flare (Heroes of Faerûn) gets a next blast button, like Scorching Ray.
 
 ## 1.1.1 (not released yet)
 
 New features:
 
 - Advantage and Disadvantage chips for Vow of Enmity, Feinting Attack, Assassinate, Grappler, Clairvoyant Combatant, Psychic Defenses, Multiattack Defense and Eldritch Strike.
-- Using Vow of Enmity, Feinting Attack or Multiattack Defense with a creature targeted puts its effect on that creature.
-- Multiattack Defense marks a creature that hits the ranger. The ranger is asked which Defensive Tactics option they took.
-- Eldritch Strike marks the creature on a weapon hit, or gives a button when the GM hides hit and miss.
-- After a feint, the Maneuver icon adds Feinting Attack's die to the hit with nothing more spent.
+- Vow of Enmity, Feinting Attack and Multiattack Defense put their effect on the targeted creature.
+- Multiattack Defense also marks a creature that hits the ranger. You're asked which Defensive Tactics option you took.
+- Eldritch Strike marks the creature on a weapon hit, or adds a button when hit and miss are hidden.
+- After a feint, the Maneuver icon adds Feinting Attack's die to the hit for free.
 
 ## 1.1.0
 
