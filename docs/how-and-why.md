@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 1.2.1 | Speed pass (How and Why 7zzn). `util.js`: `guard()` names its handler `crowleys-qol: <label>`, so a profiler shows which of our hooks ran. `tools/lag-probe.js`: reads hook names with `Object.getOwnPropertyNames()` and sorts a copy of `frame.scripts`. No feature changed. 1 smoke check, 995 of 995. `module.json` stays 1.2.0. | Measured in the owner's dfv world on 2026-11-24 (GM, RSR on, about 60 modules). The module is not the slow part: our card drawing costs about 0.3 to 0.5 ms a card and every hook under 2 ms. The probe had two bugs that hid all hook times and every slow frame with script details. |
 | 1.2.0 | Text pass on the 1.1.1 to 1.2.0 wording (2026-11-23). Trimmed `CHANGELOG.md`, `lang/en.json` and the README; shortened the comments in `scripts/`; rewrote the 1.1.1 to 1.2.0 parts of the roadmap, the test passes, `docs/other-books-audit.md`, this file (change log rows and sections 7zzd to 7zzm) and `CLAUDE.md`. "Chips" is now "tags" in all wording. Code names keep it (`cardChips()`, `crowleys-qol-chip`, `advantageCardChips`, `chipRulesAdded`, `CHIP_MARK_RULES`), since a setting key or flag can't be renamed without breaking saved worlds. No code behaviour changed. 994 of 994 smoke checks. | The owner wanted every word added in 1.1.1 to 1.2.0 plain and short, player-facing and internal alike, before the 1.2.0 release. |
 | 1.2.0 | Foundry run fixes F1 to F8 (How and Why 7zzm). `aura-marker.js`: `shieldTypes()` reads the item flag `elementalShielding`, asked through `registerFeatureOption()` (F1); `statusId()` gives an Apply anyway effect the condition's fixed id (F8). `damage-dice.js`: `empoweredAlready()` reads the rolls of the cast's damage messages (F2). `rage-upkeep.js`: `recentLifeGiving()` matches a direct temporary hit point update to a Life-Giving Force roll (F3). `turn-prompts.js`: `fromEffect()` skips Concentrating effects (F4). `smite-spells.js`: `onActorUpdate()` on `updateActor` and the shared `checkBanish()` and `waitsFor()` (F5); Banishing Smite has `endsOnSave` (F6). `weapon-masteries.js`: `displace()` moves through `TokenDocument#move()` with action `fall`, since `displace` teleports and made pushes jump (F7). Keys `AuraMarker.Shielding.*`, `AuraMarker.ShieldingDescription` reworded; README, CHANGELOG and the setting hint for Shielding. 16 smoke checks. | The owner's Foundry run of 1.1.1 to 1.2.0 (2026-11-23) found these. The owner chose the dropdown for F1. |
 | 1.2.0 | Test pass R9: Banishing Smite's 50 HP check after the hit's damage (How and Why 7zzl). `smite-spells.js`: `applyOutcome()` banishes at once at 50 HP or fewer, else records outcome `waiting` and posts the note `Banish.Waiting`; new `onDamageApplied()` on `dnd5e.applyDamage` (active GM) checks again when damage whose `originatingMessage` is that hit lands on that creature, banishing (`Banish.BanishedAfter`) or ending the concentration (`Banish.TooHealthy`); `noteFor()` finds the GM note to update; `retract()` takes back a `waiting` outcome. Keys `Smite.Outcome.waiting`, `Smite.Banish.Waiting`, `Smite.Banish.BanishedAfter`, `TooHealthy` texts reworded. 4 smoke checks. | The rule says "if that attack reduces the target to 50 Hit Points or fewer", and the save usually lands before anyone applies the damage card. The owner agreed to this design (2026-11-22). |
@@ -83,6 +84,26 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a tag in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zzn. Speed pass (1.2.1)
+
+**What was measured.** On 2026-11-24 the probe ran in the owner's dfv world as the GM, with RSR's quick rolls and about 60 modules on. It covered 31 greatsword uses with attack and damage (66 chat cards) and six token moves.
+
+| What | Time |
+|---|---|
+| Our `dnd5e.renderChatMessage` hook (`onRenderChatMessage`) | 0.13 ms a card on average, 1.7 ms at most |
+| The RSR `MutationObserver` drawing a row (cloned RSR cards put back in the page) | 0.3 to 0.5 ms a card; 0.03 ms when the card has no RSR section |
+| Every other hook of ours, token moves included | under 1 ms each |
+| One new card in core (`ui.chat.postOne`, socket message to drawn card) | about 70 ms, 45 of it forced layout |
+| Core's chat scroll handler (`#onScrollLog`) after each card | 15 to 30 ms, mostly layout |
+
+So the time goes to Foundry drawing and laying out the chat log, which grows with the number of cards on screen and the page's size (about 11,000 elements). Nothing in the module was worth changing for speed.
+
+**The probe's bugs.** v14's `Hooks.on()` adds each hook name with `Object.defineProperty()` and no `enumerable`, so `Object.entries(Hooks.events)` returned nothing and no hook was ever timed. The Long Animation Frame API hands back `frame.scripts` frozen, so sorting it in place threw and the frame was lost. Only frames without script details reached the report. Both are fixed.
+
+**Named handlers.** `guard()` returned an anonymous arrow, so a profiler or the probe listed every wrapped hook of ours as `(...args) => { try {`. It now sets the function's `name` to `crowleys-qol: <label>`. Nothing reads the name, so behaviour is unchanged.
+
+**Reading a report.** Run `tools/lag-probe.js` in the F12 console, play until it lags, then call `lagReport()`. Hooks named `crowleys-qol: …` (or `onRenderChatMessage`) are ours. Slow frames whose scripts come from `foundry.mjs`, `socket.io.min.js` or another module's file belong to that code.
 
 ## 7zzm. 1.2.0 Foundry run fixes (1.2.0)
 

@@ -491,6 +491,9 @@ await game.settings.set(MODULE_ID, "cunningStrikeEnabled", false);
 /* ---------- 5. escaping ---------- */
 const { escape } = await load("scripts/util.js");
 check("escape() neutralises markup in names", escape('<img src=x onerror="1">') === "&lt;img src=x onerror=&quot;1&quot;&gt;");
+const { guard } = await load("scripts/util.js");
+const named = guard("test handler", x => x + 1);
+check("guard() names its handler for profilers and still returns", named.name === `${MODULE_ID}: test handler` && named(1) === 2);
 
 // pickOption(): Divine Smite style rows; the confirm button reads the ticked row, Cancel gives null
 const { pickOption } = await load("scripts/util.js");

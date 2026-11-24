@@ -102,7 +102,7 @@ export async function dropStatuses(actor, statuses) {
 /** Wrap a hook handler so an error is logged and never stops the roll that called the hook. */
 export function guard(label, fn) {
   const report = err => console.error(`${MODULE_ID} | ${label} failed`, err);
-  return (...args) => {
+  const handler = (...args) => {
     try {
       const result = fn(...args);
       return result instanceof Promise ? result.catch(report) : result;
@@ -110,6 +110,9 @@ export function guard(label, fn) {
       report(err);
     }
   };
+  // Named so profilers and tools/lag-probe.js show which handler ran
+  Object.defineProperty(handler, "name", { value: `${MODULE_ID}: ${label}` });
+  return handler;
 }
 
 /** One capture listener on the page for clicks on `selector`. It still works when dnd5e copies a card's HTML. */
