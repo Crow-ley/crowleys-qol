@@ -31,7 +31,8 @@ export const SPELLS = {
   "shining-smite": { family: "smite", hit: "melee", follow: "place" },
   "blinding-smite": { family: "smite", hit: "melee", follow: "place" },
   "staggering-smite": { family: "smite", hit: "melee", follow: "save", outcome: "stunned" },
-  "banishing-smite": { family: "smite", hit: "melee", follow: "save", outcome: "banish" },
+  // Nothing to hold after a success, so the concentration ends as Ensnaring's does
+  "banishing-smite": { family: "smite", hit: "melee", follow: "save", outcome: "banish", endsOnSave: true },
   "ensnaring-strike": { family: "strike", hit: "weapon", follow: "save", outcome: "effect", noDice: true, largeAdvantage: true, endsOnSave: true },
   "hail-of-thorns": { family: "strike", hit: "ranged", follow: "area", noDice: true }
 };
@@ -828,19 +829,48 @@ function noteFor(damage, holder) {
 
 const checking = new Set();
 
-/**
- * dnd5e.applyDamage on the active GM's browser: a creature that failed the save above 50 Hit Points is checked again
- * once this hit's damage lands ("if that attack reduces the target to 50 Hit Points or fewer").
- * Damage applied from a player's browser isn't heard here; the GM's note still banishes by hand.
- */
-async function onDamageApplied(actor, amount, options) {
+/** A Banishing Smite entry whose creature failed the save above 50 Hit Points and waits for the hit's damage. */
+function waitsFor(actor) {
+  return entry => IDS.includes(entry.id) && entry.spell === "banishing-smite"
+    && (entry.outcomes ?? []).some(outcome => outcome.holder === actor.uuid && outcome.result === "waiting");
+}
+
+/** Actors this browser is applying damage to with a named message: that hook decides, not the hit point drop. */
+const trayApplying = new Set();
+
+function onPreApplyDamage(actor, amount, updates, options) {
+  if (!actor || !options?.originatingMessage) return;
+  trayApplying.add(actor.uuid);
+  // A hook that cancels the update never reaches dnd5e.applyDamage
+  setTimeout(() => trayApplying.delete(actor.uuid), 5000);
+}
+
+/** dnd5e.applyDamage on the active GM's browser, with the damage message dnd5e's tray passes. */
+function onDamageApplied(actor, amount, options) {
+  if (actor) trayApplying.delete(actor.uuid);
   if (!game.users.activeGM?.isSelf || !actor) return;
   const origin = options?.originatingMessage;
   const damage = typeof origin === "string" ? game.messages.get(origin) : origin;
-  if (!damage?.id) return;
-  const waits = entry => IDS.includes(entry.id) && entry.spell === "banishing-smite"
-    && (entry.outcomes ?? []).some(outcome => outcome.holder === actor.uuid && outcome.result === "waiting");
-  const index = getUsedEntries(damage).findLastIndex(waits);
+  if (damage?.id) return checkBanish(actor, damage);
+}
+
+/** How many recent chat messages a hit point drop is matched against. */
+const RECENT = 30;
+
+/** updateActor on the active GM's browser, for RSR's apply buttons and other browsers: the first drop after the failed save counts. */
+function onActorUpdate(actor, changed, options) {
+  if (!game.users.activeGM?.isSelf || !foundry.utils.hasProperty(changed, "system.attributes.hp")) return;
+  if (trayApplying.has(actor.uuid)) return;
+  const before = options?.dnd5e?.hp;
+  const hp = actor.system?.attributes?.hp;
+  if (!before || !hp || !((hp.value ?? 0) < (before.value ?? 0) || (hp.temp ?? 0) < (before.temp ?? 0))) return;
+  const damage = chatLog().slice(-RECENT).findLast(message => getUsedEntries(message).some(waitsFor(actor)));
+  if (damage) return checkBanish(actor, damage);
+}
+
+/** A creature that failed the save above 50 Hit Points is checked again once the hit's damage lands. */
+async function checkBanish(actor, damage) {
+  const index = getUsedEntries(damage).findLastIndex(waitsFor(actor));
   const lock = `${damage.id}.${actor.uuid}`;
   if (index === -1 || checking.has(lock)) return;
   const entry = getUsedEntries(damage)[index];
@@ -950,5 +980,7 @@ export function initSmiteSpells() {
   Hooks.on("createChatMessage", guard("Smite spells: applying the save result", onSaveMessage));
   Hooks.on("updateChatMessage", guard("Smite spells: taking back a rerolled save", onSaveUpdate));
   Hooks.on("dnd5e.applyDamage", guard("Banishing Smite after the damage", onDamageApplied));
+  Hooks.on("updateActor", guard("Banishing Smite after the damage", onActorUpdate));
+  Hooks.on("dnd5e.preApplyDamage", guard("Banishing Smite after the damage", onPreApplyDamage));
   onPageClick(`.${BANISH}`, guard("Banishing Smite note", onBanishClick));
 }

@@ -44,7 +44,8 @@ function isLightCrossbow(item) {
 /** Has an earlier damage roll of this cast already carried Empowered Evocation? */
 function empoweredAlready(message) {
   const cast = game.messages?.get(message?.data?.system?.origin);
-  const rolls = cast?.getAssociatedRolls?.("damage") ?? [];
+  // dnd5e returns the damage messages, each with its own rolls
+  const rolls = (cast?.getAssociatedRolls?.("damage") ?? []).flatMap(each => getRolls(each));
   return rolls.some(roll => roll.options?.[MODULE_ID]?.reasons?.some(reason => reason.key === "empoweredEvocation" && !reason.off));
 }
 

@@ -228,7 +228,7 @@
       },
       "AuraOfElementalShielding": {
         "Name": "Aura of Elemental Shielding",
-        "Hint": "Heroes of Faerûn. Allies in the paladin's aura get Resistance to the damage type the paladin turned on among the feature's effects. Needs a GM connected."
+        "Hint": "Heroes of Faerûn. Allies in the paladin's aura get Resistance to the damage type the paladin picks on the feature's Details tab (asked when the feature is added and after a rest). Needs a GM connected."
       },
       "LayOnHandsPoisonEnabled": {
         "Name": "Lay on Hands: Remove Poison",
@@ -1051,7 +1051,20 @@
       "WardingName": "In {feature} ({paladin})",
       "WardingDescription": "<p>Inside the {feature} of {paladin}: Resistance to Necrotic, Psychic and Radiant damage. Handy Haversack removes this effect when the creature leaves the aura.</p>",
       "ShieldingName": "In {feature} ({paladin}): {types}",
-      "ShieldingDescription": "<p>Inside the {feature} of {paladin}: Resistance to {types} damage. The paladin picks the type by turning on one of the feature's effects on their sheet.</p>",
+      "ShieldingDescription": "<p>Inside the {feature} of {paladin}: Resistance to {types} damage. The paladin picks the type on the feature's Details tab.</p>",
+      "Shielding": {
+        "Pick": "{feature}: which damage type do you and your allies resist in your aura?",
+        "RestPick": "{feature}: you finished a rest. Keep or change the damage type. You can also change it at the start of any of your turns on the feature's Details tab.",
+        "acid": "Acid",
+        "cold": "Cold",
+        "fire": "Fire",
+        "lightning": "Lightning",
+        "thunder": "Thunder",
+        "Confirm": "Choose",
+        "Legend": "Aura of Elemental Shielding",
+        "Label": "Damage type",
+        "None": "Not chosen (allies resist nothing)"
+      },
       "AlacrityName": "{feature} ({paladin})",
       "AlacrityDescription": "<p>{paladin}'s {feature}: Speed increases by 10 feet until the end of this creature's next turn, even after it leaves the aura.</p>"
     },

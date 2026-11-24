@@ -3766,6 +3766,16 @@ canvas.scene = null;
   second.actor.statuses = new Set(["dead"]);
   const pastCorpse = await pushToken(shover, shoved, 1);
   check("a dead creature's square doesn't hold a pushed one", pastCorpse?.spaces === 1, JSON.stringify(pastCorpse));
+  // v14 takes the movement action from the waypoint, never from the update data (Foundry run F7)
+  const moved = [];
+  shoved.move = async destination => { moved.push(destination); const { action, ...rest } = destination; return shoved.update(rest); };
+  pushScene.tokens.splice(pushScene.tokens.indexOf(second), 1);
+  pushScene.tokens.splice(pushScene.tokens.indexOf(third), 1);
+  shoved._source.x = 100;
+  const forced = await pushToken(shover, shoved, 1);
+  check("Push moves the token as forced movement (displace) with its pushed flags", forced?.spaces === 1 && moved[0]?.action === "displace"
+    && moved[0].x === 200 && moved[0][`flags.${MODULE_ID}.pushedFrom`]?.x === 100 && shoved._source.x === 200, JSON.stringify(moved));
+  delete shoved.move;
   canvas.scene = null;
   delete CONFIG.Canvas;
 
@@ -4731,9 +4741,13 @@ canvas.scene = null;
   check("a spell that only heals gets nothing", !cast(bolt(), { type: "healing" }).length);
   const ray = makeMessage({ id: "ee-cast", type: "usage", speaker: { actor: "p4" } });
   const earlier = off => new DamageRoll("1d10", {}, { type: "fire", [MODULE_ID]: { reasons: [{ key: "empoweredEvocation", off }] } });
-  ray.getAssociatedRolls = () => [earlier(false)];
+  // dnd5e returns the cast's damage messages, not their rolls (Foundry run F2)
+  const damageOf = (id, ...rolls) => makeMessage({ id, type: "damage", rolls, speaker: { actor: "p4" } });
+  ray.getAssociatedRolls = () => [damageOf("ee-dmg-a", earlier(false))];
   check("a later roll of the same cast doesn't get it again", !cast(bolt({ level: 2 })).length);
-  ray.getAssociatedRolls = () => [earlier(true)];
+  ray.getAssociatedRolls = () => [damageOf("ee-dmg-b", new DamageRoll("1d10", {}, { type: "fire" })), damageOf("ee-dmg-c", earlier(false))];
+  check("an earlier damage message further back still counts", !cast(bolt({ level: 2 })).length);
+  ray.getAssociatedRolls = () => [damageOf("ee-dmg-d", earlier(true))];
   check("the next roll offers it when the chip was clicked off", cast(bolt({ level: 2 }))[0]?.key === "empoweredEvocation");
   ray.getAssociatedRolls = () => [];
   await legacy(true);
@@ -4845,6 +4859,20 @@ canvas.scene = null;
   check("the refusal line names Charmed and keeps the effect for Apply anyway",
     line?.flags[MODULE_ID].immunityRefused.status === "charmed" && line.content.includes("Charmed") && line.content.includes("crowleys-qol-apply-anyway"), JSON.stringify(line));
   check("Apply anyway's option lets the Charmed effect through", Hooks.call("preCreateActiveEffect", charm(["charmed"]), {}, { [MODULE_ID]: { allowCharmed: true } }, game.user.id) === true);
+  // The token HUD finds a condition by its fixed id, so Apply anyway keeps it (Foundry run F8)
+  CONFIG.statusEffects.charmed = { id: "charmed", _id: "dnd5echarmed0000" };
+  const lineMessage = game.messages.get(`c${created.indexOf(line) + 1}`);
+  const lineCard = document.createElement("div");
+  lineCard.dataset.messageId = lineMessage?.id ?? "";
+  lineCard.innerHTML = lineMessage?.content ?? "";
+  document.body.append(lineCard);
+  lineCard.querySelector(".crowleys-qol-apply-anyway")?.click();
+  await tick(20);
+  const anyway = ally.effects.find(effect => effect.getFlag(MODULE_ID, "charmedAnyway"));
+  check("Apply anyway gives a lone Charmed effect the condition's fixed id", anyway?._id === "dnd5echarmed0000", JSON.stringify(anyway));
+  ally.effects = ally.effects.filter(effect => effect !== anyway);
+  lineCard.remove();
+  delete CONFIG.statusEffects.charmed;
   const mixed = charm(["charmed", "prone"]);
   check("an effect with another status keeps it and loses Charmed", Hooks.call("preCreateActiveEffect", mixed, {}, {}, game.user.id) === true && mixed.updated?.statuses?.join() === "prone");
   check("Devotion leaves Frightened alone", Hooks.call("preCreateActiveEffect", charm(["frightened"]), {}, {}, game.user.id) === true);
@@ -4865,17 +4893,32 @@ canvas.scene = null;
   allyToken.pos = 1;
 
   const genie = makeItem(paladin, "aura-of-elemental-shielding");
-  const shield = (type, disabled) => ({ disabled, system: { changes: [{ key: "system.traits.dr.value", value: type, type: "add" }] } });
-  genie.effects = [shield("fire", true), shield("cold", false), shield("acid", true)];
+  // dnd5e keeps every effect on an activity enabled, so all five read as on (Foundry run F1); the item flag decides
+  const shield = type => ({ disabled: false, system: { changes: [{ key: "system.traits.dr.value", value: type, type: "add" }] } });
+  genie.effects = ["acid", "cold", "fire", "lightning", "thunder"].map(shield);
+  genie.flags[MODULE_ID] = { elementalShielding: "cold" };
   await refresh();
-  check("Aura of Elemental Shielding gives the type the paladin turned on", values(marker(ally, "shielding"), "system.traits.dr.value").join() === "cold"
+  check("Aura of Elemental Shielding gives the type the paladin picked", values(marker(ally, "shielding"), "system.traits.dr.value").join() === "cold"
     && marker(ally, "shielding").name.includes("Cold"), JSON.stringify(marker(ally, "shielding")));
-  genie.effects = [shield("fire", false), shield("cold", true)];
+  genie.flags[MODULE_ID] = { elementalShielding: "fire" };
   await refresh();
   check("switching the paladin's choice changes the ally's resistance", values(marker(ally, "shielding"), "system.traits.dr.value").join() === "fire");
-  genie.effects = [shield("fire", true), shield("cold", true)];
+  genie.flags[MODULE_ID] = { elementalShielding: "poison" };
   await refresh();
-  check("no type turned on gives no Shielding marker", !marker(ally, "shielding"));
+  check("a pick that isn't one of the five gives no Shielding marker", !marker(ally, "shielding"));
+  genie.flags[MODULE_ID] = {};
+  await refresh();
+  check("no type picked gives no Shielding marker, even with all five effects on", !marker(ally, "shielding"));
+  // The dropdown's setFlag updates the item, which refreshes the paladin's auras
+  genie.parent ??= paladin;
+  genie.flags[MODULE_ID] = { elementalShielding: "lightning" };
+  Hooks.callAll("updateItem", genie, { flags: { [MODULE_ID]: { elementalShielding: "lightning" } } }, {}, "gm");
+  await tick(300);
+  check("picking a type in the dropdown moves the ally's marker to it", values(marker(ally, "shielding"), "system.traits.dr.value").join() === "lightning", JSON.stringify(marker(ally, "shielding")));
+  genie.flags[MODULE_ID] = {};
+  await refresh();
+  check("lang: the Elemental Shielding pick texts exist", ["Pick", "RestPick", "Confirm", "Legend", "Label", "None", "acid", "cold", "fire", "lightning", "thunder"]
+    .every(key => getProperty(lang, `CROWLEYS_QOL.AuraMarker.Shielding.${key}`)));
 
   await game.settings.set(MODULE_ID, "auraOfWarding", false);
   await tick(300);
@@ -5271,6 +5314,22 @@ canvas.scene = null;
   grant(friend, null, 12);
   check("a bigger grant from another source drops the note", noted(friend) === undefined && friend.system.attributes.hp.temp === 12);
   friend.system.attributes.hp.temp = 0;
+  // RSR's apply buttons call applyTempHP(), a plain update that names no message (Foundry run F3)
+  const rsrGrant = makeMessage({ id: "tree-rsr", type: "damage", rolls: [Object.assign(new DamageRoll("1d6 + 5", {}, { type: "temphp" }), { _total: 9 })] });
+  rsrGrant.getAssociatedActivity = () => lgf;
+  recordCreated();
+  await tick();
+  const rsrApply = { system: { attributes: { hp: { temp: 9 } } } };
+  Hooks.call("preUpdateActor", friend, rsrApply, {}, "gm");
+  check("RSR applying Life-Giving Force's temporary hit points notes the barbarian", rsrApply.flags?.[MODULE_ID]?.lifeGiving?.by === barbarian.uuid, JSON.stringify(rsrApply.flags));
+  const rsrOther = { system: { attributes: { hp: { temp: 8 } } } };
+  Hooks.call("preUpdateActor", friend, rsrOther, {}, "gm");
+  check("a direct update of another amount isn't taken for Life-Giving Force", !rsrOther.flags?.[MODULE_ID]?.lifeGiving?.by);
+  rsrGrant.getAssociatedActivity = () => surge;
+  const rsrSurge = { system: { attributes: { hp: { temp: 9 } } } };
+  Hooks.call("preUpdateActor", friend, rsrSurge, {}, "gm");
+  check("a Vitality Surge roll of the same amount isn't taken for it", !rsrSurge.flags?.[MODULE_ID]?.lifeGiving?.by);
+  rsrGrant.getAssociatedActivity = () => null;
   await game.settings.set(MODULE_ID, "vitalityOfTheTreeEnabled", false);
   grant(friend, lgf, 7);
   check("with the setting off nothing is noted", noted(friend) === undefined);
@@ -5613,9 +5672,20 @@ canvas.scene = null;
     !effectsSince(bnBefore).length && banResult(bnHit) === "waiting"
     && note?.flags[MODULE_ID].banishNote.applied === false && note.whisper.includes("gm") && note.content.includes("crowleys-qol-banish"), JSON.stringify(note));
   check("while it waits, the paladin keeps concentrating", pal.concentration.effects.has(banConc));
-  Hooks.callAll("dnd5e.applyDamage", gob, 5, { originatingMessage: hit(pal) });
-  await tick();
-  check("damage from another hit changes nothing", banResult(bnHit) === "waiting");
+  // As in Foundry: preApplyDamage, then the update's updateActor, then dnd5e.applyDamage
+  const trayApply = (message, value, before) => {
+    const options = { originatingMessage: message };
+    Hooks.call("dnd5e.preApplyDamage", gob, before - value, {}, options);
+    gob.system.attributes.hp.value = value;
+    Hooks.callAll("updateActor", gob, { system: { attributes: { hp: { value } } } }, { dnd5e: { hp: { value: before, temp: 0 } } }, "gm");
+    Hooks.callAll("dnd5e.applyDamage", gob, before - value, options);
+  };
+  messages.contents = [...messages.values()];
+  await tick(5);
+  trayApply(hit(pal), 58, 60);
+  await tick(50);
+  check("damage from another hit through the tray changes nothing", banResult(bnHit) === "waiting");
+  gob.system.attributes.hp.value = 60;
   const noteMessage = [...messages.values()].find(m => m.flags?.[MODULE_ID]?.banishNote?.damage === bnHit.id);
   gob.system.attributes.hp.value = 55;
   messages.contents = [...messages.values()];
@@ -5683,6 +5753,53 @@ canvas.scene = null;
   await tick();
   check("a waiting creature whose save is rerolled to a success isn't banished when the damage lands",
     banResult(bn4) === "rerolled" && !effectsSince(bn4Before).length, JSON.stringify(getProperty(bn4.flags, `${MODULE_ID}.used`)[0].outcomes));
+  // RSR's apply buttons pass no message: the hit point drop itself is heard on the active GM's browser (Foundry run F5)
+  gob.system.attributes.hp.value = 60;
+  const bn5 = openSave("banishing-smite", { level: 5 });
+  await ask("smiteSave", { messageId: bn5.id, targets: [gobToken.uuid] });
+  messages.contents = [...messages.values()];
+  await tick(5);
+  const hpUpdate = (value, before) => Hooks.callAll("updateActor", gob, { system: { attributes: { hp: { value } } } }, { dnd5e: { hp: { value: before, temp: 0 } } }, "gm");
+  gob.system.attributes.hp.value = 70;
+  hpUpdate(70, 60);
+  await tick(50);
+  check("healing while it waits changes nothing", banResult(bn5) === "waiting");
+  const bn5Before = created0();
+  gob.system.attributes.hp.value = 35;
+  hpUpdate(35, 70);
+  await tick(50);
+  check("a hit point drop with no damage message (RSR's apply buttons) banishes at 50 or fewer",
+    banResult(bn5) === "banished" && effectsSince(bn5Before)[0]?.statuses?.includes("incapacitated"), JSON.stringify(getProperty(bn5.flags, `${MODULE_ID}.used`)[0].outcomes));
+  Hooks.callAll("dnd5e.applyDamage", gob, 5, { originatingMessage: bn5 });
+  await tick(50);
+  check("dnd5e's own hook after that banishes nothing twice", effectsSince(bn5Before).length === 1);
+  gob.system.attributes.hp.value = 60;
+  const bn6 = openSave("banishing-smite", { level: 5 });
+  await ask("smiteSave", { messageId: bn6.id, targets: [gobToken.uuid] });
+  messages.contents = [...messages.values()];
+  await tick(5);
+  game.users.activeGM = { isSelf: false };
+  gob.system.attributes.hp.value = 30;
+  hpUpdate(30, 60);
+  await tick(50);
+  game.users.activeGM = gm;
+  check("only the active GM's browser checks a hit point drop", banResult(bn6) === "waiting");
+  gob.system.attributes.hp.value = 80;
+  hpUpdate(80, 30);
+  gob.system.attributes.hp.value = 55;
+  hpUpdate(55, 80);
+  await tick(50);
+  check("a drop that leaves it above 50 is too healthy", banResult(bn6) === "tooHealthy");
+
+  // A success has nothing to hold, so the paladin's concentration ends (Foundry run F6)
+  pal.concentration.effects.add(banConc);
+  ended.length = 0;
+  gob.rollSavingThrow = async () => [{ total: 20 }];
+  const bn7 = openSave("banishing-smite", { level: 5 });
+  await ask("smiteSave", { messageId: bn7.id, targets: [gobToken.uuid] });
+  check("a successful save against Banishing Smite ends the paladin's concentration", banResult(bn7) === "savedEnded" && ended.includes(banConc));
+  gob.rollSavingThrow = async () => [{ total: 5 }];
+
   gob.system.attributes.hp.value = 7;
   await game.settings.set(MODULE_ID, "smiteAutoSaves", false);
 
@@ -5886,6 +6003,11 @@ canvas.scene = null;
   const blindRow = { key: "blindingSmite", identifier: "blinding-smite", find: "effect" };
   const foundBlind = findSources(blindRow, gobToken, gob);
   check("Blinding Smite's effect on a creature is found for its end-of-turn save", foundBlind.length === 1 && foundBlind[0].caster === pal && foundBlind[0].item === blindItem);
+  // The caster's own Concentrating effect comes from the spell too (Foundry run F4)
+  const ownConcentration = flagged({ id: "concblind", disabled: false, statuses: new Set(["concentrating"]), flags: {}, system: { origin: { activity: blindItem.system.activities[0].uuid } } });
+  pal.effects.push(ownConcentration);
+  check("the caster's own concentration on the spell prompts nothing", findSources(blindRow, gobToken, pal).length === 0);
+  pal.effects.splice(pal.effects.indexOf(ownConcentration), 1);
 
   // A success on the prompt's save ends the spell on that creature
   const promptCard = makeMessage({ id: "smprompt", type: "usage", author: gm, flags: { [MODULE_ID]: { turnPromptKey: "blindingSmite" } } });

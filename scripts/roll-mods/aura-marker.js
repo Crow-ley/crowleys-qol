@@ -8,6 +8,7 @@ import { currentTurnKey, ownTurn } from "./damage-bonus.js";
 import { turnStates, movedForward, turnMembers } from "./initiative-groups.js";
 import { registerMoveWatcher, firstEntry } from "./movement.js";
 import { withinFeetAt } from "./distance.js";
+import { registerFeatureOption } from "./feature-options.js";
 
 // Aura markers (How and Why 7p): token effects for creatures in a paladin's aura, placed by the active GM.
 
@@ -16,8 +17,9 @@ const WARDING = "aura-of-warding";
 const SHIELDING = "aura-of-elemental-shielding";
 const ALACRITY = "aura-of-alacrity";
 
-/** Aura of Elemental Shielding's choices, one disabled transfer effect each on the Heroes of Faerûn item. */
+/** Aura of Elemental Shielding's choices, kept in an item flag. */
 const SHIELD_TYPES = ["acid", "cold", "fire", "lightning", "thunder"];
+const SHIELD_FLAG = "elementalShielding";
 
 /** Token fields that move a token or change who its allies are. */
 const TOKEN_KEYS = ["x", "y", "elevation", "width", "height", "disposition", "actorLink", "actorId"];
@@ -128,16 +130,10 @@ function damageLabel(type) {
   return label ? game.i18n.localize(label) : type.capitalize();
 }
 
-/** The damage types the player switched on among the feature's Elemental Shielding effects. */
+/** The damage type the paladin picked (feature-options.js). dnd5e keeps all five of the item's effects on, so they can't say. */
 function shieldTypes(feature) {
-  const types = new Set();
-  for (const effect of feature?.effects ?? []) {
-    if (effect.disabled) continue;
-    for (const change of effect.system?.changes ?? effect.changes ?? []) {
-      if (change.key === "system.traits.dr.value" && SHIELD_TYPES.includes(change.value)) types.add(change.value);
-    }
-  }
-  return SHIELD_TYPES.filter(type => types.has(type));
+  const type = feature?.getFlag?.(MODULE_ID, SHIELD_FLAG);
+  return SHIELD_TYPES.includes(type) ? [type] : [];
 }
 
 /* -------------------------------------------- */
@@ -445,14 +441,11 @@ async function clearOrphans() {
 /*  Hooks                                       */
 /* -------------------------------------------- */
 
-/** An effect change that could switch a paladin's aura on or off (Incapacitated, dead, an Elemental Shielding choice). */
+/** An effect change that could switch a paladin's aura on or off (Incapacitated, dead). */
 function onEffectChange(effect) {
   if (!isMarkerGM() || ownEffect(effect)) return;
   const parent = effect.parent;
-  if (parent?.documentName === "Item") {
-    if (parent.system?.identifier === SHIELDING && parent.parent?.documentName === "Actor") scheduleActor(parent.parent);
-    return;
-  }
+  if (parent?.documentName === "Item") return;
   if (parent?.documentName === "Actor" && hasAura(parent)) scheduleActor(parent);
 }
 
@@ -534,6 +527,14 @@ function sameEffect(effect, data) {
   return effect.name === data.name && (effect.origin ?? null) === (data.origin ?? null);
 }
 
+/** The condition's own id, when the refused effect was that condition alone and the actor has no effect with it yet. */
+function statusId(data, status, actor) {
+  const id = CONFIG.statusEffects?.[status]?._id;
+  const statuses = [...(data.statuses ?? [])];
+  if (!id || statuses.length !== 1 || statuses[0] !== status || actor.effects.get?.(id)) return null;
+  return id;
+}
+
 /** Recreate the refused effect, or give a stripped one its condition back. */
 async function onApplyAnyway(button) {
   const message = game.messages.get(button.closest("[data-message-id]")?.dataset.messageId);
@@ -558,7 +559,10 @@ async function onApplyAnyway(button) {
         data.system ??= {};
         data.system.changes = [...(data.system.changes ?? []), override(status)];
         foundry.utils.setProperty(data, `flags.${MODULE_ID}.${anyway}`, true);
-        await actor.createEmbeddedDocuments("ActiveEffect", [data], { [MODULE_ID]: { [allow]: true } });
+        // The token HUD's toggle finds a condition only by its fixed id
+        const fixed = statusId(data, status, actor);
+        if (fixed) data._id = fixed;
+        await actor.createEmbeddedDocuments("ActiveEffect", [data], { keepId: !!fixed, [MODULE_ID]: { [allow]: true } });
       }
     } else {
       const effect = actor.effects.find(other => sameEffect(other, info.data));
@@ -606,6 +610,10 @@ function onSettingChange(changed) {
 }
 
 export function initAuraMarker() {
+  registerFeatureOption({
+    identifier: SHIELDING, flag: SHIELD_FLAG, choices: SHIELD_TYPES, lang: "AuraMarker.Shielding", icon: "fa-shield-halved",
+    enabled: () => wardOn("shielding")
+  });
   Hooks.once("ready", () => {
     if (!isMarkerGM()) return;
     scheduleAll();

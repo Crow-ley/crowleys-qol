@@ -237,6 +237,8 @@ function fromEffect(row, token, actor) {
   const seen = new Set();
   for (const effect of actor.effects ?? []) {
     if (effect.disabled || effect.isSuppressed) continue;
+    // The caster's own "Concentrating" effect comes from the spell too
+    if (effect.statuses?.has(CONFIG.specialStatusEffects?.CONCENTRATING ?? "concentrating")) continue;
     const item = sourceItem(effect);
     if (identifierOf(item) !== row.identifier || !item.actor || seen.has(item)) continue;
     seen.add(item);

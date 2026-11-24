@@ -1,5 +1,6 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting, escape, guard, dropStatuses } from "../../util.js";
+import { setting, escape, guard, dropStatuses, chatLog } from "../../util.js";
+import { getRolls } from "../rolls.js";
 import { featureItem } from "../items.js";
 import { sourceItem } from "../marks.js";
 
@@ -93,14 +94,31 @@ function onPreApplyDamage(actor, amount, updates, options) {
   else if (actor.getFlag?.(MODULE_ID, LIFE_FLAG)) updates[`flags.${MODULE_ID}.${LIFE_FLAG}`] = forget();
 }
 
-/** preUpdateActor: temporary hit points raised outside applyDamage() (the sheet, another module) replace Life-Giving Force's, so the note goes. */
+/** How many recent chat messages a direct temporary hit point update is matched against. */
+const RECENT = 20;
+
+/** RSR's apply buttons call applyTempHP(), which passes no message: the newest Life-Giving Force roll whose total is that amount. */
+function recentLifeGiving(amount) {
+  const log = chatLog();
+  for (const message of log.slice(-RECENT).reverse()) {
+    const rolls = getRolls(message).filter(roll => roll.options?.type === "temphp");
+    if (!rolls.length || rolls.reduce((sum, roll) => sum + (roll.total ?? 0), 0) !== amount) continue;
+    const activity = message.getAssociatedActivity?.() ?? null;
+    if (isLifeGiving(activity)) return activity.item.actor ?? null;
+  }
+  return null;
+}
+
+/** preUpdateActor: temporary hit points raised outside applyDamage() are noted when a Life-Giving Force roll matches, else an older note goes. */
 function onPreUpdateActor(actor, changes) {
   const temp = foundry.utils.getProperty(changes, "system.attributes.hp.temp");
-  if (!Number.isFinite(temp) || !actor.getFlag?.(MODULE_ID, LIFE_FLAG)) return;
+  if (!Number.isFinite(temp) || !(temp > (actor.system?.attributes?.hp?.temp ?? 0))) return;
   // applyDamage() writes or drops the note in the same update (onPreApplyDamage)
   const path = `flags.${MODULE_ID}.${LIFE_FLAG}`;
   if (foundry.utils.hasProperty(changes, path)) return;
-  if (temp > (actor.system?.attributes?.hp?.temp ?? 0)) foundry.utils.setProperty(changes, path, forget());
+  const barbarian = setting("vitalityOfTheTreeEnabled") ? recentLifeGiving(temp) : null;
+  if (barbarian) foundry.utils.setProperty(changes, path, { by: barbarian.uuid });
+  else if (actor.getFlag?.(MODULE_ID, LIFE_FLAG)) foundry.utils.setProperty(changes, path, forget());
 }
 
 /** Creatures holding this barbarian's flag: world actors, and unlinked tokens whose own data carries it. */

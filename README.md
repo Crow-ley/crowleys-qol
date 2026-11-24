@@ -448,7 +448,7 @@ Each needs a GM connected, and each reaches as far as the paladin's Aura of Prot
 - **Aura of Devotion:** the paladin and allies in the aura get a token effect with Immunity to Charmed. A new Charmed effect on them is refused with a chat line and an "Apply anyway" button, as for Aura of Courage. A save against something that charms shows an "Immune to Charmed" chip.
 - **Aura of Warding:** allies in the aura get a token effect with Resistance to Necrotic, Psychic and Radiant damage.
 - **Aura of Alacrity:** in combat, an ally that enters the aura (walking straight through counts) or starts its turn there gets +10 ft Speed until the end of its next turn, even after it leaves. Once per turn.
-- **Aura of Elemental Shielding** (Heroes of Faerûn): allies in the aura get the resistance the paladin chose. Pick the type by turning on one of the feature's effects on the paladin's sheet; switch it at the start of the paladin's turn the same way.
+- **Aura of Elemental Shielding** (Heroes of Faerûn): allies in the aura get the resistance the paladin chose. Pick the type when asked after adding the feature or after a rest, or in the dropdown on the feature's Details tab; switch it there at the start of the paladin's turn.
 
 Settings: *Condition Rules*, *Automatic Strength and Dexterity Save Failures*, *Show Advantage Reasons on Chat Cards*, *Pick Thrown by Distance*, *Read AC5E Effect Flags*, *Aura of Protection*, *Paladin Aura Effects on Tokens* (turning it off also removes Aura of Courage's immunity), *Aura of Courage*, *Aura of Devotion*, *Aura of Warding*, *Aura of Alacrity*, *Aura of Elemental Shielding*. All on by default.
 

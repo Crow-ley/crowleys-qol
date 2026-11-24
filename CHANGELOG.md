@@ -10,6 +10,11 @@ New features:
 - New turn prompts for Web, Sleet Storm and Jallarzi's Storm of Radiance.
 - Setting *Turn Prompts: Entering an Area* (on).
 
+Fixes:
+
+- Pushes (Push, Forceful Blow, Repelling Blast, Crusher, Open Hand Technique, Thunderous Smite) are recorded as forced movement in the creature's movement history.
+- An effect given its condition with Apply anyway can be turned off from the token HUD again.
+
 ## 1.1.5 (not released yet)
 
 New features:
@@ -36,7 +41,7 @@ New features:
 - Aura of Devotion gives the paladin and allies in the aura Immunity to Charmed. A new Charmed effect on them is refused with a chat line and an Apply anyway button, and saves against Charmed show a chip.
 - Aura of Warding gives allies in the aura Resistance to Necrotic, Psychic and Radiant damage.
 - Aura of Alacrity gives an ally +10 ft Speed when it enters the aura or starts its turn there, until the end of its next turn.
-- Aura of Elemental Shielding from Heroes of Faerûn gives allies in the aura the resistance the paladin turned on.
+- Aura of Elemental Shielding from Heroes of Faerûn gives allies in the aura the resistance the paladin picked. The type is asked when the feature is added and after a rest, and can be changed on the feature's Details tab.
 
 ## 1.1.2 (not released yet)
 

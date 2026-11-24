@@ -682,14 +682,17 @@ export async function pushToken(attacker, target, wanted) {
     const to = { x: Math.round(position.x), y: Math.round(position.y) };
     // Never end on top of another creature
     if (occupied(target, to)) continue;
-    // "displace" is Foundry's forced movement: it doesn't use the target's own movement
-    await target.update({
-      x: to.x, y: to.y, action: "displace",
-      [`flags.${MODULE_ID}.pushedFrom`]: from0, [`flags.${MODULE_ID}.pushedTo`]: to
-    });
+    if (!await displace(target, to, { [`flags.${MODULE_ID}.pushedFrom`]: from0, [`flags.${MODULE_ID}.pushedTo`]: to })) break;
     return { spaces, from: from0 };
   }
   return { spaces: 0, from: from0 };
+}
+
+/** Forced movement. v14 takes the action from the waypoint, so a plain update would record a walk. False when refused. */
+async function displace(token, to, changes) {
+  if (typeof token.move !== "function") return (await token.update({ x: to.x, y: to.y, ...changes })) !== false;
+  // "displace" is instant by default; speed 1 keeps the slide pushes always had
+  return (await token.move({ x: to.x, y: to.y, action: "displace", ...changes }, { animation: { speedMultiplier: 1 } })) !== false;
 }
 
 /** Does another token (not a dead one) stand where `target` would land at `to`? */
@@ -718,11 +721,7 @@ export async function pushBack(uuid, from, { trusted = false } = {}) {
     const at = token._source ?? token;
     if (to && (Math.abs(at.x - to.x) > 1 || Math.abs(at.y - to.y) > 1)) return false;
   }
-  await token.update({
-    x: from.x, y: from.y, action: "displace",
-    [`flags.${MODULE_ID}.pushedFrom`]: null, [`flags.${MODULE_ID}.pushedTo`]: null
-  });
-  return true;
+  return displace(token, from, { [`flags.${MODULE_ID}.pushedFrom`]: null, [`flags.${MODULE_ID}.pushedTo`]: null });
 }
 
 /** A chat line from the GM's browser saying what a mastery did. It copies the attack's whisper and blind. */
