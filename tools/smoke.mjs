@@ -3773,7 +3773,7 @@ canvas.scene = null;
   pushScene.tokens.splice(pushScene.tokens.indexOf(third), 1);
   shoved._source.x = 100;
   const forced = await pushToken(shover, shoved, 1);
-  check("Push moves the token as forced movement (displace) with its pushed flags", forced?.spaces === 1 && moved[0]?.action === "displace"
+  check("Push moves the token as forced movement (fall, which slides) with its pushed flags", forced?.spaces === 1 && moved[0]?.action === "fall"
     && moved[0].x === 200 && moved[0][`flags.${MODULE_ID}.pushedFrom`]?.x === 100 && shoved._source.x === 200, JSON.stringify(moved));
   delete shoved.move;
   canvas.scene = null;

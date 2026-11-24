@@ -691,8 +691,8 @@ export async function pushToken(attacker, target, wanted) {
 /** Forced movement. v14 takes the action from the waypoint, so a plain update would record a walk. False when refused. */
 async function displace(token, to, changes) {
   if (typeof token.move !== "function") return (await token.update({ x: to.x, y: to.y, ...changes })) !== false;
-  // "displace" is instant by default; speed 1 keeps the slide pushes always had
-  return (await token.move({ x: to.x, y: to.y, action: "displace", ...changes }, { animation: { speedMultiplier: 1 } })) !== false;
+  // "displace" is a teleport and never slides; "fall" slides and costs no movement
+  return (await token.move({ x: to.x, y: to.y, action: "fall", ...changes }, { animation: { speedMultiplier: 1 } })) !== false;
 }
 
 /** Does another token (not a dead one) stand where `target` would land at `to`? */
