@@ -2,7 +2,7 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { setting, escape, guard, pickOption } from "../util.js";
 import { getRolls, rulesVersion } from "./rolls.js";
 
-// Dice modifiers before a damage roll (How and Why 7za), shown as chips in the damage dialog.
+// Dice modifiers before a damage roll (How and Why 7za), shown as tags in the damage dialog.
 
 /** Damage types Elemental Adept can pick. */
 const ADEPT_TYPES = ["acid", "cold", "fire", "lightning", "thunder"];
@@ -27,7 +27,7 @@ function configTypes(config) {
   return types;
 }
 
-/** The ability modifier dnd5e left off an off-hand attack's damage, or 0 when it is already in or is nothing. */
+/** The ability modifier dnd5e leaves off off-hand damage, or 0 when it's already in or zero. */
 function offhandModifier(config, actor, activity) {
   const roll = config.rolls?.[0];
   if (!roll || (roll.parts ?? []).some(part => String(part).includes("@mod"))) return 0;

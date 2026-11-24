@@ -25,7 +25,7 @@ Features that change someone else's creature need a GM logged in, because the GM
 
 When the GM hides hit and miss or the DC from players, buttons meant for a miss or a failed roll show on every roll, so a missing button never gives the result away.
 
-Some Player's Handbook items keep an activity that does by hand what this module now does for you. Leave these alone, or the bonus is added twice: Assassinate's *Surprising Strikes* and Empowered Evocation's *Extra Damage* (the module adds both to the roll), Mindless Rage's *Apply* and Aura of Warding's *Grant Resistances* (the module places both effects). Feinting Attack's activity is still how you feint; with its Condition Rule on, it no longer rolls the die, which the Maneuver button adds to the hit.
+Some Player's Handbook items keep an activity that does by hand what this module now does. Don't use these, or the bonus is added twice: Assassinate's *Surprising Strikes*, Empowered Evocation's *Extra Damage*, Mindless Rage's *Apply* and Aura of Warding's *Grant Resistances*. Feinting Attack's activity is still how you feint. With its Condition Rule on, it stops rolling the die, and the Maneuver button adds the die to the hit.
 
 ## Settings
 
@@ -111,19 +111,19 @@ Use these from your sheet before the attack. The module marks the right creature
 - Warding Flare: target the attacker, within 30 feet. Its next attack has Disadvantage. The 30 foot area from the Player's Handbook is skipped unless you tick it in the use window.
 - Shadowy Dodge: the next attack against you has Disadvantage.
 - Without the shield or the distance, nothing is spent and a message says why.
-- When one of these could be used, the GM's attack dialog shows a grey chip such as "Protection available (Vander)". Clicking it turns the Disadvantage on and spends the use when the attack is rolled.
+- When one of these could be used, the GM's attack dialog shows a grey tag such as "Protection available (Vander)". Clicking it turns the Disadvantage on and spends the use when the attack is rolled.
 - *Allow Advantage and Disadvantage After the Roll* (off by default) adds a button under an attack already rolled. The GM's Foundry rolls a second d20 and keeps the lower. If the attack had Advantage, the first d20 stands.
 
 ### Reckless Attack, Steady Aim and Studied Attacks
 
-- Reckless Attack: your first Strength attack each turn opens the roll dialog with a Reckless chip, even on Ready Set Roll's quick rolls. Click it and that attack and your Strength attacks until your next turn have Advantage, and so do attacks against you. Outside combat it asks on each Strength attack until Reckless is on. With the 2014 rules, melee weapon attacks only. Turn off *Ask About Reckless Attack* and the dialog won't open by itself.
+- Reckless Attack: your first Strength attack each turn opens the roll dialog with a Reckless tag, even on Ready Set Roll's quick rolls. Click it and that attack and your Strength attacks until your next turn have Advantage, and so do attacks against you. Outside combat it asks on each Strength attack until Reckless is on. With the 2014 rules, melee weapon attacks only. Turn off *Ask About Reckless Attack* and the dialog won't open by itself.
 - Steady Aim (2024 rules): your next attack this turn has Advantage, and your Speed is 0 until the turn ends. Not moving first is up to you.
 - Studied Attacks (2024 rules): after you miss a single target whose AC is known, your next attack against it before the end of your next turn has Advantage. When hit and miss are hidden, a button under every single-target attack does the same when you click it. *Studied Attacks: Automatic When Hidden* (off by default) marks misses anyway, which tells the player it missed.
 - With *Allow Advantage and Disadvantage After the Roll* on, an attack where Reckless was left off gets a button to attack recklessly after the roll.
 
 ### Brutal Strike (2024 rules)
 
-- On a Reckless turn, your Strength attack dialog shows a Brutal Strike chip. It gives up every Advantage on that attack and declares Reckless.
+- On a Reckless turn, your Strength attack dialog shows a Brutal Strike tag. It gives up every Advantage on that attack and declares Reckless.
 - On a hit, a button adds 1d10 (2d10 at level 17) and asks for an effect: Forceful Blow (push 15 feet) or Hamstring Blow (Speed -15 feet), and from level 13 Staggering Blow (Disadvantage on its next save) or Sundering Blow (+5 to the next attack against it by someone else). At level 17 you pick two. Once per turn.
 - Needs a GM. The marker undoes the effects. The damage stays.
 
@@ -152,19 +152,19 @@ Settings: *Eldritch Smite Button*, *Repelling Blast Button*.
 ### Strike dice and Potent Spellcasting (2024 rules)
 
 - Divine Strike, Primal Strike, Dreadful Strikes and Dread Ambusher: a button under a weapon hit (Primal Strike also on Wild Shape attacks) adds the feature's dice to the hit, doubled on a Critical Hit. Divine Strike and Primal Strike ask for the damage type and remember your last pick. Once per turn in combat, Dreadful Strikes once per turn for each target. Dread Ambusher spends a use.
-- Potent Spellcasting: adds your Wisdom modifier to the damage of Cleric and Druid cantrips, as a chip in the damage dialog you can click off. Only for the Player's Handbook 2.2.0 feature, since the 3.0.0 one adds it itself.
+- Potent Spellcasting: adds your Wisdom modifier to the damage of Cleric and Druid cantrips, as a tag in the damage dialog you can click off. Only for the Player's Handbook 2.2.0 feature, since the 3.0.0 one adds it itself.
 
 Settings: *Divine Strike Button*, *Primal Strike Button*, *Dreadful Strikes Button*, *Dread Ambusher Button*, *Potent Spellcasting*.
 
 ### Fighting styles, Elemental Adept and Healer
 
-Each shows as a chip in the damage dialog and on the card. Click the chip to leave it out of that roll.
+Each shows as a tag in the damage dialog and on the card. Click the tag to leave it out of that roll.
 
 - Great Weapon Fighting (2024 rules): a 1 or 2 on a damage die counts as a 3 on a two-handed melee attack, dice this module adds included.
 - Thrown Weapon Fighting: +2 damage on a ranged attack with a Thrown weapon.
 - Elemental Adept: a 1 on your spells' damage dice of the chosen type counts as a 2, and Resistance to that type is ignored. Immunity still counts. The module asks for the type when the feat is added. Change it on the feat's Details tab. Each copy of the feat has its own type.
 - Healer (2024 rules): a 1 on a healing spell's die is rolled again once.
-- Two-Weapon Fighting: your ability modifier on the damage of an off-hand attack, which dnd5e leaves out unless it is negative.
+- Two-Weapon Fighting: your ability modifier on off-hand attack damage, which dnd5e leaves out unless it is negative.
 - Crossbow Expert (2024 rules): the same for an off-hand attack with a Light crossbow.
 - Empowered Evocation (2024 rules): your Intelligence modifier on one damage roll of a Wizard Evocation spell, once per cast.
 
@@ -228,7 +228,7 @@ In combat, when a creature's turn starts or ends in a spell's effect, the GM and
 - Wall of Fire: ends its turn in the wall or within 10 feet. The GM decides which side burns.
 - Hunger of Hadar: damage at the start of the turn, save at the end.
 - Searing Smite: damage and save at the start of the turn.
-- Blinding Smite and Wrathful Smite: the save at the end of the Blinded or Frightened creature's turn.
+- Blinding Smite and Wrathful Smite: save at the end of the Blinded or Frightened creature's turn.
 - Ensnaring Strike: damage at the start of the Restrained creature's turn.
 - Heat Metal: Reheat at the start of the caster's turn.
 - Regeneration: heals at the start of the monster's turn while it has at least 1 Hit Point.
@@ -239,12 +239,12 @@ In combat, when a creature's turn starts or ends in a spell's effect, the GM and
 - Flaming Sphere: ends its turn within 5 feet of the sphere.
 - Call Lightning: at the start of the caster's turn, a button posts another bolt's save card. Target the creatures near the point first.
 - Aura of Vitality: at the start of the caster's turn, a button rolls the healing to apply to one creature in the aura.
-- Web and Sleet Storm: starts its turn in the area. Jallarzi's Storm of Radiance: ends its turn there.
+- Web and Sleet Storm: starts its turn in the area. Jallarzi's Storm of Radiance: ends its turn in it.
 - Heroic Warrior (2024 rules): Heroic Inspiration at the start of the turn, with no button.
 
-Area spells count while the caster concentrates. With the 2014 rules, Spirit Guardians, Moonbeam and Cloudkill prompt at the start of the turn. Prompts about a hidden creature go to the GM only. Needs a GM. A success on Searing, Blinding or Wrathful Smite's save ends that spell on the creature (*Turn Prompts: End the Spell on a Success*).
+Area spells count while the caster concentrates. With the 2014 rules, Spirit Guardians, Moonbeam and Cloudkill prompt at the start of the turn. Prompts about a hidden creature go to the GM only. Needs a GM. A success on the save for Searing, Blinding or Wrathful Smite ends that spell on the creature (*Turn Prompts: End the Spell on a Success*).
 
-**Entering an area (2024 rules).** In a started combat, a creature that moves into Spirit Guardians, Moonbeam, Cloudkill, Wall of Fire (the wall itself), Cloud of Daggers, Evard's Black Tentacles, Wall of Thorns, Insect Plague, Web, Sleet Storm or Storm of Radiance gets the same prompt as it moves, once per turn. A creature that entered on its turn isn't asked again when that turn ends. A creature pushed or teleported in counts. A Spirit Guardians caster who walks up to creatures gets one prompt for all of them. Undo the move with Ctrl+Z and the prompt is crossed out; drag the token back by hand and it stays, since the creature really moved. Only tokens in the combat tracker count. Moving the area itself (Moonbeam moved by its caster, Cloudkill drifting) prompts nobody, so ask for those saves by hand.
+**Entering an area (2024 rules).** In a started combat, a creature that moves into Spirit Guardians, Moonbeam, Cloudkill, Wall of Fire (the wall itself), Cloud of Daggers, Evard's Black Tentacles, Wall of Thorns, Insect Plague, Web, Sleet Storm or Storm of Radiance gets the same prompt as it moves, once per turn. A creature that entered on its turn isn't asked again when that turn ends. Being pushed or teleported in counts. A Spirit Guardians caster who walks up to creatures gets one prompt for all of them. Ctrl+Z on the move crosses the prompt out. Dragging the token back by hand doesn't, since the creature did move. Only tokens in the combat tracker count. Moving the area itself (Moonbeam moved by its caster, Cloudkill drifting) prompts nobody, so ask for those saves by hand.
 
 Settings: *Turn Prompts*, *Turn Prompts: Entering an Area*, *Turn Prompts: Roll Saves Automatically* (off by default, the GM's Foundry also rolls the save and the damage).
 
@@ -325,7 +325,7 @@ Settings: *Battle Master Maneuvers Button*, *Maneuvers: Roll Saves Automatically
 
 ### Sneak Attack
 
-A button under Finesse or Ranged weapon damage adds your Sneak Attack dice, doubled on a Critical Hit. Once per turn in a combat your character is in, with no limit outside combat. Hidden when the attack had Disadvantage or missed a known AC. Whether an ally is next to the target is up to you. The Player's Handbook 3.0.0 feature's per-turn use is marked spent too. An Assassin with Surprising Strikes also gets the Rogue level in the same roll during round 1 of a combat (2024 rules).
+A button under Finesse or Ranged weapon damage adds your Sneak Attack dice, doubled on a Critical Hit. Once per turn in a combat your character is in, with no limit outside combat. Hidden when the attack had Disadvantage or missed a known AC. Whether an ally is next to the target is up to you. The Player's Handbook 3.0.0 feature's per-turn use is marked spent too. An Assassin with Surprising Strikes adds the Rogue level to the same roll in round 1 of a combat (2024 rules).
 
 Settings: *Sneak Attack Button*, *Surprising Strikes*.
 
@@ -337,17 +337,17 @@ Setting: *Cunning Strike Button*.
 
 ### Smite (2024 rules)
 
-A Smite button on melee weapon and Unarmed Strike damage. Its picker lists Divine Smite and every smite spell you have prepared: Searing, Thunderous, Wrathful, Shining, Blinding, Staggering and Banishing Smite. Pick the spell, then the free Paladin's Smite use, a spell slot of the spell's level or higher, or a Pact Magic slot. The spell's dice go into the hit, doubled on a Critical Hit, and the slot is spent. Once per turn. Target the creature first.
+A Smite button on melee weapon and Unarmed Strike damage. Its picker lists Divine Smite and your prepared smite spells: Searing, Thunderous, Wrathful, Shining, Blinding, Staggering and Banishing Smite. Pick the spell, then the free Paladin's Smite use, a spell slot of its level or higher, or a Pact Magic slot. The spell's dice go into the hit, doubled on a Critical Hit, and the slot is spent. Once per turn. Target the creature first.
 
 - Divine Smite: a Fiend or Undead box adds 1d8 and is ticked for you when it applies.
 - Searing, Shining and Blinding Smite put their effect on the creature.
-- Thunderous, Wrathful, Staggering and Banishing Smite post their save card, and the GM's Foundry applies a failure: pushed 10 feet and Prone, Frightened, Stunned until the end of your next turn, or banished. Banishing Smite only banishes when the hit leaves the creature at 50 Hit Points or fewer: above that, it waits until the GM applies the hit's damage from its card, then checks again. The GM gets a note with a button to change it either way. When it doesn't banish, or the GM brings the creature back, your concentration on it ends. With *Smite Spells: GM Rolls the Saves* on, the GM's Foundry rolls the save too.
+- Thunderous, Wrathful, Staggering and Banishing Smite post their save card, and the GM's Foundry applies a failure: pushed 10 feet and Prone, Frightened, Stunned until the end of your next turn, or banished. Banishing Smite banishes only if the hit leaves the creature at 50 Hit Points or fewer. Above that, it waits until the GM applies the hit's damage from the card, then checks again. The GM gets a note with a button to change the result either way. When it doesn't banish, or the GM brings the creature back, your concentration ends. With *Smite Spells: GM Rolls the Saves* on, the GM's Foundry rolls the save too.
 - Shining and Banishing Smite start your concentration.
-- Elemental Smite (Heroes of Faerûn): after Divine Smite, pick Dao's Crush, Djinni's Escape, Efreeti's Fury or Marid's Surge for a Channel Divinity use. For Efreeti's Fury and Marid's Surge, target the other creatures too.
+- Elemental Smite (Heroes of Faerûn): after Divine Smite, pick Dao's Crush, Djinni's Escape, Efreeti's Fury or Marid's Surge for a Channel Divinity use. For Efreeti's Fury and Marid's Surge, target the other creatures as well.
 
 ### Strike spells (2024 rules)
 
-A ranger's button on weapon damage for Ensnaring Strike, and on a Ranged weapon hit also for Hail of Thorns. The slot is spent and the save card is posted at the slot's level. Hail of Thorns names the creature hit and each creature within 5 feet of it. A Large or larger creature gets Advantage against Ensnaring Strike, and a success ends the spell. With *Strike Spells: GM Rolls the Saves* on, the GM's Foundry rolls the saves. Shares the once per turn with the Smite button.
+A ranger's button on weapon damage for Ensnaring Strike, and on a Ranged weapon hit also for Hail of Thorns. It spends a slot and posts the save card at that level. Hail of Thorns covers the creature hit and each creature within 5 feet of it. A Large or larger creature has Advantage on the save against Ensnaring Strike, and a success ends the spell. With *Strike Spells: GM Rolls the Saves* on, the GM's Foundry rolls the saves. Shares the once per turn with the Smite button.
 
 ### Hunter's Mark and Hex (2024 rules)
 
@@ -394,7 +394,7 @@ Settings: *Weapon Mastery Buttons*, *Weapon Masteries: Roll Topple Saves Automat
 
 ### Advantage and Disadvantage
 
-The module adds what dnd5e leaves out, before the roll. Each reason shows as a chip in the roll dialog, where a click leaves it out, and on the card. Ready Set Roll's quick rolls get them too. Rules about the target need exactly one creature targeted.
+The module adds what dnd5e leaves out, before the roll. Each reason shows as a tag in the roll dialog, where a click leaves it out, and on the card. Ready Set Roll's quick rolls get them too. Rules about the target need exactly one creature targeted.
 
 Conditions:
 
@@ -425,7 +425,7 @@ Spell effects:
 - Vicious Mockery: Disadvantage on the mocked creature's next attack before the end of its next turn.
 - Heat Metal: Disadvantage on the holder's attacks and ability checks. A save button under the spell's damage applies it on a failed save. *Heat Metal: Roll Saves Automatically* and *Heat Metal: Save When the Damage Is Rolled* automate that, and a failed automatic save gets an "It dropped the object" button.
 
-Whether the attacker can see the target is up to you: click the chip off.
+Whether the attacker can see the target is up to you: click the tag off.
 
 When an update adds rules to *Condition Rules*, *Weapon Mastery Buttons* or *Turn Prompts*, the GM's Foundry ticks the new ones once in worlds that saved the list before. Untick any you don't want and they stay off.
 
@@ -443,23 +443,23 @@ Frightened creatures in an ally paladin's aura roll attacks and checks without t
 
 ### Level 7 paladin auras (2024 rules)
 
-Each needs a GM connected, and each reaches as far as the paladin's Aura of Protection.
+Each needs a GM connected and reaches as far as the paladin's Aura of Protection.
 
-- **Aura of Devotion:** the paladin and allies in the aura get a token effect with Immunity to Charmed. A new Charmed effect on them is refused with a chat line and an "Apply anyway" button, as for Aura of Courage. A save against something that charms shows an "Immune to Charmed" chip.
+- **Aura of Devotion:** the paladin and allies in the aura get a token effect with Immunity to Charmed. A new Charmed effect on them is refused with a chat line and an "Apply anyway" button, as for Aura of Courage. A save against something that charms gets an "Immune to Charmed" tag.
 - **Aura of Warding:** allies in the aura get a token effect with Resistance to Necrotic, Psychic and Radiant damage.
 - **Aura of Alacrity:** in combat, an ally that enters the aura (walking straight through counts) or starts its turn there gets +10 ft Speed until the end of its next turn, even after it leaves. Once per turn.
-- **Aura of Elemental Shielding** (Heroes of Faerûn): allies in the aura get the resistance the paladin chose. Pick the type when asked after adding the feature or after a rest, or in the dropdown on the feature's Details tab; switch it there at the start of the paladin's turn.
+- **Aura of Elemental Shielding** (Heroes of Faerûn): allies in the aura resist the damage type the paladin chose. The paladin picks it when asked after adding the feature or after a rest, and can change it in the dropdown on the feature's Details tab at the start of their turn.
 
 Settings: *Condition Rules*, *Automatic Strength and Dexterity Save Failures*, *Show Advantage Reasons on Chat Cards*, *Pick Thrown by Distance*, *Read AC5E Effect Flags*, *Aura of Protection*, *Paladin Aura Effects on Tokens* (turning it off also removes Aura of Courage's immunity), *Aura of Courage*, *Aura of Devotion*, *Aura of Warding*, *Aura of Alacrity*, *Aura of Elemental Shielding*. All on by default.
 
 ### Sheet upkeep (2024 rules)
 
-Four class features that the Player's Handbook items leave half done. Each has its own setting, on by default.
+Four class features the Player's Handbook items leave half done. Each has its own setting, on by default.
 
-- **Lay on Hands: Remove Poison.** The activity spends 5 points, and now also takes the Poisoned condition off the creature you target, or off you when you target no one. Two or more targets stop the use before any points are spent. A creature you don't own needs a GM connected.
-- **Vitality of the Tree.** The temporary hit points Life-Giving Force gives vanish when the barbarian's Rage ends. Apply the healing from the chat card as usual. Vitality Surge's own temporary hit points stay. A GM must be connected when the Rage ends.
-- **Mindless Rage.** While a Berserker rages it gets a token effect with immunity to Charmed and Frightened, and both conditions end when the Rage starts. A new Charmed or Frightened effect is refused with a chat line and an Apply anyway button, as for Aura of Courage. Needs a GM.
-- **Arcane Recovery and Natural Recovery.** Using the feature opens a picker with a number box for each level of expended slot. The combined levels can be at most half your Wizard (or Druid) level rounded up, and no slot of level 6 or higher. Closing the picker gives the use back. Pact Magic slots are left out.
+- **Lay on Hands: Remove Poison.** The activity spends 5 points and also takes the Poisoned condition off the creature you target, or off you when you target no one. Two or more targets stop the use before any points are spent. A creature you don't own needs a GM connected.
+- **Vitality of the Tree.** The temporary hit points Life-Giving Force gives vanish when the barbarian's Rage ends. Apply them from the chat card as usual. Vitality Surge's stay. A GM must be connected when the Rage ends.
+- **Mindless Rage.** A raging Berserker gets a token effect with immunity to Charmed and Frightened, and both conditions end when the Rage starts. A new Charmed or Frightened effect is refused with a chat line and an Apply anyway button, as for Aura of Courage. Needs a GM.
+- **Arcane Recovery and Natural Recovery.** Using the feature opens a picker with a number box for each level of expended slot. The combined levels can be at most half your Wizard (or Druid) level rounded up, with no slot of level 6 or higher. Pact Magic slots are left out. Closing the picker gives the use back.
 
 Settings: *Lay on Hands: Remove Poison*, *Vitality of the Tree: Life-Giving Force*, *Mindless Rage*, *Arcane Recovery*, *Natural Recovery*.
 

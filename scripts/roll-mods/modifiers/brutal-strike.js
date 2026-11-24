@@ -63,7 +63,7 @@ export function availableBlows(actor) {
   return BLOWS.filter(blow => !blow.improved || improved);
 }
 
-/** An off chip giving up Advantage for Brutal Strike, on a Reckless turn, once per turn. */
+/** An off tag giving up Advantage for Brutal Strike, on a Reckless turn, once per turn. */
 export function brutalReasons(actor, activity, ability, mode, reasons) {
   if (!on() || !strengthAttack(activity, ability, mode)) return [];
   const item = featureItem(actor, IDENTIFIER);
@@ -73,7 +73,7 @@ export function brutalReasons(actor, activity, ability, mode, reasons) {
   return [{ key: "brutalStrike", mode: 0, who: "brutal", feature: item.name, forgo: true, off: true }];
 }
 
-/** Open the dialog for the chip, like Reckless (same client setting). */
+/** Open the dialog for the tag, like Reckless (same client setting). */
 export function asksBrutal(reasons, config) {
   if (!reasons.some(reason => reason.who === "brutal")) return false;
   return setting("recklessAsk") && !skipKeyHeld(config);
@@ -88,7 +88,7 @@ export function linkBrutal(reasons, changed) {
   if (changed === ask && ask.off) brutal.off = true;
 }
 
-/** The Brutal chip was on, or Reckless was clicked off and the roll stayed normal. */
+/** The Brutal tag was on, or Reckless was clicked off and the roll stayed normal. */
 function brutalForgone(roll) {
   const data = roll?.options?.[MODULE_ID];
   if (!data) return false;

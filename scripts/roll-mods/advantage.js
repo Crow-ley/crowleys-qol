@@ -18,7 +18,7 @@ import { recklessReasons, asksReckless, onRecklessRoll } from "./modifiers/reckl
 import { onStudiedRoll } from "./modifiers/aimed-attacks.js";
 import { brutalReasons, asksBrutal, linkBrutal } from "./modifiers/brutal-strike.js";
 
-// Advantage engine (How and Why 7j to 7n): reasons set on dnd5e.preRollD20TestV2, shown as chips.
+// Advantage engine (How and Why 7j to 7n): reasons set on dnd5e.preRollD20TestV2, shown as tags.
 
 const ADVANTAGE = 1;
 const DISADVANTAGE = -1;
@@ -217,7 +217,7 @@ function nearbyFoe(actor, token, activity) {
 /*  Working out the reasons                     */
 /* -------------------------------------------- */
 
-/** Reasons as { key, mode, who, ... }: mode 1 advantage, -1 disadvantage, 0 a chip only. */
+/** Reasons as { key, mode, who, ... }: mode 1 advantage, -1 disadvantage, 0 a tag only. */
 function attackReasons(actor, target, ability, { activity = null, mode = null, token = undefined } = {}) {
   const reasons = [];
   const self = (status, mode) => {
@@ -349,10 +349,7 @@ function distanceReasons(actor, target, activity, mode, token) {
   return reasons;
 }
 
-/**
- * This token's first round in a started combat, and its turn hasn't come yet (a turn under way counts as taken).
- * Round 1 for most; core's roundJoined covers a creature that joined later.
- */
+/** Round 1 of a started combat and this token hasn't taken its turn (one under way counts as taken). Core's roundJoined covers late joiners. */
 function notYetActed(token) {
   const joinedNow = c => c.combatants?.some?.(each => each.tokenId === token.id && c.round === (each.roundJoined ?? 1));
   const combat = game.combats?.find(c => c.started && joinedNow(c));
@@ -361,7 +358,7 @@ function notYetActed(token) {
   return index > (combat.turn ?? 0);
 }
 
-/** Psychic Defenses: Advantage on a save to avoid Charmed or Frightened, or to end one the save's spell or feature put on the roller. */
+/** Psychic Defenses: Advantage on a save against Charmed or Frightened, or to end one the save's source applied. */
 function psychicReasons(actor, message) {
   const feature = ruleOn("psychicDefenses") ? featureItem(actor, "psychic-defenses") : null;
   if (!feature) return [];
@@ -437,7 +434,7 @@ export function aurasAroundToken(token, identifier) {
   return found;
 }
 
-/** In a 2024 Aura of Courage the Frightened disadvantage becomes an empty chip. */
+/** In a 2024 Aura of Courage the Frightened disadvantage becomes an empty tag. */
 function frightenedReasons(actor) {
   if (!ruleOn("frightened")) return [];
   const frightened = has(actor, "frightened");
@@ -499,13 +496,13 @@ function indexEffectStatuses() {
   });
 }
 
-/** Auras that make the roller immune to a condition a save could give: Courage (Frightened) and Devotion (Charmed, 1.1.3). */
+/** Auras that grant immunity to a condition a save could apply: Courage (Frightened), Devotion (Charmed). */
 const IMMUNE_AURAS = [
   { key: "courageImmune", item: COURAGE, setting: "auraOfCourage", status: "frightened" },
   { key: "devotionImmune", item: DEVOTION, setting: "auraOfDevotion", status: "charmed" }
 ];
 
-/** A chip on a save against a condition that an aura the roller stands in makes it immune to. */
+/** A tag on a save against a condition that an aura the roller stands in makes it immune to. */
 function courageImmuneReasons(actor, message) {
   if (rulesVersion() !== "modern") return [];
   const reasons = [];
@@ -651,7 +648,7 @@ function onPreRoll(config, dialog, message) {
   }
 }
 
-/** dnd5e.preRollDamageV2: bonus parts and dice chips for the first damage roll. */
+/** dnd5e.preRollDamageV2: bonus parts and dice tags for the first damage roll. */
 function onPreDamage(config, dialog, message) {
   const actor = config.subject?.actor;
   if (actor?.documentName !== "Actor") return;
@@ -697,7 +694,7 @@ function reasonsForAttack(activity, ability, mode) {
   const reasons = attackReasons(activity.actor, target, ability, { activity, mode });
   reasons.push(...recklessReasons(activity.actor, activity, ability, mode));
   reasons.push(...brutalReasons(activity.actor, activity, ability, mode, reasons));
-  // Grey chips for the GM when a creature could react
+  // Grey tags for the GM when a creature could react
   return [...reasons, ...declaredOffers(activity.actor, target, attackerToken(activity.actor))];
 }
 
@@ -894,7 +891,7 @@ async function onRollSave(rolls) {
 }
 
 /* -------------------------------------------- */
-/*  Drawing the chips                           */
+/*  Drawing the tags                           */
 /* -------------------------------------------- */
 
 const text = (key, data) => game.i18n.format(`${I18N}.Advantage.${key}`, data);
@@ -904,7 +901,7 @@ function signed(formula) {
   return /^[-+]/.test(formula) ? formula : `+${formula}`;
 }
 
-/** Chip text for an AC5E reason: "Bane -1d4", "Goblin: Faerie Fire". */
+/** Tag text for an AC5E reason: "Bane -1d4", "Goblin: Faerie Fire". */
 function ac5eText(reason) {
   let label = reason.source ?? "";
   if (reason.kind === "bonus") label = text("Ac5eBonus", { effect: label, formula: signed(reason.part ?? "") });
@@ -936,7 +933,7 @@ function diceText(reason, kind) {
   return game.i18n.format(`${I18N}.DamageDice.${reason.key.capitalize()}.${kind}`, { feature: reason.feature ?? "", type, bonus });
 }
 
-/** Short text on a chip: "Poisoned", "Goblin: Restrained", "Vex". */
+/** Short text on a tag: "Poisoned", "Goblin: Restrained", "Vex". */
 function chipText(reason, { card = false } = {}) {
   const feature = reason.feature ?? "";
   const paladin = reason.paladin ?? "";
@@ -970,7 +967,7 @@ function chipText(reason, { card = false } = {}) {
   return reason.who === "target" ? text("Target", { target: reason.target ?? "", condition: name }) : name;
 }
 
-/** Hover text on a chip: "Disadvantage: you are Poisoned." */
+/** Hover text on a tag: "Disadvantage: you are Poisoned." */
 function chipTooltip(reason) {
   const feature = reason.feature ?? "";
   const paladin = reason.paladin ?? "";
@@ -1052,7 +1049,7 @@ function failText(fail) {
   return text("AutoFail", { condition: conditionName(fail.status) });
 }
 
-/** The chip kind for a reason: adv, dis, crit, warn (out of range), bonus or ward (changes nothing). */
+/** The tag kind for a reason: adv, dis, crit, warn (out of range), bonus or ward (changes nothing). */
 function chipKind(reason) {
   if (reason.who === "crit" || reason.threshold) return "crit";
   if (reason.who === "courage" || reason.who === "immune" || reason.who === "feat" || reason.who === "brutal") return "ward";
@@ -1081,7 +1078,7 @@ function makeChip(kind, label, tooltip, { button = false, off = false } = {}) {
   return chip;
 }
 
-/** Chips under a roll on the chat card: one per reason that was on, and one for an automatic failure. */
+/** Tags under a roll on the chat card: one per reason that was on, and one for an automatic failure. */
 export function cardChips(message, roll, rollIndex, rollType) {
   if (rollType !== "d20" && rollType !== "damage") return [];
   const data = roll?.options?.[MODULE_ID];
@@ -1101,7 +1098,7 @@ export function cardChips(message, roll, rollIndex, rollType) {
   return [row];
 }
 
-/** A row of chips above the roll dialog's buttons. Clicking one turns that reason off or back on. */
+/** A row of tags above the roll dialog's buttons. Clicking one turns that reason off or back on. */
 function onRenderDialog(app, html) {
   const element = html instanceof HTMLElement ? html : app.element;
   if (!element) return;
@@ -1170,7 +1167,7 @@ export function initAdvantage() {
   Hooks.on("dnd5e.rollAttackV2", guard("using up Sap, Vex, Hiding or a mark", onRollAttack));
   Hooks.on("dnd5e.rollSavingThrow", guard("using up a save mark", onRollSave));
   for (const hook of ["renderD20RollConfigurationDialog", "renderDamageRollConfigurationDialog"]) {
-    Hooks.on(hook, guard("roll dialog chips", onRenderDialog));
+    Hooks.on(hook, guard("roll dialog tags", onRenderDialog));
   }
   Hooks.on("dnd5e.preRollDamageV2", guard("damage bonus", onPreDamage));
   Hooks.on("dnd5e.postDamageRollConfiguration", guard(`using up an AC5E "once" effect`, consumeOnce));

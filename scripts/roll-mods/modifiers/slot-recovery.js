@@ -11,7 +11,7 @@ const FEATURES = [
 ];
 const MAX_LEVEL = 5;
 
-/** The table row when this is the slot-recovery activity of one of the two features. Natural Recovery's Cast Spell is not. */
+/** The table row for either feature's slot-recovery activity. Natural Recovery's Cast Spell isn't one. */
 export function recoveryOf(activity) {
   const item = activity?.item;
   const row = FEATURES.find(each => each.identifier === item?.system?.identifier);
@@ -37,7 +37,7 @@ export function expendedSlots(actor) {
   return found;
 }
 
-/** The picked counts ({ level: count }) cleaned up: whole numbers, only levels 1 to 5, never more than expended. Null when empty or over budget. */
+/** The picked counts ({ level: count }) cleaned: whole numbers, levels 1 to 5, no more than expended. Null when empty or over budget. */
 export function checkPick(picked, expended, budget) {
   const clean = {};
   let total = 0;

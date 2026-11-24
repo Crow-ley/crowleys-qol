@@ -2101,7 +2101,7 @@ canvas.scene = null;
   const breakerPrompt = makeMessage({ id: "cbprompt", type: "prompt", speaker: { actor: "cb" }, flags: { [MODULE_ID]: { concentrationBreaker: marked } } });
   messages.contents = [...messages.values()];
   const reasons = breakerReasons(caster);
-  check("the next concentration save gets a Disadvantage chip", reasons.length === 1 && reasons[0].mode === -1 && reasons[0].who === "breaker" && reasons[0].by === "Slayer", JSON.stringify(reasons));
+  check("the next concentration save gets a Disadvantage tag", reasons.length === 1 && reasons[0].mode === -1 && reasons[0].who === "breaker" && reasons[0].by === "Slayer", JSON.stringify(reasons));
   makeMessage({ id: "cbsave", type: "save", speaker: { actor: "cb" }, system: { ability: "con", type: "concentration" } });
   messages.contents = [...messages.values()];
   await tick();
@@ -2222,7 +2222,7 @@ canvas.scene = null;
   check("Distant Spell hides past twice the range", metamagicAttack.findSource(sorc, { message: spellMessage("mm-far2", "attack", [tooFar]), roll: tooFar }) === null);
   await metamagicAttack.use({ message: far, rollIndex: 0, actor: sorc });
   const distantReason = far.saved[0]?.rolls?.[0]?.options?.[MODULE_ID]?.reasons?.[0];
-  check("Distant Spell turns the out-of-range chip into a Distant Spell chip", distantReason?.distant === true && distantReason.feature === "distant-spell", JSON.stringify(far.saved[0]).slice(0, 300));
+  check("Distant Spell turns the out-of-range tag into a Distant Spell tag", distantReason?.distant === true && distantReason.feature === "distant-spell", JSON.stringify(far.saved[0]).slice(0, 300));
 
   /* Careful, Heightened and Extended on the cast card */
   const goblin = makeActor("gob7", "Goblin");
@@ -2243,7 +2243,7 @@ canvas.scene = null;
   const fromCard = card => ({ data: { system: { origin: card.id } } });
   const carefulReasons = metamagicSaveReasons(goblin, fromCard(careful));
   check("a Careful creature's save from the card succeeds automatically", carefulReasons.length === 1 && carefulReasons[0].succeed === true, JSON.stringify(carefulReasons));
-  check("a creature that wasn't chosen gets no Careful chip", metamagicSaveReasons(orc, fromCard(careful)).length === 0);
+  check("a creature that wasn't chosen gets no Careful tag", metamagicSaveReasons(orc, fromCard(careful)).length === 0);
 
   const failing = new D20Roll("1d20", {}, { target: 15, [MODULE_ID]: { reasons: carefulReasons } });
   (await load("scripts/roll-mods/advantage.js")).wrapForcedRolls([failing]);
@@ -2278,7 +2278,7 @@ canvas.scene = null;
   const extendedReasons = metamagicSaveReasons(sorc, {}, { concentration: true });
   check("Extended Spell marks the concentration, and concentration saves get Advantage",
     concentrating.flags[MODULE_ID]?.extended === "mm-card3" && extendedReasons.length === 1 && extendedReasons[0].mode === 1, JSON.stringify(extendedReasons));
-  check("an ordinary save gets no Extended chip", metamagicSaveReasons(sorc, {}).length === 0);
+  check("an ordinary save gets no Extended tag", metamagicSaveReasons(sorc, {}).length === 0);
 
   await game.settings.set(MODULE_ID, "metamagic", []);
   check("Metamagic is off with nothing ticked", !metamagicDamage.enabled() && metamagicSaveReasons(goblin, fromCard(careful)).length === 0);
@@ -2462,7 +2462,7 @@ canvas.scene = null;
   const fromCard = card => ({ data: { system: { origin: card.id } } });
   const reasons = sculptSaveReasons(ally, fromCard(fireballCard));
   check("a sculpted creature's save from the card succeeds automatically", reasons.length === 1 && reasons[0].succeed === true && reasons[0].who === "sculpt", JSON.stringify(reasons));
-  check("a creature that wasn't chosen gets no Sculpt chip", sculptSaveReasons(foe, fromCard(fireballCard)).length === 0);
+  check("a creature that wasn't chosen gets no Sculpt tag", sculptSaveReasons(foe, fromCard(fireballCard)).length === 0);
 
   const dmg = makeMessage({ id: "sc-dmg", type: "damage" });
   dmg.getOriginatingMessage = () => fireballCard;
@@ -3029,7 +3029,7 @@ canvas.scene = null;
   const savedRules = [...game.settings.get(MODULE_ID, "conditionRules")];
   await game.settings.set(MODULE_ID, "conditionRules", [...new Set([...savedRules, "autoCrit", "studiedAttacks", "reckless"])]);
 
-  // ADV-1: a saved attack roll with the auto-crit chip, as rollsUpdate() writes it
+  // ADV-1: a saved attack roll with the auto-crit tag, as rollsUpdate() writes it
   const critRoll = ({ natural, total, target = 15, threshold = 20, off = false }) => ({
     class: "D20Roll", formula: "1d20 + 5", total, evaluated: true,
     options: { target, criticalSuccess: threshold, criticalFailure: 1, [MODULE_ID]: { reasons: [{ key: "autoCrit", mode: 0, who: "crit", status: "paralyzed", ...(off ? { off: true } : {}) }] } },
@@ -3073,12 +3073,12 @@ canvas.scene = null;
   recheckForcedCrit(natural);
   check("a natural 20 stays an ordinary Critical Hit", critOf(natural) === 20 && !reasonOf(natural).forced);
   const clickedOff = critRoll({ natural: 8, total: 17, off: true });
-  check("a crit chip clicked off changes nothing", recheckForcedCrit(clickedOff) === false && critOf(clickedOff) === 20);
+  check("a crit tag clicked off changes nothing", recheckForcedCrit(clickedOff) === false && critOf(clickedOff) === 20);
 
   const plain = JSON.stringify({ class: "D20Roll", total: 17, options: { target: 15 }, terms: [{ faces: 20, options: {}, results: [{ result: 12, active: true }] }] });
   const plainChanges = { rolls: [plain] };
   Hooks.call("preUpdateChatMessage", critMessage, plainChanges, {}, "gm");
-  check("rolls with no auto-crit chip pass through untouched", plainChanges.rolls[0] === plain);
+  check("rolls with no auto-crit tag pass through untouched", plainChanges.rolls[0] === plain);
   const rsrRoll = critRoll({ natural: 9, total: 16 });
   Hooks.call("preUpdateChatMessage", critMessage, { flags: { rsreforged: { rolls: [rsrRoll] } } }, {}, "gm");
   check("rolls kept in RSR's flag get the same check", critOf(rsrRoll) === 9 && reasonOf(rsrRoll).forced === true, JSON.stringify(rsrRoll.options));
@@ -3110,7 +3110,7 @@ canvas.scene = null;
   check("two matching effects of one mark row still give one reason", twice.length === 1 && twice[0].effect === markB.uuid, JSON.stringify(twice));
   fighter.effects = [];
 
-  // ADV-3: switching the dialog's ability redoes the Reckless chip
+  // ADV-3: switching the dialog's ability redoes the Reckless tag
   const barbarian = makeActor("adv111-brb", "Barbarian");
   barbarian.effects = [flagged({ uuid: "Actor.adv111-brb.ActiveEffect.rk", disabled: false, active: true, statuses: new Set(), system: {}, flags: { [MODULE_ID]: { mark: "reckless" } } })];
   const rapier = { actor: barbarian, item: { name: "Rapier", type: "weapon", system: { properties: new Set(), range: {} } }, ability: "str", range: {}, getActionType: () => "mwak" };
@@ -4121,7 +4121,7 @@ canvas.scene = null;
   docs.delete(linked);
 }
 
-/* ---------- 1.1.0 nits: forced results, chips, engine refunds, settings menu and the smaller fixes ---------- */
+/* ---------- 1.1.0 nits: forced results, tags, engine refunds, settings menu and the smaller fixes ---------- */
 {
   const { wrapForcedRolls, cardChips } = await load("scripts/roll-mods/advantage.js");
   const forced = (extra, total = 19) => {
@@ -4134,7 +4134,7 @@ canvas.scene = null;
   const spared = forced({ autoFail: {}, reasons: [{ succeed: true, who: "metamagic", feature: "Careful Spell", mode: 0 }] });
   wrapForcedRolls([spared]);
   await spared.evaluate();
-  check("a spared creature that is also auto-failed keeps its own total, with no failure chip (N2)",
+  check("a spared creature that is also auto-failed keeps its own total, with no failure tag (N2)",
     spared.total === 19 && !spared.options[MODULE_ID].autoFail.forced && !spared.options[MODULE_ID].reasons[0].forced, JSON.stringify(spared.options[MODULE_ID]));
   const lowSpared = forced({ autoFail: {}, reasons: [{ succeed: true, who: "metamagic", feature: "Careful Spell", mode: 0 }] }, 6);
   wrapForcedRolls([lowSpared]);
@@ -4145,12 +4145,12 @@ canvas.scene = null;
   await plainFail.evaluate();
   check("an auto-failed save with no Careful reason still drops to one below the DC", plainFail.total === 14 && plainFail.options[MODULE_ID].autoFail.forced === true);
 
-  // N3: Distant Spell's chip names the feature, not "Out of range"
+  // N3: Distant Spell's tag names the feature, not "Out of range"
   const distantRoll = forced({ reasons: [{ who: "range", out: true, distant: true, feature: "Distant Spell", mode: 0 }] });
   const distantChip = cardChips(makeMessage({ id: "n3m", type: "attack" }), distantRoll, 0, "d20")[0]?.textContent ?? "";
-  check("the card chip after Distant Spell reads the feature's name (N3)", distantChip.includes("Distant Spell") && !distantChip.includes(game.i18n.localize("CROWLEYS_QOL.Advantage.OutOfRange")), distantChip);
+  check("the card tag after Distant Spell reads the feature's name (N3)", distantChip.includes("Distant Spell") && !distantChip.includes(game.i18n.localize("CROWLEYS_QOL.Advantage.OutOfRange")), distantChip);
   const outRoll = forced({ reasons: [{ who: "range", out: true, mode: 0 }] });
-  check("an out of range chip with no Distant Spell still says so", (cardChips(makeMessage({ id: "n3n", type: "attack" }), outRoll, 0, "d20")[0]?.textContent ?? "").includes(game.i18n.localize("CROWLEYS_QOL.Advantage.OutOfRange")));
+  check("an out of range tag with no Distant Spell still says so", (cardChips(makeMessage({ id: "n3n", type: "attack" }), outRoll, 0, "d20")[0]?.textContent ?? "").includes(game.i18n.localize("CROWLEYS_QOL.Advantage.OutOfRange")));
 
   // N4: Faerie Fire's Invisible immunity follows its Condition Rules tick
   const fire = () => ({ flags: { [MODULE_ID]: { mark: "faerieFire" } }, system: { changes: [] }, updateSource(data) { this.updated = data; } });
@@ -4332,7 +4332,7 @@ canvas.scene = null;
   check("with the result hidden, the hover only says 'if the attack missed'", hidden.includes("if the attack missed") && !/: the attack missed/.test(hidden), hidden);
 }
 
-/* ---------- 25. Marks and chips (1.1.1) ---------- */
+/* ---------- 25. Marks and tags (1.1.1) ---------- */
 {
   const { addMarkReasons, markOf, CHIP_MARK_RULES } = await load("scripts/roll-mods/marks.js");
   const { CONDITION_RULES, FEATURE_RULES } = await load("scripts/roll-mods/advantage.js");
@@ -4571,7 +4571,7 @@ canvas.scene = null;
   const fromCard = { data: { system: { origin: "mc-bolt" } } };
   const esReason = eldritchStrikeReasons(ogre, fromCard)[0];
   check("the struck creature's save against the fighter's spell has Disadvantage, used up by it", esReason?.mode === -1 && esReason.effect === strikeMark.uuid && esReason.by === "Fighter", JSON.stringify(esReason));
-  check("the Eldritch Strike chip reaches the save through the advantage engine", save(ogre, "mc-bolt").some(r => r.key === "eldritchStrike"));
+  check("the Eldritch Strike tag reaches the save through the advantage engine", save(ogre, "mc-bolt").some(r => r.key === "eldritchStrike"));
   check("another creature's save is untouched", !eldritchStrikeReasons(paladin, fromCard).length);
   const sneakCard = makeMessage({ id: "mc-feat", type: "usage", speaker: { actor: "mc-ftr" } });
   sneakCard.getAssociatedItem = () => strike;
@@ -4601,7 +4601,7 @@ canvas.scene = null;
   const feintEntry = getProperty(feintHit.flags, `${MODULE_ID}.used`)?.at(-1);
   check("the Feinting die goes into the hit and spends nothing more", feintEntry?.maneuver === "feinting" && feintEntry.paid === true && !spent.length, JSON.stringify({ feintEntry, spent }));
   feintRoll.options[MODULE_ID].reasons[0].off = true;
-  check("an attack whose Feinting chip was clicked off isn't feinted", maneuver.findSource(fighter, { message: feintHit }) === null);
+  check("an attack whose Feinting tag was clicked off isn't feinted", maneuver.findSource(fighter, { message: feintHit }) === null);
 
   // featureMark: what the GM places for a player, and the forged requests it refuses (test pass 1.2.0, N11)
   const fmGrid = { isGridless: false, size: 100, distance: 5, units: "ft", getCenterPoint: p => p, measurePath: ([a, b]) => ({ distance: Math.abs(a.i - b.i) * 5 }) };
@@ -4672,7 +4672,7 @@ canvas.scene = null;
   check("they sit in the Feats, Rogue and Wizard tabs", tab(keys[0]) === "feats" && tab(keys[1]) === "feats" && tab(keys[2]) === "rogue" && tab(keys[3]) === "wizard");
   const missing = ["TwoWeaponFighting", "CrossbowExpert", "EmpoweredEvocation"].flatMap(name => ["Chip", "Why"].map(kind => `DamageDice.${name}.${kind}`))
     .filter(key => getProperty(lang, `CROWLEYS_QOL.${key}`) === undefined);
-  check("every new chip has its text", !missing.length, missing.join());
+  check("every new tag has its text", !missing.length, missing.join());
 
   const feat = (actor, identifier) => {
     const item = makeItem(actor, identifier);
@@ -4748,7 +4748,7 @@ canvas.scene = null;
   ray.getAssociatedRolls = () => [damageOf("ee-dmg-b", new DamageRoll("1d10", {}, { type: "fire" })), damageOf("ee-dmg-c", earlier(false))];
   check("an earlier damage message further back still counts", !cast(bolt({ level: 2 })).length);
   ray.getAssociatedRolls = () => [damageOf("ee-dmg-d", earlier(true))];
-  check("the next roll offers it when the chip was clicked off", cast(bolt({ level: 2 }))[0]?.key === "empoweredEvocation");
+  check("the next roll offers it when the tag was clicked off", cast(bolt({ level: 2 }))[0]?.key === "empoweredEvocation");
   ray.getAssociatedRolls = () => [];
   await legacy(true);
   check("Empowered Evocation is 2024 only", !cast(bolt()).length);
@@ -4880,7 +4880,7 @@ canvas.scene = null;
 
   const chipRoll = new D20Roll("1d20", {}, { [MODULE_ID]: { reasons: [{ key: "devotionImmune", who: "immune", status: "charmed", mode: 0, paladin: "Seren", feature: "Aura of Devotion" }] } });
   const chip = cardChips(makeMessage({ id: "dev-save", type: "save" }), chipRoll, 0, "d20")[0]?.textContent ?? "";
-  check("a save chip reads Immune to Charmed", chip.includes("Immune to Charmed"), chip);
+  check("a save tag reads Immune to Charmed", chip.includes("Immune to Charmed"), chip);
 
   makeItem(paladin, "aura-of-warding");
   await refresh();

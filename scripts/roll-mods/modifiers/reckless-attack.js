@@ -29,7 +29,7 @@ export function strengthAttack(activity, ability, mode) {
   return (activity?.getActionType?.(mode) ?? activity?.actionType) === "mwak";
 }
 
-/** Advantage while Reckless is on, else an off chip on the barbarian's turn, once per turn. */
+/** Advantage while Reckless is on, else an off tag on the barbarian's turn, once per turn. */
 export function recklessReasons(actor, activity, ability, mode) {
   if (!ruleOn("reckless") || !strengthAttack(activity, ability, mode)) return [];
   const item = recklessItem(actor);
@@ -75,7 +75,7 @@ async function placeReckless(actor) {
   await ActiveEffect.implementation.create(data, { parent: actor });
 }
 
-/** dnd5e.rollAttackV2: remember the question was asked this turn, and place Reckless when the chip was on. */
+/** dnd5e.rollAttackV2: remember the question was asked this turn, and place Reckless when the tag was on. */
 export async function onRecklessRoll(rolls, actor) {
   const reason = rolls?.[0]?.options?.[MODULE_ID]?.reasons?.find(each => each.who === "reckless" && each.ask);
   if (!reason || !actor?.isOwner) return;

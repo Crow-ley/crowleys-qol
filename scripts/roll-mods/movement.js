@@ -120,7 +120,7 @@ function movedNotes(token, combat) {
   });
 }
 
-/** An undo or the tracker's revert: notes raised by moves that are no longer in the token's record are crossed out. */
+/** An undo or tracker revert crosses out notes whose moves are no longer in the token's record. */
 async function takeBack(token) {
   const combat = combatOfToken(token);
   if (!combat) return;

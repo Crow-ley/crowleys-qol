@@ -86,7 +86,7 @@ function protectionOn() {
   return markersOn() && !!setting("auraOfProtection");
 }
 
-/** 2024 rules and the aura's setting on. Courage's marker also needs the marker setting, the others are the feature itself. */
+/** 2024 rules and the aura's setting on. Courage's marker also needs the marker setting. */
 function wardOn(kind) {
   if (rulesVersion() !== "modern" || !setting(WARDS[kind].setting)) return false;
   return kind !== "courage" || markersOn();
@@ -286,7 +286,7 @@ async function refreshScene(scene, extra = []) {
 /*  Aura of Alacrity                            */
 /* -------------------------------------------- */
 
-/** Token ids inside an Alacrity aura at each scene's last refresh, so entering can be told apart from staying. */
+/** Token ids inside an Alacrity aura at each scene's last refresh, to tell entering from staying. */
 const insideAlacrity = new Map();
 
 /** The paladin whose Aura of Alacrity this token stands in. Allies only: the paladin's own Speed is the item's effect. */
@@ -329,7 +329,7 @@ async function grantAlacrity(token, source) {
   const existing = actor.effects.find(effect => effect.getFlag?.(MODULE_ID, "alacrity"));
   if (key && existing?.getFlag(MODULE_ID, "alacrityTurn") === key) return;
   const timing = untilYourNextTurn(actor, "turnEnd");
-  // Two turns covers this turn and the next one; on someone else's turn the ally's next turnEnd is the first
+  // 2 turns covers this turn and the next; on another's turn the ally's next turnEnd is the first
   if (!ownTurn(actor) && timing.duration.units === "turns") timing.duration.value = 1;
   // A run-out grant stays in combat with expired set, and an update would keep it off
   timing.duration.expired = false;
@@ -355,7 +355,7 @@ function alacrityPaladin(token, other) {
   return feature ? { paladin, token: other, feature } : null;
 }
 
-/** movement.js watcher: a move that took an ally into an Alacrity aura, even one it walked straight through, or a paladin's aura onto allies. */
+/** movement.js watcher: an ally moved into an Alacrity aura (even passing through), or a paladin's aura moved onto allies. */
 async function onMoveAlacrity({ token, path }) {
   if (!isMarkerGM() || !alacrityOn() || !token.actor) return;
   const others = [...(token.parent?.tokens ?? [])];
@@ -490,7 +490,7 @@ function onPreCreateEffect(effect, data, options, userId) {
   effect.updateSource({ statuses: rest });
 }
 
-/** A chat line saying the creature shrugged a condition off, with an "Apply anyway" button and what it needs in flags. */
+/** Chat line saying the creature shrugged off a condition, with an "Apply anyway" button. */
 async function announceImmune(actor, original, marker, refused, status) {
   const condition = conditionLabel(status);
   const values = { actor: escape(actor.name), effect: escape(original.name), marker: escape(marker.name), condition };

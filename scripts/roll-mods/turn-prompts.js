@@ -604,7 +604,7 @@ async function postSave(activity, scaling, targets, tokens, key = null) {
   return true;
 }
 
-/** A success on a save from a GM-posted prompt card ends that caster's spell effect on the saver: Searing, Blinding, Wrathful Smite. */
+/** A success on a save from a GM-posted prompt card ends the caster's spell effect on the saver (Searing, Blinding, Wrathful Smite). */
 async function endOnSave(message) {
   if (!game.users.activeGM?.isSelf || !setting("turnPromptsEndOnSave") || !isSavingThrow(message)) return;
   const card = message.getOriginatingMessage?.();

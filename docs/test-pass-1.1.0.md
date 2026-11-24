@@ -77,7 +77,7 @@ Clicking Attack twice on one plain dnd5e card (Extra Attack), a Flurry with a hi
 `turn-prompts.js:395, 417`. The prompt text asks to target first, but `own` rows carry no targets, and `targets: []` replaces dnd5e's default. With auto saves on nothing rolls.
 
 **B20. Changing the attack's ability in the dialog keeps Reckless** (bug, medium) [ADV-3]
-`advantage.js:654-659`. Reasons are recomputed only when the attack mode changes. A rapier switched from Strength to Dexterity keeps Reckless Advantage and the Brutal Strike chip. The reverse switch never asks about Reckless.
+`advantage.js:654-659`. Reasons are recomputed only when the attack mode changes. A rapier switched from Strength to Dexterity keeps Reckless Advantage and the Brutal Strike tag. The reverse switch never asks about Reckless.
 
 **B21. Shield and Defensive Duelist outside combat never end** (bug, medium) [REA-2]
 `weapon-masteries.js:826-839` (`untilYourNextTurn()`), called from `shield.js:192` and `defensive-duelist.js:126`. With no started combat the effect gets "1 turn" with no combat start, which works out as no end. The AC bonus stays until someone deletes it, and the reaction isn't offered again until then. Confirm by hand (checklist).
@@ -133,8 +133,8 @@ Clicking Attack twice on one plain dnd5e card (Extra Attack), a Flurry with a hi
 ## Nits
 
 - **N1** `initiative-groups.js:94-123`: with Initiative Groups turned off mid-combat, members still share rerolls and still sort together while skipping stops. [SET-7] **Fixed: `shareRoll()` and the sort wrapper check `on()`.**
-- **N2** `advantage.js:697-737`: a Paralyzed creature picked for Careful or Sculpt shows the DC as its total, keeps the auto-fail chip, and Careful's hover says it rolled DC - 1. [ADV-4] **Fixed: the auto-fail is skipped when a Careful or Sculpt reason is on.**
-- **N3** `advantage.js:833, 846`: after Distant Spell the card chip still says "Out of range"; the reason keeps `who: "range"`. [ADV-5] **Fixed: the range chip shows the feature's name when `distant`.**
+- **N2** `advantage.js:697-737`: a Paralyzed creature picked for Careful or Sculpt shows the DC as its total, keeps the auto-fail tag, and Careful's hover says it rolled DC - 1. [ADV-4] **Fixed: the auto-fail is skipped when a Careful or Sculpt reason is on.**
+- **N3** `advantage.js:833, 846`: after Distant Spell the card tag still says "Out of range"; the reason keeps `who: "range"`. [ADV-5] **Fixed: the range tag shows the feature's name when `distant`.**
 - **N4** `marks.js:238-243`: with Faerie Fire unticked, its effect still grants Invisible immunity (no `ruleOn` check, unlike Blur). [ADV-6] **Fixed: `ruleOn("faerieFire")` in the hook.**
 - **N5** `rolls.js:185-189`: Countercharm's reroll gets Advantage on a save that had both Advantage and Disadvantage; by the rules they still cancel. [REA-5] **Fixed: `rerollOptions()` also reads `options.disadvantage`.**
 - **N6** `engine.js:216`: `oncePerRoll` counts refunded entries, so Stroke of Luck or Guarded Mind never returns after a refund. [REA-9] **Fixed: modifier field `againAfterRefund`, set on Stroke of Luck, Guarded Mind and the Maneuver picker (Peerless Skill and Tactical Mind keep their added die after a refund, so they stay hidden).**
@@ -231,23 +231,23 @@ Run each line as GM and as a player, on a plain dnd5e card (RSR off) and on an R
 
 - [ ] Hold Person target, Battle Master misses from 5 ft, Precision Attack makes it hit: Critical Hit. Now: plain hit (B5).
 - [ ] Forced crit on a Paralyzed target that hits by 1 to 3, then Cutting Words: now a miss. Now: still a crit hit (B5).
-- [ ] Studied Attacks: miss A, miss B, attack B: Advantage chip. Now: none (B6). Two protectors on one ally, first walks away: Disadvantage from the second (B6).
-- [ ] Reckless barbarian switches a rapier to Dexterity in the dialog: Reckless chip goes. Now: kept (B20).
-- [ ] Paralyzed creature in Careful or Sculpt rolls a high Dex save: sensible total and chips (N2).
-- [ ] Distant Spell: card chip label (N3). Faerie Fire unticked: Invisible stays on a new Faerie Fire (N4).
+- [ ] Studied Attacks: miss A, miss B, attack B: Advantage tag. Now: none (B6). Two protectors on one ally, first walks away: Disadvantage from the second (B6).
+- [ ] Reckless barbarian switches a rapier to Dexterity in the dialog: Reckless tag goes. Now: kept (B20).
+- [ ] Paralyzed creature in Careful or Sculpt rolls a high Dex save: sensible total and tags (N2).
+- [ ] Distant Spell: card tag label (N3). Faerie Fire unticked: Invisible stays on a new Faerie Fire (N4).
 - [ ] Warding Flare at a monster 40 ft away: refused (R3).
-- [ ] Guiding Bolt: chip, effect deleted through the GM. Close the dialog without rolling: effect stays.
+- [ ] Guiding Bolt: tag, effect deleted through the GM. Close the dialog without rolling: effect stays.
 - [ ] Vicious Mockery: the mocked monster's next attack has Disadvantage, effect deleted; its checks get nothing.
 - [ ] Distracting Strike: the fighter's own attack keeps the mark, an ally's gets Advantage and uses it.
-- [ ] Goading Attack: attacking the fighter gives no chip, someone else Disadvantage, no target no chip.
-- [ ] RSR quick roll, first Strength attack on the barbarian's turn: dialog opens with the Reckless chip. Second attack: no ask. Shift held: no dialog.
-- [ ] Brutal Strike chip on: normal roll, Brutal button on damage.
-- [ ] autoThrown dagger: out of reach picks Thrown, in reach picks melee. Mode changed in the dialog: chips follow, a chip clicked off stays off.
+- [ ] Goading Attack: attacking the fighter gives no tag, someone else Disadvantage, no target no tag.
+- [ ] RSR quick roll, first Strength attack on the barbarian's turn: dialog opens with the Reckless tag. Second attack: no ask. Shift held: no dialog.
+- [ ] Brutal Strike tag on: normal roll, Brutal button on damage.
+- [ ] autoThrown dagger: out of reach picks Thrown, in reach picks melee. Mode changed in the dialog: tags follow, a tag clicked off stays off.
 - [ ] Steady Aim: Speed 0 and Advantage once; Speed 0 stays after.
-- [ ] Aura of Protection chip on an ally's save; aura icons follow token moves. Aura of Courage refuses Frightened with "Apply anyway".
-- [ ] AC5E `attack.advantage` with `once`: chip, effect deleted. With AC5E active: nothing from us.
+- [ ] Aura of Protection tag on an ally's save; aura icons follow token moves. Aura of Courage refuses Frightened with "Apply anyway".
+- [ ] AC5E `attack.advantage` with `once`: tag, effect deleted. With AC5E active: nothing from us.
 - [ ] Unlinked goblins: Vex and Sap from one apply to the right token only.
-- [ ] Condition Rules unticked mid-session: chips stop without a reload.
+- [ ] Condition Rules unticked mid-session: tags stop without a reload.
 
 ## Reactions and rerolls
 
@@ -364,8 +364,8 @@ Run as GM and as a player, on a plain dnd5e card and an RSR quick-rolled card, u
 
 Run as GM and as a player, on a plain dnd5e card and an RSR quick-rolled card, unless the line says otherwise.
 
-- [ ] N2: a Paralyzed creature picked for Careful Spell rolls a high Dex save: the card shows its own total, no failure chip.
-- [ ] N3: Distant Spell on an out-of-range spell attack: the card chip names Distant Spell.
+- [ ] N2: a Paralyzed creature picked for Careful Spell rolls a high Dex save: the card shows its own total, no failure tag.
+- [ ] N3: Distant Spell on an out-of-range spell attack: the card tag names Distant Spell.
 - [ ] N6: Stroke of Luck, refund it, then change the roll so it fails again: the button is back. Same for Guarded Mind.
 - [ ] N12: with the GM on Private GM Roll, a player's Sweeping Attack damage card is visible to the player.
 - [ ] N13: a metric scene, second creature 3 squares from the first: Sweeping refuses. One square: accepted.
@@ -407,7 +407,7 @@ Run in the dfv world on a "QOL Test" scene with throwaway characters (QOL Test F
 ### Found and fixed during the run
 
 - **Guarded Mind threw on every use** ("Roll.fromTerms with an array of terms which are either all evaluated, or none evaluated"). The B9 fix built its gap as an unevaluated NumericTerm. Now the gap is an evaluated `Roll`, so the card shows the DC on plain and RSR cards. Nothing was spent by the failed attempt. The smoke stub's `fromTerms` doesn't check evaluation, which is why the tests passed.
-- **Countercharm never appeared against Frightened from a class feature** (Menacing Attack). PHB class features link their condition to dnd5e's effect compendium, and `appliesStatus()` read the compendium's index entry, which had no statuses. The module now adds `statuses` to the ActiveEffect compendium index and reads it as an array or a Set. Re-tested: Countercharm shows and rerolls on a failed save against Menacing Attack (the Aura of Courage chip uses the same check).
+- **Countercharm never appeared against Frightened from a class feature** (Menacing Attack). PHB class features link their condition to dnd5e's effect compendium, and `appliesStatus()` read the compendium's index entry, which had no statuses. The module now adds `statuses` to the ActiveEffect compendium index and reads it as an array or a Set. Re-tested: Countercharm shows and rerolls on a failed save against Menacing Attack (the Aura of Courage tag uses the same check).
 - Colossus Slayer's setting hint still said to turn it off for Horde Breaker rangers; it now describes the Hunter's Prey question.
 
 ### New findings

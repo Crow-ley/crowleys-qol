@@ -89,7 +89,7 @@ function allies(message, actor, creatures, max) {
     .filter(index => index >= 0).slice(0, max);
 }
 
-/** The chip for a save rolled from a card that spared this creature. Called from advantage.js. */
+/** The tag for a save rolled from a card that spared this creature. Called from advantage.js. */
 export function sculptSaveReasons(actor, message) {
   if (!on()) return [];
   const originId = message?.data?.system?.origin;

@@ -83,7 +83,7 @@ function lifeGivingFrom(options) {
   return isLifeGiving(activity) ? activity.item.actor ?? null : null;
 }
 
-/** dnd5e.preApplyDamage: a temporary hit point grant that takes effect is noted on the creature, or an older note is dropped. */
+/** dnd5e.preApplyDamage: note a temporary hit point grant that takes effect, or drop an older note. */
 function onPreApplyDamage(actor, amount, updates, options) {
   const path = "system.attributes.hp.temp";
   if (!(path in (updates ?? {}))) return;
@@ -97,7 +97,7 @@ function onPreApplyDamage(actor, amount, updates, options) {
 /** How many recent chat messages a direct temporary hit point update is matched against. */
 const RECENT = 20;
 
-/** RSR's apply buttons call applyTempHP(), which passes no message: the newest Life-Giving Force roll whose total is that amount. */
+/** RSR's apply buttons call applyTempHP() with no message, so match the newest Life-Giving Force roll with that total. */
 function recentLifeGiving(amount) {
   const log = chatLog();
   for (const message of log.slice(-RECENT).reverse()) {

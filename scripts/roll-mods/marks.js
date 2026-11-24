@@ -229,7 +229,7 @@ export function addMarkReasons(reasons, actor, target, kind) {
   if (dropped.target) {
     for (const reason of added) if (reason.key === "faerieFire") reason.cancels = true;
   }
-  // The attacker is outlined: a chip that changes nothing, saying why Invisible is gone
+  // The attacker is outlined: a tag that changes nothing, saying why Invisible is gone
   if (dropped.self) added.push({ key: "faerieFire", mode: 0, who: "mark", spell: outlined.self, outlinedSelf: true });
   return [...kept, ...added];
 }

@@ -149,7 +149,6 @@ export function ownTurn(actor) {
   return !combat || current === actor || current?.uuid === actor.uuid || sharesTurn(combat, actor);
 }
 
-/** Is the actor in a started combat that is still in round 1? */
 export function inFirstRound(actor) {
   return combatOf(actor)?.round === 1;
 }

@@ -11,7 +11,6 @@ const POISON_ACTIVITY = "K6UeXQwTyDHWvis8";
 /** A use card older than this can't ask the GM for anything. */
 const CARD_AGE = 10 * 60 * 1000;
 
-/** Is this the Remove Poison activity of a Lay on Hands item? */
 export function isRemovePoison(activity) {
   const item = activity?.item;
   if (item?.system?.identifier !== IDENTIFIER || activity.type !== "utility") return false;

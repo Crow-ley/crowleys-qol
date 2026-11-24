@@ -542,7 +542,7 @@ async function applyOutcome({ message, actor, entry, def, item, activity }, toke
       await placeEffects(activity, target, common, { fallback: "stunned", until: "turnEnd" });
       return { result: "stunned" };
     case "banish": {
-      // Only if the hit leaves it at 50 Hit Points or fewer. Above that, onDamageApplied() checks again when the hit's damage lands
+      // Only if the hit leaves it at 50 HP or fewer. Above that, onDamageApplied() checks once the damage lands
       const hp = target.system?.attributes?.hp?.value;
       const waiting = Number.isFinite(hp) && hp > 50;
       if (!waiting) await placeEffects(activity, target, common);
@@ -666,7 +666,7 @@ registerSocketHandler("smiteSave", async ({ messageId, targets }, user) => {
   for (const save of saves) await retract(save);
 });
 
-/** Hail of Thorns with the setting on: the GM rolls each creature's save from the card, so its damage tray halves on a success. */
+/** Hail of Thorns with the setting on: the GM rolls each save from the card, so the damage tray halves on a success. */
 registerSocketHandler("smiteAreaSaves", async ({ messageId, card: cardId }, user) => {
   const request = openRequest(messageId, user, "area");
   if (!request || !autoSaves(request.def.family)) return false;

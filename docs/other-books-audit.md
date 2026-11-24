@@ -1,13 +1,13 @@
 # Other official books audit (2026-11-22)
 
-What the official books installed in Foundry offer beyond the Player's Handbook, matched against the patterns Handy Haversack already has and the releases planned on the road to 1.2.0. Nothing here is built. Each release chat still reads the items again, drops anything the item already does, and asks the owner the design questions.
+What the official books installed in Foundry offer beyond the Player's Handbook, matched against the patterns Handy Haversack already has and the releases planned on the road to 1.2.0. Nothing here is built. Each release chat reads the items again, drops anything the item already does, and asks the owner the design questions.
 
 ## How this was checked
 
 - Every Item pack of the books below was copied out of Foundry's data folder and read as LevelDB. Level comes from the class or subclass ItemGrant advancement that grants the feature, spell level from the spell.
-- Scope rule (owner, 2026-11-22): levels 1 to 10, no Portent. 2014 content counts when no 2024 version of the same feature exists (owner, 2026-11-22, added after the first pass). A feature past level 10 is listed at the end and left out of the tables.
-- Left out when the item already does the work: an item with an active effect that dnd5e applies by itself (for example Inflict Doubt and Disruptive Tune, whose effects change `system.rolls.attack.mode` and `system.attributes.concentration.roll.mode`), an activity that rolls and spends the use with nothing left to the table, and a feature that only casts a spell without a slot.
-- Many book items have an empty `system.identifier`. dnd5e then derives it from the name (`formatIdentifier(name)` in `dnd5e.mjs`, which `identifiedItems` uses), so `featureItem()` finds `Power of Shadow` as `power-of-shadow`. The identifier column below shows the stored value, or the derived one in brackets.
+- Scope rule (owner, 2026-11-22): levels 1 to 10, no Portent. 2014 content counts when no 2024 version of the same feature exists (owner, 2026-11-22, added after the first pass). Features past level 10 are listed at the end, not in the tables.
+- Left out when the item already does the work: an active effect that dnd5e applies by itself (Inflict Doubt and Disruptive Tune change `system.rolls.attack.mode` and `system.attributes.concentration.roll.mode`), an activity that rolls and spends the use with nothing left to the table, and a feature that only casts a spell without a slot.
+- Many book items have an empty `system.identifier`. dnd5e then derives it from the name (`formatIdentifier(name)` in `dnd5e.mjs`, which `identifiedItems` uses), so `featureItem()` finds `Power of Shadow` as `power-of-shadow`. The identifier column shows the stored value, or the derived one in brackets.
 - Pack ids are Foundry compendium keys. The `_id` is given where the pack text matters for a lookup.
 
 | Book | Module | Rules | What was found |
@@ -17,13 +17,13 @@ What the official books installed in Foundry offer beyond the Player's Handbook,
 | Arcana Unleashed | `dnd-arcana-unleashed` | 2024 | Arcane Archer, school wizards, feats, 33 spells |
 | Horrors Within (Ravenloft) | `dnd-ravenloft-horrors-within` | 2024 | Grave, Hollow Warden, Phantom, Shadow Sorcery, Undead Patron, Dark Gifts |
 | Dungeon Master's Guide | `dnd-dungeon-masters-guide` | 2024 | Blessings, charms, hazards, monster features. No class features, nothing matched |
-| Tasha's Cauldron of Everything | `dnd-tashas-cauldron` | 2014 | Read in full. Anything with a 2024 version elsewhere is left to that version. The rest has its own section below, "Tasha's Cauldron: 2014 features with no 2024 version" |
+| Tasha's Cauldron of Everything | `dnd-tashas-cauldron` | 2014 | Read in full. Anything with a 2024 version elsewhere is left to that version. The rest is in "Tasha's Cauldron: 2014 features with no 2024 version" |
 | Phandelver and Below, Tomb of Annihilation, Deadfall | adventure modules | mixed | Loot, blessings, backgrounds. Nothing matched |
 | Heroes of the Borderlands | `dnd-heroes-borderlands` | unknown | The folder holds only `assets`. No `module.json` and no packs, so there is nothing to read |
 
 ## The best ten
 
-Ranked by value for the size of the change. Sizes: **row** is a table row on an existing system, **small** is a row plus a short check, **new code** is a new modifier or helper.
+Ranked by value for the size of the change. Sizes: row (a table row on an existing system), small (a row plus a short check), new code (a new modifier or helper).
 
 | # | Pick | Items | Pattern | Size | Where |
 |---|---|---|---|---|---|
@@ -33,7 +33,7 @@ Ranked by value for the size of the change. Sizes: **row** is a table row on an 
 | 4 | Bonus to a failed roll by someone nearby | Flash of Genius (Artificer 7), Arcane Omens (origin feat), Spell Resistant (feat), Sustained Symbiosis (Symbiotic Being, Dark Gift) | Countercharm and Cutting Words machinery | new code, one file per feature on shared helpers | New patch |
 | 5 | Arcane Shot | Arcane Archer fighter 3, eight options | `maneuvers.js` | new code, the largest of the ten | New patch |
 | 6 | Once-per-turn dice rows | Polar Strikes (Winter Walker 3), Pull of Death (Grave 3), Arcane Jolt (Battle Smith 9), Lightning Launcher (Armorer 3) | `strike-dice.js` `DEFINITIONS` | row each (Pull of Death also covers spells) | New patch |
-| 7 | Damage parts with a chip | Alchemical Savant (Alchemist 5), Guided Precision (Cartographer 5), Arcane Firearm (Artillerist 5), Arcane Overload (origin feat) | `damage-dice.js`, Potent Spellcasting | small each | Same patch as 6 |
+| 7 | Damage parts with a tag | Alchemical Savant (Alchemist 5), Guided Precision (Cartographer 5), Arcane Firearm (Artillerist 5), Arcane Overload (origin feat) | `damage-dice.js`, Potent Spellcasting | small each | Same patch as 6 |
 | 8 | Elemental Smite with the smite picker | Noble Genies paladin 3 | 1.1.5 Smite picker | small, rides on 1.1.5 | Built in 1.1.5 |
 | 9 | Ignore Resistance | Biting Cold (Winter Walker 3), Arcane Necrosis (Undead Patron 6), Overwhelming Necrosis (Necromancer 6), Searing Spellfire (feat), Death Touch (Touch of Death, Dark Gift) | Elemental Adept in `damage-dice.js` | small, one table | Same patch as 6 |
 | 10 | Rogue and attack-roll rows | Strike Fear (Scion of the Three 9), Wails from the Grave (Phantom 3), Street Justice (feat), Last Stand (Purple Dragon Commandant, feat) | Cunning Strike, Sneak Attack, advantage engine | row to small | New patch |
@@ -52,7 +52,7 @@ These come from the Tasha's section further down. Each is a 2014 feature with no
 
 ## Releases the picks could ride on
 
-The road to 1.2.0 says every release is a 1.1.x patch and the last is 1.2.0. Picks 2 and 8 fit releases already planned. The rest are new patches the owner can number as 1.1.6 and up, in any order, since none of them depends on 1.1.3 to 1.1.5.
+The road to 1.2.0 makes every release a 1.1.x patch and the last 1.2.0. Picks 2 and 8 fit releases already planned. The rest are new patches the owner can number 1.1.6 and up, in any order; none depends on 1.1.3 to 1.1.5.
 
 | Slot | Contents | Model |
 |---|---|---|
@@ -76,7 +76,7 @@ Spellfire Flare is already in. Nothing else in these books fires one blast per s
 
 ## Turn prompts (`turn-prompts.js` `ROWS`)
 
-The existing rows already cover the shapes needed: `emanation` (distance from a concentrating caster), `region` (a dnd5e region carrying `flags.dnd5e.item`), `effect` (Searing Smite's pattern, an effect whose `sourceItem()` is the spell) and `own` (the caster's own turn while concentrating). Spell identifiers below are what `ROWS` would match.
+The existing rows cover the shapes needed: `emanation` (distance from a concentrating caster), `region` (a dnd5e region carrying `flags.dnd5e.item`), `effect` (Searing Smite's pattern, an effect whose `sourceItem()` is the spell) and `own` (the caster's own turn while concentrating). The identifiers below are what `ROWS` would match.
 
 | Book, item | Identifier, pack id | Lvl | Shape | What the item does | What stays with the table | Size | Slot |
 |---|---|---|---|---|---|---|---|
@@ -107,9 +107,9 @@ Few of these need a mark, because the book authors put real changes on most effe
 
 | Item | Identifier, pack id | Lvl | What it adds | Already in the item | Left to the table | Size |
 |---|---|---|---|---|---|---|
-| Forge, Alchemical Savant | `alchemical-savant`, `dnd-forge-artificer.options` (`efaalcAlchemical`) | Alchemist 5 | Intelligence modifier (minimum +1) on one acid, fire or poison damage roll or one healing roll of a spell cast through Alchemist's Supplies | Activities that roll a bonus, no tie to the cast | Gating on the spell's damage type and on the focus. A chip on the first matching roll of a cast, which the player can switch off when the focus was something else | small |
+| Forge, Alchemical Savant | `alchemical-savant`, `dnd-forge-artificer.options` (`efaalcAlchemical`) | Alchemist 5 | Intelligence modifier (minimum +1) on one acid, fire or poison damage roll or one healing roll of a spell cast through Alchemist's Supplies | Activities that roll a bonus, no tie to the cast | Gating on the spell's damage type and on the focus. A tag on the first matching roll of a cast, which the player can switch off when the focus was something else | small |
 | Forge, Guided Precision | `guided-precision` (`efacarGuidedPrec`) | Cartographer 5 | Intelligence modifier on one damage roll of a Cartographer spell, or on a hit against a creature carrying the caster's Faerie Fire. Once per turn | An activity that spends the 1-per-turn use | Gating on the Cartographer spell list and Faerie Fire's mark. `marks.js` already knows Faerie Fire | small |
-| Forge, Arcane Firearm | `arcane-firearm` (`efaartArcaneFire`) | Artillerist 5 | A d8 added to one damage roll of an Artificer spell cast through the firearm | An activity that rolls 1d8 | Which item is the firearm (a wand, staff, rod or Martial ranged weapon the player carved). The d8 is rolled by hand. A chip with a die, with the firearm check left to the player | small |
+| Forge, Arcane Firearm | `arcane-firearm` (`efaartArcaneFire`) | Artillerist 5 | A d8 added to one damage roll of an Artificer spell cast through the firearm | An activity that rolls 1d8 | Which item is the firearm (a wand, staff, rod or Martial ranged weapon the player carved). The d8 is rolled by hand. A tag with a die, with the firearm check left to the player | small |
 | Arcana, Arcane Overload | `[arcane-overload]`, `dnd-arcana-unleashed.feats` (`aunArcaneOverlB1`) | origin feat (Crucible Storm Chaser) | Proficiency bonus on one damage roll of an Evocation spell, once per Long Rest | An activity "Power Surge" that spends the use | Adding it to the right roll and gating on the Evocation school | row, with `system.school` |
 | Heroes, Spellfire Adept (Fueled Spellfire) | `spellfire-adept` (`hofSpellfireAdep`) | general feat | Roll up to two Hit Dice and add the total to one radiant damage roll of a spell, once per turn, Hit Dice spent | An activity that spends one Hit Die | The roll, the second die, once per turn | new code: a picker for the die count and a Hit Dice spend. Shared with Evocation Adept |
 | Arcana, Evocation Adept (Fueled Evocation) | `evocation-adept` (`aunEvocationAdep`) | feat, level 4+ | The same for an Evocation spell, any damage type | Two activities (smallest or largest Hit Die) with a scaling formula | As above | New code, shared with Spellfire Adept |
@@ -191,7 +191,7 @@ Cheap rows once the 1.1.1 feature-rule machinery is in.
 | Item | Identifier, pack id | Lvl | Rule | Item automates | Size |
 |---|---|---|---|---|---|
 | Heroes, Street Justice (Headlock) | `street-justice`, `dnd-heroes-faerun.options` (`hofStreetJustice`) | general feat | Allies have Advantage against a creature the feat's holder grapples. The Grappler rule in `FEATURE_RULES` already finds the grappler from the Grappled effect's origin, so this is the same lookup with the holder as the grappler and the attacker as someone else | Nothing, the effect is empty | row |
-| Heroes, Purple Dragon Commandant (Last Stand) | `purple-dragon-commandant` (`hofPurpleDragonC`) | general feat | Advantage on attack rolls while Bloodied (hit points at or below half). A `who: "feature"` chip on the attacker's rolls | Nothing | row |
+| Heroes, Purple Dragon Commandant (Last Stand) | `purple-dragon-commandant` (`hofPurpleDragonC`) | general feat | Advantage on attack rolls while Bloodied (hit points at or below half). A `who: "feature"` tag on the attacker's rolls | Nothing | row |
 | Heroes, Lords' Alliance Agent (Reassert Honor) | `lords-alliance-agent` (`hofLordsAlliance`) | origin feat | Advantage on the next attack against an enemy that damaged an ally within 5 ft, until the end of the next turn | A reminder effect | skip, the trigger needs damage tracking per ally |
 
 ## Features that wait for movement tracking (1.2.0)
@@ -208,7 +208,7 @@ Cheap rows once the 1.1.1 feature-rule machinery is in.
 
 Every Tasha's item was checked for a 2024 twin by name and by rename. These have one and are left to it: the Artificer and its Alchemist, Armorer, Artillerist, Battle Smith and Cartographer (Forge of the Artificer), Bladesinging (Heroes of Faerûn, now Bladesinger), Phantom (Horrors Within), Aberrant Mind, Clockwork Soul, Way of Mercy, Circle of Stars, Fey Wanderer, Oath of Glory, Psi Warrior and Soulknife (PHB 2024 under new names where renamed), the Summon spells and Mind Sliver (PHB), Blade of Disaster (Heroes), and the feats Chef, Crusher, Fey-Touched, Piercer, Poisoner, Shadow-Touched, Skill Expert, Slasher, Telekinetic and Telepathic (PHB).
 
-What is left has no 2024 version in any installed book: sixteen subclasses (Astral Self, Beast, Creation, Eloquence, Order Domain, Peace Domain, Rune Knight, Order of Scribes, Spores, Swarmkeeper, Fathomless, Genie, Twilight Domain, Watchers, Wild Magic barbarian, Wildfire), eleven spells (Booming Blade, Green-Flame Blade, Lightning Lure, Sword Burst, Intellect Fortress, Spirit Shroud, Summon Shadowspawn, Tasha's Caustic Brew, Tasha's Mind Whip, Tasha's Otherworldly Guise, Dream of the Blue Veil) and five feats (Artificer Initiate, Eldritch Adept, Fighting Initiate, Gunner, Metamagic Adept). The items are in `dnd-tashas-cauldron.tcoe-character-options`, with `rules: 2014` in their source data. Most identifiers are empty in the pack, so dnd5e derives them from the name, and a few derived names collide with PHB ones (Divine Strike, Potent Spellcasting). Everything below is a 2014 reading, so a modifier for it registers for both rules and lets the item on the sheet be the gate, as 0.9.16 did for Piercer, Crusher and Slasher. A `rules: ["legacy"]` gate would hide the button on a table running the modern rules that still added a Tasha's subclass.
+What is left has no 2024 version in any installed book: sixteen subclasses (Astral Self, Beast, Creation, Eloquence, Order Domain, Peace Domain, Rune Knight, Order of Scribes, Spores, Swarmkeeper, Fathomless, Genie, Twilight Domain, Watchers, Wild Magic barbarian, Wildfire), eleven spells (Booming Blade, Green-Flame Blade, Lightning Lure, Sword Burst, Intellect Fortress, Spirit Shroud, Summon Shadowspawn, Tasha's Caustic Brew, Tasha's Mind Whip, Tasha's Otherworldly Guise, Dream of the Blue Veil) and five feats (Artificer Initiate, Eldritch Adept, Fighting Initiate, Gunner, Metamagic Adept). The items are in `dnd-tashas-cauldron.tcoe-character-options`, with `rules: 2014` in their source data. Most identifiers are empty in the pack, so dnd5e derives them from the name, and a few derived names collide with PHB ones (Divine Strike, Potent Spellcasting). Everything below is a 2014 reading, so a modifier registers for both rules and lets the item on the sheet be the gate, as 0.9.16 did for Piercer, Crusher and Slasher. A `rules: ["legacy"]` gate would hide the button at a table on the modern rules that still added a Tasha's subclass.
 
 ### Strike dice and damage riders
 
@@ -269,4 +269,4 @@ What is left has no 2024 version in any installed book: sixteen subclasses (Astr
 3. Cold Caster and Thunder Pulse: place the effect automatically on the hit, or add a button as Stunning Strike did?
 4. Where to put these in the numbering. The picks beyond 1.1.3, 1.1.5 and 1.2.0 add patches before 1.2.0.
 5. Tasha's features: register for both rules and let the item on the sheet decide, as 0.9.16 did, or gate on `legacy`? The first is assumed above.
-6. The memory note "no 2014 rules work" now needs a refinement: skip 2014 only where a 2024 version exists. That note is updated in the same session.
+6. The memory note "no 2014 rules work" is refined to: skip 2014 only where a 2024 version exists. Updated the same session.

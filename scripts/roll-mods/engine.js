@@ -139,7 +139,7 @@ function decorateRsrRoll(found) {
 /*  Drawing the buttons                         */
 /* -------------------------------------------- */
 
-/** Chips, used markers, then this user's buttons after `anchor`. `replace` drops another row for the roll. */
+/** Tags, used markers, then this user's buttons after `anchor`. `replace` drops another row for the roll. */
 function decorateRoll(anchor, message, rollIndex, rollType, { replace = false } = {}) {
   if (anchor.nextElementSibling?.classList.contains(BOX)) return;
 

@@ -123,7 +123,7 @@ function markPrompt(message) {
   message.updateSource({ flags: { [MODULE_ID]: { [FLAG]: { by: found.by, name: found.name } } } });
 }
 
-/** The Disadvantage chip for a concentration save, or none. Read from chat, so it needs no write by the roller. */
+/** The Disadvantage tag for a concentration save, or none. Reads chat, so the roller writes nothing. */
 export function breakerReasons(actor) {
   if (!setting("mageSlayerEnabled") || rulesVersion() !== "modern") return [];
   const messages = chatLog();

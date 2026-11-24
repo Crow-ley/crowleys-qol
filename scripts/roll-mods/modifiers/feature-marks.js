@@ -127,7 +127,7 @@ function checkUse(activity) {
   }
 }
 
-/** Feinting Attack's PHB activity rolls its die on use; the feint rolls nothing, since the Maneuver button adds the die to the hit. */
+/** Stops Feinting Attack's activity rolling its own die. The Maneuver button adds it to the hit. */
 export function quietFeint(activity, usageConfig, dialogConfig, messageConfig) {
   if (keyFor(activity?.item) !== "feintingAttack" || !ruleOn("feintingAttack")) return;
   if (usageConfig) usageConfig.subsequentActions = false;
@@ -145,7 +145,7 @@ async function onUseActivity(activity, config, results) {
   const holder = oneTarget();
   if (!holder?.actor || holder.actor === reactor) return;
   const card = results?.message ?? null;
-  // A player's vow goes through the GM even on a creature they own, so an older vow on one they don't is ended too
+  // A player's vow always goes through the GM, so an older vow on a creature they don't own ends too
   const viaGM = key === "vowOfEnmity" && !game.user.isGM && !!game.users.activeGM && !!card;
   if (holder.actor.isOwner && !viaGM) return createFeatureMark(key, item, activity, reactor, card, holder.actor, holder.parent);
   if (!card) return warn("Refused", { feature: item.name });

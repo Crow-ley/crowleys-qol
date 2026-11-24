@@ -378,7 +378,7 @@ function attackOptions(actor, message, roll) {
   });
 }
 
-/** The roll's out-of-range chip from the advantage engine, or null. */
+/** The roll's out-of-range tag from the advantage engine, or null. */
 function outReason(roll) {
   return roll?.options?.[MODULE_ID]?.reasons?.find(reason => reason.out && !reason.off) ?? null;
 }
@@ -484,7 +484,7 @@ function isOption(key) {
 
 registerSpared({ enabled: () => on("careful"), matches: isOption("careful") });
 
-/** Chips for a save: Heightened and Careful from its cast card, Extended on a concentration save. Called from advantage.js. */
+/** Tags for a save: Heightened and Careful from its cast card, Extended on a concentration save. Called from advantage.js. */
 export function metamagicSaveReasons(actor, message, { concentration = false } = {}) {
   if (rulesVersion() !== "modern") return [];
   const reasons = [];

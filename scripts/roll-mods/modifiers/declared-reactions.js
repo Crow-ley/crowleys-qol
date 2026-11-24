@@ -146,7 +146,7 @@ registerSocketHandler("declaredMark", async ({ key, messageId, holder }, user) =
 });
 
 /* -------------------------------------------- */
-/*  The GM's hint chips                         */
+/*  The GM's hint tags                         */
 /* -------------------------------------------- */
 
 /** One [actor, nearest token] pair per actor on the scene that passes `test` within `feet` of `to`. */
@@ -165,7 +165,7 @@ function offer(key, actor, item, extra = {}) {
   return { key, mode: -1, who: "offer", by: actor.name, feature: item.name, off: true, offer: { key, actor: actor.uuid, item: item.uuid, ...extra } };
 }
 
-/** Off chips in the GM's attack dialog for creatures that could react. */
+/** Off tags in the GM's attack dialog for creatures that could react. */
 export function declaredOffers(attacker, target, token) {
   if (!game.user?.isGM || !attacker || !token) return [];
   const offers = [];
@@ -193,7 +193,7 @@ export function declaredOffers(attacker, target, token) {
   return offers;
 }
 
-/** dnd5e.rollAttackV2 on the GM's side: spend what a chip the GM turned on costs. */
+/** dnd5e.rollAttackV2 on the GM's side: spend what a tag the GM turned on costs. */
 export async function spendOffers(reasons) {
   if (!game.user?.isGM) return;
   for (const reason of reasons) {

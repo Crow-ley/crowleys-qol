@@ -89,7 +89,7 @@ Hooks.once("init", () => {
   MODIFIERS.forEach(registerRollModifier);
   REACTIONS.forEach(registerReaction);
   initReactions();
-  // Advantage and disadvantage chips at the start of each roll row
+  // Advantage and disadvantage tags at the start of each roll row
   registerRowExtra(cardChips);
   initRollModifiers();
   initMasteryNotes();

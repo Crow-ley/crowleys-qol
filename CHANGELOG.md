@@ -57,7 +57,7 @@ New features:
 
 New features:
 
-- Advantage and Disadvantage chips for Vow of Enmity, Feinting Attack, Assassinate, Grappler, Clairvoyant Combatant, Psychic Defenses, Multiattack Defense and Eldritch Strike.
+- Advantage and Disadvantage tags for Vow of Enmity, Feinting Attack, Assassinate, Grappler, Clairvoyant Combatant, Psychic Defenses, Multiattack Defense and Eldritch Strike.
 - Vow of Enmity, Feinting Attack and Multiattack Defense put their effect on the targeted creature.
 - Multiattack Defense also marks a creature that hits the ranger. You're asked which Defensive Tactics option you took.
 - Eldritch Strike marks the creature on a weapon hit, or adds a button when hit and miss are hidden.
@@ -155,12 +155,12 @@ Should continue to function on dnd5e 6.0.6. Let me know if any issues come up.
 - Cunning Strike's automatic saves apply Poison, Trip, Knock Out and Obscure with the 3.0.0 effects, and the condition's icon shows on the token.
 - Brutal Strike's Staggering and Sundering Blows use the 3.0.0 effects.
 - Hunter's Mark rolls a d10 with Foe Slayer.
-- Fixed a caster of Heat Metal, Faerie Fire, Shining Smite or Protection from Evil and Good getting that spell's Advantage or Disadvantage chip on their own rolls. Their concentration effect was read as the spell's mark.
+- Fixed a caster of Heat Metal, Faerie Fire, Shining Smite or Protection from Evil and Good getting that spell's Advantage or Disadvantage tag on their own rolls. Their concentration effect was read as the spell's mark.
 - Sneak Attack and Cunning Strike mark the 3.0.0 Sneak Attack item's use as spent for the turn in combat.
-- PHB 3.0.0's Potent Spellcasting adds the Wisdom modifier to cantrip damage itself, so the module's chip now only shows for characters with the 2.2.0 feature.
+- PHB 3.0.0's Potent Spellcasting adds the Wisdom modifier to cantrip damage itself, so the module's tag now only shows for characters with the 2.2.0 feature.
 - Brutal Strike's menu lists each blow's name with a short summary, and shows the full rule on hover and the damage dice at the top.
 - The damage type choice for Divine Strike and Primal Strike, the Push distance, Elemental Adept's type and the "which die" question are now lists with one confirm button, laid out like Divine Smite's.
-- The Advantage and Disadvantage chips under a roll get their own line, with the buttons together below them.
+- The Advantage and Disadvantage tags under a roll get their own line, with the buttons together below them.
 ## 0.9.18
 
 Faster chat cards, and the GM's side checks requests so a player can't forge the data they act on. No new features.
@@ -176,7 +176,7 @@ Faster chat cards, and the GM's side checks requests so a player can't forge the
 
 ## 0.9.15
 
-- Great Weapon Fighting, Thrown Weapon Fighting, Elemental Adept and Healer change damage dice, shown as chips.
+- Great Weapon Fighting, Thrown Weapon Fighting, Elemental Adept and Healer change damage dice, shown as tags.
 
 ## 0.9.14
 

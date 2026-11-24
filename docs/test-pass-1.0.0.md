@@ -19,10 +19,10 @@ Result: no module bugs found. No module code changed, so there is no new smoke c
 | Parry | A Bandit Captain's Parry raised its saved AC from 15 to 17. Undo put it back to 15. |
 | Combat Inspiration | Defense raised Marigold's AC from 10 to 14 and removed the effect. Offense added 1d6 to her damage and removed the effect. |
 | Strike dice | Primal Strike asked for a damage type and added 1d8. Eldritch Smite spent a pact slot, added 2d8, applied Prone, and its Prone undo removed it. |
-| Reckless Attack | The off chip, once clicked, gave Advantage and placed the Reckless effect. |
+| Reckless Attack | The off tag, once clicked, gave Advantage and placed the Reckless effect. |
 | Steady Aim | Placed Speed 0 and the mark, which stayed after the first attack and gave Advantage. |
 | Studied Attacks | A miss placed the mark against that creature and the next attack against it had Advantage. |
-| Brutal Strike | The Brutal chip gave up Advantage, the hit got the button, 1d10 was added to the hit. Hamstring Blow placed Hamstrung, Forceful Blow pushed the wolf 3 spaces, and undo reversed both. |
+| Brutal Strike | The Brutal tag gave up Advantage, the hit got the button, 1d10 was added to the hit. Hamstring Blow placed Hamstrung, Forceful Blow pushed the wolf 3 spaces, and undo reversed both. |
 | Stunning Strike | The icon spent the Focus Point and posted the save card. A failed save placed Stunned. |
 | Repelling Blast | The cantrip pushed the wolf 2 spaces (10 ft) and undo moved it back. |
 | Great Weapon Fighting | `min3` showed on the greatsword's dice. |

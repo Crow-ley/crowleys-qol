@@ -43,27 +43,27 @@
       },
       "DivineSmiteEnabled": {
         "Name": "Smite Button: Divine Smite",
-        "Hint": "2024. A paladin's melee hit gets a Smite button. Its picker lists Divine Smite, asks which slot to spend and adds radiant damage to the hit, once per turn."
+        "Hint": "2024. A paladin's melee hit gets a Smite button. Divine Smite asks which slot to spend and adds radiant damage to the hit, once per turn."
       },
       "SmiteSpellsEnabled": {
         "Name": "Smite Button: Smite Spells",
-        "Hint": "2024. The Smite picker also lists Searing, Thunderous, Wrathful, Shining, Blinding, Staggering and Banishing Smite when they are prepared. The dice go into the hit, the slot is spent, and the effect or save follows. Effects on a creature you don't own need a GM connected."
+        "Hint": "2024. The Smite picker also lists your prepared Searing, Thunderous, Wrathful, Shining, Blinding, Staggering and Banishing Smite. The dice go into the hit and a slot is spent. Effects on creatures you don't own need a GM connected."
       },
       "ElementalSmiteEnabled": {
         "Name": "Smite Button: Elemental Smite",
-        "Hint": "Heroes of Faerûn. After Divine Smite, the picker offers Elemental Smite for a Channel Divinity use: Dao's Crush, Djinni's Escape, Efreeti's Fury or Marid's Surge. Effects on other creatures need a GM connected."
+        "Hint": "Heroes of Faerûn. After Divine Smite, the picker offers Elemental Smite (Dao's Crush, Djinni's Escape, Efreeti's Fury or Marid's Surge) for a Channel Divinity use. Effects on other creatures need a GM connected."
       },
       "SmiteAutoSaves": {
         "Name": "Smite Spells: GM Rolls the Saves",
-        "Hint": "On: the GM's browser rolls the target's save for Thunderous, Wrathful, Staggering and Banishing Smite and Marid's Surge, and applies a failure. Off: the spell's save card is posted, and the GM's browser applies the result when the save is rolled from it."
+        "Hint": "On: the GM's browser rolls the save for Thunderous, Wrathful, Staggering and Banishing Smite and Marid's Surge, and applies a failure. Off: a save card is posted, and the GM's browser applies the result when it is rolled."
       },
       "StrikeSpellsEnabled": {
         "Name": "Strike Spells Button",
-        "Hint": "2024. A ranger's weapon hit gets a button for Ensnaring Strike, and a Ranged weapon hit also for Hail of Thorns, when prepared. The slot is spent and the save card is posted at the slot's level. Once per turn, shared with the Smite button."
+        "Hint": "2024. A ranger's weapon hit gets a button for Ensnaring Strike, and a Ranged weapon hit also for Hail of Thorns, when prepared. It spends a slot and posts the save card at that level. Once per turn, shared with the Smite button."
       },
       "StrikeAutoSaves": {
         "Name": "Strike Spells: GM Rolls the Saves",
-        "Hint": "On: the GM's browser rolls the saves for Ensnaring Strike (Restrained on a failure) and Hail of Thorns (then the damage is rolled from the card). Off: the save card is posted to roll from."
+        "Hint": "On: the GM's browser rolls the saves for Ensnaring Strike (Restrained on a failure) and Hail of Thorns (the damage then rolls from the card). Off: the save card is posted to roll from."
       },
       "HuntersMarkEnabled": {
         "Name": "Hunter's Mark Button",
@@ -172,7 +172,7 @@
       },
       "AdvantageCardChips": {
         "Name": "Show Advantage Reasons on Chat Cards",
-        "Hint": "Chips under a roll in chat say why it had Advantage or Disadvantage. Everyone who can see the roll sees them."
+        "Hint": "Tags under a roll in chat say why it had Advantage or Disadvantage. Everyone who can see the roll sees them."
       },
       "Ac5eFlags": {
         "Name": "Read AC5E Effect Flags",
@@ -216,7 +216,7 @@
       },
       "AuraOfDevotion": {
         "Name": "Aura of Devotion",
-        "Hint": "2024. The paladin and allies in the aura get Immunity to Charmed through a token effect. A new Charmed effect on them is refused, with an Apply anyway button in chat. Needs a GM connected."
+        "Hint": "2024. The paladin and allies in the aura get Immunity to Charmed through a token effect. A new Charmed effect is refused, with an Apply anyway button in chat. Needs a GM connected."
       },
       "AuraOfWarding": {
         "Name": "Aura of Warding",
@@ -228,11 +228,11 @@
       },
       "AuraOfElementalShielding": {
         "Name": "Aura of Elemental Shielding",
-        "Hint": "Heroes of Faerûn. Allies in the paladin's aura get Resistance to the damage type the paladin picks on the feature's Details tab (asked when the feature is added and after a rest). Needs a GM connected."
+        "Hint": "Heroes of Faerûn. Allies in the paladin's aura resist the damage type the paladin picks on the feature's Details tab (asked when the feature is added and after a rest). Needs a GM connected."
       },
       "LayOnHandsPoisonEnabled": {
         "Name": "Lay on Hands: Remove Poison",
-        "Hint": "2024. Using Remove Poison also takes the Poisoned condition off the creature you target, or off yourself when you target no one. Two or more targets stop the use before any points are spent. A creature you don't own needs a GM connected."
+        "Hint": "2024. Remove Poison also takes the Poisoned condition off the creature you target, or off yourself when you target no one. Two or more targets stop the use before any points are spent. A creature you don't own needs a GM connected."
       },
       "VitalityOfTheTreeEnabled": {
         "Name": "Vitality of the Tree: Life-Giving Force",
@@ -240,7 +240,7 @@
       },
       "MindlessRageEnabled": {
         "Name": "Mindless Rage",
-        "Hint": "2024. While a Berserker rages it is immune to Charmed and Frightened, and both conditions end when the Rage starts. A new one is refused with an Apply anyway button, like Aura of Courage. Needs a GM connected."
+        "Hint": "2024. A raging Berserker is immune to Charmed and Frightened, and both end when the Rage starts. A new one is refused with an Apply anyway button, like Aura of Courage. Needs a GM connected."
       },
       "ArcaneRecoveryEnabled": {
         "Name": "Arcane Recovery",
@@ -248,7 +248,7 @@
       },
       "NaturalRecoveryEnabled": {
         "Name": "Natural Recovery",
-        "Hint": "Using Recover Spell Slots opens the same picker for a Circle of the Land Druid, with half the Druid level in combined levels. Closing the picker gives the use back."
+        "Hint": "Using Recover Spell Slots opens the same picker for a Circle of the Land Druid, up to half the Druid level in combined levels. Closing the picker gives the use back."
       },
       "BrutalStrikeEnabled": {
         "Name": "Brutal Strike Button",
@@ -312,15 +312,15 @@
       },
       "PotentSpellcastingEnabled": {
         "Name": "Potent Spellcasting",
-        "Hint": "2024. Adds the Wisdom modifier to cleric and druid cantrip damage. A chip in the damage dialog turns it off for that roll."
+        "Hint": "2024. Adds the Wisdom modifier to cleric and druid cantrip damage. A tag in the damage dialog turns it off for that roll."
       },
       "GreatWeaponFightingEnabled": {
         "Name": "Great Weapon Fighting",
-        "Hint": "2024. Counts 1s and 2s as 3s on damage dice for two-handed melee attacks. A chip in the damage dialog turns it off."
+        "Hint": "2024. Counts 1s and 2s as 3s on damage dice for two-handed melee attacks. A tag in the damage dialog turns it off."
       },
       "ThrownWeaponFightingEnabled": {
         "Name": "Thrown Weapon Fighting",
-        "Hint": "Adds +2 to damage on ranged attacks with a Thrown weapon. A chip in the damage dialog turns it off for that roll."
+        "Hint": "Adds +2 to damage on ranged attacks with a Thrown weapon. A tag in the damage dialog turns it off for that roll."
       },
       "ElementalAdeptEnabled": {
         "Name": "Elemental Adept",
@@ -328,19 +328,19 @@
       },
       "TwoWeaponFightingEnabled": {
         "Name": "Two-Weapon Fighting",
-        "Hint": "Adds your ability modifier to the damage of an off-hand attack, which dnd5e leaves out unless it is negative. A chip in the damage dialog turns it off for that roll."
+        "Hint": "Adds your ability modifier to off-hand attack damage, which dnd5e leaves out unless it is negative. A tag in the damage dialog turns it off for that roll."
       },
       "CrossbowExpertEnabled": {
         "Name": "Crossbow Expert",
-        "Hint": "2024. Adds your ability modifier to the damage of an off-hand attack with a Light crossbow. A chip in the damage dialog turns it off for that roll."
+        "Hint": "2024. Adds your ability modifier to the damage of an off-hand attack with a Light crossbow. A tag in the damage dialog turns it off for that roll."
       },
       "SurprisingStrikesEnabled": {
         "Name": "Surprising Strikes",
-        "Hint": "2024. An Assassin's Sneak Attack in round 1 of a combat adds the Rogue level to its damage, in the same roll."
+        "Hint": "2024. In round 1 of a combat, an Assassin's Sneak Attack adds the Rogue level to the same roll."
       },
       "EmpoweredEvocationEnabled": {
         "Name": "Empowered Evocation",
-        "Hint": "2024. Adds the Intelligence modifier to one damage roll of a Wizard Evocation spell. A chip in the damage dialog turns it off for that roll."
+        "Hint": "2024. Adds the Intelligence modifier to one damage roll of a Wizard Evocation spell. A tag in the damage dialog turns it off for that roll."
       },
       "HealerEnabled": {
         "Name": "Healer",
@@ -415,7 +415,7 @@
       },
       "TurnPromptsOnEnter": {
         "Name": "Turn Prompts: Entering an Area",
-        "Hint": "2024 rules. In a started combat, a creature that moves into a ticked spell's area gets the prompt then too, once per turn. A Spirit Guardians caster walking up to creatures counts. Undoing the move (Ctrl+Z) takes the prompt back."
+        "Hint": "2024 rules. In a started combat, a creature that moves into a ticked spell's area gets the prompt then too, once per turn. A Spirit Guardians caster walking up to creatures counts. Ctrl+Z on the move takes the prompt back."
       },
       "TurnPromptsAutoSaves": {
         "Name": "Turn Prompts: Roll Saves Automatically",
@@ -423,7 +423,7 @@
       },
       "TurnPromptsEndOnSave": {
         "Name": "Turn Prompts: End the Spell on a Success",
-        "Hint": "A success on the save a Searing, Blinding or Wrathful Smite prompt posted removes that spell's effect from the creature. Off: the GM removes it."
+        "Hint": "A success on the save from a Searing, Blinding or Wrathful Smite prompt ends that spell's effect on the creature. Off: the GM removes it."
       },
       "SelfEmanationsEnabled": {
         "Name": "Place Self Emanations on the Caster",
@@ -462,7 +462,7 @@
       },
       "RecklessAsk": {
         "Name": "Ask About Reckless Attack",
-        "Hint": "This computer only. Opens the attack dialog with a Reckless chip on a barbarian's first Strength attack each turn."
+        "Hint": "This computer only. Opens the attack dialog with a Reckless tag on a barbarian's first Strength attack each turn."
       },
       "StudiedAutomatic": {
         "Name": "Studied Attacks: Automatic When Hidden",
@@ -703,10 +703,10 @@
       "CastOn": "{name} ({slot}) on {target}.",
       "Rolled": "{formula} rolled {result}.",
       "Rolling": "The GM's Foundry is rolling the save.",
-      "Posted": "The save card was posted. The GM's Foundry applies the result when the save is rolled from it.",
+      "Posted": "Save card posted. The GM's Foundry applies the result when it is rolled.",
       "Waiting": "The save hasn't been rolled yet.",
-      "AreaPosted": "The save card was posted for the creature hit and each creature within 5 feet. Apply the damage from the card once they have rolled.",
-      "AreaRolled": "The GM's Foundry rolled each creature's save from the card. Apply the damage from the card.",
+      "AreaPosted": "Save card posted for the creature hit and each creature within 5 feet. Apply the damage from the card once they have rolled.",
+      "AreaRolled": "The GM's Foundry rolled each creature's save. Apply the damage from the card.",
       "Effect": {
         "stunned": "Stunned",
         "prone": "Prone"
@@ -721,7 +721,7 @@
         "effect": "{target} failed the save and has the spell's effect.",
         "stunned": "{target} failed the save and is Stunned until the end of your next turn.",
         "banished": "{target} failed the save and is banished.",
-        "tooHealthy": "{target} failed the save but still has more than 50 Hit Points after the hit, so it stays and the concentration ended. The GM can banish it from the note.",
+        "tooHealthy": "{target} failed the save but has more than 50 Hit Points after the hit, so it isn't banished and the concentration ended. The GM can banish it from the note.",
         "waiting": "{target} failed the save above 50 Hit Points. It is banished if this hit's damage brings it to 50 or fewer.",
         "returned": "The GM brought {target} back.",
         "rerolled": "{target}'s save was rerolled to a success, so the effect was taken back.",
@@ -736,7 +736,7 @@
       },
       "Banish": {
         "Banished": "{spell}: {target} failed the save at {hp} Hit Points and is banished.",
-        "TooHealthy": "{spell}: after the hit's damage {target} still has {hp} Hit Points, more than 50, so it isn't banished and the concentration ended. Banish anyway begins it again.",
+        "TooHealthy": "{spell}: after the hit's damage {target} still has {hp} Hit Points, more than 50, so it isn't banished and the concentration ended. Banish anyway banishes it and begins the concentration again.",
         "Waiting": "{spell}: {target} failed the save at {hp} Hit Points. It is banished when this hit's damage is applied, if that brings it to 50 or fewer.",
         "BanishedAfter": "{spell}: this hit's damage brought {target} to {hp} Hit Points, so it is banished.",
         "GMBanished": "{spell}: the GM banished {target}.",
@@ -1015,7 +1015,7 @@
       "CourageImmune": "Immune to Frightened ({paladin})",
       "CourageImmuneWhy": "{feature} ({paladin}) gives Immunity to the Frightened condition, so this save can't leave you Frightened. Handy Haversack refuses the Frightened effect if it is applied.",
       "DevotionImmune": "Immune to Charmed ({paladin})",
-      "DevotionImmuneWhy": "{feature} ({paladin}) gives Immunity to the Charmed condition, so this save can't leave you Charmed. Handy Haversack refuses the Charmed effect if it is applied.",
+      "DevotionImmuneWhy": "{feature} ({paladin}) gives Immunity to Charmed, so this save can't leave you Charmed. Handy Haversack refuses the Charmed effect if one is applied.",
       "RecklessAsk": "{feature}: click to attack recklessly. This attack and your Strength attacks until your next turn have Advantage, and so do attacks against you. Leave it off to attack normally.",
       "RecklessWhy": "Advantage: you are attacking recklessly ({feature}).",
       "Brutal": "{feature}: give up Advantage",
@@ -1039,8 +1039,8 @@
       "Stripped": "<p><strong>{actor}</strong> is immune to the {condition} condition ({marker}), so {effect} was applied without it.</p>",
       "RefusedNote": "{actor} is immune to {condition} ({marker}): {effect} was not applied as {condition}.",
       "ApplyAnyway": "Apply anyway",
-      "ApplyAnywayHint": "Give the {condition} condition after all, for an ability that gets past the immunity or when this was a mistake.",
-      "ApplyAnywayDone": "{effect} applied to {actor} with the {condition} condition.",
+      "ApplyAnywayHint": "Apply {condition} anyway, for an ability that gets past the immunity or if the refusal was a mistake.",
+      "ApplyAnywayDone": "{effect} applied to {actor} with {condition}.",
       "ApplyAnywayGone": "{effect} is no longer on {actor}, so there is nothing to add {condition} to.",
       "ApplyAnywayNoPermission": "Only the GM or the owner of {actor} can apply this.",
       "AppliedAnyway": "<p><em>Applied anyway by {user}.</em></p>",
@@ -1256,15 +1256,15 @@
       },
       "TwoWeaponFighting": {
         "Chip": "{feature} {bonus}",
-        "Why": "{bonus} damage from {feature}, the ability modifier an off-hand attack leaves out. Click to leave it out of this roll."
+        "Why": "{bonus} damage from {feature}: the ability modifier an off-hand attack leaves out. Click to leave it out of this roll."
       },
       "CrossbowExpert": {
         "Chip": "{feature} {bonus}",
-        "Why": "{bonus} damage from {feature}, the ability modifier of an off-hand attack with a Light crossbow. Click to leave it out of this roll."
+        "Why": "{bonus} damage from {feature}: the ability modifier of an off-hand attack with a Light crossbow. Click to leave it out of this roll."
       },
       "EmpoweredEvocation": {
         "Chip": "{feature} {bonus}",
-        "Why": "{bonus} damage from {feature}, on one damage roll of this Wizard Evocation spell. Click to leave it out of this roll, and the next roll of the cast offers it."
+        "Why": "{bonus} damage from {feature}, on one damage roll of this Wizard Evocation spell. Click to leave it out of this roll. The cast's next roll then offers it."
       },
       "ElementalAdept": {
         "Chip": "{feature} ({type})",
@@ -1481,10 +1481,10 @@
     },
     "LayOnHands": {
       "OneTarget": "{feature}: target one creature, or none to use it on yourself. Nothing was spent.",
-      "Refused": "{feature} was used, but the GM's browser would not take Poisoned off {target}. A GM must be connected, and {target} must be one of this use's targets. Ask the GM to remove it."
+      "Refused": "{feature} was used, but Poisoned wasn't removed from {target}. A GM must be connected, and {target} must be one of this use's targets. Ask the GM to remove it."
     },
     "RageUpkeep": {
-      "MindlessEffect": "<p>{feature}: immune to the Charmed and Frightened conditions while the Rage lasts. Handy Haversack removes this when the Rage ends.</p>",
+      "MindlessEffect": "<p>{feature}: immune to Charmed and Frightened while the Rage lasts. Handy Haversack removes this when the Rage ends.</p>",
       "Vanished": "{barbarian}'s Rage ended: the temporary hit points {names} got from Life-Giving Force vanished."
     },
     "SlotRecovery": {
@@ -1493,7 +1493,7 @@
       "Intro": "Choose the expended spell slots to restore. Up to {budget} levels in all, none of level 6 or higher. Chosen so far: {total}.",
       "Confirm": "Restore slots",
       "Done": "{actor} restores spell slots with {feature}: {slots}.",
-      "NoLevels": "{feature}: no levels in the class it needs, so there is nothing to recover. Nothing was spent.",
+      "NoLevels": "{feature}: you have no levels in the class it needs. Nothing was spent.",
       "NoSlots": "{feature}: no spell slot of level 1 to 5 is expended. Nothing was spent."
     },
     "FeatureMarks": {
@@ -1511,7 +1511,7 @@
         "Used": "{name}: the next save {target} makes against your spell has Disadvantage."
       },
       "Tactics": {
-        "Pick": "{feature}: which Defensive Tactics option did you choose? With Multiattack Defense, a creature that hits you has Disadvantage on its other attacks against you that turn.",
+        "Pick": "{feature}: which Defensive Tactics option did you choose? Multiattack Defense gives a creature that hits you Disadvantage on its other attacks against you that turn.",
         "RestPick": "{feature}: you finished a rest, so you can change your Defensive Tactics option.",
         "multiattack": "Multiattack Defense",
         "escape": "Escape the Horde",
