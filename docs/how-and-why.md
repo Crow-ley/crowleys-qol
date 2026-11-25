@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 1.2.4 | Fixes from the Foundry run (How and Why 7zzo, 7zzp, 7zzq). `damage-dice.js`: `inheritFeatureResist()` (called from `rollExtraDamage()`), `castIdOf()`, `carriedAlready()` takes an id. `strike-dice.js`: Genie's Wrath uses `isAttackDamage()`. `mark-and-hex.js`: `shroudDice()` reads a number. `damage-prompts.js`: `consume: { resources: true }`. `flustering-strike.js`: spends after the card. | Test pass 1.2.4 F1 to F5 and N3. |
 | 1.2.4 | Tags and hit riders (How and Why 7zzq). `advantage.js`: `TAG_RULES` (`streetJustice`, `lastStand`, `strikeFear`, batch flag `tagRulesAdded`), `isBloodied()`, `streetJustice()`, `hasEffectFrom()` imported from `damage-bonus.js`. `cunning-strike.js`: `STRIKES` exported, a `terrify` row with a `setting` field. `bardic-inspiration.js`: `keepsDie()`, `originActor()`. New `wails-from-the-grave.js` and `flustering-strike.js`. Four settings (`unfailingInspirationEnabled` in Bard, `strikeFearEnabled` and `wailsFromTheGraveEnabled` in Rogue, `flusteringStrikeEnabled` in Feats). 27 smoke checks, 1089 of 1089. `module.json` stays 1.2.0. | Six features from other books that sheets leave to the player. The items were read in their packs first. The owner chose a button for Flustering Strike over an automatic roll (2026-11-24). |
 | 1.2.3 | Dice and damage rows (How and Why 7zzp). `strike-dice.js`: six rows (`polarStrikes`, `pullOfDeath`, `arcaneJolt`, `lightningLauncher`, `giantsMight`, `geniesWrath`) with new row fields `gate`, `rules`, `weaponType`, `flat`, `patron`; `typeFor()`; `initGeniesWrath()`. `feature-options.js`: `askAfterRest`. `colossus-slayer.js`: `isHurt()` exported. `damage-dice.js`: `castBonusReasons()`, `carriedAlready()` (was `empoweredAlready()`), `RESIST_ROWS`, `resistReasons()`, `spendUses()` on `dnd5e.rollDamageV2`, resistance reasons with no dice. `mark-and-hex.js`: `spiritShroud`. 16 settings (`GROUPS`: a new `artificer` tab), keys under `Settings`, `StrikeDice`, `DamageDice`, `SpiritShroud`. 47 smoke checks, 1062 of 1062. `module.json` stays 1.2.0. | Other books have extra damage that sheets leave to the player. The items were read in their packs first. The owner chose to ask Genie's Wrath's patron like Hunter's Prey, to turn the damage-part tags on and let the player switch them off, and to apply the resistance rows automatically with a tag (2026-11-24). |
 | 1.2.2 | Prompt rows from other books (How and Why 7zzo). `turn-prompts.js`: `BOOK_TURN_PROMPTS` and nine rows (Festering Blast with a start and an end row, Grave Ground, Cacophonic Shield, Doomtide, Spellfire Storm, Elemental Suffusion, Inflict Doubt, Uncertain Footing, Tasha's Caustic Brew), batch flag `bookPromptsAdded`; row field `foes` with `opposed()`; `promptActivity()` with `trigger` falls back to an activity with activation `special`. `damage-prompts.js`: `BOOK_DROP_PROMPTS`, rows `strengthOfTheGrave` (use `grave`) and `unholyResuscitation` (use `husk`), `hasUse()`, `postBurst()` takes `spends`, batch flag `bookDropPromptsAdded`. Keys under `Settings.TurnPrompts`, `Settings.DropPrompts`, `TurnPrompts.Text` and `DropPrompts.Text`. 20 smoke checks, 1015 of 1015. `module.json` stays 1.2.0. | Other books have spells and features that need a turn-start save or damage, or a drop-to-0 save, and none of the sheets run them. The items were read in their packs first. The owner chose to follow the item text for Strength of the Grave (no radiant or Critical Hit exception) and to let Unholy Resuscitation's card spend its own costs (2026-11-24). |
@@ -112,6 +113,10 @@ Built on 2026-11-24. Ships as part of the next release (`module.json` stays 1.2.
 - Flustering Strike posts the feat's save card on a hit, spends the use with `changeSpent()` after saving the used entry, and picks the save activity with the higher DC, which is the ability the feat raised.
 - Unfailing Inspiration: `keepsDie()` adds the die to the roll's total, tests it against the shown DC or AC (`shownTarget()`, so a hidden result spends the die as before), and leaves the effect in place when the roll still fails. The giving bard comes from the effect's origin. A used entry with `kept: true` explains it on hover.
 
+### Fix after the Foundry run (2026-11-24)
+
+- **N3.** Flustering Strike now spends its use after the save card is posted, so a card that fails costs nothing. The used entry is still saved first. Smoke case: the activity's `use()` throws and the use count stays put.
+
 ## 7zzp. Dice and damage rows (1.2.3)
 
 Built on 2026-11-24. Ships as part of the next release (`module.json` stays 1.2.0). Not checked in Foundry yet.
@@ -143,6 +148,13 @@ Each item was read in its pack (LevelDB copy, classic-level).
 
 Guided Precision's Faerie Fire clause, Pull of Death on the Steel Defender and Arcane Jolt's Restorative Energy are manual.
 
+### Fixes after the Foundry run (2026-11-24)
+
+- **F1.** A die the module adds with `rollExtraDamage()` now goes through `inheritFeatureResist()` in `damage-dice.js`. When the die's type matches a `RESIST_ROWS` row with `features: true` and the actor has that feature, the roll carries the ignore-resistance property. Polar Strikes' cold die under a longsword hit was resisted before, since the sword's roll had no cold reason to inherit.
+- **F2.** Genie's Wrath uses `isAttackDamage()` as its hit test, so Eldritch Blast and other spell attacks show it. Divine and Primal Strike keep their own tests.
+- **F3.** `shroudDice()` reads `flags.dnd5e.scaling` as a plain number (dnd5e 6.1.1 stores 4 for a 7th-level cast). The old `.increase` read was always undefined, and the smoke stub had the same wrong shape. The stub now returns a number, and a 7th-level case checks 3d8.
+- **F5.** `carriedAlready()` takes the cast card's id from `castIdOf()`: `message.data.system.origin`, else the `[data-message-id]` card around the click (`config.event.target`), which is where dnd5e's own Damage button gets it. Before, a roll from the card's Damage button had no origin yet, so every roll of the cast offered the once-per-cast tags again.
+
 ## 7zzo. Prompt rows from other books (1.2.2)
 
 Built on 2026-11-24. Ships as part of the next release (`module.json` stays 1.2.0). Not checked in Foundry yet.
@@ -173,6 +185,10 @@ Each item was read in its pack (LevelDB copy, classic-level).
 ### Left alone
 
 Moving Doomtide's sphere, Spellfire Storm's spell-dissipates check and Cacophonic Shield's exempt creatures are manual. Elemental Suffusion's cast-time pulse is the cast card's own save.
+
+### Fix after the Foundry run (2026-11-24)
+
+- **F4.** `postBurst()` passed `consume: true` for Unholy Resuscitation, and dnd5e 6.1.1 runs `config.consume.action ??=` on it, which throws on a boolean. It now passes `consume: { resources: true }`, so the activity still spends its own costs. Death Burst still uses `consume: false` from `freeUse()`. The smoke stub for the activity throws on `consume: true`.
 
 ## 7zzn. Speed pass (1.2.1)
 

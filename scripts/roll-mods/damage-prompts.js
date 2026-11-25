@@ -217,7 +217,7 @@ async function postBurst(item, data, spends = false) {
   const token = data.token ? await fromUuid(data.token) : null;
   const feet = Number(activity.target?.template?.size) || 5;
   const near = (token?.parent?.tokens ?? []).filter(other => other !== token && other.actor && withinFeet(token, other, feet));
-  const usage = spends ? { ...freeUse(), consume: true } : freeUse();
+  const usage = spends ? { ...freeUse(), consume: { resources: true } } : freeUse();
   const results = await useQuietly(activity, usage, { data: { system: { targets: describeTargets(near) } } });
   return results?.message ? null : false;
 }

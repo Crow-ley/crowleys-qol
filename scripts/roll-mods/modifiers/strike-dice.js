@@ -69,7 +69,7 @@ const DEFINITIONS = [
     id: "geniesWrath", setting: "geniesWrathEnabled", icon: "fa-hat-wizard",
     identifiers: ["genies-wrath"], scale: "", flat: true,
     types: ["bludgeoning", "thunder", "fire", "cold"], patron: { dao: "bludgeoning", djinni: "thunder", efreeti: "fire", marid: "cold" },
-    flag: "geniesWrathTurn", hit: attackHit, yourTurn: true, rules: ["modern", "legacy"]
+    flag: "geniesWrathTurn", hit: isAttackDamage, yourTurn: true, rules: ["modern", "legacy"]
   }
 ];
 

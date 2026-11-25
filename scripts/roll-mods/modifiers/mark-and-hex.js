@@ -72,7 +72,7 @@ function shroudEffect(actor, spell) {
 
 /** One d8 at 3rd level, plus one for every two slot levels above 3rd. */
 function shroudDice(actor, spell) {
-  const level = (spell.system.level ?? 3) + (shroudEffect(actor, spell)?.getFlag("dnd5e", "scaling")?.increase ?? 0);
+  const level = (spell.system.level ?? 3) + (Number(shroudEffect(actor, spell)?.getFlag("dnd5e", "scaling")) || 0);
   return `${Math.max(1, Math.floor((level - 1) / 2))}d8`;
 }
 

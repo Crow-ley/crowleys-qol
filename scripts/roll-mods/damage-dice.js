@@ -43,11 +43,16 @@ function isLightCrossbow(item) {
 }
 
 /** Has an earlier damage roll of this cast already carried this reason (one roll of a cast gets it)? */
-function carriedAlready(message, key) {
-  const cast = game.messages?.get(message?.data?.system?.origin);
+function carriedAlready(castId, key) {
+  const cast = game.messages?.get(castId);
   // dnd5e returns the damage messages, each with its own rolls
   const rolls = (cast?.getAssociatedRolls?.("damage") ?? []).flatMap(each => getRolls(each));
   return rolls.some(roll => roll.options?.[MODULE_ID]?.reasons?.some(reason => reason.key === key && !reason.off));
+}
+
+/** The cast card's id: the origin once set, else the card the Damage button was clicked on (dnd5e reads it there too). */
+function castIdOf(config, message) {
+  return message?.data?.system?.origin ?? config.event?.target?.closest?.("[data-message-id]")?.dataset?.messageId;
 }
 
 /** Rows that ignore resistance to one type for the owner's attacks, spells and features (How and Why 7zzp). */
@@ -81,10 +86,10 @@ function resistReasons(actor, item, types) {
 }
 
 /** One bonus to one damage roll of a cast, from a feature the player may have used the wrong focus for (tag switches it off). */
-function castBonusReasons(actor, item, message, types, dealsDamage) {
+function castBonusReasons(actor, item, castId, types, dealsDamage) {
   const reasons = [];
   const school = item.system.school;
-  const free = key => !carriedAlready(message, key);
+  const free = key => !carriedAlready(castId, key);
 
   // Alchemical Savant: Int modifier on acid, fire or poison damage or healing, when cast through Alchemist's Supplies
   const savant = featsOf(actor, "alchemical-savant")[0];
@@ -163,11 +168,11 @@ export function damageDiceReasons(config, message) {
     const intMod = actor.system.abilities?.int?.mod;
     const dealsDamage = !types.size || [...types].some(type => type !== "healing" && type !== "temphp");
     if (evoker && setting("empoweredEvocationEnabled") && rulesVersion() === "modern" && item.system.school === "evo"
-      && item.system.classIdentifier === "wizard" && dealsDamage && Number.isFinite(intMod) && intMod !== 0 && !carriedAlready(message, "empoweredEvocation")) {
+      && item.system.classIdentifier === "wizard" && dealsDamage && Number.isFinite(intMod) && intMod !== 0 && !carriedAlready(castIdOf(config, message), "empoweredEvocation")) {
       reasons.push({ key: "empoweredEvocation", who: "dice", mode: 0, part: "@abilities.int.mod", bonus: intMod, feature: evoker.name });
     }
 
-    reasons.push(...castBonusReasons(actor, item, message, types, dealsDamage));
+    reasons.push(...castBonusReasons(actor, item, castIdOf(config, message), types, dealsDamage));
 
     // Elemental Adept, once per chosen type (the feat is repeatable)
     if (setting("elementalAdeptEnabled")) {
@@ -242,6 +247,14 @@ export function inheritDice(message, roll) {
   const props = roll.options.properties;
   if (props?.length) roll.options.properties = props.filter(prop => prop !== IGNORE_RESISTANCE);
   applyDice(roll, activeReasons(getRolls(message)));
+}
+
+/** A die a feature adds (Polar Strikes) ignores resistance when a feature row covers its type. */
+export function inheritFeatureResist(actor, roll) {
+  const type = roll.options?.type;
+  const covered = RESIST_ROWS.some(row => row.features && row.type === type && setting(row.setting) && featsOf(actor, row.identifier).length);
+  if (!covered) return;
+  roll.options.properties = [...new Set([...(roll.options.properties ?? []), IGNORE_RESISTANCE])];
 }
 
 /** Elemental Adept ignores resistance. RSR passes no message, so the roll carries a property. */

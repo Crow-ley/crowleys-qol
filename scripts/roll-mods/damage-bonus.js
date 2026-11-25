@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../constants.js";
 import { getRolls, isD20, misses, rollTarget, resultKnown } from "./rolls.js";
 import { tokenDocument, userTargets, oneTarget } from "./distance.js";
-import { inheritDice } from "./damage-dice.js";
+import { inheritDice, inheritFeatureResist } from "./damage-dice.js";
 import { sharesTurn } from "./initiative-groups.js";
 
 // Shared by every button that adds to a weapon or attack damage roll.
@@ -25,6 +25,7 @@ export async function rollExtraDamage(actor, message, rollIndex, formula, { type
   });
   // Great Weapon Fighting and the like reach these dice too
   inheritDice(message, roll);
+  inheritFeatureResist(actor, roll);
   await roll.evaluate();
   if (flavor) for (const term of roll.terms) term.options.flavor ??= flavor;
   // No Dice So Nice call: addRollToMessage() decides whether it shows

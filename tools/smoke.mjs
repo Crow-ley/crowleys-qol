@@ -1428,7 +1428,10 @@ await game.settings.set(MODULE_ID, "dropPrompts", ["undeadFortitude", "deathBurs
   sceneToken("tuhf", makeActor("uh-far", "Far"), 33000, 0, -1);
   const huskCalls = [];
   const husk = { id: "uh", type: "save", target: { template: { size: "30" } },
-    async use(usage, dialog, message) { huskCalls.push({ usage, message }); return { message: makeMessage({ id: "huskcard", type: "usage" }) }; } };
+    async use(usage, dialog, message) {
+      // dnd5e 6.1.1 does `config.consume.action ??=`, which throws on a boolean true
+      if (usage.consume === true) throw new TypeError("Cannot create property 'action' on boolean 'true'");
+      huskCalls.push({ usage, message }); return { message: makeMessage({ id: "huskcard", type: "usage" }) }; } };
   const huskItem = makeItem(lock, "necrotic-husk", { activities: [husk], uses: { max: 1, spent: 0 } });
   docs.set(huskItem.uuid, huskItem);
   await applyDamage(lock, 8);
@@ -1437,7 +1440,7 @@ await game.settings.set(MODULE_ID, "dropPrompts", ["undeadFortitude", "deathBurs
   await ask("dropPrompt", { messageId: huskPrompt?.id }, gm);
   const huskTargets = huskCalls[0]?.message.data.system.targets.map(t => t.token) ?? [];
   check("Unholy Resuscitation: the card spends its own costs, places nothing and aims at creatures within 30 ft",
-    huskCalls[0]?.usage.consume === true && huskCalls[0].usage.create.measuredTemplate === false && huskCalls[0].usage.subsequentActions === false
+    huskCalls[0]?.usage.consume?.resources === true &&huskCalls[0].usage.create.measuredTemplate === false && huskCalls[0].usage.subsequentActions === false
     && huskTargets.length === 1 && huskTargets[0] === near.uuid, JSON.stringify(huskTargets));
   huskItem.system.uses.spent = 1;
   const spentCount = dropCount();
@@ -4811,6 +4814,12 @@ canvas.scene = null;
   check("an earlier damage message further back still counts", !cast(bolt({ level: 2 })).length);
   ray.getAssociatedRolls = () => [damageOf("ee-dmg-d", earlier(true))];
   check("the next roll offers it when the tag was clicked off", cast(bolt({ level: 2 }))[0]?.key === "empoweredEvocation");
+  // dnd5e's own Damage button: no origin yet, the card is where the click landed (1.2.4 test pass F5)
+  ray.getAssociatedRolls = () => [damageOf("ee-dmg-e", earlier(false))];
+  const clicked = { subject: { actor: evoker, item: bolt({ level: 2 }), getActionType: () => "rsak" }, rolls: [{ parts: ["1d10"], data: {}, options: { type: "fire" } }],
+    event: { target: { closest: () => ({ dataset: { messageId: "ee-cast" } }) } } };
+  check("a roll from the card's own Damage button doesn't carry it again", !damageDiceReasons(clicked, { data: { system: {} } }).length);
+  check("with no card known the first roll still gets it", damageDiceReasons({ ...clicked, event: undefined }, { data: { system: {} } })[0]?.key === "empoweredEvocation");
   ray.getAssociatedRolls = () => [];
   await legacy(true);
   check("Empowered Evocation is 2024 only", !cast(bolt()).length);
@@ -6561,7 +6570,7 @@ canvas.scene = null;
   walker.effects = [];
   check("Giant's Might and Genie's Wrath register for both rules", giantsMight.rules.length === 2 && geniesWrath.rules.length === 2 && polarStrikes.rules.length === 1);
   check("Genie's Wrath shows on an attack hit", !!geniesWrath.findSource(walker, hit(sword(), { foe: hurt })));
-  await game.settings.set(MODULE_ID, "geniesWrathEnabled", false);
+  check("Genie's Wrath shows on a spell attack hit", !!geniesWrath.findSource(walker, hit(null, { foe: hurt, item: spellItem() })));  await game.settings.set(MODULE_ID, "geniesWrathEnabled", false);
   check("Genie's Wrath's setting turns it off", !geniesWrath.enabled());
   await game.settings.set(MODULE_ID, "geniesWrathEnabled", true);
 
@@ -6571,10 +6580,13 @@ canvas.scene = null;
   shroud.type = "spell";
   shroud.system.level = 3;
   shroud.identifier = "spirit-shroud";
-  caster.concentration = { items: new Set([shroud]), effects: new Set([{ origin: shroud.uuid, getFlag: (scope, key) => (key === "scaling" ? { increase: 2 } : undefined) }]) };
+  caster.concentration = { items: new Set([shroud]), effects: new Set([{ origin: shroud.uuid, getFlag: (scope, key) => (key === "scaling" ? 2 : undefined) }]) };
   const shroudHit = hit(sword(), { foe: hurt });
   const shroudSource = spiritShroud.findSource(caster, shroudHit);
   check("Spirit Shroud adds one d8 per two slot levels above 3rd", shroudSource?.label?.includes("2d8"), JSON.stringify(shroudSource?.label));
+  // dnd5e 6.1.1 stores the slot increase as a plain number (a 7th-level cast is 4)
+  caster.concentration = { items: new Set([shroud]), effects: new Set([{ origin: shroud.uuid, getFlag: (scope, key) => (key === "scaling" ? 4 : undefined) }]) };
+  check("Spirit Shroud reads a 7th-level cast as 3d8", spiritShroud.findSource(caster, shroudHit)?.label?.includes("3d8"));
   caster.concentration = { items: new Set(), effects: new Set() };
   check("Spirit Shroud needs concentration", spiritShroud.findSource(caster, shroudHit) === null);
 
@@ -6632,6 +6644,22 @@ canvas.scene = null;
   check("Overwhelming Necrosis covers Wizard spells, not weapons", !!find(damageOf(necro, spellItem(), "necrotic"), "overwhelmingNecrosis") && !find(damageOf(necro, sword(), "necrotic"), "overwhelmingNecrosis"));
   check("Death Touch covers Chill Touch only", !!find(damageOf(necro, { ...spellItem(), identifier: "chill-touch" }, "necrotic"), "deathTouch") && !find(damageOf(necro, spellItem(), "necrotic"), "deathTouch"));
   check("Searing Spellfire covers any radiant damage", !!find(damageOf(necro, spellItem(), "radiant"), "searingSpellfire") && !find(damageOf(necro, spellItem(), "fire"), "searingSpellfire"));
+
+  // A die a feature adds (Polar Strikes) ignores resistance too
+  const { inheritFeatureResist } = await load("scripts/roll-mods/damage-dice.js");
+  const ignores = roll => (roll.options.properties ?? []).includes(`${MODULE_ID}-ignoreResistance`);
+  const polar = new DamageRoll("1d4", {}, { type: "cold" });
+  inheritFeatureResist(cold, polar);
+  check("an added cold die ignores resistance for a Biting Cold ranger", ignores(polar));
+  const fireDie = new DamageRoll("1d4", {}, { type: "fire" });
+  inheritFeatureResist(cold, fireDie);
+  check("an added die of another type doesn't", !ignores(fireDie));
+  const plainDie = new DamageRoll("1d4", {}, { type: "cold" });
+  inheritFeatureResist(makeActor("d123p", "Plain"), plainDie);
+  check("an actor without the feature gets nothing", !ignores(plainDie));
+  const radiantDie = new DamageRoll("1d8", {}, { type: "radiant" });
+  inheritFeatureResist(necro, radiantDie);
+  check("a Spellfire Adept's added radiant die ignores resistance", ignores(radiantDie));
 
   // Spending the use after the roll
   let spent = 0;
@@ -6768,6 +6796,18 @@ canvas.scene = null;
   check("Flustering Strike is offered under an attack hit", !!flusteringStrike.findSource(trickster, { message: swung }));
   const noAttack = makeMessage({ id: "t4-fnone", type: "damage", system: {} });
   check("Flustering Strike isn't offered under damage with no attack roll", flusteringStrike.findSource(trickster, { message: noAttack }) === null);
+  // The use is spent only after the card is posted (N3)
+  const faeActivity = [...fae.system.activities].find(a => a.id === "f2");
+  let usedAtPost = null;
+  faeActivity.use = async () => { usedAtPost = fae.system.uses.value; throw new Error("card failed"); };
+  fae.update = async data => { fae.system.uses.spent = data["system.uses.spent"]; fae.system.uses.value = fae.system.uses.max - fae.system.uses.spent; };
+  const fairyFoe = { documentName: "Token", id: "t4-fairyFoe", uuid: "Scene.t4.Token.fairyFoe", name: "Foe", actor: makeActor("t4-fairyFoe", "Foe") };
+  fairyFoe.document = fairyFoe;
+  docs.set(fairyFoe.uuid, fairyFoe);
+  const struck = makeMessage({ id: "t4-fuse", type: "damage", system: { targets: [{ token: fairyFoe.uuid, actor: fairyFoe.actor.uuid }] } });
+  struck.getAssociatedActivity = () => ({ type: "attack" });
+  await flusteringStrike.use({ message: struck, actor: trickster, source: { name: "Flustering Strike" } }).catch(() => {});
+  check("Flustering Strike spends nothing when its card fails", usedAtPost === 2 && fae.system.uses.value === 2, `${usedAtPost} ${fae.system.uses.value}`);
   fae.system.uses = { value: 0, max: 2, spent: 2 };
   check("Flustering Strike isn't offered with no uses left", flusteringStrike.findSource(trickster, { message: swung }) === null);
   await game.settings.set(MODULE_ID, "conditionRules", rules);
