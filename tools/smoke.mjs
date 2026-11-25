@@ -6646,6 +6646,133 @@ canvas.scene = null;
   check("a tag switched off spends nothing", spent === 0);
 }
 
+/* ---------- 1.2.4: tags and hit riders ---------- */
+{
+  const { TAG_RULES, CONDITION_RULES } = await load("scripts/roll-mods/advantage.js");
+  const { ADDED_CHOICES, GROUPS } = await load("scripts/settings.js");
+  const { keepsDie } = await load("scripts/roll-mods/modifiers/bardic-inspiration.js");
+  const { STRIKES } = await load("scripts/roll-mods/modifiers/cunning-strike.js");
+  const { wailsFromTheGrave } = await load("scripts/roll-mods/modifiers/wails-from-the-grave.js");
+  const { flusteringStrike } = await load("scripts/roll-mods/modifiers/flustering-strike.js");
+
+  const keys = ["unfailingInspirationEnabled", "strikeFearEnabled", "wailsFromTheGraveEnabled", "flusteringStrikeEnabled"];
+  check("the four 1.2.4 settings are registered and each sits in one settings tab",
+    keys.every(key => registry.has(`${MODULE_ID}.${key}`) && GROUPS.filter(group => group.keys.includes(key)).length === 1));
+  const tab = key => GROUPS.find(group => group.keys.includes(key))?.id;
+  check("they sit in the Bard, Rogue and Feats tabs", tab("unfailingInspirationEnabled") === "bard" && tab("strikeFearEnabled") === "rogue"
+    && tab("wailsFromTheGraveEnabled") === "rogue" && tab("flusteringStrikeEnabled") === "feats");
+  const batch = ADDED_CHOICES.find(b => b.flag === "tagRulesAdded");
+  check("older worlds get the three 1.2.4 rules ticked once", batch?.setting === "conditionRules" && batch.keys.length === 3
+    && TAG_RULES.every(key => batch.keys.includes(key) && CONDITION_RULES.includes(key)));
+  const missing = [
+    "Wails.Use", "Wails.NeedTarget", "Wails.TooFar", "Wails.NoUses", "Wails.Used", "Flustering.Use", "Flustering.NoUses", "Flustering.NeedTarget",
+    "Flustering.Posted", "Flustering.Used", "BardicInspiration.Kept", "CunningStrike.Effects.terrify", "Advantage.Why.StreetJustice", "Advantage.Why.LastStand",
+    "Advantage.Why.StrikeFear", ...keys.flatMap(key => ["Name", "Hint"].map(kind => `Settings.${key.capitalize()}.${kind}`))
+  ].filter(key => getProperty(lang, `CROWLEYS_QOL.${key}`) === undefined);
+  check("every 1.2.4 text exists", !missing.length, missing.join());
+
+  const rules = [...await game.settings.get(MODULE_ID, "conditionRules")];
+  await game.settings.set(MODULE_ID, "conditionRules", [...new Set([...rules, ...TAG_RULES])]);
+  const feature = (actor, identifier, extra = {}) => {
+    const item = makeItem(actor, identifier, extra);
+    Object.assign(item, { documentName: "Item", type: "feat" });
+    docs.set(item.uuid, item);
+    return item;
+  };
+  const side = (actor, disposition) => { actor.prototypeToken = { disposition }; return actor; };
+  const club = actor => ({ actor, item: { name: "Club", type: "weapon", system: { properties: new Set(), range: {} } }, ability: "str", range: {}, getActionType: () => "mwak" });
+  const attack = actor => {
+    const pre = { hookNames: ["attack", "d20Test"], subject: club(actor), ability: "str", rolls: [{ options: {} }] };
+    Hooks.call("dnd5e.preRollD20TestV2", pre, {}, {});
+    return pre.rolls[0].options[MODULE_ID]?.reasons ?? [];
+  };
+
+  // Last Stand
+  const commandant = side(makeActor("t4-cmd", "Commandant"), 1);
+  feature(commandant, "purple-dragon-commandant");
+  commandant.system.attributes.hp = { value: 20, effectiveMax: 40, pct: 50, bloodied: 50 };
+  check("Last Stand gives Advantage while Bloodied", attack(commandant).some(r => r.key === "lastStand" && r.mode === 1 && r.who === "feature"));
+  commandant.system.attributes.hp = { value: 21, effectiveMax: 40, pct: 52, bloodied: 50 };
+  check("Last Stand gives nothing above half", !attack(commandant).some(r => r.key === "lastStand"));
+  const plain = side(makeActor("t4-plain", "Plain"), 1);
+  plain.system.attributes.hp = { value: 1, effectiveMax: 40, pct: 2, bloodied: 50 };
+  check("Last Stand needs the feat", !attack(plain).some(r => r.key === "lastStand"));
+
+  // Street Justice and Strike Fear, against a grappled or frightened creature
+  const holder = side(makeActor("t4-hold", "Holder"), 1);
+  feature(holder, "street-justice");
+  const friend = side(makeActor("t4-friend", "Friend"), 1);
+  const foe = side(makeActor("t4-foe", "Foe"), -1);
+  const victim = makeActor("t4-victim", "Victim");
+  const victimToken = flagged({ documentName: "Token", id: "t4-victim", uuid: "Scene.t4.Token.t4-victim", name: "Victim", actor: victim, flags: {} });
+  docs.set(victimToken.uuid, victimToken);
+  victim.statuses = new Set(["grappled"]);
+  victim.effects = [flagged({ uuid: "Actor.t4-victim.ActiveEffect.grab", disabled: false, active: true, statuses: new Set(["grappled"]), origin: holder.uuid, flags: {} })];
+  game.user.targets = new Set([{ document: victimToken }]);
+  check("Street Justice gives an ally Advantage against a creature the holder grapples", attack(friend).some(r => r.key === "streetJustice" && r.mode === 1));
+  check("Street Justice gives nothing to a creature on the other side", !attack(foe).some(r => r.key === "streetJustice"));
+  check("Street Justice is for allies, not the holder", !attack(holder).some(r => r.key === "streetJustice"));
+  victim.effects[0].origin = friend.uuid;
+  check("Street Justice needs the grappler to have the feat", !attack(friend).some(r => r.key === "streetJustice"));
+  victim.statuses = new Set();
+  victim.effects = [];
+
+  const rogue = side(makeActor("t4-rog", "Scion"), 1);
+  const fear = feature(rogue, "strike-fear");
+  victim.statuses = new Set(["frightened"]);
+  victim.effects = [flagged({ uuid: "Actor.t4-victim.ActiveEffect.fright", disabled: false, active: true, statuses: new Set(["frightened"]), origin: `${fear.uuid}.Activity.terrify`, flags: {} })];
+  check("Strike Fear gives Advantage against a creature its Terrify frightened", attack(rogue).some(r => r.key === "strikeFear" && r.mode === 1));
+  victim.effects[0].origin = "Actor.other.Item.x";
+  check("Strike Fear gives nothing against a creature frightened by something else", !attack(rogue).some(r => r.key === "strikeFear"));
+  victim.statuses = new Set();
+  victim.effects = [];
+  game.user.targets = new Set();
+  check("Terrify joins the Cunning Strike options for 1d6", STRIKES.some(s => s.key === "terrify" && s.item === "strike-fear" && s.cost === 1));
+
+  // Unfailing Inspiration: the die stays on a failed roll
+  const bard = makeActor("t4-bard", "Eloquent");
+  feature(bard, "unfailing-inspiration");
+  const dieHolder = makeActor("t4-die", "Inspired");
+  const gift = flagged({ uuid: "Actor.t4-die.ActiveEffect.gift", origin: bard.uuid, flags: {} });
+  const save = makeMessage({ id: "t4-save", type: "save", system: {} });
+  const failing = { total: 10, options: { target: 15 } };
+  check("Unfailing Inspiration keeps the die when the roll still fails", keepsDie(save, failing, 3, gift, dieHolder) === true);
+  check("Unfailing Inspiration spends the die when the roll now passes", keepsDie(save, failing, 5, gift, dieHolder) === false);
+  check("Unfailing Inspiration spends the die with no DC shown", keepsDie(save, { total: 10, options: {} }, 3, gift, dieHolder) === false);
+  check("a bard without the feature gets the usual spend", keepsDie(save, failing, 3, flagged({ uuid: "x", origin: plain.uuid, flags: {} }), dieHolder) === false);
+  const swing = makeMessage({ id: "t4-swing", type: "attack", system: {} });
+  const miss = { total: 12, options: { target: 15 }, isCritical: false, isFumble: false };
+  check("Unfailing Inspiration keeps the die on a missed attack", keepsDie(swing, miss, 2, gift, dieHolder) === true);
+  check("Unfailing Inspiration spends the die on a hit", keepsDie(swing, miss, 4, gift, dieHolder) === false);
+  await game.settings.set(MODULE_ID, "unfailingInspirationEnabled", false);
+  check("its setting turns it off", keepsDie(save, failing, 3, gift, dieHolder) === false);
+  await game.settings.set(MODULE_ID, "unfailingInspirationEnabled", true);
+
+  // Wails from the Grave
+  const phantom = makeActor("t4-ph", "Phantom");
+  const wails = feature(phantom, "wails-from-the-grave", { uses: { value: 2, max: 2, spent: 0 }, activities: [{ id: "w1", type: "damage" }] });
+  const sneakHit = makeMessage({ id: "t4-sneak", type: "damage", system: {}, flags: { [MODULE_ID]: { used: [{ id: "sneakAttack" }] } } });
+  const plainHit = makeMessage({ id: "t4-plainhit", type: "damage", system: {} });
+  check("Wails is offered under a Sneak Attack hit", !!wailsFromTheGrave.findSource(phantom, { message: sneakHit }));
+  check("Wails isn't offered under a hit with no Sneak Attack", wailsFromTheGrave.findSource(phantom, { message: plainHit }) === null);
+  wails.system.uses = { value: 0, max: 2, spent: 2 };
+  check("Wails isn't offered with no uses left", wailsFromTheGrave.findSource(phantom, { message: sneakHit }) === null);
+
+  // Flustering Strike
+  const trickster = makeActor("t4-fae", "Trickster");
+  const fae = feature(trickster, "fairy-trickster", { uses: { value: 2, max: 2, spent: 0 }, activities: [
+    { id: "f1", type: "save", save: { dc: { value: 13 } } }, { id: "f2", type: "save", save: { dc: { value: 15 } } }
+  ] });
+  const swung = makeMessage({ id: "t4-fhit", type: "damage", system: {} });
+  swung.getAssociatedActivity = () => ({ type: "attack" });
+  check("Flustering Strike is offered under an attack hit", !!flusteringStrike.findSource(trickster, { message: swung }));
+  const noAttack = makeMessage({ id: "t4-fnone", type: "damage", system: {} });
+  check("Flustering Strike isn't offered under damage with no attack roll", flusteringStrike.findSource(trickster, { message: noAttack }) === null);
+  fae.system.uses = { value: 0, max: 2, spent: 2 };
+  check("Flustering Strike isn't offered with no uses left", flusteringStrike.findSource(trickster, { message: swung }) === null);
+  await game.settings.set(MODULE_ID, "conditionRules", rules);
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

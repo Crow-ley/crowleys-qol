@@ -160,7 +160,10 @@
         "EldritchStrike": "Eldritch Strike (2024)",
         "Grappler": "Grappler (2024)",
         "Assassinate": "Assassinate (2024)",
-        "PsychicDefenses": "Psychic Defenses (2024)"
+        "PsychicDefenses": "Psychic Defenses (2024)",
+        "StreetJustice": "Street Justice (2024)",
+        "LastStand": "Last Stand (2024)",
+        "StrikeFear": "Strike Fear (2024)"
       },
       "AutoFailSaves": {
         "Name": "Automatic Strength and Dexterity Save Failures",
@@ -193,6 +196,22 @@
       "CountercharmEnabled": {
         "Name": "Countercharm Button",
         "Hint": "A bard with Countercharm gets a button under a failed save by themselves or a creature within 30 ft, when the card applies Charmed or Frightened. The save is rerolled with Advantage. Needs a GM connected."
+      },
+      "UnfailingInspirationEnabled": {
+        "Name": "Unfailing Inspiration",
+        "Hint": "A creature that adds a Bardic Inspiration die from a College of Eloquence bard with Unfailing Inspiration keeps the die when the roll still fails. A hidden DC or AC spends the die as usual."
+      },
+      "StrikeFearEnabled": {
+        "Name": "Strike Fear (Cunning Strike option)",
+        "Hint": "Heroes of Faerûn. A rogue with Strike Fear gets Terrify in the Cunning Strike picker: Wisdom save or Frightened. Condition Rules adds Advantage against the creature it frightened."
+      },
+      "WailsFromTheGraveEnabled": {
+        "Name": "Wails from the Grave Button",
+        "Hint": "Horrors Within, Phantom rogue. A button under a Sneak Attack hit rolls half the Sneak Attack dice as Necrotic at a second creature you target within 30 ft of the first, and spends a use."
+      },
+      "FlusteringStrikeEnabled": {
+        "Name": "Flustering Strike Button",
+        "Hint": "Heroes of Faerûn, Fairy Trickster feat. A hit gets a button that spends a use and posts the feat's Wisdom save card. A failed save puts Flustered (Disadvantage on saves) on the creature."
       },
       "StrokeOfLuckEnabled": {
         "Name": "Stroke of Luck Button",
@@ -605,9 +624,24 @@
     "Picker": {
       "Cancel": "Cancel"
     },
+    "Wails": {
+      "Use": "{name}: roll half your Sneak Attack dice as Necrotic at a second creature you target within 30 ft of the one you hit ({uses} uses left).",
+      "NeedTarget": "{name}: target one creature other than the one you hit.",
+      "TooFar": "{name}: the second creature must be within 30 ft of the one you hit.",
+      "NoUses": "{name}: no uses left.",
+      "Used": "{name}: wails of the dead struck {target}."
+    },
+    "Flustering": {
+      "Use": "{name}: spend a use ({uses} left). The creature makes a Wisdom save or has Disadvantage on saves until the end of your next turn.",
+      "NoUses": "{name}: no uses left.",
+      "NeedTarget": "{name}: target the creature you hit first.",
+      "Posted": "save",
+      "Used": "{name} on {target}: the save card was posted. Apply the Flustered effect from it on a failure."
+    },
     "BardicInspiration": {
       "Use": "Use {name}: roll the die and add it to this total",
       "Used": "{name} used: {formula} rolled {result}",
+      "Kept": "{name} used: {formula} rolled {result}. The roll still failed, so Unfailing Inspiration keeps the die.",
       "Flavor": "Bardic Inspiration",
       "PromptTitle": "Bardic Inspiration"
     },
@@ -643,7 +677,8 @@
         "withdraw": "move up to half your Speed without Opportunity Attacks",
         "daze": "Con save or only move, action or Bonus Action next turn",
         "knockOut": "Con save or Unconscious for 1 minute",
-        "obscure": "Dex save or Blinded until the end of its next turn"
+        "obscure": "Dex save or Blinded until the end of its next turn",
+        "terrify": "Wis save or Frightened for 1 minute, and you have Advantage against it"
       },
       "Used": "{name}: {formula} rolled {result} {type} damage, with {strikes}.",
       "UsedNoDamage": "{name}: every Sneak Attack die went to {strikes}.",
@@ -1038,6 +1073,9 @@
         "MarkGoading": "{by} goaded you with {spell}, so your attacks against anyone else have Disadvantage.",
         "MarkMocked": "{by} hit you with {spell}, so your next attack before the end of your next turn has Disadvantage.",
         "Grappler": "{target} is Grappled by you ({feature}).",
+        "StreetJustice": "{target} is Grappled by an ally with {feature}.",
+        "LastStand": "you are Bloodied ({feature}).",
+        "StrikeFear": "{target} is Frightened by your Terrify ({feature}).",
         "Assassinate": "it is the first round of combat and {target} hasn't taken a turn yet ({feature}).",
         "PsychicAvoid": "this save is against being Charmed or Frightened ({feature}).",
         "PsychicEnd": "this save can end a Charmed or Frightened condition on you ({feature}).",

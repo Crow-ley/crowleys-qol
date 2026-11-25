@@ -3,6 +3,7 @@ import { setting, ticked, ruleOn, guard, escape } from "../util.js";
 import { rollTarget, rulesVersion } from "./rolls.js";
 import { gapIn, withinFeet, oneTarget } from "./distance.js";
 import { featureItem } from "./items.js";
+import { hasEffectFrom } from "./damage-bonus.js";
 import { ac5eReasons, consumeOnce, initAc5eFlags } from "./ac5e-flags.js";
 import { potentReasons } from "./modifiers/potent-spellcasting.js";
 import { breakerReasons } from "./modifiers/mage-slayer.js";
@@ -26,6 +27,9 @@ const DISADVANTAGE = -1;
 /** Feature rules added in 1.1.1 that aren't marks. */
 export const FEATURE_RULES = ["grappler", "assassinate", "psychicDefenses"];
 
+/** Feature rules added in 1.2.4. */
+export const TAG_RULES = ["streetJustice", "lastStand", "strikeFear"];
+
 /** Every condition rule, in the order the setting lists them. */
 export const CONDITION_RULES = [
   "blinded", "frightened", "grappled", "invisible", "poisoned", "prone", "restrained",
@@ -33,7 +37,7 @@ export const CONDITION_RULES = [
   "dodging", "hiding", "proneDistance", "autoCrit", "longRange", "nearbyFoe",
   "sharpshooter", "packTactics",
   ...MARK_RULES, ...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES, ...CRITICAL_RULES, ...MANEUVER_RULES, ...MOCKERY_RULES,
-  ...CHIP_MARK_RULES, ...FEATURE_RULES
+  ...CHIP_MARK_RULES, ...FEATURE_RULES, ...TAG_RULES
 ];
 
 // Rules added after 0.6.0. settings.js ticks each batch once in worlds with an older saved list.
@@ -188,6 +192,27 @@ function packAlly(token, target) {
   return null;
 }
 
+/** Hit points at or below dnd5e's Bloodied threshold (half by default). */
+function isBloodied(actor) {
+  const hp = actor.system?.attributes?.hp;
+  if (!hp?.effectiveMax) return false;
+  const pct = hp.pct ?? (hp.value / hp.effectiveMax) * 100;
+  return pct <= (hp.bloodied ?? 50);
+}
+
+/** The Street Justice item of a creature that grapples the victim, when the attacker is another creature on its side. */
+function streetJustice(actor, token, victim) {
+  for (const source of grapplers(victim)) {
+    if (!source || source.uuid === actor.uuid) continue;
+    const item = featureItem(source, "street-justice");
+    if (!item) continue;
+    const holder = source.token ?? source.getActiveTokens?.(false, true)?.[0] ?? source.prototypeToken;
+    const mine = token ?? actor.prototypeToken;
+    if (holder && mine && holder.disposition === mine.disposition) return item;
+  }
+  return null;
+}
+
 /** An able, visible enemy within 5 ft of a ranged attacker, unless Crossbow Expert or Spell Sniper applies. */
 function nearbyFoe(actor, token, activity) {
   if (!token?.parent) return null;
@@ -236,6 +261,12 @@ function attackReasons(actor, target, ability, { activity = null, mode = null, t
   reasons.push(...frightenedReasons(actor));
   self("invisible", ADVANTAGE);
 
+  // Last Stand (Purple Dragon Commandant): Advantage while Bloodied
+  const lastStand = ruleOn("lastStand") ? featureItem(actor, "purple-dragon-commandant") : null;
+  if (lastStand && isBloodied(actor)) {
+    reasons.push({ key: "lastStand", mode: ADVANTAGE, who: "feature", feature: lastStand.name, why: "LastStand" });
+  }
+
   // 2024 Grappled: disadvantage on attacks against anyone but the grappler
   if (rulesVersion() === "modern" && ruleOn("grappled") && has(actor, "grappled")) {
     const sources = grapplers(actor);
@@ -256,6 +287,16 @@ function attackReasons(actor, target, ability, { activity = null, mode = null, t
     const grappler = ruleOn("grappler") ? featureItem(actor, "grappler") : null;
     if (grappler && has(victim, "grappled") && grapplers(victim).some(source => source?.uuid === actor.uuid)) {
       reasons.push({ key: "grappler", mode: ADVANTAGE, who: "feature", feature: grappler.name, target: target.name, why: "Grappler" });
+    }
+    // Street Justice: allies of the holder have Advantage against a creature the holder grapples
+    const justice = ruleOn("streetJustice") && has(victim, "grappled") ? streetJustice(actor, token, victim) : null;
+    if (justice) {
+      reasons.push({ key: "streetJustice", mode: ADVANTAGE, who: "feature", feature: justice.name, target: target.name, why: "StreetJustice" });
+    }
+    // Strike Fear: Advantage against a creature its Terrify left Frightened
+    const fear = ruleOn("strikeFear") ? featureItem(actor, "strike-fear") : null;
+    if (fear && hasEffectFrom(victim, "frightened", actor, fear)) {
+      reasons.push({ key: "strikeFear", mode: ADVANTAGE, who: "feature", feature: fear.name, target: target.name, why: "StrikeFear" });
     }
     // Assassinate: Advantage in round one against a creature that hasn't taken its turn
     const assassin = ruleOn("assassinate") ? featureItem(actor, "assassinate") : null;

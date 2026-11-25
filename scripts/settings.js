@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "./constants.js";
 import { forgetSettings } from "./util.js";
-import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES, FEATURE_RULES } from "./roll-mods/advantage.js";
+import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES, FEATURE_RULES, TAG_RULES } from "./roll-mods/advantage.js";
 import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, CHIP_MARK_RULES } from "./roll-mods/marks.js";
 import { TURN_PROMPTS, ADDED_TURN_PROMPTS, SMITE_TURN_PROMPTS, MOVE_TURN_PROMPTS, BOOK_TURN_PROMPTS } from "./roll-mods/turn-prompts.js";
 import { DROP_PROMPTS, BOOK_DROP_PROMPTS } from "./roll-mods/damage-prompts.js";
@@ -13,7 +13,7 @@ const MASTERIES = ["graze", "topple", "cleave", "slow", "push", "sap", "vex", "n
 export const GROUPS = [
   { id: "artificer", keys: ["arcaneJoltEnabled", "lightningLauncherEnabled", "alchemicalSavantEnabled", "guidedPrecisionEnabled", "arcaneFirearmEnabled"] },
   { id: "barbarian", keys: ["brutalStrikeEnabled", "vitalityOfTheTreeEnabled", "mindlessRageEnabled"] },
-  { id: "bard", keys: ["bardicEnabled", "bardicEffectNames", "peerlessSkillEnabled", "cuttingWordsEnabled", "countercharmEnabled", "combatInspirationEnabled"] },
+  { id: "bard", keys: ["bardicEnabled", "bardicEffectNames", "peerlessSkillEnabled", "cuttingWordsEnabled", "countercharmEnabled", "combatInspirationEnabled", "unfailingInspirationEnabled"] },
   { id: "clericDruid", keys: ["divineStrikeEnabled", "primalStrikeEnabled", "pullOfDeathEnabled", "potentSpellcastingEnabled", "naturalRecoveryEnabled"] },
   { id: "fighter", keys: ["tacticalMindEnabled", "indomitableEnabled", "precisionAttackEnabled", "maneuversEnabled", "maneuverAutoSaves", "maneuverChecksEnabled", "giantsMightEnabled"] },
   { id: "monk", keys: ["stunningStrikeEnabled", "stunningStrikeAutoSaves", "flurryOfBlowsEnabled", "openHandEnabled", "openHandAutoSaves"] },
@@ -25,7 +25,7 @@ export const GROUPS = [
     ]
   },
   { id: "ranger", keys: ["huntersMarkEnabled", "colossusSlayerEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled", "polarStrikesEnabled", "bitingColdEnabled", "strikeSpellsEnabled", "strikeAutoSaves"] },
-  { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic", "strokeOfLuckEnabled", "surprisingStrikesEnabled"] },
+  { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic", "strokeOfLuckEnabled", "surprisingStrikesEnabled", "strikeFearEnabled", "wailsFromTheGraveEnabled"] },
   { id: "sorcerer", keys: ["metamagic"] },
   { id: "wizard", keys: ["arcaneRecoveryEnabled", "sculptSpellsEnabled", "empoweredEvocationEnabled", "overwhelmingNecrosisEnabled"] },
   { id: "warlock", keys: ["hexEnabled", "eldritchSmiteEnabled", "repellingBlastEnabled", "geniesWrathEnabled", "arcaneNecrosisEnabled"] },
@@ -36,7 +36,7 @@ export const GROUPS = [
       "savageAttackerEnabled", "heroicInspirationEnabled", "greatWeaponFightingEnabled", "thrownWeaponFightingEnabled",
       "elementalAdeptEnabled", "healerEnabled", "piercerEnabled", "crusherEnabled", "slasherEnabled",
       "damageFeatsAutoCritical", "slasherAllSpeeds", "greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled",
-      "twoWeaponFightingEnabled", "crossbowExpertEnabled", "arcaneOverloadEnabled", "searingSpellfireEnabled", "deathTouchEnabled"
+      "twoWeaponFightingEnabled", "crossbowExpertEnabled", "arcaneOverloadEnabled", "searingSpellfireEnabled", "deathTouchEnabled", "flusteringStrikeEnabled"
     ]
   },
   { id: "weapons", keys: ["masteries", "masteryAutoSaves", "npcMasteries", "firearmReloadEnabled", "reloadWithoutAmmo"] },
@@ -72,7 +72,7 @@ export function registerSettings() {
   ]);
   toggles(["damageFeatsAutoCritical", "slasherAllSpeeds"], false);
   toggles(["greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled"]);
-  toggles(["sculptSpellsEnabled", "countercharmEnabled", "strokeOfLuckEnabled"]);
+  toggles(["sculptSpellsEnabled", "countercharmEnabled", "strokeOfLuckEnabled", "unfailingInspirationEnabled", "strikeFearEnabled", "wailsFromTheGraveEnabled", "flusteringStrikeEnabled"]);
   toggles([
     "polarStrikesEnabled", "pullOfDeathEnabled", "arcaneJoltEnabled", "lightningLauncherEnabled", "giantsMightEnabled", "geniesWrathEnabled",
     "spiritShroudEnabled", "alchemicalSavantEnabled", "guidedPrecisionEnabled", "arcaneFirearmEnabled", "arcaneOverloadEnabled",
@@ -154,6 +154,7 @@ export const ADDED_CHOICES = [
   { flag: "maneuverRulesAdded", setting: "conditionRules", keys: MANEUVER_RULES },
   { flag: "mockeryRulesAdded", setting: "conditionRules", keys: MOCKERY_RULES },
   { flag: "chipRulesAdded", setting: "conditionRules", keys: [...CHIP_MARK_RULES, ...FEATURE_RULES] },
+  { flag: "tagRulesAdded", setting: "conditionRules", keys: TAG_RULES },
   { flag: "turnPromptsAdded", setting: "turnPrompts", keys: ADDED_TURN_PROMPTS },
   { flag: "smitePromptsAdded", setting: "turnPrompts", keys: SMITE_TURN_PROMPTS },
   { flag: "movePromptsAdded", setting: "turnPrompts", keys: MOVE_TURN_PROMPTS },

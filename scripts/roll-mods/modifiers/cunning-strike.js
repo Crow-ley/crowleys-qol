@@ -10,13 +10,15 @@ import { sneakAttackFor, rollSneakDice, usedThisTurn, markSneakAttackUsed, surpr
 // Cunning Strike (2024): trade Sneak Attack d6s for effects, each a PHB activity found by name.
 
 /** `item` is the granting feature's identifier, `activity` the activity's name, `cost` the dice it uses up. */
-const STRIKES = [
+export const STRIKES = [
   { key: "poison", item: "cunning-strike", activity: "Poison", cost: 1, needsKit: true },
   { key: "trip", item: "cunning-strike", activity: "Trip", cost: 1, maxSize: "lg" },
   { key: "withdraw", item: "cunning-strike", activity: "Withdraw", cost: 1 },
   { key: "daze", item: "devious-strikes", activity: "Daze", cost: 2 },
   { key: "knockOut", item: "devious-strikes", activity: "Knock Out", cost: 6 },
-  { key: "obscure", item: "devious-strikes", activity: "Obscure", cost: 3 }
+  { key: "obscure", item: "devious-strikes", activity: "Obscure", cost: 3 },
+  // Scion of the Three 9 (Heroes of Faerûn)
+  { key: "terrify", item: "strike-fear", activity: "Terrify", cost: 1, setting: "strikeFearEnabled" }
 ];
 
 export const cunningStrike = {
@@ -97,6 +99,7 @@ function availableStrikes(actor) {
   const hasKit = actor.items.some(item => item.type === "tool" && /poisoner/i.test(item.identifier ?? item.name));
   const list = [];
   for (const strike of STRIKES) {
+    if (strike.setting && !setting(strike.setting)) continue;
     const item = actor.identifiedItems?.get(strike.item)?.first();
     const activityDoc = item?.system.activities?.find(a => a.name?.toLowerCase() === strike.activity.toLowerCase());
     if (activityDoc) list.push({ ...strike, activityDoc, usable: !strike.needsKit || hasKit });

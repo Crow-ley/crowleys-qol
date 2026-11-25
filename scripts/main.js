@@ -37,6 +37,8 @@ import { studiedAttacks, initAimedAttacks } from "./roll-mods/modifiers/aimed-at
 import { eldritchStrike, initFeatureMarks } from "./roll-mods/modifiers/feature-marks.js";
 import { brutalStrike } from "./roll-mods/modifiers/brutal-strike.js";
 import { stunningStrike, initStunningStrike } from "./roll-mods/modifiers/stunning-strike.js";
+import { wailsFromTheGrave } from "./roll-mods/modifiers/wails-from-the-grave.js";
+import { flusteringStrike } from "./roll-mods/modifiers/flustering-strike.js";
 import { flurryStrike, initFlurryOfBlows } from "./roll-mods/modifiers/flurry-of-blows.js";
 import { openHand, initOpenHand } from "./roll-mods/modifiers/open-hand.js";
 import { eldritchSmite } from "./roll-mods/modifiers/eldritch-smite.js";
@@ -75,7 +77,7 @@ const MODIFIERS = [
   nick, graze, topple, cleave, slow, push, sap, vex, repellingBlast,
   // Savage Attacker and Piercer reroll the weapon's own dice, so they come before the add-ons
   savageAttacker, metamagicDamage, piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical,
-  sneakAttack, cunningStrike, brutalStrike, stunningStrike, openHand, maneuver, divineSmite, strikeSpell, eldritchSmite, huntersMark, hex,
+  sneakAttack, cunningStrike, wailsFromTheGrave, brutalStrike, stunningStrike, flusteringStrike, openHand, maneuver, divineSmite, strikeSpell, eldritchSmite, huntersMark, hex,
   colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath, spiritShroud,
   heavyWeaponMastery, hew, combatOffense,
   chromaticOrb, multiRay, flurryStrike, heatMetal, firearmReload, firearmReloadCard, metamagicCast, sculptSpells, instantArea

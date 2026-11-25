@@ -12,6 +12,12 @@ New features:
 - Damage tags in the roll dialog: Alchemical Savant, Guided Precision, Arcane Firearm and Arcane Overload.
 - Damage that ignores resistance: Biting Cold, Arcane Necrosis, Overwhelming Necrosis, Searing Spellfire and Death Touch.
 - Each one has its own setting. The settings window has a new Artificer tab.
+- Last Stand (Purple Dragon Commandant): Advantage on attacks while Bloodied.
+- Street Justice: allies have Advantage against a creature the feat's holder grapples.
+- Strike Fear (Scion of the Three 9): Terrify joins the Cunning Strike picker, and you have Advantage against the creature it frightened.
+- Wails from the Grave (Phantom): a button under a Sneak Attack hit rolls half the Sneak Attack dice as Necrotic at a second creature within 30 ft.
+- Flustering Strike (Fairy Trickster): a button under a hit spends a use and posts the Wisdom save card.
+- Unfailing Inspiration (College of Eloquence): the Bardic Inspiration die stays when the roll still fails.
 
 ## 1.2.0 (2026-11-23)
 
