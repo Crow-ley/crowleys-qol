@@ -13,7 +13,7 @@ import { chromaticOrb } from "./roll-mods/modifiers/chromatic-orb.js";
 import { divineSmite } from "./roll-mods/modifiers/divine-smite.js";
 import { strikeSpell } from "./roll-mods/modifiers/strike-spells.js";
 import { initSmiteSpells } from "./roll-mods/smite-spells.js";
-import { huntersMark, hex } from "./roll-mods/modifiers/mark-and-hex.js";
+import { huntersMark, hex, spiritShroud } from "./roll-mods/modifiers/mark-and-hex.js";
 import { colossusSlayer, initColossusSlayer } from "./roll-mods/modifiers/colossus-slayer.js";
 import { savageAttacker } from "./roll-mods/modifiers/savage-attacker.js";
 import { peerlessSkill } from "./roll-mods/modifiers/peerless-skill.js";
@@ -41,7 +41,10 @@ import { flurryStrike, initFlurryOfBlows } from "./roll-mods/modifiers/flurry-of
 import { openHand, initOpenHand } from "./roll-mods/modifiers/open-hand.js";
 import { eldritchSmite } from "./roll-mods/modifiers/eldritch-smite.js";
 import { repellingBlast } from "./roll-mods/modifiers/repelling-blast.js";
-import { divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher } from "./roll-mods/modifiers/strike-dice.js";
+import {
+  divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath,
+  initGeniesWrath
+} from "./roll-mods/modifiers/strike-dice.js";
 import { heavyWeaponMastery, hew, initGreatWeaponMaster } from "./roll-mods/modifiers/great-weapon-master.js";
 import { defensiveDuelist } from "./roll-mods/modifiers/defensive-duelist.js";
 import { guardedMind, initMageSlayer } from "./roll-mods/modifiers/mage-slayer.js";
@@ -73,7 +76,8 @@ const MODIFIERS = [
   // Savage Attacker and Piercer reroll the weapon's own dice, so they come before the add-ons
   savageAttacker, metamagicDamage, piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical,
   sneakAttack, cunningStrike, brutalStrike, stunningStrike, openHand, maneuver, divineSmite, strikeSpell, eldritchSmite, huntersMark, hex,
-  colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, heavyWeaponMastery, hew, combatOffense,
+  colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath, spiritShroud,
+  heavyWeaponMastery, hew, combatOffense,
   chromaticOrb, multiRay, flurryStrike, heatMetal, firearmReload, firearmReloadCard, metamagicCast, sculptSpells, instantArea
 ];
 
@@ -109,6 +113,7 @@ Hooks.once("init", () => {
   initMageSlayer();
   initGreatWeaponMaster();
   initColossusSlayer();
+  initGeniesWrath();
   initMetamagic();
   initSpared();
   initTurnPrompts();

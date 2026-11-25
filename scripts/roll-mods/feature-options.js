@@ -5,7 +5,7 @@ import { escape, guard, pickOption } from "../util.js";
 
 /**
  * Ask when the item is added and after every rest, with a dropdown on its Details tab.
- * spec: { identifier, flag, choices, lang (key prefix), icon, enabled() }. Lang keys: Pick, RestPick, Confirm, Legend, Label, None, and one per choice.
+ * spec: { identifier, flag, choices, lang (key prefix), icon, enabled(), askAfterRest (false skips the rest question) }. Lang keys: Pick, RestPick, Confirm, Legend, Label, None, and one per choice.
  */
 export function registerFeatureOption(spec) {
   const asking = new Set();
@@ -40,7 +40,7 @@ export function registerFeatureOption(spec) {
 
   // restCompleted fires on the one browser that ran the rest
   function onRestCompleted(actor) {
-    if (!spec.enabled() || !actor?.isOwner) return;
+    if (spec.askAfterRest === false || !spec.enabled() || !actor?.isOwner) return;
     const feature = actor.identifiedItems?.get(spec.identifier)?.first();
     if (feature) return ask(feature, "RestPick");
   }

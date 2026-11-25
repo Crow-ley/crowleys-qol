@@ -12,12 +12,19 @@ import { promptActivity, recipients, pressPrompt, openPrompt, mayPress, runOnce 
 
 const BUTTON = "crowleys-qol-drop-prompt";
 
-export const DROP_PROMPTS = ["undeadFortitude", "deathBurst", "relentlessRage"];
+// 1.2.2's rows from the Ravenloft book, ticked once in older worlds by migrateSettings()
+export const BOOK_DROP_PROMPTS = ["strengthOfTheGrave", "unholyResuscitation"];
+
+export const DROP_PROMPTS = ["undeadFortitude", "deathBurst", "relentlessRage", ...BOOK_DROP_PROMPTS];
 
 const ROWS = [
   { key: "undeadFortitude", identifier: "undead-fortitude", use: "fortitude", text: "UndeadFortitude", button: "Save" },
   { key: "deathBurst", identifier: "death-burst", use: "card", text: "DeathBurst", button: "Card" },
-  { key: "relentlessRage", identifier: "relentless-rage", use: "relentless", text: "RelentlessRage", button: "Save" }
+  { key: "relentlessRage", identifier: "relentless-rage", use: "relentless", text: "RelentlessRage", button: "Save" },
+  // Power of Shadow (Shadow Sorcery): Charisma save, then Charisma modifier plus Sorcerer level
+  { key: "strengthOfTheGrave", identifier: "power-of-shadow", use: "grave", text: "StrengthOfTheGrave", button: "Save" },
+  // Necrotic Husk (Undead Patron): the activity spends the use, the Exhaustion and the hit points itself
+  { key: "unholyResuscitation", identifier: "necrotic-husk", use: "husk", text: "UnholyResuscitation", button: "Card" }
 ];
 
 export function initDropPrompts() {
@@ -132,6 +139,12 @@ function relentlessDC(item) {
   return Number.isFinite(dc) ? dc : 10 + 5 * (item.system?.uses?.spent ?? 0);
 }
 
+/** True unless the item tracks uses and none are left. */
+function hasUse(item) {
+  const uses = item.system?.uses;
+  return !uses?.max || (uses.value ?? uses.max - (uses.spent ?? 0)) > 0;
+}
+
 /** Each feature that applies to this drop, as { row, item, dc }. */
 function dropFeatures(actor, { amount, radiant, critical, overflow }) {
   const found = [];
@@ -144,6 +157,11 @@ function dropFeatures(actor, { amount, radiant, critical, overflow }) {
       found.push({ row, item, dc: 5 + amount });
     } else if (row.use === "card") {
       if (promptActivity(item, "save")) found.push({ row, item, dc: null });
+    } else if (row.use === "grave" || row.use === "husk") {
+      // "Not die outright", and a use left
+      const max = actor.system?.attributes?.hp?.max ?? Infinity;
+      if (overflow >= max || !hasUse(item) || !promptActivity(item, "save")) continue;
+      found.push({ row, item, dc: row.use === "grave" ? 5 + amount : null });
     } else if (row.use === "relentless") {
       const max = actor.system?.attributes?.hp?.max ?? Infinity;
       if (!raging(actor) || overflow >= max) continue;
@@ -180,7 +198,7 @@ registerSocketHandler("dropPrompt", async ({ messageId }, user) => {
   if (!actor || !item || item.actor?.uuid !== actor.uuid || !mayPress(user, actor, note)) return false;
 
   return runOnce(note, async () => {
-    const result = data.use === "card" ? await postBurst(item, data) : await rollAndApply(actor, item, data);
+    const result = data.use === "card" || data.use === "husk" ? await postBurst(item, data, data.use === "husk") : await rollAndApply(actor, item, data);
     if (result === false) return false;
     const by = game.i18n.format(`${I18N}.TurnPrompts.Done`, { user: user.name });
     const lines = [data.text, result, by].filter(line => typeof line === "string");
@@ -192,14 +210,15 @@ registerSocketHandler("dropPrompt", async ({ messageId }, user) => {
   });
 });
 
-/** Death Burst: the save card with nothing spent, aimed at the creatures in its emanation. */
-async function postBurst(item, data) {
+/** Death Burst: the save card with nothing spent, aimed at the creatures in its emanation. Unholy Resuscitation spends its own costs. */
+async function postBurst(item, data, spends = false) {
   const activity = promptActivity(item, "save");
-  if (!activity) return false;
+  if (!activity || (spends && !hasUse(item))) return false;
   const token = data.token ? await fromUuid(data.token) : null;
   const feet = Number(activity.target?.template?.size) || 5;
   const near = (token?.parent?.tokens ?? []).filter(other => other !== token && other.actor && withinFeet(token, other, feet));
-  const results = await useQuietly(activity, freeUse(), { data: { system: { targets: describeTargets(near) } } });
+  const usage = spends ? { ...freeUse(), consume: true } : freeUse();
+  const results = await useQuietly(activity, usage, { data: { system: { targets: describeTargets(near) } } });
   return results?.message ? null : false;
 }
 
@@ -208,11 +227,13 @@ async function rollAndApply(actor, item, data) {
   const hp = actor.system?.attributes?.hp;
   if (!hp || hp.value > 0) return false;
   const relentless = data.use === "relentless";
+  const grave = data.use === "grave";
+  if (grave && !hasUse(item)) return false;
   const dc = relentless ? relentlessDC(item) : Number(data.dc);
   if (!Number.isFinite(dc)) return false;
   const token = data.token ? await fromUuid(data.token) : null;
 
-  const rolls = await actor.rollSavingThrow({ ability: "con", target: dc }, { configure: false }, {
+  const rolls = await actor.rollSavingThrow({ ability: grave ? "cha" : "con", target: dc }, { configure: false }, {
     data: { speaker: ChatMessage.getSpeaker({ actor, token }) }
   });
   const roll = rolls?.[0];
@@ -223,7 +244,10 @@ async function rollAndApply(actor, item, data) {
   const name = token?.name ?? actor.name;
   const saved = roll.isSuccess ?? roll.total >= dc;
   if (!saved) return game.i18n.format(`${I18N}.DropPrompts.Failed`, { name });
-  const value = relentless && rulesVersion() === "modern" ? Math.max(1, 2 * barbarianLevel(actor)) : 1;
+  // The use is spent on a success only
+  if (grave && item.system?.uses?.max) await item.update({ "system.uses.spent": (item.system.uses.spent ?? 0) + 1 });
+  const value = grave ? Math.max(1, (actor.system?.abilities?.cha?.mod ?? 0) + (actor.classes?.sorcerer?.system?.levels ?? 0))
+    : relentless && rulesVersion() === "modern" ? Math.max(1, 2 * barbarianLevel(actor)) : 1;
   const hpAfter = Math.min(value, hp.max ?? value);
   await actor.update({ "system.attributes.hp.value": hpAfter });
   return game.i18n.format(`${I18N}.DropPrompts.Saved`, { name, hp: hpAfter });

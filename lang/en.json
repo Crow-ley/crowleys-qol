@@ -411,6 +411,15 @@
         "Web": "Web",
         "SleetStorm": "Sleet Storm",
         "StormOfRadiance": "Jallarzi's Storm of Radiance",
+        "FesteringBlast": "Festering Blast (Arcana Unleashed)",
+        "GraveGround": "Grave Ground (Arcana Unleashed)",
+        "CacophonicShield": "Cacophonic Shield (Heroes of Faerûn)",
+        "Doomtide": "Doomtide (Heroes of Faerûn)",
+        "SpellfireStorm": "Spellfire Storm (Heroes of Faerûn)",
+        "ElementalSuffusion": "Songal's Elemental Suffusion (caster's turn)",
+        "InflictDoubt": "Inflict Doubt (Arcana Unleashed)",
+        "UncertainFooting": "Uncertain Footing (Arcana Unleashed)",
+        "CausticBrew": "Tasha's Caustic Brew",
         "HeroicWarrior": "Heroic Warrior (2024)"
       },
       "TurnPromptsOnEnter": {
@@ -454,7 +463,9 @@
         "Hint": "When damage drops a creature to 0 hit points, whispers the GM (and the barbarian's player for Relentless Rage) a button for its feature. Needs a GM.",
         "UndeadFortitude": "Undead Fortitude (monsters)",
         "DeathBurst": "Death Burst (monsters)",
-        "RelentlessRage": "Relentless Rage (barbarian)"
+        "RelentlessRage": "Relentless Rage (barbarian)",
+        "StrengthOfTheGrave": "Strength of the Grave (Shadow Sorcery)",
+        "UnholyResuscitation": "Unholy Resuscitation (Undead Patron)"
       },
       "LateAdvantage": {
         "Name": "Allow Advantage and Disadvantage After the Roll",
@@ -482,6 +493,70 @@
       "SculptSpellsEnabled": {
         "Name": "Sculpt Spells",
         "Hint": "2024. A button on an Evoker's Evocation save spell card picks up to 1 + the spell's level creatures. They succeed on their saves from the card and take no damage where they would take half."
+      },
+      "PolarStrikesEnabled": {
+        "Name": "Polar Strikes Button",
+        "Hint": "Heroes of Faerûn. A Winter Walker's weapon hit gets a Polar Strikes button that adds Cold dice, once per turn per target."
+      },
+      "PullOfDeathEnabled": {
+        "Name": "Pull of Death Button",
+        "Hint": "Ravenloft. A Grave Domain cleric's attack or spell damage against a creature missing hit points gets a Pull of Death button that adds Necrotic dice, once per turn."
+      },
+      "ArcaneJoltEnabled": {
+        "Name": "Arcane Jolt Button",
+        "Hint": "Forge of the Artificer. A Battle Smith's hit with a magic weapon gets an Arcane Jolt button that adds Force dice and spends a use, once per turn."
+      },
+      "LightningLauncherEnabled": {
+        "Name": "Lightning Launcher Button",
+        "Hint": "Forge of the Artificer. A hit with the Armorer's Lightning Launcher gets a button that adds the extra Lightning dice, once per turn."
+      },
+      "GiantsMightEnabled": {
+        "Name": "Giant's Might Button",
+        "Hint": "Tasha's. While Giant's Might is on, a Rune Knight's weapon hit gets a button that adds the feature's die, once per turn, in the weapon's damage type."
+      },
+      "GeniesWrathEnabled": {
+        "Name": "Genie's Wrath Button",
+        "Hint": "Tasha's. A Genie warlock's attack hit gets a button that adds the proficiency bonus in the patron's damage type, once per turn. The patron is asked when the feature is added."
+      },
+      "SpiritShroudEnabled": {
+        "Name": "Spirit Shroud Button",
+        "Hint": "Tasha's. While you concentrate on Spirit Shroud, an attack hit on a creature within 10 feet gets a button that adds the spell's dice."
+      },
+      "AlchemicalSavantEnabled": {
+        "Name": "Alchemical Savant",
+        "Hint": "Forge of the Artificer. Adds the Intelligence modifier to one acid, fire, poison or healing roll of a spell. A tag in the dialog turns it off for a spell cast without Alchemist's Supplies."
+      },
+      "GuidedPrecisionEnabled": {
+        "Name": "Guided Precision",
+        "Hint": "Forge of the Artificer. Adds the Intelligence modifier to one damage roll of a spell and spends the feature's use. A tag in the dialog turns it off for a spell outside the Cartographer list."
+      },
+      "ArcaneFirearmEnabled": {
+        "Name": "Arcane Firearm",
+        "Hint": "Forge of the Artificer. Adds 1d8 to one damage roll of an Artificer spell. A tag in the dialog turns it off for a spell cast without the firearm."
+      },
+      "ArcaneOverloadEnabled": {
+        "Name": "Arcane Overload",
+        "Hint": "Arcana Unleashed. Adds the proficiency bonus to one damage roll of an Evocation spell and spends the feat's use."
+      },
+      "BitingColdEnabled": {
+        "Name": "Biting Cold",
+        "Hint": "Heroes of Faerûn. A Winter Walker's Cold damage from weapons, Ranger spells and Ranger features ignores resistance."
+      },
+      "ArcaneNecrosisEnabled": {
+        "Name": "Arcane Necrosis",
+        "Hint": "Ravenloft. An Undead patron warlock's Necrotic damage from attacks, Warlock spells and Warlock features ignores resistance."
+      },
+      "OverwhelmingNecrosisEnabled": {
+        "Name": "Overwhelming Necrosis",
+        "Hint": "Arcana Unleashed. A Necromancer's Necrotic damage from Wizard spells and features ignores resistance. A tag in the dialog turns it off when the spellbook isn't in hand."
+      },
+      "SearingSpellfireEnabled": {
+        "Name": "Searing Spellfire",
+        "Hint": "Heroes of Faerûn. A Spellfire Adept's Radiant damage ignores resistance."
+      },
+      "DeathTouchEnabled": {
+        "Name": "Death Touch",
+        "Hint": "Ravenloft. Necrotic damage from the Touch of Death feat's Chill Touch ignores resistance."
       }
     },
     "SettingsMenu": {
@@ -518,7 +593,8 @@
         "areas": "Areas and Turn Prompts",
         "combat": "Combat",
         "sorcerer": "Sorcerer",
-        "wizard": "Wizard"
+        "wizard": "Wizard",
+        "artificer": "Artificer"
       }
     },
     "RollMods": {
@@ -1243,6 +1319,35 @@
       },
       "dreadAmbusher": {
         "Name": "Dread Ambusher"
+      },
+      "polarStrikes": {
+        "Name": "Polar Strikes"
+      },
+      "pullOfDeath": {
+        "Name": "Pull of Death"
+      },
+      "arcaneJolt": {
+        "Name": "Arcane Jolt"
+      },
+      "lightningLauncher": {
+        "Name": "Lightning Launcher"
+      },
+      "giantsMight": {
+        "Name": "Giant's Might"
+      },
+      "geniesWrath": {
+        "Name": "Genie's Wrath",
+        "Patron": {
+          "Pick": "{feature}: which genie is your patron? It sets the damage type of Genie's Wrath.",
+          "Confirm": "Choose",
+          "Legend": "Genie's Wrath patron",
+          "Label": "Patron",
+          "None": "Not chosen (the button asks for a type)",
+          "dao": "Dao (bludgeoning)",
+          "djinni": "Djinni (thunder)",
+          "efreeti": "Efreeti (fire)",
+          "marid": "Marid (cold)"
+        }
       }
     },
     "DamageDice": {
@@ -1279,7 +1384,43 @@
       "AdeptLater": "{feature} has no damage type yet, so this roll goes without it. Pick one in the dialog.",
       "AdeptLegend": "Handy Haversack",
       "AdeptLabel": "Elemental Adept damage type",
-      "AdeptNone": "Not chosen"
+      "AdeptNone": "Not chosen",
+      "BitingCold": {
+        "Chip": "{feature} ({type})",
+        "Why": "{feature}: {type} damage from this roll ignores Resistance. Click to leave it out of this roll."
+      },
+      "ArcaneNecrosis": {
+        "Chip": "{feature} ({type})",
+        "Why": "{feature}: {type} damage from this roll ignores Resistance. Click to leave it out of this roll."
+      },
+      "OverwhelmingNecrosis": {
+        "Chip": "{feature} ({type})",
+        "Why": "{feature}: {type} damage from this roll ignores Resistance. Click to leave it out of this roll."
+      },
+      "SearingSpellfire": {
+        "Chip": "{feature} ({type})",
+        "Why": "{feature}: {type} damage from this roll ignores Resistance. Click to leave it out of this roll."
+      },
+      "DeathTouch": {
+        "Chip": "{feature} ({type})",
+        "Why": "{feature}: {type} damage from this roll ignores Resistance. Click to leave it out of this roll."
+      },
+      "AlchemicalSavant": {
+        "Chip": "{feature} {bonus}",
+        "Why": "{bonus} from {feature}, on one acid, fire, poison or healing roll of this spell. Click to leave it out when the spell wasn't cast through Alchemist's Supplies. The cast's next roll then offers it."
+      },
+      "GuidedPrecision": {
+        "Chip": "{feature} {bonus}",
+        "Why": "{bonus} from {feature}, on one damage roll of this spell. Uses the feature's use for this turn. Click to leave it out when the spell isn't on your Cartographer list."
+      },
+      "ArcaneFirearm": {
+        "Chip": "{feature} {bonus}",
+        "Why": "{bonus} from {feature}, on one damage roll of this Artificer spell. Click to leave it out when the spell wasn't cast through the firearm. The cast's next roll then offers it."
+      },
+      "ArcaneOverload": {
+        "Chip": "{feature} {bonus}",
+        "Why": "{bonus} from {feature}, on one damage roll of this Evocation spell. Uses the feat's use. Click to leave it out."
+      }
     },
     "EldritchSmite": {
       "Use": "{name}: spend a Pact Magic slot ({left} left) to add {dice} Force damage to this hit. A Huge or smaller target is knocked Prone, and a Prone marker under the damage can take that back.",
@@ -1374,6 +1515,17 @@
         "FrightenedGroup": "{targets} end their turn Frightened by {caster}'s {spell}. Each makes the Wisdom save to end it.",
         "Ensnared": "{target} starts its turn Restrained by {caster}'s {spell} and takes the piercing damage.",
         "EnsnaredGroup": "{targets} start their turn Restrained by {caster}'s {spell}. Each takes the piercing damage.",
+        "Festering": "{target} starts its turn Poisoned by {caster}'s {spell} and takes the poison damage.",
+        "FesteringGroup": "{targets} start their turn Poisoned by {caster}'s {spell}. Each takes the poison damage.",
+        "FesteringSave": "{target} ends its turn Poisoned by {caster}'s {spell}. It makes the Constitution save to end it.",
+        "FesteringSaveGroup": "{targets} end their turn Poisoned by {caster}'s {spell}. Each makes the Constitution save to end it.",
+        "ElementalSuffusion": "{caster} starts its turn with {spell} up. Its pulse goes off in a 15-foot Emanation. Target the creatures it chose first.",
+        "Doubting": "{target} ends its turn with Disadvantage on D20 Tests from {caster}'s {spell}. It makes the Wisdom save to end it.",
+        "DoubtingGroup": "{targets} end their turn with Disadvantage on D20 Tests from {caster}'s {spell}. Each makes the Wisdom save to end it.",
+        "Hampered": "{target} ends its turn hampered by {caster}'s {spell}. It makes the Intelligence save to end it.",
+        "HamperedGroup": "{targets} end their turn hampered by {caster}'s {spell}. Each makes the Intelligence save to end it.",
+        "Caustic": "{target} starts its turn covered in acid from {caster}'s {spell} and takes the acid damage. A creature can use its action to scrape it off.",
+        "CausticGroup": "{targets} start their turn covered in acid from {caster}'s {spell}. Each takes the acid damage. A creature can use its action to scrape it off.",
         "Entered": "{target} moved into {caster}'s {spell}.",
         "Reached": "{caster} moved {spell} onto {target}."
       },
@@ -1417,6 +1569,8 @@
       "Text": {
         "UndeadFortitude": "{name} dropped to 0 hit points. {feature}: Constitution save, DC {dc}. On a success it drops to 1 hit point instead.",
         "DeathBurst": "{name} dropped to 0 hit points. {feature} goes off around it.",
+        "StrengthOfTheGrave": "{name} dropped to 0 hit points. {feature}: Charisma save, DC {dc}. On a success its hit points become its Charisma modifier plus its Sorcerer level.",
+        "UnholyResuscitation": "{name} dropped to 0 hit points. {feature} erupts around it: the save card goes up and the activity sets its hit points and adds an Exhaustion level.",
         "RelentlessRage": "{name} dropped to 0 hit points while raging. {feature}: Constitution save, DC {dc}, to stay up."
       },
       "Button": {
@@ -1520,6 +1674,12 @@
         "Label": "Option",
         "None": "Not chosen (Multiattack Defense marks attackers)"
       }
+    },
+    "SpiritShroud": {
+      "Use": "Use {name}: add {formula} damage to this hit. The creature can't regain hit points until your next turn.",
+      "Used": "{name}: {formula} rolled {result} damage.",
+      "Pick": "{name}: choose the damage type for this casting.",
+      "Confirm": "Add damage"
     }
   }
 }

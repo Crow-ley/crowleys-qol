@@ -2,6 +2,17 @@
 
 I make and test this module alone. I test it a lot, but one person misses things, so please send bug reports on [Discord](https://discord.gg/HXHdzXR6mC).
 
+## Next release
+
+New features:
+
+- Turn prompts for Festering Blast, Grave Ground, Cacophonic Shield, Doomtide, Spellfire Storm, Songal's Elemental Suffusion, Inflict Doubt, Uncertain Footing and Tasha's Caustic Brew. The area spells also prompt when a creature moves in.
+- Prompts when a creature drops to 0 hit points for Strength of the Grave (Shadow Sorcery) and Unholy Resuscitation (Undead Patron).
+- Extra damage buttons on a hit: Polar Strikes (Winter Walker), Pull of Death (Grave Domain, spells too), Arcane Jolt (Battle Smith), Lightning Launcher (Armorer), Giant's Might (Rune Knight), Genie's Wrath (Genie warlock, the patron is asked once) and Spirit Shroud.
+- Damage tags in the roll dialog: Alchemical Savant, Guided Precision, Arcane Firearm and Arcane Overload.
+- Damage that ignores resistance: Biting Cold, Arcane Necrosis, Overwhelming Necrosis, Searing Spellfire and Death Touch.
+- Each one has its own setting. The settings window has a new Artificer tab.
+
 ## 1.2.0 (2026-11-23)
 
 New features:

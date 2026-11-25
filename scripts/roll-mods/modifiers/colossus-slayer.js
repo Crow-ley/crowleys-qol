@@ -61,7 +61,7 @@ export function initColossusSlayer() {
 }
 
 /** Is this creature missing any of its hit points? */
-function isHurt(target) {
+export function isHurt(target) {
   const hp = target.system?.attributes?.hp;
   if (!hp) return false;
   const max = hp.effectiveMax ?? hp.max;

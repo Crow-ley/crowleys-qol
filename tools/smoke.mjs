@@ -255,7 +255,7 @@ check(`GM queries registered (${queries.length})`, queries.length >= 20 && queri
   const applied = Object.fromEntries(result.apply);
   const skippedKeys = result.skipped.map(s => `${s.key}:${s.reason}`).sort();
   check("import takes valid values", applied.bardicEnabled === false && applied.bardicEffectNames === "Inspired"
-    && applied.dropPrompts.join() === "deathBurst", JSON.stringify(applied.dropPrompts));
+    && applied.dropPrompts.join() === "deathBurst,strengthOfTheGrave,unholyResuscitation", JSON.stringify(applied.dropPrompts));
   check("import skips and reports unknown keys and bad values",
     ["__proto__:Unknown", "distanceRulesAdded:Unknown", "madeUpFlag:Unknown", "masteries: explode:BadChoice", "notASetting:Unknown", "recklessAsk:Unknown", "sneakAttackEnabled:BadValue"]
       .every(k => skippedKeys.includes(k)) && !("sneakAttackEnabled" in applied) && !("recklessAsk" in applied) && !({}).polluted,
@@ -676,7 +676,7 @@ game.combats.length = 0;
 /* ---------- 7. turn prompts (0.10.0) ---------- */
 const { findSources, promptActivity, edgeDistance } = await load("scripts/roll-mods/turn-prompts.js");
 check("turnPrompt GM query registered", queries.includes("turnPrompt"));
-check("turnPrompts default ticks every feature", registry.get(`${MODULE_ID}.turnPrompts`)?.default.length === 23);
+check("turnPrompts default ticks every feature", registry.get(`${MODULE_ID}.turnPrompts`)?.default.length === 32);
 
 // A gridless scene: 100 px squares of 5 ft
 const scene = { grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [], regions: [] };
@@ -1270,7 +1270,7 @@ druid.concentration = { effects: new Set() };
 /* ---------- 11. prompts at 0 hit points (0.10.3) ---------- */
 await load("scripts/roll-mods/damage-prompts.js");
 check("dropPrompt and dropReport GM queries registered", queries.includes("dropPrompt") && queries.includes("dropReport"));
-check("dropPrompts default ticks every feature", registry.get(`${MODULE_ID}.dropPrompts`)?.default.length === 3);
+check("dropPrompts default ticks every feature", registry.get(`${MODULE_ID}.dropPrompts`)?.default.length === 5);
 const dropCount = () => created.filter(data => data.flags?.[MODULE_ID]?.dropPrompt).length;
 const dropMessage = key => [...messages.values()].reverse().find(m => m.flags?.[MODULE_ID]?.dropPrompt?.key === key);
 function hurtable(actor, value, max = value) {
@@ -1385,7 +1385,66 @@ count = dropCount();
 hurtable(zombie, 10, 22);
 await applyDamage(zombie, 12);
 check("with every drop prompt unticked, nothing is posted", dropCount() === count);
-await game.settings.set(MODULE_ID, "dropPrompts", ["undeadFortitude", "deathBurst", "relentlessRage"]);
+await game.settings.set(MODULE_ID, "dropPrompts", ["undeadFortitude", "deathBurst", "relentlessRage", "strengthOfTheGrave", "unholyResuscitation"]);
+
+// Strength of the Grave and Unholy Resuscitation (1.2.2)
+{
+  const sorc = hurtable(makeActor("sg-sorc", "Shadow Sorcerer"), 4, 30);
+  sorc.token = sceneToken("tsg", sorc, 9000, 0, 1);
+  sorc.classes = { sorcerer: { system: { levels: 6 } } };
+  sorc.system.abilities = { cha: { mod: 4 } };
+  const grave = makeItem(sorc, "power-of-shadow", { activities: [{ id: "sg", type: "save" }], uses: { max: 1, spent: 0 } });
+  grave.update = async data => { for (const [k, v] of Object.entries(data)) setProperty(grave, k, v); };
+  docs.set(grave.uuid, grave);
+  const before = dropCount();
+  await applyDamage(sorc, 100);
+  check("Strength of the Grave: damage that kills outright prompts nothing", dropCount() === before);
+  hurtable(sorc, 4, 30);
+  await applyDamage(sorc, 9);
+  const prompt = dropMessage("strengthOfTheGrave");
+  check("Strength of the Grave: dropping to 0 whispers a Charisma save at DC 5 plus the damage", prompt?.flags[MODULE_ID].dropPrompt.dc === 14, prompt?.content);
+  const saves = [];
+  sorc.rollSavingThrow = async config => { saves.push(config); return [{ total: 20, isSuccess: true }]; };
+  check("Strength of the Grave: the press rolls Charisma, sets Charisma modifier plus Sorcerer level and spends the use",
+    (await ask("dropPrompt", { messageId: prompt?.id }, gm)) === true && saves[0]?.ability === "cha" && saves[0].target === 14
+    && sorc.system.attributes.hp.value === 10 && grave.system.uses.spent === 1, JSON.stringify(saves));
+  const again = dropCount();
+  hurtable(sorc, 4, 30);
+  await applyDamage(sorc, 9);
+  check("Strength of the Grave: nothing is offered once the use is spent", dropCount() === again);
+  grave.system.uses.spent = 0;
+  hurtable(sorc, 4, 30);
+  await applyDamage(sorc, 9, ["radiant"]);
+  const radiantPrompt = dropMessage("strengthOfTheGrave");
+  check("Strength of the Grave: radiant damage still prompts, as the item text has no exception", radiantPrompt !== prompt);
+  sorc.rollSavingThrow = async () => [{ total: 3, isSuccess: false }];
+  await ask("dropPrompt", { messageId: radiantPrompt?.id }, gm);
+  check("Strength of the Grave: a failed save spends nothing", grave.system.uses.spent === 0 && sorc.system.attributes.hp.value === 0);
+
+  // Necrotic Husk: the save card with the activity's own costs
+  const lock = hurtable(makeActor("uh-lock", "Undead Warlock"), 5, 30);
+  lock.token = sceneToken("tuh", lock, 30000, 0, 1);
+  const near = sceneToken("tuhn", makeActor("uh-near", "Near"), 30100, 0, -1);
+  sceneToken("tuhf", makeActor("uh-far", "Far"), 33000, 0, -1);
+  const huskCalls = [];
+  const husk = { id: "uh", type: "save", target: { template: { size: "30" } },
+    async use(usage, dialog, message) { huskCalls.push({ usage, message }); return { message: makeMessage({ id: "huskcard", type: "usage" }) }; } };
+  const huskItem = makeItem(lock, "necrotic-husk", { activities: [husk], uses: { max: 1, spent: 0 } });
+  docs.set(huskItem.uuid, huskItem);
+  await applyDamage(lock, 8);
+  const huskPrompt = dropMessage("unholyResuscitation");
+  check("Unholy Resuscitation: dropping to 0 whispers the GM a prompt", !!huskPrompt);
+  await ask("dropPrompt", { messageId: huskPrompt?.id }, gm);
+  const huskTargets = huskCalls[0]?.message.data.system.targets.map(t => t.token) ?? [];
+  check("Unholy Resuscitation: the card spends its own costs, places nothing and aims at creatures within 30 ft",
+    huskCalls[0]?.usage.consume === true && huskCalls[0].usage.create.measuredTemplate === false && huskCalls[0].usage.subsequentActions === false
+    && huskTargets.length === 1 && huskTargets[0] === near.uuid, JSON.stringify(huskTargets));
+  huskItem.system.uses.spent = 1;
+  const spentCount = dropCount();
+  hurtable(lock, 5, 30);
+  await applyDamage(lock, 8);
+  check("Unholy Resuscitation: nothing is offered once the use is spent", dropCount() === spentCount);
+}
 
 /* ---------- 12. area targets (1.0.0) ---------- */
 check("areaTargetsEnabled is on by default", registry.get(`${MODULE_ID}.areaTargetsEnabled`)?.default === true);
@@ -6336,6 +6395,255 @@ canvas.scene = null;
   game.combats.splice(game.combats.indexOf(fight), 1);
   check("lang: the movement texts exist", ["TurnPrompts.Text.Entered", "TurnPrompts.Text.Reached", "Movement.Undone", "Movement.UndoneAfter", "Settings.TurnPromptsOnEnter.Name",
     "Settings.TurnPrompts.Web", "Settings.TurnPrompts.SleetStorm", "Settings.TurnPrompts.StormOfRadiance"].every(key => getProperty(lang, `CROWLEYS_QOL.${key}`)));
+}
+
+/* ---------- 32. Prompt rows from other books (1.2.2) ---------- */
+{
+  const { findSources, promptActivity, BOOK_TURN_PROMPTS } = await load("scripts/roll-mods/turn-prompts.js");
+  const { ADDED_CHOICES } = await load("scripts/settings.js");
+  const lookup = key => getProperty(lang, `CROWLEYS_QOL.${key}`);
+  check("the nine book rows and two drop rows are ticked once in older worlds",
+    BOOK_TURN_PROMPTS.length === 9
+    && ADDED_CHOICES.some(b => b.flag === "bookPromptsAdded" && b.setting === "turnPrompts" && b.keys === BOOK_TURN_PROMPTS)
+    && ADDED_CHOICES.some(b => b.flag === "bookDropPromptsAdded" && b.setting === "dropPrompts" && b.keys.join() === "strengthOfTheGrave,unholyResuscitation"));
+  check("lang: every book row has a setting name",
+    BOOK_TURN_PROMPTS.every(key => lookup(`Settings.TurnPrompts.${key[0].toUpperCase()}${key.slice(1)}`))
+    && lookup("Settings.DropPrompts.StrengthOfTheGrave") && lookup("Settings.DropPrompts.UnholyResuscitation"));
+  check("lang: the book rows' texts exist, with group forms",
+    ["Festering", "FesteringSave", "Doubting", "Hampered", "Caustic"].every(k => lookup(`TurnPrompts.Text.${k}`) && lookup(`TurnPrompts.Text.${k}Group`))
+    && lookup("TurnPrompts.Text.ElementalSuffusion") && lookup("DropPrompts.Text.StrengthOfTheGrave") && lookup("DropPrompts.Text.UnholyResuscitation"));
+
+  // "Special" activation counts as the later-turn activity, after the empty one
+  const festering = [{ id: "cast", type: "save", activation: { type: "action" } }, { id: "dmg", type: "damage", activation: { type: "special" } }, { id: "rep", type: "save", activation: { type: "special" } }];
+  check("Festering Blast: the repeat save is prompted by trigger, the ongoing damage by type",
+    promptActivity({ system: { activities: festering } }, "save", { trigger: true })?.id === "rep"
+    && promptActivity({ system: { activities: festering } }, "damage")?.id === "dmg"
+    && promptActivity({ system: { activities: festering } }, "save")?.id === "cast");
+  check("an empty activation type still wins over special",
+    promptActivity({ system: { activities: [{ id: "s", type: "save", activation: { type: "special" } }, { id: "e", type: "save", activation: { type: "" } }] } }, "save", { trigger: true })?.id === "e");
+  check("Elemental Suffusion prompts its Per Turn Save, not the Cast and Save",
+    promptActivity({ system: { activities: [{ id: "c", type: "save", activation: { type: "action" } }, { id: "p", type: "save", activation: { type: "special" } }] } }, "save", { trigger: true })?.id === "p");
+
+  // Grave Ground: only the caster's enemies
+  const scn = { grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [], regions: [] };
+  const place = (id, actor, disposition, x = 0) => {
+    const t = flagged({ uuid: `Scene.s32.Token.${id}`, id, documentName: "Token", name: actor.name, actor, parent: scn, x, y: 0, width: 1, height: 1, disposition, hidden: false, flags: {} });
+    t._source = { x, y: 0, width: 1, height: 1 };
+    scn.tokens.push(t);
+    docs.set(t.uuid, t);
+    return t;
+  };
+  const necro = makeActor("gg-necro", "Necromancer");
+  place("necro", necro, 1);
+  const friend = place("friend", makeActor("gg-friend", "Skeleton"), 1, 100);
+  const foe = place("foe", makeActor("gg-foe", "Bandit"), -1, 100);
+  const spell = makeItem(necro, "grave-ground", { activities: [{ id: "gs", type: "save" }] });
+  Object.assign(spell, { type: "spell", documentName: "Item", name: "Grave Ground" });
+  spell.system.level = 5;
+  docs.set(spell.uuid, spell);
+  necro.items = Object.assign([spell], { get: id => (id === spell.id ? spell : undefined) });
+  necro.concentration = { effects: new Set([flagged({ flags: { dnd5e: { item: { id: spell.id }, scaling: 0 } } })]) };
+  scn.regions.push({ flags: { dnd5e: { item: spell.uuid } }, tokens: new Set([friend, foe]), polygons: [] });
+  const ground = { identifier: "grave-ground", find: "region", foes: true };
+  check("Grave Ground: a hostile creature in the region is found", findSources(ground, foe, foe.actor).some(f => f.item === spell));
+  check("Grave Ground: a creature on the caster's side is not", findSources(ground, friend, friend.actor).length === 0);
+  check("a row without foes finds the caster's side too", findSources({ identifier: "grave-ground", find: "region" }, friend, friend.actor).length === 1);
+
+  // Cacophonic Shield: within 10 ft of the concentrating caster, not on the caster's side
+  const bard = makeActor("cs-bard", "Bard");
+  place("bard", bard, 1, 5000);
+  const farFoe = place("farfoe", makeActor("cs-far", "Far Bandit"), -1, 5100);
+  const farFriend = place("farfriend", makeActor("cs-friend", "Far Ally"), 1, 5100);
+  const shield = makeItem(bard, "cacophonic-shield", { activities: [{ id: "cs", type: "save" }] });
+  Object.assign(shield, { type: "spell", documentName: "Item", name: "Cacophonic Shield" });
+  docs.set(shield.uuid, shield);
+  bard.items = Object.assign([shield], { get: id => (id === shield.id ? shield : undefined) });
+  bard.concentration = { effects: new Set([flagged({ flags: { dnd5e: { item: { id: shield.id }, scaling: 0 } } })]) };
+  const emanation = { identifier: "cacophonic-shield", find: "emanation", feet: 10 };
+  check("Cacophonic Shield: a hostile creature within 10 ft is found", findSources(emanation, farFoe, farFoe.actor).some(f => f.item === shield));
+  check("Cacophonic Shield: a creature on the caster's side is not", findSources(emanation, farFriend, farFriend.actor).length === 0);
+}
+
+/* ---------- 27. Dice and damage rows (1.2.3) ---------- */
+{
+  const { damageDiceReasons } = await load("scripts/roll-mods/damage-dice.js");
+  const { polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath, strikeInfo } = await load("scripts/roll-mods/modifiers/strike-dice.js");
+  const { spiritShroud } = await load("scripts/roll-mods/modifiers/mark-and-hex.js");
+  const { GROUPS } = await load("scripts/settings.js");
+  const keys = [
+    "polarStrikesEnabled", "pullOfDeathEnabled", "arcaneJoltEnabled", "lightningLauncherEnabled", "giantsMightEnabled", "geniesWrathEnabled",
+    "spiritShroudEnabled", "alchemicalSavantEnabled", "guidedPrecisionEnabled", "arcaneFirearmEnabled", "arcaneOverloadEnabled",
+    "bitingColdEnabled", "arcaneNecrosisEnabled", "overwhelmingNecrosisEnabled", "searingSpellfireEnabled", "deathTouchEnabled"
+  ];
+  check("the 16 1.2.3 settings are registered and each sits in one settings tab",
+    keys.every(key => registry.has(`${MODULE_ID}.${key}`) && GROUPS.filter(group => group.keys.includes(key)).length === 1));
+  const tab = key => GROUPS.find(group => group.keys.includes(key))?.id;
+  check("they sit in the Artificer, Ranger, Cleric, Fighter, Warlock, Wizard, Spells and Feats tabs",
+    tab("arcaneJoltEnabled") === "artificer" && tab("guidedPrecisionEnabled") === "artificer" && tab("polarStrikesEnabled") === "ranger"
+    && tab("pullOfDeathEnabled") === "clericDruid" && tab("giantsMightEnabled") === "fighter" && tab("geniesWrathEnabled") === "warlock"
+    && tab("overwhelmingNecrosisEnabled") === "wizard" && tab("spiritShroudEnabled") === "spells" && tab("deathTouchEnabled") === "feats");
+  const missing = [
+    ...["BitingCold", "ArcaneNecrosis", "OverwhelmingNecrosis", "SearingSpellfire", "DeathTouch", "AlchemicalSavant", "GuidedPrecision", "ArcaneFirearm", "ArcaneOverload"]
+      .flatMap(name => ["Chip", "Why"].map(kind => `DamageDice.${name}.${kind}`)),
+    ...["polarStrikes", "pullOfDeath", "arcaneJolt", "lightningLauncher", "giantsMight", "geniesWrath"].map(name => `StrikeDice.${name}.Name`),
+    ...["Pick", "Confirm", "Legend", "Label", "None", "dao", "djinni", "efreeti", "marid"].map(name => `StrikeDice.geniesWrath.Patron.${name}`),
+    ...["Use", "Used", "Pick", "Confirm"].map(name => `SpiritShroud.${name}`),
+    ...keys.flatMap(key => ["Name", "Hint"].map(kind => `Settings.${key.capitalize()}.${kind}`)),
+    "SettingsMenu.Groups.artificer"
+  ].filter(key => getProperty(lang, `CROWLEYS_QOL.${key}`) === undefined);
+  check("every 1.2.3 text exists", !missing.length, missing.join());
+
+  const feature = (actor, identifier, extra = {}) => {
+    const item = makeItem(actor, identifier, extra);
+    Object.assign(item, { documentName: "Item", type: "feat", isOwner: true, update: async () => {} });
+    docs.set(item.uuid, item);
+    return item;
+  };
+  const target = (id, hp, max) => {
+    const actor = makeActor(id, id);
+    actor.system.attributes.hp = { value: hp, max };
+    const token = { documentName: "Token", id, uuid: `Scene.d123.Token.${id}`, name: id, actor };
+    token.document = token;
+    docs.set(token.uuid, token);
+    return token;
+  };
+  const hit = (weapon, { type = "slashing", spell = false, foe, item } = {}) => {
+    const m = makeMessage({ id: `d123-${++itemCount}`, type: "damage", rolls: [new DamageRoll("1d8", {}, { type })], speaker: { actor: "d123" },
+      system: { targets: foe ? [{ token: foe.uuid, actor: foe.actor.uuid }] : [] } });
+    m.getAssociatedItem = () => item ?? weapon;
+    m.getAssociatedActivity = () => ({ type: spell ? "save" : "attack" });
+    return { message: m, roll: m.rolls[0] };
+  };
+  const sword = (extra = {}) => ({ type: "weapon", name: "Sword", identifier: "sword", system: { properties: new Set(), magicalBonus: 0, ...extra } });
+  const spellItem = (extra = {}) => ({ type: "spell", name: "Spell", identifier: "spell", system: { level: 1, school: "evo", classIdentifier: "wizard", ...extra } });
+
+  // Strike dice: where each row finds its dice
+  const walker = makeActor("d123", "Winter Walker");
+  walker.system.attributes.prof = 3;
+  walker.getRollData = () => ({ scale: { "frigid-explorer": { die: { formula: "1d4" } }, "circle-of-mortality": { "death-die": { formula: "1d6" } }, "arcane-jolt": { dice: { formula: "2d6" } }, "rune-knight": { die: { formula: "1d8" } } } });
+  feature(walker, "frigid-explorer");
+  check("Polar Strikes reads the Winter Walker's die", strikeInfo(walker, "polarStrikes")?.dice === "1d4", JSON.stringify(strikeInfo(walker, "polarStrikes")));
+  feature(walker, "circle-of-mortality");
+  check("Pull of Death reads the Grave cleric's die", strikeInfo(walker, "pullOfDeath")?.dice === "1d6");
+  const jolt = feature(walker, "arcane-jolt", { uses: { value: 2, max: 2, spent: 0 }, activities: [{ id: "j1", type: "damage", damage: { parts: [{ number: 2, denomination: 6, custom: { enabled: true, formula: "@scale.arcane-jolt.dice" } }] }, consumption: { targets: [{ type: "itemUses", value: "1", target: "" }] } }] });
+  const joltInfo = strikeInfo(walker, "arcaneJolt");
+  check("Arcane Jolt reads its dice and spends the item's use", joltInfo?.dice === "2d6" && joltInfo.holder?.holder === jolt, JSON.stringify(joltInfo?.dice));
+  feature(walker, "lightning-launcher", { activities: [{ id: "l1", type: "damage", damage: { parts: [{ number: 1, denomination: 6, custom: { enabled: false } }] } }] });
+  check("Lightning Launcher reads its Extra Damage activity", strikeInfo(walker, "lightningLauncher")?.dice === "1d6");
+  const might = feature(walker, "giants-might");
+  check("Giant's Might reads the Rune Knight's die", strikeInfo(walker, "giantsMight")?.dice === "1d8");
+  feature(walker, "genies-wrath");
+  const wrath = strikeInfo(walker, "geniesWrath");
+  check("Genie's Wrath is the proficiency bonus, rolled as @prof", wrath?.dice === "3" && wrath.formula === "@prof", JSON.stringify(wrath));
+
+  // Buttons
+  const hurt = target("hurt", 5, 20);
+  const whole = target("whole", 20, 20);
+  check("Polar Strikes shows on a weapon hit", !!polarStrikes.findSource(walker, hit(sword(), { foe: hurt })));
+  check("Polar Strikes hides under a spell", polarStrikes.findSource(walker, hit(null, { spell: true, item: spellItem() })) === null);
+  check("Pull of Death shows against a creature missing hit points", !!pullOfDeath.findSource(walker, hit(sword(), { foe: hurt })));
+  check("Pull of Death hides against a creature at full hit points", pullOfDeath.findSource(walker, hit(sword(), { foe: whole })) === null);
+  check("Pull of Death covers a spell's damage", !!pullOfDeath.findSource(walker, hit(null, { spell: true, item: spellItem(), foe: hurt })));
+  const healing = hit(null, { spell: true, item: spellItem(), foe: hurt });
+  healing.message.rolls[0].options.type = "healing";
+  check("Pull of Death skips a healing spell", pullOfDeath.findSource(walker, healing) === null);
+  check("Arcane Jolt hides with a plain weapon", arcaneJolt.findSource(walker, hit(sword(), { foe: hurt })) === null);
+  check("Arcane Jolt shows with a magic weapon and a use left", !!arcaneJolt.findSource(walker, hit(sword({ properties: new Set(["mgc"]) }), { foe: hurt })));
+  check("Arcane Jolt shows with a weapon bonus", !!arcaneJolt.findSource(walker, hit(sword({ magicalBonus: 1 }), { foe: hurt })));
+  jolt.system.uses.value = 0;
+  check("Arcane Jolt hides with no use left", arcaneJolt.findSource(walker, hit(sword({ properties: new Set(["mgc"]) }), { foe: hurt })) === null);
+  jolt.system.uses.value = 2;
+  const launcher = { ...sword(), name: "Launcher", identifier: "lightning-launcher" };
+  check("Lightning Launcher shows only for its own weapon", !!lightningLauncher.findSource(walker, hit(launcher, { foe: hurt })) && lightningLauncher.findSource(walker, hit(sword(), { foe: hurt })) === null);
+  check("Giant's Might hides while its effect is off", giantsMight.findSource(walker, hit(sword(), { foe: hurt })) === null);
+  walker.effects = [{ disabled: false, origin: `${might.uuid}.Activity.x`, system: {} }];
+  check("Giant's Might shows while an effect of the feature is on", !!giantsMight.findSource(walker, hit(sword(), { foe: hurt })));
+  walker.effects = [];
+  check("Giant's Might and Genie's Wrath register for both rules", giantsMight.rules.length === 2 && geniesWrath.rules.length === 2 && polarStrikes.rules.length === 1);
+  check("Genie's Wrath shows on an attack hit", !!geniesWrath.findSource(walker, hit(sword(), { foe: hurt })));
+  await game.settings.set(MODULE_ID, "geniesWrathEnabled", false);
+  check("Genie's Wrath's setting turns it off", !geniesWrath.enabled());
+  await game.settings.set(MODULE_ID, "geniesWrathEnabled", true);
+
+  // Spirit Shroud
+  const caster = makeActor("d123s", "Shrouded");
+  const shroud = feature(caster, "spirit-shroud");
+  shroud.type = "spell";
+  shroud.system.level = 3;
+  shroud.identifier = "spirit-shroud";
+  caster.concentration = { items: new Set([shroud]), effects: new Set([{ origin: shroud.uuid, getFlag: (scope, key) => (key === "scaling" ? { increase: 2 } : undefined) }]) };
+  const shroudHit = hit(sword(), { foe: hurt });
+  const shroudSource = spiritShroud.findSource(caster, shroudHit);
+  check("Spirit Shroud adds one d8 per two slot levels above 3rd", shroudSource?.label?.includes("2d8"), JSON.stringify(shroudSource?.label));
+  caster.concentration = { items: new Set(), effects: new Set() };
+  check("Spirit Shroud needs concentration", spiritShroud.findSource(caster, shroudHit) === null);
+
+  // Damage parts and ignored resistance
+  const roller = makeActor("d123r", "Roller");
+  roller.system.abilities = { int: { mod: 4 } };
+  roller.system.attributes.prof = 3;
+  const config = (item, type = "fire", actor = roller) => ({ subject: { actor, item, getActionType: () => "rsak" }, rolls: [{ parts: ["1d10"], data: {}, options: { type } }] });
+  const reasonsOf = (item, type, origin = "d123-cast") => damageDiceReasons(config(item, type), { data: { system: { origin } } });
+  const find = (list, key) => list.find(reason => reason.key === key);
+
+  feature(roller, "alchemical-savant");
+  const savant = find(reasonsOf(spellItem(), "fire"), "alchemicalSavant");
+  check("Alchemical Savant adds the Intelligence modifier to a fire spell", savant?.part === "4" && savant.bonus === 4 && savant.who === "dice", JSON.stringify(savant));
+  check("Alchemical Savant leaves out lightning", !find(reasonsOf(spellItem(), "lightning"), "alchemicalSavant"));
+  check("Alchemical Savant covers a healing roll", !!find(reasonsOf(spellItem(), "healing"), "alchemicalSavant"));
+  roller.system.abilities.int.mod = -1;
+  check("Alchemical Savant is at least +1", find(reasonsOf(spellItem(), "fire"), "alchemicalSavant")?.part === "1");
+  roller.system.abilities.int.mod = 4;
+
+  const precision = feature(roller, "guided-precision", { uses: { value: 1, max: 1, spent: 0 } });
+  const guided = find(reasonsOf(spellItem(), "fire"), "guidedPrecision");
+  check("Guided Precision adds the Intelligence modifier and names the use to spend", guided?.part === "@abilities.int.mod" && guided.spend === precision.uuid, JSON.stringify(guided));
+  check("Guided Precision skips a healing roll", !find(reasonsOf(spellItem(), "healing"), "guidedPrecision"));
+  precision.system.uses.value = 0;
+  check("Guided Precision is gone once the turn's use is spent", !find(reasonsOf(spellItem(), "fire"), "guidedPrecision"));
+  precision.system.uses.value = 1;
+
+  feature(roller, "arcane-firearm");
+  check("Arcane Firearm adds 1d8 to an Artificer spell", find(reasonsOf(spellItem({ classIdentifier: "artificer" }), "fire"), "arcaneFirearm")?.part === "1d8");
+  check("Arcane Firearm skips other classes' spells", !find(reasonsOf(spellItem({ classIdentifier: "wizard" }), "fire"), "arcaneFirearm"));
+
+  const overload = feature(roller, "arcane-overload", { uses: { value: 1, max: 1, spent: 0 } });
+  const surge = find(reasonsOf(spellItem(), "fire"), "arcaneOverload");
+  check("Arcane Overload adds the proficiency bonus to an Evocation spell and names the use", surge?.part === "@prof" && surge.bonus === 3 && surge.spend === overload.uuid, JSON.stringify(surge));
+  check("Arcane Overload skips other schools", !find(reasonsOf(spellItem({ school: "abj" }), "fire"), "arcaneOverload"));
+
+  // Ignore Resistance
+  const cold = makeActor("d123c", "Winter");
+  feature(cold, "frigid-explorer");
+  const damageOf = (actor, item, type) => damageDiceReasons({ subject: { actor, item, getActionType: () => "mwak" }, rolls: [{ parts: [], data: {}, options: { type } }] }, { data: { system: {} } });
+  const biting = find(damageOf(cold, sword(), "cold"), "bitingCold");
+  check("Biting Cold tags a weapon's Cold damage as ignoring resistance", biting?.resist === true && biting.damageType === "cold" && !biting.dice, JSON.stringify(biting));
+  check("Biting Cold leaves other types alone", !find(damageOf(cold, sword(), "fire"), "bitingCold"));
+  check("Biting Cold covers Ranger spells, not Wizard ones",
+    !!find(damageOf(cold, spellItem({ classIdentifier: "ranger" }), "cold"), "bitingCold") && !find(damageOf(cold, spellItem({ classIdentifier: "wizard" }), "cold"), "bitingCold"));
+  await game.settings.set(MODULE_ID, "bitingColdEnabled", false);
+  check("Biting Cold's setting turns it off", !find(damageOf(cold, sword(), "cold"), "bitingCold"));
+  await game.settings.set(MODULE_ID, "bitingColdEnabled", true);
+
+  const necro = makeActor("d123n", "Necromancer");
+  feature(necro, "grave-power");
+  feature(necro, "touch-of-death");
+  feature(necro, "spellfire-adept");
+  check("Overwhelming Necrosis covers Wizard spells, not weapons", !!find(damageOf(necro, spellItem(), "necrotic"), "overwhelmingNecrosis") && !find(damageOf(necro, sword(), "necrotic"), "overwhelmingNecrosis"));
+  check("Death Touch covers Chill Touch only", !!find(damageOf(necro, { ...spellItem(), identifier: "chill-touch" }, "necrotic"), "deathTouch") && !find(damageOf(necro, spellItem(), "necrotic"), "deathTouch"));
+  check("Searing Spellfire covers any radiant damage", !!find(damageOf(necro, spellItem(), "radiant"), "searingSpellfire") && !find(damageOf(necro, spellItem(), "fire"), "searingSpellfire"));
+
+  // Spending the use after the roll
+  let spent = 0;
+  precision.system.uses = { value: 1, max: 1, spent: 0 };
+  precision.update = async data => { spent = data["system.uses.spent"]; };
+  Hooks.callAll("dnd5e.rollDamageV2", [{ options: { [MODULE_ID]: { reasons: [{ key: "guidedPrecision", spend: precision.uuid }] } } }]);
+  await tick();
+  check("a rolled damage roll spends the feature's use", spent === 1, String(spent));
+  spent = 0;
+  Hooks.callAll("dnd5e.rollDamageV2", [{ options: { [MODULE_ID]: { reasons: [{ key: "guidedPrecision", spend: precision.uuid, off: true }] } } }]);
+  await tick();
+  check("a tag switched off spends nothing", spent === 0);
 }
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));

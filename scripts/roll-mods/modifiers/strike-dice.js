@@ -1,6 +1,8 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, escape, pickOption } from "../../util.js";
-import { isDamageMessage, addRollToMessage, rolledEntry } from "../rolls.js";
+import { isDamageMessage, addRollToMessage, rolledEntry, getRolls, isHealing } from "../rolls.js";
+import { registerFeatureOption } from "../feature-options.js";
+import { isHurt } from "./colossus-slayer.js";
 import { featureItem, changeSpent, activityAvailable } from "../items.js";
 import {
   rollExtraDamage, weaponOf, isAttackDamage, knownMiss, damageTargets,
@@ -33,6 +35,41 @@ const DEFINITIONS = [
     identifiers: ["dread-ambusher"], scale: "scale.gloom.dreadful-strike",
     byLevel: { class: "ranger", steps: [[1, "2d6"], [11, "2d8"]] },
     types: ["psychic"], flag: "dreadAmbusherTurn", hit: weaponHit, spends: true
+  },
+  {
+    id: "polarStrikes", setting: "polarStrikesEnabled", icon: "fa-snowflake",
+    identifiers: ["frigid-explorer"], scale: "scale.frigid-explorer.die",
+    byLevel: { class: "ranger", steps: [[3, "1d4"], [11, "1d6"]] },
+    types: ["cold"], flag: "polarStrikesTurn", hit: weaponHit, perTarget: true
+  },
+  {
+    id: "pullOfDeath", setting: "pullOfDeathEnabled", icon: "fa-skull",
+    identifiers: ["circle-of-mortality"], scale: "scale.circle-of-mortality.death-die",
+    byLevel: { class: "cleric", steps: [[3, "1d4"], [11, "1d6"]] },
+    types: ["necrotic"], flag: "pullOfDeathTurn", hit: attackOrSpellHit, gate: aimedAtHurt
+  },
+  {
+    id: "arcaneJolt", setting: "arcaneJoltEnabled", icon: "fa-bolt",
+    identifiers: ["arcane-jolt"], scale: "scale.arcane-jolt.dice",
+    byLevel: { class: "artificer", steps: [[9, "2d6"], [15, "4d6"]] },
+    types: ["force"], flag: "arcaneJoltTurn", hit: magicWeaponHit, spends: true
+  },
+  {
+    id: "lightningLauncher", setting: "lightningLauncherEnabled", icon: "fa-bolt-lightning",
+    identifiers: ["lightning-launcher"], scale: "",
+    types: ["lightning"], flag: "lightningLauncherTurn", hit: launcherHit, yourTurn: true
+  },
+  {
+    // Tasha's items are 2014, so both rules and the item on the sheet is the gate
+    id: "giantsMight", setting: "giantsMightEnabled", icon: "fa-hand-fist",
+    identifiers: ["giants-might"], scale: "scale.rune-knight.die",
+    weaponType: true, types: [], flag: "giantsMightTurn", hit: weaponHit, yourTurn: true, gate: imbuedMight, rules: ["modern", "legacy"]
+  },
+  {
+    id: "geniesWrath", setting: "geniesWrathEnabled", icon: "fa-hat-wizard",
+    identifiers: ["genies-wrath"], scale: "", flat: true,
+    types: ["bludgeoning", "thunder", "fire", "cold"], patron: { dao: "bludgeoning", djinni: "thunder", efreeti: "fire", marid: "cold" },
+    flag: "geniesWrathTurn", hit: attackHit, yourTurn: true, rules: ["modern", "legacy"]
   }
 ];
 
@@ -45,6 +82,36 @@ function attackHit(message) {
   return !!weaponOf(message) || (isAttackDamage(message) && message.getAssociatedItem?.()?.type !== "spell");
 }
 
+/** A weapon or spell damage roll that isn't healing (Pull of Death). */
+function attackOrSpellHit(message) {
+  if (attackHit(message)) return true;
+  if (message.getAssociatedItem?.()?.type !== "spell") return false;
+  return !isHealing(getRolls(message)[0]);
+}
+
+/** Pull of Death needs a target missing hit points, when the targets are known. */
+function aimedAtHurt(message) {
+  const targets = damageTargets(message);
+  return !targets.length || targets.some(isHurt);
+}
+
+/** A weapon with the magical property or a bonus (Arcane Jolt). */
+function magicWeaponHit(message) {
+  const weapon = weaponOf(message);
+  return !!weapon && (!!weapon.system.properties?.has("mgc") || Number(weapon.system.magicalBonus) > 0);
+}
+
+/** A hit with the Armorer's launcher, which is itself the feature item. */
+function launcherHit(message) {
+  return weaponOf(message)?.identifier === "lightning-launcher";
+}
+
+/** Giant's Might works while an effect its activity applied is on. */
+function imbuedMight(message, actor, feature) {
+  return actor.appliedEffects.some(effect => !effect.disabled
+    && String(effect.system?.origin?.activity ?? effect.origin ?? "").startsWith(feature.uuid));
+}
+
 /** The scale value's dice like "1d8", or "" when the actor has none yet. */
 function scaleDice(actor, path) {
   const value = foundry.utils.getProperty(actor.getRollData(), path);
@@ -53,7 +120,8 @@ function scaleDice(actor, path) {
 }
 
 /** The rule's dice for the actor's level in the class, or "" without the class. */
-function levelDice(actor, { class: cls, steps }) {
+function levelDice(actor, { class: cls, steps } = {}) {
+  if (!cls) return "";
   const level = actor.classes?.[cls]?.system?.levels ?? 0;
   return steps.filter(([min]) => level >= min).at(-1)?.[1] ?? "";
 }
@@ -96,9 +164,14 @@ export function strikeInfo(actor, id) {
   const def = DEFINITIONS.find(each => each.id === id);
   const feature = def?.identifiers.map(identifier => featureItem(actor, identifier)).find(Boolean);
   if (!feature) return null;
+  if (def.flat) {
+    // Genie's Wrath: the proficiency bonus, no dice
+    const prof = actor.system.attributes?.prof;
+    return { feature, dice: prof > 0 ? String(prof) : "", formula: "@prof", holder: null };
+  }
   const best = bestActivity(feature, actor);
-  const dice = best?.dice || scaleDice(actor, def.scale) || levelDice(actor, def.byLevel);
-  return { feature, dice, holder: def.spends ? useHolder(feature, best?.activity) : null };
+  const dice = best?.dice || (def.scale && scaleDice(actor, def.scale)) || levelDice(actor, def.byLevel);
+  return { feature, dice, formula: dice, holder: def.spends ? useHolder(feature, best?.activity) : null };
 }
 
 function spendUse({ holder, uses }) {
@@ -145,12 +218,30 @@ async function pickType(def, actor, name, dice) {
   return type;
 }
 
+const PATRON_FLAG = "patron";
+
+/** The damage type: the hit's own (Giant's Might), the patron's (Genie's Wrath), the only one, or a pick. Null means cancelled. */
+async function typeFor(def, actor, feature, name, dice) {
+  if (def.weaponType) return undefined;
+  const patron = def.patron?.[feature.getFlag(MODULE_ID, PATRON_FLAG)];
+  if (patron) return patron;
+  return def.types.length > 1 ? pickType(def, actor, name, dice) : def.types[0];
+}
+
+/** Genie's Wrath's patron, asked when the feature is added like Hunter's Prey (feature-options.js). */
+export function initGeniesWrath() {
+  registerFeatureOption({
+    identifier: "genies-wrath", flag: PATRON_FLAG, choices: ["dao", "djinni", "efreeti", "marid"], lang: "StrikeDice.geniesWrath.Patron",
+    icon: "fa-hat-wizard", enabled: () => setting("geniesWrathEnabled"), askAfterRest: false
+  });
+}
+
 function make(def) {
   const name = () => game.i18n.localize(`${I18N}.StrikeDice.${def.id}.Name`);
   return {
     id: def.id,
     rollType: "damage",
-    rules: ["modern"],
+    rules: def.rules ?? ["modern"],
     oncePerRoll: true,
     enabled: () => setting(def.setting),
 
@@ -159,7 +250,7 @@ function make(def) {
       // "Once on each of your turns"
       if (def.yourTurn && !ownTurn(actor)) return null;
       const { feature, dice, holder } = strikeInfo(actor, def.id) ?? {};
-      if (!dice || spentThisTurn(def, actor, message)) return null;
+      if (!dice || spentThisTurn(def, actor, message) || (def.gate && !def.gate(message, actor, feature))) return null;
       if (def.spends && !(holder?.uses?.value > 0)) return null;
       return {
         uuid: feature.uuid,
@@ -174,17 +265,17 @@ function make(def) {
         ui.notifications.warn(game.i18n.format(`${I18N}.StrikeDice.AlreadyUsed`, { name: name() }));
         return;
       }
-      const { dice, holder } = strikeInfo(actor, def.id) ?? {};
+      const { dice, formula, holder } = strikeInfo(actor, def.id) ?? {};
       if (!dice) return;
       if (def.spends && !(holder?.uses?.value > 0)) {
         ui.notifications.warn(game.i18n.format(`${I18N}.StrikeDice.NoUses`, { name: name() }));
         return;
       }
-      const type = def.types.length > 1 ? await pickType(def, actor, name(), dice) : def.types[0];
-      // Closed or cancelled
-      if (!type) return;
+      const type = await typeFor(def, actor, feature, name(), dice);
+      // Closed or cancelled (a weapon-typed strike has no type of its own)
+      if (!type && !def.weaponType) return;
 
-      const roll = await rollExtraDamage(actor, message, rollIndex, dice, { type, flavor: name() });
+      const roll = await rollExtraDamage(actor, message, rollIndex, formula, { type, flavor: name() });
       await addRollToMessage(message, roll, rolledEntry(this.id, { name: name(), img: feature.img }, roll, { type }));
 
       // Spent after the roll is saved, so a failure never costs a use
@@ -199,4 +290,6 @@ function make(def) {
   };
 }
 
-export const [divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher] = DEFINITIONS.map(make);
+export const [
+  divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath
+] = DEFINITIONS.map(make);

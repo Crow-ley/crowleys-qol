@@ -26,9 +26,15 @@ export const SMITE_TURN_PROMPTS = ["blindingSmite", "wrathfulSmite", "ensnaringS
 // 1.2.0's rows, worth adding once entering an area could prompt
 export const MOVE_TURN_PROMPTS = ["web", "sleetStorm", "stormOfRadiance"];
 
+// 1.2.2's rows from other books (Heroes of Faerûn, Arcana Unleashed, Tasha's)
+export const BOOK_TURN_PROMPTS = [
+  "festeringBlast", "graveGround", "cacophonicShield", "doomtide", "spellfireStorm",
+  "elementalSuffusion", "inflictDoubt", "uncertainFooting", "causticBrew"
+];
+
 export const TURN_PROMPTS = [
   "spiritGuardians", "moonbeam", "cloudkill", "wallOfFire", "hungerOfHadar", "searingSmite", "heatMetal", "regeneration",
-  ...ADDED_TURN_PROMPTS, ...SMITE_TURN_PROMPTS, ...MOVE_TURN_PROMPTS, "heroicWarrior"
+  ...ADDED_TURN_PROMPTS, ...SMITE_TURN_PROMPTS, ...MOVE_TURN_PROMPTS, ...BOOK_TURN_PROMPTS, "heroicWarrior"
 ];
 
 // 2014 area spells hit at the start of a turn, 2024 ones at the end
@@ -40,6 +46,7 @@ const END = { modern: "turnEnd", legacy: "turnEnd" };
 // trigger: prefer the activity with no activation type, the one the PHB keeps for later turns.
 // endsOnSave: a success on the posted save ends the spell's effect on that creature (setting turnPromptsEndOnSave).
 // enters: entering the area mid-move prompts too (2024). oncePerTurn: the spell says "only once per turn".
+// foes: only creatures whose token disposition differs from the caster's (Grave Ground).
 const ROWS = [
   { key: "spiritGuardians", identifier: "spirit-guardians", find: "emanation", feet: 15, when: IN_AREA, use: "save", text: "InArea", enters: true, oncePerTurn: true },
   { key: "moonbeam", identifier: "moonbeam", find: "region", when: IN_AREA, use: "save", text: "InArea", enters: true, oncePerTurn: true },
@@ -67,7 +74,18 @@ const ROWS = [
   // Entering for the first time on a turn, and a turn's start (Web, Sleet Storm) or end (Storm of Radiance) in the area
   { key: "web", identifier: "web", find: "region", when: START, use: "save", text: "InArea", enters: true },
   { key: "sleetStorm", identifier: "sleet-storm", find: "region", when: START, use: "save", text: "InArea", enters: true },
-  { key: "stormOfRadiance", identifier: "storm-of-radiance", find: "region", when: IN_AREA, use: "save", text: "InArea", enters: true, oncePerTurn: true }
+  { key: "stormOfRadiance", identifier: "storm-of-radiance", find: "region", when: IN_AREA, use: "save", text: "InArea", enters: true, oncePerTurn: true },
+  // Other books. Their repeat saves and later-turn activities carry the "special" activation type, hence trigger
+  { key: "festeringBlast", identifier: "festering-blast", find: "effect", when: START, use: "damage", text: "Festering" },
+  { key: "festeringBlast", identifier: "festering-blast", find: "effect", when: END, use: "save", trigger: true, text: "FesteringSave", endsOnSave: true },
+  { key: "graveGround", identifier: "grave-ground", find: "region", when: IN_AREA, use: "save", trigger: true, text: "InArea", foes: true, enters: true, oncePerTurn: true },
+  { key: "cacophonicShield", identifier: "cacophonic-shield", find: "emanation", feet: 10, when: IN_AREA, use: "save", trigger: true, text: "InArea", enters: true, oncePerTurn: true },
+  { key: "doomtide", identifier: "doomtide", find: "region", when: IN_AREA, use: "save", text: "InArea", enters: true, oncePerTurn: true },
+  { key: "spellfireStorm", identifier: "spellfire-storm", find: "region", when: IN_AREA, use: "save", text: "InArea", enters: true, oncePerTurn: true },
+  { key: "elementalSuffusion", identifier: "elemental-suffusion", find: "own", when: START, use: "save", trigger: true, text: "ElementalSuffusion" },
+  { key: "inflictDoubt", identifier: "inflict-doubt", find: "effect", when: END, use: "save", text: "Doubting", endsOnSave: true },
+  { key: "uncertainFooting", identifier: "uncertain-footing", find: "effect", when: END, use: "save", text: "Hampered", endsOnSave: true },
+  { key: "causticBrew", identifier: "tashas-caustic-brew", find: "effect", when: START, use: "damage", text: "Caustic" }
 ];
 
 /** Rows whose spell a successful repeat save ends. */
@@ -190,12 +208,19 @@ function inRegion(row, token) {
   const found = [];
   const seen = new Set();
   for (const { region, item, scaling } of spellRegions(row, token.parent)) {
-    if (seen.has(item.uuid)) continue;
+    if (seen.has(item.uuid) || !opposed(row, item, token)) continue;
     if (!region.tokens?.has(token) && !(row.feet && nearRegion(token, region, row.feet))) continue;
     seen.add(item.uuid);
     found.push({ caster: item.actor, item, scaling, target: token });
   }
   return found;
+}
+
+/** Rows with `foes` skip the caster's side. A caster with no token on the scene can't be compared, so the creature counts. */
+function opposed(row, item, token) {
+  if (!row.foes) return true;
+  const own = (token.parent?.tokens ?? []).find(other => other.actor === item.actor);
+  return !own || own.disposition !== token.disposition;
 }
 
 /** The scene's regions placed for the row's spell whose caster still concentrates on it, as { region, item, scaling }. */
@@ -299,7 +324,9 @@ function lastTargetOf(item) {
 // Picked by type, since PHB 2.2.0 and 3.0.0 name and number activities differently
 export function promptActivity(item, use, { trigger = false } = {}) {
   const activities = [...(item?.system?.activities ?? [])];
-  const ofType = type => (trigger && activities.find(activity => activity.type === type && !activity.activation?.type))
+  // Later-turn activities have no activation type (PHB) or "special" (other books)
+  const ofType = type => (trigger && (activities.find(activity => activity.type === type && !activity.activation?.type)
+    ?? activities.find(activity => activity.type === type && activity.activation?.type === "special")))
     || activities.find(activity => activity.type === type);
   switch (use) {
     case "save": return ofType("save") ?? null;
@@ -349,7 +376,7 @@ function enteredSources(row, token, path) {
     const found = [];
     const seen = new Set();
     for (const { region, item, scaling } of spellRegions(row, token.parent)) {
-      if (seen.has(item.uuid) || !entered(spot => insideRegion(token, region, spot))) continue;
+      if (seen.has(item.uuid) || !opposed(row, item, token) || !entered(spot => insideRegion(token, region, spot))) continue;
       seen.add(item.uuid);
       found.push({ caster: item.actor, item, scaling, target: token });
     }

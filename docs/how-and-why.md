@@ -6,6 +6,8 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 1.2.3 | Dice and damage rows (How and Why 7zzp). `strike-dice.js`: six rows (`polarStrikes`, `pullOfDeath`, `arcaneJolt`, `lightningLauncher`, `giantsMight`, `geniesWrath`) with new row fields `gate`, `rules`, `weaponType`, `flat`, `patron`; `typeFor()`; `initGeniesWrath()`. `feature-options.js`: `askAfterRest`. `colossus-slayer.js`: `isHurt()` exported. `damage-dice.js`: `castBonusReasons()`, `carriedAlready()` (was `empoweredAlready()`), `RESIST_ROWS`, `resistReasons()`, `spendUses()` on `dnd5e.rollDamageV2`, resistance reasons with no dice. `mark-and-hex.js`: `spiritShroud`. 16 settings (`GROUPS`: a new `artificer` tab), keys under `Settings`, `StrikeDice`, `DamageDice`, `SpiritShroud`. 47 smoke checks, 1062 of 1062. `module.json` stays 1.2.0. | Other books have extra damage that sheets leave to the player. The items were read in their packs first. The owner chose to ask Genie's Wrath's patron like Hunter's Prey, to turn the damage-part tags on and let the player switch them off, and to apply the resistance rows automatically with a tag (2026-11-24). |
+| 1.2.2 | Prompt rows from other books (How and Why 7zzo). `turn-prompts.js`: `BOOK_TURN_PROMPTS` and nine rows (Festering Blast with a start and an end row, Grave Ground, Cacophonic Shield, Doomtide, Spellfire Storm, Elemental Suffusion, Inflict Doubt, Uncertain Footing, Tasha's Caustic Brew), batch flag `bookPromptsAdded`; row field `foes` with `opposed()`; `promptActivity()` with `trigger` falls back to an activity with activation `special`. `damage-prompts.js`: `BOOK_DROP_PROMPTS`, rows `strengthOfTheGrave` (use `grave`) and `unholyResuscitation` (use `husk`), `hasUse()`, `postBurst()` takes `spends`, batch flag `bookDropPromptsAdded`. Keys under `Settings.TurnPrompts`, `Settings.DropPrompts`, `TurnPrompts.Text` and `DropPrompts.Text`. 20 smoke checks, 1015 of 1015. `module.json` stays 1.2.0. | Other books have spells and features that need a turn-start save or damage, or a drop-to-0 save, and none of the sheets run them. The items were read in their packs first. The owner chose to follow the item text for Strength of the Grave (no radiant or Critical Hit exception) and to let Unholy Resuscitation's card spend its own costs (2026-11-24). |
 | 1.2.1 | Speed pass (How and Why 7zzn). `util.js`: `guard()` names its handler `crowleys-qol: <label>`, so a profiler shows which of our hooks ran. `tools/lag-probe.js` was fixed for the run, then deleted (owner, 2026-11-24). No feature changed. 1 smoke check, 995 of 995. `module.json` stays 1.2.0. | Measured in the owner's dfv world on 2026-11-24 (GM, RSR on, about 60 modules). The module is not the slow part: our card drawing costs about 0.3 to 0.5 ms a card and every hook under 2 ms. The probe had two bugs that hid all hook times and every slow frame with script details. |
 | 1.2.0 | Text pass on the 1.1.1 to 1.2.0 wording (2026-11-23). Trimmed `CHANGELOG.md`, `lang/en.json` and the README; shortened the comments in `scripts/`; rewrote the 1.1.1 to 1.2.0 parts of the roadmap, the test passes, `docs/other-books-audit.md`, this file (change log rows and sections 7zzd to 7zzm) and `CLAUDE.md`. "Chips" is now "tags" in all wording. Code names keep it (`cardChips()`, `crowleys-qol-chip`, `advantageCardChips`, `chipRulesAdded`, `CHIP_MARK_RULES`), since a setting key or flag can't be renamed without breaking saved worlds. No code behaviour changed. 994 of 994 smoke checks. | The owner wanted every word added in 1.1.1 to 1.2.0 plain and short, player-facing and internal alike, before the 1.2.0 release. |
 | 1.2.0 | Foundry run fixes F1 to F8 (How and Why 7zzm). `aura-marker.js`: `shieldTypes()` reads the item flag `elementalShielding`, asked through `registerFeatureOption()` (F1); `statusId()` gives an Apply anyway effect the condition's fixed id (F8). `damage-dice.js`: `empoweredAlready()` reads the rolls of the cast's damage messages (F2). `rage-upkeep.js`: `recentLifeGiving()` matches a direct temporary hit point update to a Life-Giving Force roll (F3). `turn-prompts.js`: `fromEffect()` skips Concentrating effects (F4). `smite-spells.js`: `onActorUpdate()` on `updateActor` and the shared `checkBanish()` and `waitsFor()` (F5); Banishing Smite has `endsOnSave` (F6). `weapon-masteries.js`: `displace()` moves through `TokenDocument#move()` with action `fall`, since `displace` teleports and made pushes jump (F7). Keys `AuraMarker.Shielding.*`, `AuraMarker.ShieldingDescription` reworded; README, CHANGELOG and the setting hint for Shielding. 16 smoke checks. | The owner's Foundry run of 1.1.1 to 1.2.0 (2026-11-23) found these. The owner chose the dropdown for F1. |
@@ -84,6 +86,68 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a tag in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zzp. Dice and damage rows (1.2.3)
+
+Built on 2026-11-24. Ships as part of the next release (`module.json` stays 1.2.0). Not checked in Foundry yet.
+
+### What the items hold
+
+Each item was read in its pack (LevelDB copy, classic-level).
+
+- **Polar Strikes** is Frigid Explorer's "Polar Strike" activity (a custom formula `@scale.frigid-explorer.die`). The text says the target takes it once per turn, so it works per target like Dreadful Strikes. Its note says to track the limit by hand.
+- **Pull of Death** is Circle of Mortality's activity with `@scale.circle-of-mortality.death-die`. It covers an attack hit or spell damage against a creature missing hit points, once per turn. The row needs a spell branch (`attackOrSpellHit()`) that skips healing.
+- **Arcane Jolt** has a Destructive Energy activity (custom `@scale.arcane-jolt.dice`, its scale value has an empty identifier, so dnd5e names it from the title, `dice`) that consumes one item use. Magic weapon means the `mgc` property or a magical bonus. The Steel Defender's hit and Restorative Energy are left out.
+- **Lightning Launcher** is a weapon item. Its Extra Damage activity holds the 1d6, so the item is both the feature and the weapon: the hit must come from a weapon whose identifier is `lightning-launcher`. Once on each of your turns.
+- **Giant's Might** (Tasha's) has a damage activity on `@scale.rune-knight.die` and a utility activity that applies the Imbued Might effect. The button shows only while an effect that activity applied is on. The damage takes the hit's own type, since the rule names none.
+- **Genie's Wrath** (Tasha's) has no activity. The extra damage is the proficiency bonus (`@prof`, a flat part) and the type depends on the patron (dao bludgeoning, djinni thunder, efreeti fire, marid cold). Neither item in the pack records the patron, so it is asked like Hunter's Prey.
+- **Spirit Shroud** (Tasha's spell) has a damage activity (`(floor(@item.level - 1)/2)d8`) with three types. It is not once per turn and not tied to a marked target, so it sits beside Hunter's Mark and Hex but checks distance (10 ft) instead.
+- **Alchemical Savant, Guided Precision, Arcane Firearm, Arcane Overload** are activities that roll a bonus by hand. Guided Precision and Arcane Overload spend a use (Guided Precision recovers each turn, Arcane Overload on a long rest).
+- **Biting Cold, Arcane Necrosis, Overwhelming Necrosis, Searing Spellfire, Death Touch** are text only. Their notes say to apply resistance by hand.
+
+### How it works
+
+- **Strike dice rows.** New fields on a row in `DEFINITIONS`: `gate(message, actor, feature)` (an extra condition), `rules` (Tasha's items register for both rules, the item on the sheet is the gate, like Piercer), `weaponType` (no type of its own), `flat` (the proficiency bonus, rolled as `@prof`) and `patron`. `strikeInfo()` now also returns the `formula` to roll. `typeFor()` picks the type: the hit's own, the patron's, the only one, or the Smite-style picker. A Genie with no patron saved is asked for the type on the click.
+- **Patron option.** `registerFeatureOption()` asks when the feature is added and has a Details tab dropdown. A new field `askAfterRest: false` skips the question after a rest, because a patron never changes.
+- **Damage tags.** `castBonusReasons()` adds a `who: "dice"` reason with a `part` (formula added to the roll) to the first damage roll of a cast; `carriedAlready()` reads the cast's earlier rolls so the next roll offers it again if the player switched the tag off. Alchemical Savant needs acid, fire, poison or healing and is at least +1. Arcane Firearm adds `1d8`, which a Critical Hit doubles like any die in the roll. The focus, the firearm and the Cartographer list can't be checked, so the tag is on and the player clicks it off (owner's choice).
+- **Spending a use.** A reason can carry `spend` (the feature's uuid). `spendUses()` runs on `dnd5e.rollDamageV2`, after the roll exists, skips a switched-off tag and spends only when the user owns the item.
+- **Resistance.** `RESIST_ROWS` lists each feature with its identifier, damage type and what it covers (weapons, spells by class or identifier, class features). `resistReasons()` adds a tag with `resist: true` and no dice. `applyDice()` and `activeReasons()` keep such a reason, so the same roll property Elemental Adept uses reaches `dnd5e.preCalculateDamage`. That hook no longer checks Elemental Adept's setting, since the property only exists when a reason put it there.
+- **Spirit Shroud.** The slot increase is on the concentration effect (`flags.dnd5e.scaling.increase`), so the dice are one d8 per two slot levels above 3rd. The type is asked on the first hit and saved on that effect (flag `shroudType`). It needs concentration and a target within 10 ft when both tokens are known. The "can't regain hit points" half is left to the table.
+
+### Left alone
+
+Guided Precision's Faerie Fire clause, Pull of Death on the Steel Defender and Arcane Jolt's Restorative Energy are manual.
+
+## 7zzo. Prompt rows from other books (1.2.2)
+
+Built on 2026-11-24. Ships as part of the next release (`module.json` stays 1.2.0). Not checked in Foundry yet.
+
+### What the items hold
+
+Each item was read in its pack (LevelDB copy, classic-level).
+
+- **Effects.** Festering Blast (Poisoned), Inflict Doubt (Disadvantage on D20 Tests through roll-mode changes), Uncertain Footing (Hampered) and Caustic Brew (Covered in Caustic Brew) each have an effect that dnd5e's tray copies onto the target, so the `effect` find (`fromEffect()`) matches them by source item like Searing Smite. Caustic Brew's own save activity carries the 2d4 damage part, so the damage use falls back to it.
+- **Areas.** Doomtide (sphere), Spellfire Storm (cylinder) and Grave Ground (four 10 ft squares) are concentration spells whose item target gives dnd5e a template, so they are Regions with `flags.dnd5e.item` and use the `region` find. Cacophonic Shield is a Self emanation like Spirit Guardians and uses the `emanation` find at 10 ft.
+- **Later-turn activities.** The PHB keeps those with an empty activation type. These books give them `special` (Festering Blast's Repeat Save and Ongoing Poison Damage, Grave Ground Save, Cacophonic Shield's Save, Elemental Suffusion's Per Turn Save). `promptActivity()` with `trigger` now takes an activity with no activation type first, then one with `special`, then the first of the type. Rows without `trigger` are unchanged.
+
+### The rows
+
+- Festering Blast: damage at the start of the target's turn (the "Ongoing Poison Damage" activity), a Constitution save at its end that ends the effect on a success (`endsOnSave`).
+- Inflict Doubt (Wisdom) and Uncertain Footing (Intelligence): the repeat save at the end of the target's turn, ending the effect on a success.
+- Caustic Brew: damage at the start of the target's turn. Scraping the acid off is the table's (delete the effect).
+- Cacophonic Shield, Doomtide, Spellfire Storm, Grave Ground: the save in the area at turn end (2024) or start (2014), once per turn, and `enters` (1.2.0's entering prompt). Doomtide's moving sphere is not tracked.
+- Elemental Suffusion: the `own` find at the start of the caster's turn while concentrating, posting the Per Turn Save at the creatures the presser targets, like Call Lightning.
+- No row needed a new `find`. Grave Ground needed one filter, `foes`: `opposed()` skips a creature whose token disposition equals the caster's token on that scene (the same reading as Spirit Guardians). With no caster token on the scene the creature counts.
+
+### Dropping to 0
+
+- **Strength of the Grave** is the Power of Shadow item (derived identifier `power-of-shadow`). Not die outright (`overflow < max hit points`), a use left (`hasUse()`), then a Charisma save against 5 plus the damage rolled on the GM's browser. On a success the hit points become Charisma modifier plus Sorcerer level (at least 1) and the item's use is spent. A failure spends nothing. The item text has no radiant or Critical Hit exception, so the row has none (owner's choice).
+- **Unholy Resuscitation** is the Necrotic Husk item (`necrotic-husk`). Same trigger and use check. The press posts the activity's save card with `postBurst()` aimed at creatures within its 30 ft emanation, with `consume` left on so the activity itself sets hit points to twice the Warlock level, adds an Exhaustion level and spends the use. Area placement, concentration and follow-up rolls stay off. The activity's consumption is dnd5e's; if it refuses, the press answers false and nothing is posted.
+- Both are ticked once in older worlds by the batch flag `bookDropPromptsAdded`.
+
+### Left alone
+
+Moving Doomtide's sphere, Spellfire Storm's spell-dissipates check and Cacophonic Shield's exempt creatures are manual. Elemental Suffusion's cast-time pulse is the cast card's own save.
 
 ## 7zzn. Speed pass (1.2.1)
 

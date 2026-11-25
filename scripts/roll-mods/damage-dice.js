@@ -1,6 +1,7 @@
 import { MODULE_ID, I18N } from "../constants.js";
 import { setting, escape, guard, pickOption } from "../util.js";
 import { getRolls, rulesVersion } from "./rolls.js";
+import { changeSpent } from "./items.js";
 
 // Dice modifiers before a damage roll (How and Why 7za), shown as tags in the damage dialog.
 
@@ -41,12 +42,77 @@ function isLightCrossbow(item) {
   return crossbow && !!item.system.properties?.has("lgt");
 }
 
-/** Has an earlier damage roll of this cast already carried Empowered Evocation? */
-function empoweredAlready(message) {
+/** Has an earlier damage roll of this cast already carried this reason (one roll of a cast gets it)? */
+function carriedAlready(message, key) {
   const cast = game.messages?.get(message?.data?.system?.origin);
   // dnd5e returns the damage messages, each with its own rolls
   const rolls = (cast?.getAssociatedRolls?.("damage") ?? []).flatMap(each => getRolls(each));
-  return rolls.some(roll => roll.options?.[MODULE_ID]?.reasons?.some(reason => reason.key === "empoweredEvocation" && !reason.off));
+  return rolls.some(roll => roll.options?.[MODULE_ID]?.reasons?.some(reason => reason.key === key && !reason.off));
+}
+
+/** Rows that ignore resistance to one type for the owner's attacks, spells and features (How and Why 7zzp). */
+const RESIST_ROWS = [
+  { key: "bitingCold", setting: "bitingColdEnabled", identifier: "frigid-explorer", type: "cold", weapons: true, spells: "ranger", features: true },
+  { key: "arcaneNecrosis", setting: "arcaneNecrosisEnabled", identifier: "grave-touched", type: "necrotic", weapons: true, spells: "warlock", features: true },
+  { key: "overwhelmingNecrosis", setting: "overwhelmingNecrosisEnabled", identifier: "grave-power", type: "necrotic", spells: "wizard", features: true },
+  { key: "searingSpellfire", setting: "searingSpellfireEnabled", identifier: "spellfire-adept", type: "radiant", weapons: true, spells: true, features: true },
+  { key: "deathTouch", setting: "deathTouchEnabled", identifier: "touch-of-death", type: "necrotic", spells: "chill-touch" }
+];
+
+/** Does this row cover damage from this item? */
+function resistCovers(row, item) {
+  if (item.type === "weapon") return !!row.weapons;
+  if (item.type === "spell") {
+    return row.spells === true || row.spells === item.system.classIdentifier || row.spells === item.identifier;
+  }
+  return !!row.features && item.type === "feat" && ["class", "subclass"].includes(item.system.type?.value);
+}
+
+/** Tags for the feats and features that ignore resistance. */
+function resistReasons(actor, item, types) {
+  const reasons = [];
+  for (const row of RESIST_ROWS) {
+    const feat = featsOf(actor, row.identifier)[0];
+    if (feat && setting(row.setting) && types.has(row.type) && resistCovers(row, item)) {
+      reasons.push({ key: row.key, who: "dice", mode: 0, damageType: row.type, resist: true, feature: feat.name });
+    }
+  }
+  return reasons;
+}
+
+/** One bonus to one damage roll of a cast, from a feature the player may have used the wrong focus for (tag switches it off). */
+function castBonusReasons(actor, item, message, types, dealsDamage) {
+  const reasons = [];
+  const school = item.system.school;
+  const free = key => !carriedAlready(message, key);
+
+  // Alchemical Savant: Int modifier on acid, fire or poison damage or healing, when cast through Alchemist's Supplies
+  const savant = featsOf(actor, "alchemical-savant")[0];
+  const intMod = Math.max(1, actor.system.abilities?.int?.mod ?? 0);
+  const savantTypes = ["acid", "fire", "poison", "healing"].some(type => types.has(type));
+  if (savant && setting("alchemicalSavantEnabled") && savantTypes && free("alchemicalSavant")) {
+    reasons.push({ key: "alchemicalSavant", who: "dice", mode: 0, part: String(intMod), bonus: intMod, feature: savant.name });
+  }
+
+  // Guided Precision: Int modifier on one damage roll of a spell, once per turn (the item's use)
+  const guided = featsOf(actor, "guided-precision")[0];
+  if (guided && setting("guidedPrecisionEnabled") && dealsDamage && guided.system.uses?.value > 0
+    && free("guidedPrecision") && (actor.system.abilities?.int?.mod ?? 0) !== 0) {
+    reasons.push({ key: "guidedPrecision", who: "dice", mode: 0, part: "@abilities.int.mod", bonus: actor.system.abilities.int.mod, feature: guided.name, spend: guided.uuid });
+  }
+
+  // Arcane Firearm: a d8 on one damage roll of an Artificer spell
+  const firearm = featsOf(actor, "arcane-firearm")[0];
+  if (firearm && setting("arcaneFirearmEnabled") && dealsDamage && item.system.classIdentifier === "artificer" && free("arcaneFirearm")) {
+    reasons.push({ key: "arcaneFirearm", who: "dice", mode: 0, part: "1d8", bonus: "1d8", feature: firearm.name });
+  }
+
+  // Arcane Overload (Power Surge): proficiency bonus on one damage roll of an Evocation spell, once per long rest
+  const overload = featsOf(actor, "arcane-overload")[0];
+  if (overload && setting("arcaneOverloadEnabled") && dealsDamage && school === "evo" && overload.system.uses?.value > 0 && free("arcaneOverload")) {
+    reasons.push({ key: "arcaneOverload", who: "dice", mode: 0, part: "@prof", bonus: actor.system.attributes?.prof ?? 0, feature: overload.name, spend: overload.uuid });
+  }
+  return reasons;
 }
 
 /** Reasons for this damage roll, one per feat that applies. `config.subject` is the activity, `message` the card config. */
@@ -97,9 +163,11 @@ export function damageDiceReasons(config, message) {
     const intMod = actor.system.abilities?.int?.mod;
     const dealsDamage = !types.size || [...types].some(type => type !== "healing" && type !== "temphp");
     if (evoker && setting("empoweredEvocationEnabled") && rulesVersion() === "modern" && item.system.school === "evo"
-      && item.system.classIdentifier === "wizard" && dealsDamage && Number.isFinite(intMod) && intMod !== 0 && !empoweredAlready(message)) {
+      && item.system.classIdentifier === "wizard" && dealsDamage && Number.isFinite(intMod) && intMod !== 0 && !carriedAlready(message, "empoweredEvocation")) {
       reasons.push({ key: "empoweredEvocation", who: "dice", mode: 0, part: "@abilities.int.mod", bonus: intMod, feature: evoker.name });
     }
+
+    reasons.push(...castBonusReasons(actor, item, message, types, dealsDamage));
 
     // Elemental Adept, once per chosen type (the feat is repeatable)
     if (setting("elementalAdeptEnabled")) {
@@ -122,6 +190,7 @@ export function damageDiceReasons(config, message) {
       reasons.push({ key: "healer", who: "dice", mode: 0, dice: "r1", damageType: "healing", feature: healer.name });
     }
   }
+  reasons.push(...resistReasons(actor, item, configTypes(config)));
   return reasons;
 }
 
@@ -137,9 +206,9 @@ function applyDice(roll, reasons) {
   const Die = foundry.dice.terms.Die;
   let changed = false;
   for (const reason of reasons) {
-    if (!reason.dice) continue;
+    if (!reason.dice && !reason.resist) continue;
     if (reason.damageType && reason.damageType !== roll.options?.type) continue;
-    for (const term of roll.terms) {
+    for (const term of reason.dice ? roll.terms : []) {
       if (!(term instanceof Die) || hasModifier(term, reason.dice)) continue;
       term.modifiers.push(reason.dice);
       changed = true;
@@ -156,7 +225,16 @@ function applyDice(roll, reasons) {
 /** The dice reasons that were on for these rolls. */
 function activeReasons(rolls) {
   const data = rolls.find(roll => roll.options?.[MODULE_ID]?.reasons)?.options[MODULE_ID];
-  return (data?.reasons ?? []).filter(reason => reason.dice && !reason.off);
+  return (data?.reasons ?? []).filter(reason => (reason.dice || reason.resist) && !reason.off);
+}
+
+/** A feature's use is spent once its bonus is in a rolled damage roll. */
+async function spendUses(rolls) {
+  const data = rolls?.find?.(roll => roll.options?.[MODULE_ID]?.reasons)?.options[MODULE_ID];
+  for (const reason of data?.reasons ?? []) {
+    const item = reason.spend && !reason.off ? fromUuidSync(reason.spend, { strict: false }) : null;
+    if (item?.isOwner) await changeSpent(item, 1);
+  }
 }
 
 /** Extra dice added to a damage card get the same treatment. rollExtraDamage() calls this before evaluating. */
@@ -168,7 +246,6 @@ export function inheritDice(message, roll) {
 
 /** Elemental Adept ignores resistance. RSR passes no message, so the roll carries a property. */
 function onPreCalculate(actor, damages, options) {
-  if (!setting("elementalAdeptEnabled")) return;
   const marked = prop => prop?.has?.(IGNORE_RESISTANCE) || (Array.isArray(prop) && prop.includes(IGNORE_RESISTANCE));
   const types = damages.filter(damage => marked(damage.properties)).map(damage => damage.type);
   if (!types.length) return;
@@ -263,6 +340,7 @@ export function initDamageDice() {
     const reasons = activeReasons(rolls);
     if (reasons.length) for (const roll of rolls) applyDice(roll, reasons);
   }));
+  Hooks.on("dnd5e.rollDamageV2", guard("damage bonus uses", spendUses));
   Hooks.on("dnd5e.preCalculateDamage", guard("Elemental Adept resistance", onPreCalculate));
   Hooks.on("createItem", guard("Elemental Adept type", onCreateItem));
   Hooks.on("renderItemSheet5e", guard("Elemental Adept sheet field", onRenderItemSheet));
