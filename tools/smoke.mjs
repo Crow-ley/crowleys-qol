@@ -7492,6 +7492,266 @@ canvas.scene = null;
   delete CONFIG.Canvas;
 }
 
+/* ---------- 1.3.0: Lucky, Mirror Image and retaliation spells ---------- */
+{
+  const { GROUPS } = await load("scripts/settings.js");
+  const { getReaction } = await load("scripts/roll-mods/reactions.js");
+  const { luckyReasons, luckyOffers, luckyLate, luckyAgainst } = await load("scripts/roll-mods/modifiers/lucky.js");
+  const { spendOffers } = await load("scripts/roll-mods/modifiers/declared-reactions.js");
+  const { mirrorImage, duplicates } = await load("scripts/roll-mods/modifiers/mirror-image.js");
+  const { armorOfAgathys, fireShield, deathArmor, wardType } = await load("scripts/roll-mods/modifiers/retaliation.js");
+
+  const keys = ["luckyEnabled", "mirrorImageEnabled", "armorOfAgathysEnabled", "armorOfAgathysAutomatic", "fireShieldEnabled", "fireShieldAutomatic", "deathArmorEnabled", "deathArmorAutomatic"];
+  check("the eight 1.3.0 settings are registered and each sits in one settings tab",
+    keys.every(key => registry.has(`${MODULE_ID}.${key}`) && GROUPS.filter(group => group.keys.includes(key)).length === 1));
+  check("the 1.3.0 reactions are registered", ["luckyAgainst", "mirrorImage", "armorOfAgathys", "fireShield", "deathArmor"].every(id => !!getReaction(id)));
+  const missing = [
+    "Advantage.OfferWhy.lucky", "Advantage.LuckyWhy", ...["Late", "LateUsed", "Against", "AgainstUsed", "LateCancelled", "NoPoints", "Refused"].map(k => `Lucky.${k}`),
+    ...["Use", "Diverted", "Held", "Undo", "Refused"].map(k => `MirrorImage.${k}`),
+    ...["Agathys", "FireShield", "DeathArmor"].flatMap(row => [`Retaliation.${row}.Use`, `Retaliation.${row}.Used`]), "Retaliation.Agathys.Effect", "Retaliation.Refused",
+    ...keys.flatMap(key => ["Name", "Hint"].map(kind => `Settings.${key.capitalize()}.${kind}`))
+  ].filter(key => getProperty(lang, `CROWLEYS_QOL.${key}`) === undefined);
+  check("every 1.3.0 text exists", !missing.length, missing.join());
+
+  class D20Die extends Term {
+    toJSON() { return { faces: this.faces, total: this.total, results: this.results.map(r => ({ ...r })), modifiers: this.modifiers ?? [] }; }
+    static fromData(data) { return new D20Die({ ...data }); }
+  }
+  const d20 = (total, options = {}) => {
+    const roll = new D20Roll("1d20", {}, options);
+    roll.terms[0] = new D20Die({ faces: 20, total, results: [{ result: total, active: true }], modifiers: [] });
+    roll._total = total;
+    return roll;
+  };
+  const scn = { grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [] };
+  scn.tokens = Object.assign([], { get: id => scn.tokens.find(t => t.id === id) });
+  const place = (id, actor, x, disposition = 1) => {
+    const t = flagged({ uuid: `Scene.b13.Token.${id}`, id, documentName: "Token", name: actor.name, actor, parent: scn, x, y: 0, width: 1, height: 1, disposition, hidden: false, flags: {} });
+    t._source = { x, y: 0, width: 1, height: 1 };
+    scn.tokens.push(t);
+    docs.set(t.uuid, t);
+    return t;
+  };
+  const realScenes = game.scenes.get;
+  game.scenes.get = id => (id === "b13" ? scn : realScenes(id));
+  const ask = (action, data, user = player) => CONFIG.queries[`${MODULE_ID}.${action}`](data, { user });
+  const send = (reaction, message, actor, source, data = {}, user = player) => ask("reaction", {
+    id: reaction.id, messageId: message.id, rollIndex: 0, actorUuid: actor.uuid, sourceUuid: source.uuid, data
+  }, user);
+  const offers = (reaction, message, user = player) => reaction.findSources({ message, roll: message.rolls[0], rollIndex: 0, rollType: "d20", user, used: [] });
+  const feature = (actor, identifier, extra = {}) => {
+    const item = makeItem(actor, identifier, extra);
+    Object.assign(item, { documentName: "Item", type: "feat", isOwner: true });
+    item.update = async data => {
+      if ("system.uses.spent" in data) { item.system.uses.spent = data["system.uses.spent"]; item.system.uses.value = item.system.uses.max - item.system.uses.spent; }
+    };
+    docs.set(item.uuid, item);
+    return item;
+  };
+  const effectOn = (actor, id, data = {}) => {
+    const effect = flagged({ id, uuid: `${actor.uuid}.ActiveEffect.${id}`, parent: actor, disabled: false, flags: {}, system: { changes: [] }, _stats: {}, ...data });
+    effect.update = async changes => { for (const [k, v] of Object.entries(changes)) setProperty(effect, k, v); };
+    actor.effects.push(effect);
+    docs.set(effect.uuid, effect);
+    return effect;
+  };
+  const melee = { getActionType: () => "mwak" };
+  const attack = (attacker, token, total, targets, { activity = melee, critical = false } = {}) => {
+    const roll = d20(total, { target: targets[0]?.ac });
+    roll.isCritical = critical;
+    const m = makeMessage({ id: `b13m${++itemCount}`, type: "attack", rolls: [roll], speaker: { actor: attacker.id, scene: "b13", token: token.id }, system: { targets } });
+    m.getAssociatedActivity = () => activity;
+    return m;
+  };
+  const used = message => getProperty(message, `flags.${MODULE_ID}.used`) ?? [];
+  const orc = makeActor("b13-orc", "Orc");
+  const orcToken = place("orc", orc, 0, -1);
+
+  /* Lucky */
+  const lucky = makeActor("b13-lucky", "Lucky");
+  const luck = feature(lucky, "lucky", { uses: { value: 2, max: 2, spent: 0 } });
+  const luckyToken = place("lucky", lucky, 100);
+  const tag = luckyReasons(lucky)[0];
+  check("Lucky draws an off Advantage tag in the holder's own dialog", tag?.who === "lucky" && tag.mode === 1 && tag.off === true && tag.item === luck.uuid);
+  const halfling = makeActor("b13-half", "Halfling");
+  feature(halfling, "lucky");
+  check("a Lucky with no Luck Points (a Halfling's or a monster's) draws no tag", luckyReasons(halfling).length === 0);
+  const offer = luckyOffers(orc, luckyToken)[0];
+  check("the GM's attack dialog gets a grey Disadvantage offer for a Lucky target", offer?.who === "offer" && offer.key === "lucky" && offer.mode === -1 && offer.off === true);
+  check("no offer when the holder attacks", luckyOffers(lucky, luckyToken).length === 0);
+  Hooks.callAll("dnd5e.postD20TestRollConfiguration", [{ options: { [MODULE_ID]: { reasons: [{ ...tag }] } } }]);
+  await tick(10);
+  check("an off Lucky tag spends nothing", luck.system.uses.value === 2);
+  Hooks.callAll("dnd5e.postD20TestRollConfiguration", [{ options: { [MODULE_ID]: { reasons: [{ ...tag, off: false }] } } }]);
+  await tick(10);
+  check("rolling with the Lucky tag on spends a Luck Point", luck.system.uses.value === 1);
+  await spendOffers([{ ...offer, off: false }]);
+  check("the GM's offer turned on spends the holder's point", luck.system.uses.value === 0);
+  luck.system.uses = { value: 2, max: 2, spent: 0 };
+
+  check("the late Lucky buttons wait for Allow Advantage and Disadvantage After the Roll", !luckyLate.enabled() && !luckyAgainst.enabled());
+  await game.settings.set(MODULE_ID, "lateAdvantage", true);
+  const save = makeMessage({ id: "b13-save", type: "save", rolls: [d20(6, { target: 14 })], speaker: { actor: lucky.id }, system: { type: "ability" } });
+  check("Lucky shows under the holder's own failed save", !!luckyLate.findSource(lucky, { message: save, roll: save.rolls[0] }));
+  const onRoll = d20(6, { target: 14, [MODULE_ID]: { reasons: [{ ...tag, off: false }] } });
+  check("no late Lucky when the tag was already on", luckyLate.findSource(lucky, { message: save, roll: onRoll }) === null);
+  const death = makeMessage({ id: "b13-death", type: "save", rolls: [d20(6)], speaker: { actor: lucky.id }, system: { type: "death" } });
+  check("no late Lucky under a death save", luckyLate.findSource(lucky, { message: death, roll: death.rolls[0] }) === null);
+  await luckyLate.use({ message: save, rollIndex: 0, actor: lucky });
+  check("the late button adds Advantage and spends a point", save.updates[0]?.rolls?.[0]?.options?.advantageMode === 1 && luck.system.uses.value === 1,
+    JSON.stringify(save.updates[0]?.rolls?.[0]?.options));
+
+  const atLucky = (total = 15) => attack(orc, orcToken, total, [{ token: luckyToken.uuid, actor: lucky.uuid, name: "Lucky", ac: 14 }]);
+  check("Lucky is offered under an attack that hits the holder", offers(luckyAgainst, atLucky()).some(s => s.actor === lucky));
+  check("no Lucky under a visible miss", offers(luckyAgainst, atLucky(10)).length === 0);
+  const unlucky = atLucky();
+  const other = feature(orc, "lucky", { uses: { value: 1, max: 1, spent: 0 } });
+  check("luckyAgainst refuses another creature's feat", (await send(luckyAgainst, unlucky, lucky, other)) === false);
+  const bystander = makeActor("b13-by", "Bystander");
+  const byLuck = feature(bystander, "lucky", { uses: { value: 1, max: 1, spent: 0 } });
+  check("luckyAgainst refuses a holder the attack doesn't target", (await send(luckyAgainst, unlucky, bystander, byLuck)) === false);
+  check("luckyAgainst gives the attack Disadvantage and spends a point", (await send(luckyAgainst, unlucky, lucky, luck)) === true
+    && unlucky.updates.at(-1)?.rolls?.[0]?.options?.advantageMode === -1 && luck.system.uses.value === 0);
+  check("one Lucky per attack", (await send(luckyAgainst, unlucky, lucky, luck)) === false);
+  await game.settings.set(MODULE_ID, "lateAdvantage", false);
+
+  /* Mirror Image */
+  const mage = makeActor("b13-mage", "Mage");
+  const mirror = feature(mage, "mirror-image");
+  mirror.type = "spell";
+  const mageToken = place("mage", mage, 100);
+  const dupe = id => effectOn(mage, id, { system: { changes: [{ key: "flags.dnd-players-handbook.mirrorImages", value: 1 }], origin: { item: mirror.uuid } } });
+  const dups = ["dA", "dB", "dC"].map(dupe);
+  const atMage = (total = 15, extra = {}) => attack(orc, orcToken, total, [{ token: mageToken.uuid, actor: mage.uuid, name: "Mage", ac: 13 }], extra);
+  check("Mirror Image counts the duplicates that are up", duplicates(mage).length === 3);
+  dups[0].duration = { expired: true };
+  check("a duplicate that ran out in combat doesn't count", duplicates(mage).length === 2);
+  dups[0].duration = {};
+  check("Mirror Image is offered under a hit on the caster", offers(mirrorImage, atMage()).some(s => s.actor === mage && s.source.uses === 3));
+  check("no Mirror Image under a visible miss", offers(mirrorImage, atMage(9)).length === 0);
+  orc.statuses.add("blinded");
+  check("no Mirror Image against a Blinded attacker", offers(mirrorImage, atMage()).length === 0);
+  orc.statuses.delete("blinded");
+  orc.system.attributes.senses = { ranges: { truesight: 60 } };
+  check("no Mirror Image against Truesight", offers(mirrorImage, atMage()).length === 0);
+  orc.system.attributes.senses = { blindsight: 10 };
+  check("the older senses shape counts too", offers(mirrorImage, atMage()).length === 0);
+  orc.system.attributes.senses = {};
+  const diverted = atMage(15);
+  check("a forged source is refused", (await send(mirrorImage, diverted, mage, luck)) === false);
+  check("the GM side sends the hit to a duplicate on a 3 or higher", (await send(mirrorImage, diverted, mage, mirror)) === true
+    && diverted.updates[0]?.["system.targets"]?.[0]?.ac === 16 && duplicates(mage).length === 2, JSON.stringify(diverted.updates[0]?.["system.targets"]));
+  const imageEntry = used(diverted)[0];
+  check("its entry records the dice and an undo", imageEntry?.diverted === true && imageEntry.refundable === true && imageEntry.results?.length >= 1, JSON.stringify(imageEntry));
+  check("one Mirror Image roll per attack", (await send(mirrorImage, diverted, mage, mirror)) === false);
+  check("the undo lands the hit again and brings the duplicate back", (await mirrorImage.undo({ message: diverted, entryIndex: 0, entry: imageEntry, actor: mage })) === true
+    && diverted.updates.at(-1)?.["system.targets"]?.[0]?.ac === 13 && duplicates(mage).length === 3);
+  const crit = atMage(21, { critical: true });
+  check("a Critical Hit sent to a duplicate blanks the AC so dnd5e shows a miss", (await send(mirrorImage, crit, mage, mirror)) === true
+    && crit.updates[0]?.["system.targets"]?.[0]?.ac === null);
+  dups.forEach(effect => { effect.disabled = false; });
+  const realRoll = globalThis.Roll;
+  globalThis.Roll = class extends realRoll { constructor(...args) { super(...args); this.terms[0].results = [{ result: 2, active: true }, { result: 1, active: true }, { result: 2, active: true }]; } };
+  const held = atMage(15);
+  const heldDone = await send(mirrorImage, held, mage, mirror);
+  globalThis.Roll = realRoll;
+  check("all d6s under 3: the hit stands, the roll is recorded and nothing is undone", heldDone === true && used(held)[0]?.diverted === false
+    && !("system.targets" in (held.updates[0] ?? {})) && duplicates(mage).length === 3 && !used(held)[0]?.refundable, JSON.stringify(used(held)));
+  await game.settings.set("dnd5e", "attackRollVisibility", "none");
+  check("with hit or miss hidden the button shows on a miss", offers(mirrorImage, atMage(9)).length === 1);
+  check("but the GM side refuses a miss", (await send(mirrorImage, atMage(9), mage, mirror)) === false);
+  await game.settings.set("dnd5e", "attackRollVisibility", "all");
+
+  /* Armor of Agathys */
+  const warlock = makeActor("b13-wl", "Warlock");
+  const frostRolls = [];
+  const frost = { id: "dnd5eactivity200", type: "damage", rollDamage: async (...args) => { frostRolls.push({ scaling: 0, args }); } };
+  const cast = { id: "dnd5eactivity000", type: "heal", uuid: "cast" };
+  const agathys = feature(warlock, "armor-of-agathys", { activities: [cast, frost] });
+  agathys.type = "spell";
+  agathys.system.level = 1;
+  agathys.system.activities = Object.assign([cast, frost], { get: id => [cast, frost].find(a => a.id === id) });
+  agathys.scaledClone = scaling => ({ system: { activities: { get: () => ({ ...frost, rollDamage: async (...args) => { frostRolls.push({ scaling, args }); } }) } } });
+  const warlockToken = place("wl", warlock, 100);
+  const before = created.length;
+  Hooks.callAll("dnd5e.postUseActivity", cast, {}, { message: { uuid: "card", system: { scaling: 2 } } });
+  await tick(10);
+  const markerData = created.slice(before).find(entry => entry.effect?.flags?.[MODULE_ID]?.agathys)?.effect;
+  check("casting Armor of Agathys places the marker with its scaling", markerData?.flags?.dnd5e?.scaling === 2 && markerData.system.origin.item === agathys.uuid, JSON.stringify(markerData));
+  const marker = effectOn(warlock, "agathys", { ...markerData, flags: markerData?.flags ?? {} });
+  const atWarlock = (total = 15, extra = {}) => attack(orc, orcToken, total, [{ token: warlockToken.uuid, actor: warlock.uuid, name: "Warlock", ac: 13 }], extra);
+  check("the Cold damage button shows under a melee hit", offers(armorOfAgathys, atWarlock()).some(s => s.actor === warlock));
+  check("not under a ranged attack", !armorOfAgathys.appliesTo(atWarlock(15, { activity: { getActionType: () => "rwak" } })));
+  check("not under a visible miss", offers(armorOfAgathys, atWarlock(9)).length === 0);
+  const frosted = atWarlock();
+  check("the GM side refuses a source that isn't the marker", (await send(armorOfAgathys, frosted, warlock, agathys)) === false);
+  check("the GM side rolls the spell's damage at the attacker, at the cast level", (await send(armorOfAgathys, frosted, warlock, marker)) === true
+    && frostRolls.length === 1 && frostRolls[0].scaling === 2 && frostRolls[0].args[2]?.data?.system?.targets?.[0]?.token === orcToken.uuid, JSON.stringify(frostRolls[0]?.args?.[2]));
+  check("one Armor of Agathys per attack", (await send(armorOfAgathys, frosted, warlock, marker)) === false && frostRolls.length === 1);
+  const lastHit = atWarlock();
+  lastHit.timestamp = Date.now() - 1000;
+  Hooks.callAll("updateActor", warlock, { system: { attributes: { hp: { temp: 0 } } } }, { dnd5e: { hp: { temp: 3 } } });
+  await tick(10);
+  check("running out of Temporary Hit Points ends the marker", marker.disabled === true && Number.isFinite(marker.flags[MODULE_ID].agathysEnded));
+  check("the hit that took the last ones still retaliates", offers(armorOfAgathys, lastHit).length === 1);
+  const after = atWarlock();
+  after.timestamp = Date.now() + 1000;
+  check("a later hit doesn't", offers(armorOfAgathys, after).length === 0);
+  marker.disabled = false;
+  delete marker.flags[MODULE_ID].agathysEnded;
+  Hooks.callAll("updateActor", warlock, { system: { attributes: { hp: { temp: 0 } } } }, { dnd5e: { hp: { temp: 0 } } });
+  await tick(10);
+  check("temp hit points still at 0 from before the heal is applied leave it up", marker.disabled === false);
+
+  /* Fire Shield */
+  const pyro = makeActor("b13-pyro", "Pyromancer");
+  const eruptions = [];
+  const eruption = { id: "ZNDW6cWg63TV9nKO", type: "damage", rollDamage: async (...args) => { eruptions.push(args); } };
+  const shieldSpell = feature(pyro, "fire-shield", { activities: [eruption] });
+  shieldSpell.system.activities = Object.assign([eruption], { get: id => (id === eruption.id ? eruption : null) });
+  const warm = effectOn(pyro, "warm", { name: "Warm Shield", system: { changes: [{ key: "system.traits.dr.value", value: "cold" }], origin: { item: shieldSpell.uuid } } });
+  check("Warm Shield burns with Fire and Chill Shield with Cold", wardType(warm) === "fire" && wardType({ system: { changes: [{ key: "system.traits.dr.value", value: "fire" }] } }) === "cold");
+  const pyroToken = place("pyro", pyro, 300);
+  const atPyro = () => attack(orc, orcToken, 15, [{ token: pyroToken.uuid, actor: pyro.uuid, name: "Pyro", ac: 12 }]);
+  check("no Flame Eruption when the attacker is more than 5 feet away", offers(fireShield, atPyro()).length === 0);
+  pyroToken.x = 100; pyroToken._source.x = 100;
+  check("Flame Eruption shows for a melee hit from within 5 feet", offers(fireShield, atPyro()).some(s => s.actor === pyro));
+  warm.duration = { expired: true };
+  check("no Flame Eruption once the shield ran out", offers(fireShield, atPyro()).length === 0);
+  warm.duration = {};
+  const burned = atPyro();
+  check("the GM side rolls it with the shield's damage type", (await send(fireShield, burned, pyro, warm)) === true && eruptions[0]?.[0]?.[MODULE_ID]?.damageType === "fire");
+  const typed = { [MODULE_ID]: { damageType: "fire" }, rolls: [{ options: { types: ["cold", "fire"], type: "cold" } }] };
+  Hooks.callAll("dnd5e.preRollDamageV2", typed, {}, {});
+  check("the roll takes that type over dnd5e's first one", typed.rolls[0].options.type === "fire");
+
+  /* Death Armor and the automatic setting */
+  const priest = makeActor("b13-priest", "Priest");
+  const necro = [];
+  const retaliate = { id: "XLHZl29jf5VvPgsb", type: "damage", rollDamage: async (...args) => { necro.push(args); } };
+  const armorSpell = feature(priest, "death-armor", { activities: [retaliate] });
+  armorSpell.system.activities = Object.assign([retaliate], { get: id => (id === retaliate.id ? retaliate : null) });
+  const ward = makeActor("b13-ward", "Ward");
+  const wardToken = place("ward", ward, 100);
+  effectOn(ward, "death", { system: { changes: [], origin: { item: armorSpell.uuid } } });
+  const atWard = () => attack(orc, orcToken, 15, [{ token: wardToken.uuid, actor: ward.uuid, name: "Ward", ac: 12 }]);
+  check("Death Armor shows on the creature it was cast on", offers(deathArmor, atWard()).some(s => s.actor === ward));
+  await game.settings.set(MODULE_ID, "deathArmorAutomatic", true);
+  const autoHit = atWard();
+  Hooks.callAll("createChatMessage", autoHit, {}, "gm");
+  await tick(20);
+  Hooks.callAll("updateChatMessage", autoHit, { rolls: [] }, {}, "gm");
+  await tick(20);
+  check("the automatic setting rolls the caster's damage once on the GM's browser", necro.length === 1 && used(autoHit).filter(e => e.id === "deathArmor").length === 1, String(necro.length));
+  await game.settings.set(MODULE_ID, "deathArmorAutomatic", false);
+  Hooks.callAll("createChatMessage", atWard(), {}, "gm");
+  await tick(20);
+  check("with the setting off a new hit waits for the click", necro.length === 1);
+  check("deathArmor refuses another creature's effect as its source", (await send(deathArmor, atWard(), ward, warm)) === false);
+
+  game.scenes.get = realScenes;
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

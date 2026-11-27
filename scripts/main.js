@@ -81,12 +81,15 @@ import { instantArea, initInstantAreas } from "./roll-mods/instant-areas.js";
 import { initLayOnHands } from "./roll-mods/modifiers/lay-on-hands.js";
 import { initRageUpkeep } from "./roll-mods/modifiers/rage-upkeep.js";
 import { initSlotRecovery } from "./roll-mods/modifiers/slot-recovery.js";
+import { luckyLate, luckyAgainst, initLucky } from "./roll-mods/modifiers/lucky.js";
+import { mirrorImage } from "./roll-mods/modifiers/mirror-image.js";
+import { armorOfAgathys, fireShield, deathArmor, initRetaliation } from "./roll-mods/modifiers/retaliation.js";
 
 /** Roll modifiers. Buttons appear in this order. */
 const MODIFIERS = [
   bardicInspiration, tacticalMind, ambush, tacticalAssessment, commandingPresence,
   // Rerolls come after the d20 bonuses, so the bonuses can be added first
-  peerlessSkill, precisionAttack, indomitable, strokeOfLuck, guardedMind, metamagicAttack, heroicInspiration, recklessLate, studiedAttacks, eldritchStrike, curvingShot,
+  peerlessSkill, precisionAttack, indomitable, strokeOfLuck, guardedMind, metamagicAttack, heroicInspiration, recklessLate, luckyLate, studiedAttacks, eldritchStrike, curvingShot,
   // Masteries come after the bonuses, so a Graze waits until the attack has had its chance to hit
   nick, graze, topple, cleave, slow, push, sap, vex, repellingBlast, thornWhip,
   // Savage Attacker and Piercer reroll the weapon's own dice, so they come before the add-ons
@@ -100,7 +103,8 @@ const MODIFIERS = [
 /** Reactions on someone else's roll, drawn after the roller's own buttons. */
 const REACTIONS = [
   cuttingWords, countercharm, flashOfGenius, arcaneOmens, spellResistant, steelYourself, sustainedSymbiosis,
-  shield, parry, defensiveDuelist, unearthlyScream, runicShield, combatDefense, sentinelAtDeathsDoor, lateDeclared, prescientIntervention
+  shield, mirrorImage, parry, defensiveDuelist, unearthlyScream, runicShield, combatDefense, sentinelAtDeathsDoor, lateDeclared, luckyAgainst, prescientIntervention,
+  armorOfAgathys, fireShield, deathArmor
 ];
 
 Hooks.once("init", () => {
@@ -153,6 +157,8 @@ Hooks.once("init", () => {
   initLayOnHands();
   initRageUpkeep();
   initSlotRecovery();
+  initLucky();
+  initRetaliation();
   // Last, since initAdvantage registers the final GM handler
   initSocket();
 

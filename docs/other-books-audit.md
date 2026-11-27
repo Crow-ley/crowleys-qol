@@ -255,6 +255,12 @@ What is left has no 2024 version in any installed book: sixteen subclasses (Astr
 | Unstable Backlash (Wild Magic 10), Wild Surge (Wild Magic 3) | A random table roll, nothing to compute |
 | Fungal Infestation, Spreading Spores (Spores 6, 10), Cauterizing Flames (Wildfire 10), Guardian Coil (Fathomless 6) | Summons, a cube area on a bonus action, or damage reduction after the fact. No pattern fits |
 
+## Found in the 1.3.0 chat
+
+- Death Armor (Heroes of Faerûn spell 2, `death-armor`): built in 1.3.0 as a third retaliation row next to Fire Shield.
+- Repulsion Shield (Forge of the Artificer, `repulsion-shield`): a reaction and a charge to push a Large or smaller attacker 15 ft after a melee hit from within 5 ft. Fits `retaliation.js` with `pushToken()`. Not built yet.
+- Lucky Foot (Arcana Unleashed, `lucky-foot`): reroll a 1 on a save or check, then the foot is gone. A Heroic Inspiration style reroll button. Not built yet.
+
 ## Looked at and left out
 
 - Items that already do the work: Bladesong, Spellfire Burst, Group Recovery, Team Tactics, Hunter's Rime, Fortifying Soul, Battle Ready, Eldritch Cannon, Steel Defender and every Greater Mark and Dragonmark that casts a spell without a slot.

@@ -141,8 +141,8 @@ export function targetIndexesOf(message, actor) {
   return indexes;
 }
 
-/** This user's creatures among an attack's targets. `allForGM` offers the GM all of them (Shield). */
-export function reactorsAmongTargets(message, user, has = () => true, { allForGM = false } = {}) {
+/** This user's creatures among an attack's targets. `allForGM` offers the GM all of them (Shield). `anyState` keeps Incapacitated ones (not a reaction). */
+export function reactorsAmongTargets(message, user, has = () => true, { allForGM = false, anyState = false } = {}) {
   const offered = actor => (allForGM && user.isGM) || offeredTo(actor, user);
   const found = new Map();
   const skipped = new Set();
@@ -153,7 +153,7 @@ export function reactorsAmongTargets(message, user, has = () => true, { allForGM
       found.get(actor).indexes.push(index);
       return;
     }
-    if (!has(actor) || !offered(actor) || cannotReact(actor)) {
+    if (!has(actor) || !offered(actor) || (!anyState && cannotReact(actor))) {
       skipped.add(actor);
       return;
     }
@@ -178,20 +178,21 @@ function rollTargetUpdate(message, from, to) {
   return rollsUpdate(message, rolls);
 }
 
-/** GM side: raise the saved AC of some targets and add the used entry in one update (How and Why 7q). */
-export async function changeTargetAC(message, indexes, delta, usedEntry) {
+/** GM side: raise the saved AC of some targets and add the used entry in one update (How and Why 7q). `miss` blanks the AC instead, which dnd5e shows as a miss even on a Critical Hit. */
+export async function changeTargetAC(message, indexes, delta, usedEntry, { miss = false } = {}) {
   const targets = savedTargets(message);
   const acChanges = [];
   for (const index of new Set(indexes)) {
     const target = targets[index];
     if (!target || !Number.isFinite(target.ac)) continue;
-    acChanges.push({ index, token: target.token ?? null, before: target.ac, after: target.ac + delta });
-    target.ac += delta;
+    const after = miss ? null : target.ac + delta;
+    acChanges.push({ index, token: target.token ?? null, before: target.ac, after });
+    target.ac = after;
   }
   if (!acChanges.length) return null;
 
   const { before, after } = acChanges[0];
-  const rollUpdate = targets.length === 1 ? rollTargetUpdate(message, before, after) : {};
+  const rollUpdate = targets.length === 1 && !miss ? rollTargetUpdate(message, before, after) : {};
   const rollTargetBefore = Object.keys(rollUpdate).length ? before : null;
   const entry = { ...usedEntry, acChanges, rollTargetBefore };
   await updateRollMessage(message, { "system.targets": targets, ...rollUpdate, [USED]: [...getUsedEntries(message), entry] });

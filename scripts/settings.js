@@ -29,7 +29,8 @@ export const GROUPS = [
   { id: "sorcerer", keys: ["metamagic"] },
   { id: "wizard", keys: ["arcaneRecoveryEnabled", "sculptSpellsEnabled", "empoweredEvocationEnabled", "overwhelmingNecrosisEnabled"] },
   { id: "warlock", keys: ["hexEnabled", "eldritchSmiteEnabled", "repellingBlastEnabled", "geniesWrathEnabled", "arcaneNecrosisEnabled"] },
-  { id: "spells", keys: ["multiRayEnabled", "chromaticOrbEnabled", "shieldEnabled", "heatMetalAutoSaves", "heatMetalOnDamage", "spiritShroudEnabled", "thunderwaveEnabled", "gustOfWindEnabled", "lightningLureEnabled", "thornWhipEnabled"] },
+  { id: "spells", keys: ["multiRayEnabled", "chromaticOrbEnabled", "shieldEnabled", "heatMetalAutoSaves", "heatMetalOnDamage", "spiritShroudEnabled", "thunderwaveEnabled", "gustOfWindEnabled", "lightningLureEnabled", "thornWhipEnabled",
+    "mirrorImageEnabled", "armorOfAgathysEnabled", "armorOfAgathysAutomatic", "fireShieldEnabled", "fireShieldAutomatic", "deathArmorEnabled", "deathArmorAutomatic"] },
   {
     id: "feats",
     keys: [
@@ -38,7 +39,7 @@ export const GROUPS = [
       "damageFeatsAutoCritical", "slasherAllSpeeds", "greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled",
       "twoWeaponFightingEnabled", "crossbowExpertEnabled", "arcaneOverloadEnabled", "searingSpellfireEnabled", "deathTouchEnabled", "flusteringStrikeEnabled",
       "arcaneOmensEnabled", "spellResistantEnabled", "sustainedSymbiosisEnabled", "fueledSpellfireEnabled", "gatheredWhispersEnabled",
-      "divinationAdeptEnabled", "steelYourselfEnabled", "shieldBashEnabled", "telekineticShoveEnabled", "coldCasterEnabled", "coldCasterAutomatic"
+      "divinationAdeptEnabled", "steelYourselfEnabled", "shieldBashEnabled", "telekineticShoveEnabled", "coldCasterEnabled", "coldCasterAutomatic", "luckyEnabled"
     ]
   },
   { id: "weapons", keys: ["masteries", "masteryAutoSaves", "npcMasteries", "firearmReloadEnabled", "reloadWithoutAmmo"] },
@@ -115,6 +116,8 @@ export function registerSettings() {
     "thornWhipEnabled", "telekineticShoveEnabled", "shieldBashEnabled", "coldCasterEnabled", "thunderPulseEnabled"
   ]);
   toggles(["arcaneShotAutoSaves", "coldCasterAutomatic", "thunderPulseAutomatic"], false);
+  toggles(["luckyEnabled", "mirrorImageEnabled", "armorOfAgathysEnabled", "fireShieldEnabled", "deathArmorEnabled"]);
+  toggles(["armorOfAgathysAutomatic", "fireShieldAutomatic", "deathArmorAutomatic"], false);
 
   // Hidden: has migrateSettings() added each batch of new choices in this world?
   for (const { flag } of ADDED_CHOICES) {

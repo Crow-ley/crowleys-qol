@@ -534,7 +534,7 @@
       },
       "LateAdvantage": {
         "Name": "Allow Advantage and Disadvantage After the Roll",
-        "Hint": "For tables that allow late reactions. Adds after-the-roll buttons for Protection, Warding Flare, Shadowy Dodge and Reckless Attack."
+        "Hint": "For tables that allow late reactions. Adds after-the-roll buttons for Protection, Warding Flare, Shadowy Dodge, Reckless Attack and Lucky."
       },
       "RecklessAsk": {
         "Name": "Ask About Reckless Attack",
@@ -678,6 +678,38 @@
       "ThunderPulseAutomatic": {
         "Name": "Thunder Pulse: Without a Click",
         "Hint": "The Thunder Pulse effect goes on the creature as soon as the hit's damage is rolled, on the roller's browser."
+      },
+      "LuckyEnabled": {
+        "Name": "Lucky",
+        "Hint": "A Lucky tag in the holder's own roll dialogs gives Advantage and spends a Luck Point. The GM's attack dialog gets a grey tag when the target could spend one to give the attack Disadvantage. With Allow Advantage and Disadvantage After the Roll on, buttons under rolled d20s do the same."
+      },
+      "MirrorImageEnabled": {
+        "Name": "Mirror Image",
+        "Hint": "A button under an attack that hits the caster rolls a d6 for each duplicate. On a 3 or higher the card shows a miss and one duplicate goes. No button for an attacker that is Blinded or has Blindsight or Truesight."
+      },
+      "ArmorOfAgathysEnabled": {
+        "Name": "Armor of Agathys",
+        "Hint": "Casting it puts a marker on the caster. While the marker is up, a button under a melee hit on the caster rolls the spell's Cold damage at the attacker. The marker ends when the caster's Temporary Hit Points run out."
+      },
+      "ArmorOfAgathysAutomatic": {
+        "Name": "Armor of Agathys: Without a Click",
+        "Hint": "The GM's browser rolls the Cold damage as soon as the melee hit is rolled. A Shield or Mirror Image used after that doesn't take the roll back."
+      },
+      "FireShieldEnabled": {
+        "Name": "Fire Shield",
+        "Hint": "While Warm Shield or Chill Shield is on the caster, a button under a melee hit from within 5 feet rolls the Flame Eruption at the attacker: Fire from a warm shield, Cold from a chill one."
+      },
+      "FireShieldAutomatic": {
+        "Name": "Fire Shield: Without a Click",
+        "Hint": "The GM's browser rolls the Flame Eruption as soon as the melee hit is rolled. A Shield or Mirror Image used after that doesn't take the roll back."
+      },
+      "DeathArmorEnabled": {
+        "Name": "Death Armor",
+        "Hint": "Heroes of Faerûn. While Death Armor is on a creature, a button under a melee hit on it from within 5 feet rolls the spell's Necrotic damage at the attacker, once per turn."
+      },
+      "DeathArmorAutomatic": {
+        "Name": "Death Armor: Without a Click",
+        "Hint": "The GM's browser rolls the Necrotic damage as soon as the melee hit is rolled. A Shield or Mirror Image used after that doesn't take the roll back."
       }
     },
     "SettingsMenu": {
@@ -1212,7 +1244,8 @@
       "OfferWhy": {
         "protection": "{by} could use {feature} to protect {target}. Click to turn it on: this attack gets Disadvantage, and in 2024 attacks against {target} keep it until {by}'s next turn.",
         "wardingFlare": "{by} could use {feature} on this attack. Click to turn it on: the attack gets Disadvantage and a use of {feature} is spent.",
-        "shadowyDodge": "{by} could use {feature} against this attack. Click to turn it on: the attack gets Disadvantage. The teleport is left to {by}'s player."
+        "shadowyDodge": "{by} could use {feature} against this attack. Click to turn it on: the attack gets Disadvantage. The teleport is left to {by}'s player.",
+        "lucky": "{by} could spend a Luck Point ({feature}) on this attack. Click to turn it on: the attack gets Disadvantage and the point is spent."
       },
       "OutOfRange": "Out of range",
       "OutOfRangeWhy": "{target} is {distance} away. The range is {limit}.",
@@ -1253,7 +1286,8 @@
       "SculptWhy": "{feature}: you were chosen to be spared from {spell}, so this save succeeds automatically, and damage you would take half of becomes none.",
       "MetamagicCarefulRolled": "The roll totalled {rolled} before that.",
       "MetamagicExtendedWhy": "Advantage: {feature} doubled the duration of {spell}, so saves to keep Concentration on it have Advantage.",
-      "MetamagicDistantWhy": "{feature}: {target} is {distance} away, past the range of {limit} but inside the doubled range."
+      "MetamagicDistantWhy": "{feature}: {target} is {distance} away, past the range of {limit} but inside the doubled range.",
+      "LuckyWhy": "Advantage: a Luck Point from {feature}, spent when you roll."
     },
     "AuraMarker": {
       "ProtectionName": "In {feature} ({paladin}) {bonus}",
@@ -1990,6 +2024,38 @@
       "NotApplied": "{name}: the effect couldn't be placed. A GM must be connected.",
       "Used": "{name}: {target} has Disadvantage on attacks against others.",
       "Effect": "Thunderous Disadvantage"
+    },
+    "Lucky": {
+      "Late": "{name}: spend a Luck Point for Advantage on this roll ({uses} left).",
+      "LateUsed": "{name} after the roll. The d20s were {previous} and {rolled}, so {kept} counts.",
+      "Against": "{name} ({actor}): spend a Luck Point to give this attack Disadvantage ({uses} left).",
+      "AgainstUsed": "{name} ({actor}): Disadvantage after the roll. The d20s were {previous} and {rolled}, so {kept} counts.",
+      "LateCancelled": "{name} cancelled the roll's other mode, so the first d20 rolled ({kept}) counts.",
+      "NoPoints": "{actor} has no Luck Points left.",
+      "Refused": "{name} couldn't be used on this attack."
+    },
+    "MirrorImage": {
+      "Use": "{name} ({actor}): roll a d6 for each of the {count} duplicates. On a 3 or higher a duplicate takes the hit.",
+      "Diverted": "{name} ({actor}) rolled {dice}. A duplicate took the hit and is gone.",
+      "Held": "{name} ({actor}) rolled {dice}. No duplicate took it, so the hit stands.",
+      "Undo": "Undo {name} ({actor}): the hit lands again and the duplicate comes back.",
+      "Refused": "{name} couldn't be used on this attack."
+    },
+    "Retaliation": {
+      "Agathys": {
+        "Use": "{name} ({actor}): roll the Cold damage at {attacker} for this melee hit.",
+        "Used": "{name} ({actor}): Cold damage rolled at {attacker}.",
+        "Effect": "<p>{name} is up. A creature that hits you with a melee attack takes {damage} Cold damage. Handy Haversack ends this when your Temporary Hit Points run out.</p>"
+      },
+      "FireShield": {
+        "Use": "{name} ({actor}): roll the Flame Eruption at {attacker}, who hit from within 5 feet.",
+        "Used": "{name} ({actor}): Flame Eruption rolled at {attacker}."
+      },
+      "DeathArmor": {
+        "Use": "{name} ({actor}): roll the Necrotic damage at {attacker}, who hit from within 5 feet. Once per turn.",
+        "Used": "{name} ({actor}): Necrotic damage rolled at {attacker}."
+      },
+      "Refused": "{name} couldn't be rolled for this attack."
     }
   }
 }

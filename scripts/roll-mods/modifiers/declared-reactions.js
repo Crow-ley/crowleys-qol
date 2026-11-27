@@ -202,6 +202,7 @@ export async function spendOffers(reasons) {
     const reactor = item?.actor;
     if (!reactor) continue;
     if (reason.key === "wardingFlare") await changeSpent(item, 1);
+    if (reason.key === "lucky" && (item.system.uses?.value ?? 0) > 0) await changeSpent(item, 1);
     // 2024 Protection keeps the disadvantage on the ally until the protector's next turn
     if (reason.key === "protection" && rulesVersion() === "modern") {
       const holder = tokenDocument(reason.offer.holder)?.actor;

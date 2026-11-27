@@ -16,6 +16,7 @@ import { eldritchStrikeReasons, onEldritchStrikeRoll } from "./modifiers/feature
 import { sharesTurn } from "./initiative-groups.js";
 import { declaredOffers, spendOffers } from "./modifiers/declared-reactions.js";
 import { recklessReasons, asksReckless, onRecklessRoll } from "./modifiers/reckless-attack.js";
+import { luckyReasons, luckyOffers } from "./modifiers/lucky.js";
 import { onStudiedRoll } from "./modifiers/aimed-attacks.js";
 import { brutalReasons, asksBrutal, linkBrutal } from "./modifiers/brutal-strike.js";
 
@@ -730,13 +731,13 @@ function onPreRoll(config, dialog, message) {
     const breaker = concentration ? breakerReasons(actor) : [];
     const own = [
       ...auraReasons(actor), ...courageImmuneReasons(actor, message), ...breaker, ...metamagicSaveReasons(actor, message, { concentration }), ...sculptSaveReasons(actor, message),
-      ...conditionSaveReasons(actor, message), ...eldritchStrikeReasons(actor, message), ...strikeSaveReasons(actor, message), ...ac5eReasons("save", actor)
+      ...conditionSaveReasons(actor, message), ...eldritchStrikeReasons(actor, message), ...strikeSaveReasons(actor, message), ...ac5eReasons("save", actor), ...luckyReasons(actor)
     ];
     reasons = addMarkReasons(own, actor, null, "save");
   } else if (names.has("abilitycheck")) {
     actor = config.subject;
     if (actor?.documentName !== "Actor") return;
-    reasons = [...checkReasons(actor), ...ac5eReasons("check", actor)];
+    reasons = [...checkReasons(actor), ...ac5eReasons("check", actor), ...luckyReasons(actor)];
   } else return;
 
   // Attacks always keep the mode the reasons were worked out for (see onPostBuildAttack)
@@ -804,8 +805,9 @@ function reasonsForAttack(activity, ability, mode) {
   const reasons = attackReasons(activity.actor, target, ability, { activity, mode });
   reasons.push(...recklessReasons(activity.actor, activity, ability, mode));
   reasons.push(...brutalReasons(activity.actor, activity, ability, mode, reasons));
+  reasons.push(...luckyReasons(activity.actor));
   // Grey tags for the GM when a creature could react
-  return [...reasons, ...declaredOffers(activity.actor, target, attackerToken(activity.actor))];
+  return [...reasons, ...declaredOffers(activity.actor, target, attackerToken(activity.actor)), ...luckyOffers(activity.actor, target)];
 }
 
 /** Tell the player the target is out of range. The roll still goes ahead (the owner's choice). */
@@ -1064,6 +1066,7 @@ function chipText(reason, { card = false } = {}) {
     case "mark": return reason.target ? text("Target", { target: reason.target, condition: reason.spell ?? "" }) : reason.spell ?? "";
     case "offer": return text(card ? "OfferUsed" : "Offer", { feature, by: reason.by ?? "" });
     case "reckless": return feature;
+    case "lucky": return feature;
     case "brutal": return text(card ? "BrutalUsed" : "Brutal", { feature });
     case "breaker": return text("Breaker", { feature, by: reason.by ?? "" });
     case "metamagic": return feature;
@@ -1093,6 +1096,7 @@ function chipTooltip(reason) {
     case "mark": return markTooltip(reason);
     case "offer": return text(`OfferWhy.${reason.key}`, { feature, by: reason.by ?? "", target: reason.offer?.target ?? "" });
     case "reckless": return text(reason.ask ? "RecklessAsk" : "RecklessWhy", { feature });
+    case "lucky": return text("LuckyWhy", { feature });
     case "brutal": return text("BrutalWhy", { feature });
     case "breaker": return text("BreakerWhy", { feature, by: reason.by ?? "" });
     case "metamagic": return metamagicTooltip(reason);

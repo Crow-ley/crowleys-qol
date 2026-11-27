@@ -34,6 +34,12 @@ New features:
 - Cold Caster's Frostbite: an icon under a Cold damage hit gives the target -1d4 on its next save.
 - Thunder Pulse (Armorer): an icon under the pulse's hit gives the creature Disadvantage on attacks against anyone but you until your next turn. Cold Caster and Thunder Pulse each have a setting to apply without the click.
 - Each one has its own setting. Moves need a GM viewing the scene.
+- Lucky: a Lucky tag in your own roll dialogs gives Advantage and spends a Luck Point. The GM's attack dialog shows a grey tag when the target could spend one for Disadvantage. With *Allow advantage and disadvantage after the roll* on, buttons under rolled d20s do both.
+- Mirror Image: a button under a hit on the caster rolls a d6 for each duplicate. On a 3 or higher the card shows a miss and one duplicate goes, with an undo. No button for an attacker that is Blinded or has Blindsight or Truesight.
+- Armor of Agathys: casting it marks the caster until their Temporary Hit Points run out. A button under a melee hit on them rolls the Cold damage at the attacker, at the slot's level.
+- Fire Shield: a button under a melee hit from within 5 ft rolls the Flame Eruption at the attacker, Fire from a warm shield and Cold from a chill one.
+- Death Armor (Heroes of Faerûn): the same button on the creature it was cast on, once per turn.
+- Armor of Agathys, Fire Shield and Death Armor each have a setting to roll the damage without the click.
 
 ## 1.2.0 (2026-11-23)
 
