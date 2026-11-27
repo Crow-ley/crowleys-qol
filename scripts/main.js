@@ -38,6 +38,12 @@ import { eldritchStrike, initFeatureMarks } from "./roll-mods/modifiers/feature-
 import { brutalStrike } from "./roll-mods/modifiers/brutal-strike.js";
 import { stunningStrike, initStunningStrike } from "./roll-mods/modifiers/stunning-strike.js";
 import { wailsFromTheGrave } from "./roll-mods/modifiers/wails-from-the-grave.js";
+import { flashOfGenius, arcaneOmens, spellResistant, steelYourself, sustainedSymbiosis, initBonusReactions } from "./roll-mods/modifiers/bonus-reactions.js";
+import { unearthlyScream } from "./roll-mods/modifiers/gathered-whispers.js";
+import { runicShield } from "./roll-mods/modifiers/runic-shield.js";
+import { prescientIntervention } from "./roll-mods/modifiers/divination-adept.js";
+import { sentinelAtDeathsDoor } from "./roll-mods/modifiers/sentinel-at-deaths-door.js";
+import { fueledSpellfire } from "./roll-mods/modifiers/fueled-spellfire.js";
 import { flusteringStrike } from "./roll-mods/modifiers/flustering-strike.js";
 import { flurryStrike, initFlurryOfBlows } from "./roll-mods/modifiers/flurry-of-blows.js";
 import { openHand, initOpenHand } from "./roll-mods/modifiers/open-hand.js";
@@ -78,13 +84,16 @@ const MODIFIERS = [
   // Savage Attacker and Piercer reroll the weapon's own dice, so they come before the add-ons
   savageAttacker, metamagicDamage, piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical,
   sneakAttack, cunningStrike, wailsFromTheGrave, brutalStrike, stunningStrike, flusteringStrike, openHand, maneuver, divineSmite, strikeSpell, eldritchSmite, huntersMark, hex,
-  colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath, spiritShroud,
+  colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath, spiritShroud, fueledSpellfire,
   heavyWeaponMastery, hew, combatOffense,
   chromaticOrb, multiRay, flurryStrike, heatMetal, firearmReload, firearmReloadCard, metamagicCast, sculptSpells, instantArea
 ];
 
 /** Reactions on someone else's roll, drawn after the roller's own buttons. */
-const REACTIONS = [cuttingWords, countercharm, shield, parry, defensiveDuelist, combatDefense, lateDeclared];
+const REACTIONS = [
+  cuttingWords, countercharm, flashOfGenius, arcaneOmens, spellResistant, steelYourself, sustainedSymbiosis,
+  shield, parry, defensiveDuelist, unearthlyScream, runicShield, combatDefense, sentinelAtDeathsDoor, lateDeclared, prescientIntervention
+];
 
 Hooks.once("init", () => {
   // The version in the console (F12) confirms Foundry loaded the newest files
@@ -95,6 +104,7 @@ Hooks.once("init", () => {
   MODIFIERS.forEach(registerRollModifier);
   REACTIONS.forEach(registerReaction);
   initReactions();
+  initBonusReactions();
   // Advantage and disadvantage tags at the start of each roll row
   registerRowExtra(cardChips);
   initRollModifiers();

@@ -229,6 +229,45 @@ export const restoreRoll = locked(async (message, rollIndex, rollData, entryInde
   await updateRollMessage(message, { ...rollsUpdate(message, rolls), [USED]: used });
 });
 
+/** Halve a damage card, rounded down over the whole card, each damage roll giving up its share. Keeps the old rolls for an undo. */
+export const halveDamage = locked(async (message, makeEntry) => {
+  const rolls = getRolls(message);
+  const indexes = rolls.map((roll, index) => index).filter(index => isDamage(rolls[index]) && !isHealing(rolls[index]));
+  const total = indexes.reduce((sum, index) => sum + Math.max(0, rolls[index].total), 0);
+  const after = Math.floor(total / 2);
+  let left = total - after;
+  if (!left) return null;
+  const halved = [];
+  for (const index of indexes) {
+    const original = rolls[index];
+    const cut = Math.min(Math.ceil(Math.max(0, original.total) / 2), left);
+    if (!cut) continue;
+    left -= cut;
+    const amount = await new Roll(String(cut)).evaluate();
+    const combined = joinRoll(original, "-", amount, original.total - cut);
+    rolls[index] = combined;
+    halved.push({ index, before: original.toJSON(), after: combined.total, afterFormula: combined.formula });
+  }
+  const entry = { ...makeEntry({ before: total, after }), halved };
+  await saveRolls(message, rolls, entry);
+  return entry;
+});
+
+/** Put back the rolls halveDamage() changed, only while each is still as it left it. */
+export const restoreHalved = locked(async (message, entryIndex, entry) => {
+  const rolls = getRolls(message);
+  const halved = Array.isArray(entry?.halved) ? entry.halved : [];
+  if (!halved.length) return false;
+  for (const { index, after, afterFormula } of halved) {
+    if (!rolls[index] || rolls[index].total !== after || rolls[index].formula !== afterFormula) return false;
+  }
+  for (const { index, before } of halved) rolls[index] = Roll.fromData(before);
+  const used = getUsedEntries(message);
+  used[entryIndex] = { ...used[entryIndex], refunded: true };
+  await updateRollMessage(message, { ...rollsUpdate(message, rolls), [USED]: used });
+  return true;
+});
+
 /** Replace the d20 with a fresh roll, so dnd5e reapplies advantage, Lucky and Reliable Talent. */
 export const rerollD20 = locked(async (message, rollIndex, makeEntry, { bonus = null, advantage = false, keepHigher = false } = {}) => {
   const first = getRolls(message)[rollIndex];

@@ -30,6 +30,9 @@ export const FEATURE_RULES = ["grappler", "assassinate", "psychicDefenses"];
 /** Feature rules added in 1.2.4. */
 export const TAG_RULES = ["streetJustice", "lastStand", "strikeFear"];
 
+/** Save tags added in 1.2.5. */
+export const SAVE_TAG_RULES = ["brave", "feyAncestry", "dwarvenResilience", "magicResistance"];
+
 /** Every condition rule, in the order the setting lists them. */
 export const CONDITION_RULES = [
   "blinded", "frightened", "grappled", "invisible", "poisoned", "prone", "restrained",
@@ -37,7 +40,7 @@ export const CONDITION_RULES = [
   "dodging", "hiding", "proneDistance", "autoCrit", "longRange", "nearbyFoe",
   "sharpshooter", "packTactics",
   ...MARK_RULES, ...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES, ...CRITICAL_RULES, ...MANEUVER_RULES, ...MOCKERY_RULES,
-  ...CHIP_MARK_RULES, ...FEATURE_RULES, ...TAG_RULES
+  ...CHIP_MARK_RULES, ...FEATURE_RULES, ...TAG_RULES, ...SAVE_TAG_RULES
 ];
 
 // Rules added after 0.6.0. settings.js ticks each batch once in worlds with an older saved list.
@@ -193,7 +196,7 @@ function packAlly(token, target) {
 }
 
 /** Hit points at or below dnd5e's Bloodied threshold (half by default). */
-function isBloodied(actor) {
+export function isBloodied(actor) {
   const hp = actor.system?.attributes?.hp;
   if (!hp?.effectiveMax) return false;
   const pct = hp.pct ?? (hp.value / hp.effectiveMax) * 100;
@@ -399,17 +402,61 @@ function notYetActed(token) {
   return index > (combat.turn ?? 0);
 }
 
-/** Psychic Defenses: Advantage on a save against Charmed or Frightened, or to end one the save's source applied. */
-function psychicReasons(actor, message) {
-  const feature = ruleOn("psychicDefenses") ? featureItem(actor, "psychic-defenses") : null;
-  if (!feature) return [];
-  const statuses = ["charmed", "frightened"];
-  if (appliesStatus(message, statuses)) return [{ key: "psychicDefenses", mode: ADVANTAGE, who: "feature", feature: feature.name, why: "PsychicAvoid" }];
-  const originId = message?.data?.system?.origin;
-  const source = originId ? game.messages?.get(originId)?.getAssociatedItem?.() : null;
+/** Save tags for a condition: Advantage to avoid it, or to end one the save's source applied. Items count while worn (and attuned). */
+const CONDITION_SAVES = [
+  { key: "psychicDefenses", items: ["psychic-defenses"], statuses: ["charmed", "frightened"], why: "Psychic" },
+  { key: "brave", items: ["brave"], statuses: ["frightened"], why: "Brave" },
+  { key: "feyAncestry", items: ["fey-ancestry"], statuses: ["charmed"], why: "FeyAncestry" },
+  {
+    key: "dwarvenResilience", statuses: ["poisoned"], why: "Poison",
+    items: ["dwarven-resilience", "construct-resilience", "poison-tolerant", "belt-of-dwarvenkind", "periapt-of-health", "necklace-of-adaptation"]
+  }
+];
+
+/** Magic Resistance and the items that copy it. These four say "against spells" only. */
+const MAGIC_RESISTANCE = [
+  "magic-resistance", "blessing-of-magic-resistance", "robe-of-the-archmagi", "spellguard-shield", "ebonbane",
+  "mantle-of-spell-resistance", "scarab-of-protection", "ring-of-spell-turning", "staff-of-the-magi"
+];
+const SPELLS_ONLY = new Set(["mantle-of-spell-resistance", "scarab-of-protection", "ring-of-spell-turning", "staff-of-the-magi"]);
+
+/** A feature, or a worn item that is attuned when it needs to be. */
+function inUse(item) {
+  const system = item.system ?? {};
+  if (!("equipped" in system)) return true;
+  return !!system.equipped && (system.attunement !== "required" || !!system.attuned);
+}
+
+/** The first item of these identifiers the actor has in use. */
+function heldItem(actor, identifiers) {
+  for (const identifier of identifiers) {
+    const item = featureItem(actor, identifier);
+    if (item && inUse(item)) return item;
+  }
+  return null;
+}
+
+/** Is this save about these statuses? "avoid" when its card applies one, "end" when it can end one its source applied, else null. */
+export function aboutStatus(actor, message, statuses) {
+  if (appliesStatus(message, statuses)) return "avoid";
+  const source = saveSourceItem(message);
   const ends = !!source && (actor.appliedEffects ?? []).some(effect => !effect.disabled
     && statuses.some(status => effect.statuses?.has?.(status)) && sourceItem(effect)?.uuid === source.uuid);
-  return ends ? [{ key: "psychicDefenses", mode: ADVANTAGE, who: "feature", feature: feature.name, why: "PsychicEnd" }] : [];
+  return ends ? "end" : null;
+}
+
+/** Psychic Defenses, Brave, Fey Ancestry, Dwarven Resilience and Magic Resistance tags on a save. */
+function conditionSaveReasons(actor, message) {
+  const reasons = [];
+  for (const row of CONDITION_SAVES) {
+    const item = ruleOn(row.key) ? heldItem(actor, row.items) : null;
+    const about = item ? aboutStatus(actor, message, row.statuses) : null;
+    if (about) reasons.push({ key: row.key, mode: ADVANTAGE, who: "feature", feature: item.name, why: `${row.why}${about === "avoid" ? "Avoid" : "End"}` });
+  }
+  const magic = ruleOn("magicResistance") ? magicalSource(message) : null;
+  const resist = magic ? heldItem(actor, MAGIC_RESISTANCE.filter(id => magic === "spell" || !SPELLS_ONLY.has(id))) : null;
+  if (resist) reasons.push({ key: "magicResistance", mode: ADVANTAGE, who: "feature", feature: resist.name, why: "MagicResistance" });
+  return reasons;
 }
 
 /** The reasons for an ability check. dnd5e already handles Poisoned and Exhaustion. */
@@ -494,10 +541,32 @@ function frightenedReasons(actor) {
 }
 
 
+/** The card a save was rolled from: a roll config's origin id, or a posted save's originating message. */
+function saveOrigin(message) {
+  const originId = message?.data?.system?.origin;
+  return originId ? game.messages?.get(originId) : (message?.getOriginatingMessage?.() ?? null);
+}
+
+/** The item behind a save's card, or null. */
+export function saveSourceItem(message) {
+  try {
+    return saveOrigin(message)?.getAssociatedItem?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** "spell" for a save from a spell's card, "magic" for one from an item with the Magical property, else null. */
+export function magicalSource(message) {
+  const item = saveSourceItem(message);
+  if (!item) return null;
+  if (item.type === "spell") return "spell";
+  return item.system?.properties?.has?.("mgc") ? "magic" : null;
+}
+
 /** Does the activity behind this save (a roll config or a posted save) apply one of these statuses? Read synchronously. */
 export function appliesStatus(message, statuses) {
-  const originId = message?.data?.system?.origin;
-  const origin = originId ? game.messages?.get(originId) : (message?.getOriginatingMessage?.() ?? null);
+  const origin = saveOrigin(message);
   let activity = null;
   try {
     activity = origin?.getAssociatedActivity?.() ?? null;
@@ -661,7 +730,7 @@ function onPreRoll(config, dialog, message) {
     const breaker = concentration ? breakerReasons(actor) : [];
     const own = [
       ...auraReasons(actor), ...courageImmuneReasons(actor, message), ...breaker, ...metamagicSaveReasons(actor, message, { concentration }), ...sculptSaveReasons(actor, message),
-      ...psychicReasons(actor, message), ...eldritchStrikeReasons(actor, message), ...strikeSaveReasons(actor, message), ...ac5eReasons("save", actor)
+      ...conditionSaveReasons(actor, message), ...eldritchStrikeReasons(actor, message), ...strikeSaveReasons(actor, message), ...ac5eReasons("save", actor)
     ];
     reasons = addMarkReasons(own, actor, null, "save");
   } else if (names.has("abilitycheck")) {

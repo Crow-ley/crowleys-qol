@@ -18,6 +18,13 @@ New features:
 - Wails from the Grave (Phantom): a button under a Sneak Attack hit rolls half the Sneak Attack dice as Necrotic at a second creature within 30 ft.
 - Flustering Strike (Fairy Trickster): a button under a hit spends a use and posts the Wisdom save card.
 - Unfailing Inspiration (College of Eloquence): the Bardic Inspiration die stays when the roll still fails.
+- Bonus reactions under a failed roll: Flash of Genius (Artificer), Arcane Omens, Spell Resistant, Steel Yourself (Survivor) and Sustained Symbiosis (Symbiotic Being, spends a Hit Die). Each needs a GM connected.
+- Fueled Spellfire (Spellfire Adept): a button under a spell's Radiant damage spends up to two Hit Dice and adds them, once per turn.
+- Unearthly Scream (Gathered Whispers) adds your Proficiency Bonus to your AC against an attack, with an undo.
+- Runic Shield (Rune Knight): the attacker rerolls a hit on another creature within 60 ft.
+- Prescient Intervention (Divination Adept): Advantage or Disadvantage on a roll within 60 ft, after the roll. Only with *Allow advantage and disadvantage after the roll* on.
+- Sentinel at Death's Door (Grave cleric): halve the damage of a hit on the cleric or a Bloodied creature within 60 ft, with an undo.
+- Save tags: Brave, Fey Ancestry, Dwarven Resilience, Poison Tolerant and Construct Resilience against their conditions, and Magic Resistance on saves against spells and magic items. Magic items that grant the same Advantage count while worn and attuned.
 
 ## 1.2.0 (2026-11-23)
 

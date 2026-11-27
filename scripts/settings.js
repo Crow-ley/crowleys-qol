@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "./constants.js";
 import { forgetSettings } from "./util.js";
-import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES, FEATURE_RULES, TAG_RULES } from "./roll-mods/advantage.js";
+import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES, FEATURE_RULES, TAG_RULES, SAVE_TAG_RULES } from "./roll-mods/advantage.js";
 import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, CHIP_MARK_RULES } from "./roll-mods/marks.js";
 import { TURN_PROMPTS, ADDED_TURN_PROMPTS, SMITE_TURN_PROMPTS, MOVE_TURN_PROMPTS, BOOK_TURN_PROMPTS } from "./roll-mods/turn-prompts.js";
 import { DROP_PROMPTS, BOOK_DROP_PROMPTS } from "./roll-mods/damage-prompts.js";
@@ -11,11 +11,11 @@ const MASTERIES = ["graze", "topple", "cleave", "slow", "push", "sap", "vex", "n
 
 /** The settings menu's tabs, in order. Every world setting from register() sits in exactly one. */
 export const GROUPS = [
-  { id: "artificer", keys: ["arcaneJoltEnabled", "lightningLauncherEnabled", "alchemicalSavantEnabled", "guidedPrecisionEnabled", "arcaneFirearmEnabled"] },
+  { id: "artificer", keys: ["arcaneJoltEnabled", "lightningLauncherEnabled", "alchemicalSavantEnabled", "guidedPrecisionEnabled", "arcaneFirearmEnabled", "flashOfGeniusEnabled"] },
   { id: "barbarian", keys: ["brutalStrikeEnabled", "vitalityOfTheTreeEnabled", "mindlessRageEnabled"] },
   { id: "bard", keys: ["bardicEnabled", "bardicEffectNames", "peerlessSkillEnabled", "cuttingWordsEnabled", "countercharmEnabled", "combatInspirationEnabled", "unfailingInspirationEnabled"] },
-  { id: "clericDruid", keys: ["divineStrikeEnabled", "primalStrikeEnabled", "pullOfDeathEnabled", "potentSpellcastingEnabled", "naturalRecoveryEnabled"] },
-  { id: "fighter", keys: ["tacticalMindEnabled", "indomitableEnabled", "precisionAttackEnabled", "maneuversEnabled", "maneuverAutoSaves", "maneuverChecksEnabled", "giantsMightEnabled"] },
+  { id: "clericDruid", keys: ["divineStrikeEnabled", "primalStrikeEnabled", "pullOfDeathEnabled", "potentSpellcastingEnabled", "naturalRecoveryEnabled", "sentinelAtDeathsDoorEnabled"] },
+  { id: "fighter", keys: ["tacticalMindEnabled", "indomitableEnabled", "precisionAttackEnabled", "maneuversEnabled", "maneuverAutoSaves", "maneuverChecksEnabled", "giantsMightEnabled", "runicShieldEnabled"] },
   { id: "monk", keys: ["stunningStrikeEnabled", "stunningStrikeAutoSaves", "flurryOfBlowsEnabled", "openHandEnabled", "openHandAutoSaves"] },
   {
     id: "paladin",
@@ -36,7 +36,9 @@ export const GROUPS = [
       "savageAttackerEnabled", "heroicInspirationEnabled", "greatWeaponFightingEnabled", "thrownWeaponFightingEnabled",
       "elementalAdeptEnabled", "healerEnabled", "piercerEnabled", "crusherEnabled", "slasherEnabled",
       "damageFeatsAutoCritical", "slasherAllSpeeds", "greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled",
-      "twoWeaponFightingEnabled", "crossbowExpertEnabled", "arcaneOverloadEnabled", "searingSpellfireEnabled", "deathTouchEnabled", "flusteringStrikeEnabled"
+      "twoWeaponFightingEnabled", "crossbowExpertEnabled", "arcaneOverloadEnabled", "searingSpellfireEnabled", "deathTouchEnabled", "flusteringStrikeEnabled",
+      "arcaneOmensEnabled", "spellResistantEnabled", "sustainedSymbiosisEnabled", "fueledSpellfireEnabled", "gatheredWhispersEnabled",
+      "divinationAdeptEnabled", "steelYourselfEnabled"
     ]
   },
   { id: "weapons", keys: ["masteries", "masteryAutoSaves", "npcMasteries", "firearmReloadEnabled", "reloadWithoutAmmo"] },
@@ -104,6 +106,10 @@ export function registerSettings() {
   toggles(["smiteSpellsEnabled", "elementalSmiteEnabled", "strikeSpellsEnabled", "turnPromptsEndOnSave"]);
   toggles(["smiteAutoSaves", "strikeAutoSaves"], false);
   toggles(["turnPromptsOnEnter"]);
+  toggles([
+    "flashOfGeniusEnabled", "arcaneOmensEnabled", "spellResistantEnabled", "sustainedSymbiosisEnabled", "fueledSpellfireEnabled",
+    "gatheredWhispersEnabled", "runicShieldEnabled", "divinationAdeptEnabled", "sentinelAtDeathsDoorEnabled", "steelYourselfEnabled"
+  ]);
 
   // Hidden: has migrateSettings() added each batch of new choices in this world?
   for (const { flag } of ADDED_CHOICES) {
@@ -155,6 +161,7 @@ export const ADDED_CHOICES = [
   { flag: "mockeryRulesAdded", setting: "conditionRules", keys: MOCKERY_RULES },
   { flag: "chipRulesAdded", setting: "conditionRules", keys: [...CHIP_MARK_RULES, ...FEATURE_RULES] },
   { flag: "tagRulesAdded", setting: "conditionRules", keys: TAG_RULES },
+  { flag: "saveTagRulesAdded", setting: "conditionRules", keys: SAVE_TAG_RULES },
   { flag: "turnPromptsAdded", setting: "turnPrompts", keys: ADDED_TURN_PROMPTS },
   { flag: "smitePromptsAdded", setting: "turnPrompts", keys: SMITE_TURN_PROMPTS },
   { flag: "movePromptsAdded", setting: "turnPrompts", keys: MOVE_TURN_PROMPTS },

@@ -163,7 +163,11 @@
         "PsychicDefenses": "Psychic Defenses (2024)",
         "StreetJustice": "Street Justice (2024)",
         "LastStand": "Last Stand (2024)",
-        "StrikeFear": "Strike Fear (2024)"
+        "StrikeFear": "Strike Fear (2024)",
+        "Brave": "Brave",
+        "FeyAncestry": "Fey Ancestry",
+        "DwarvenResilience": "Dwarven Resilience and other Poisoned saves",
+        "MagicResistance": "Magic Resistance"
       },
       "AutoFailSaves": {
         "Name": "Automatic Strength and Dexterity Save Failures",
@@ -212,6 +216,46 @@
       "FlusteringStrikeEnabled": {
         "Name": "Flustering Strike Button",
         "Hint": "Heroes of Faerûn, Fairy Trickster feat. A hit gets a button that spends a use and posts the feat's Wisdom save card. A failed save puts Flustered (Disadvantage on saves) on the creature."
+      },
+      "FlashOfGeniusEnabled": {
+        "Name": "Flash of Genius Button",
+        "Hint": "Forge of the Artificer. An artificer gets a button under a failed check or save by themselves or a creature within 30 ft. It adds the Intelligence modifier (at least +1) and spends a use. Needs a GM connected."
+      },
+      "ArcaneOmensEnabled": {
+        "Name": "Arcane Omens Button",
+        "Hint": "Arcana Unleashed, origin feat. A button under a failed save by the feat's holder or a creature within 30 ft rolls 1d4, adds it and spends a use. Needs a GM connected."
+      },
+      "SpellResistantEnabled": {
+        "Name": "Spell Resistant Button",
+        "Hint": "Arcana Unleashed feat. A button under your own failed save against a spell, or an item with the Magical property, rolls 1d6, adds it and spends a use. Needs a GM connected."
+      },
+      "SustainedSymbiosisEnabled": {
+        "Name": "Sustained Symbiosis Button",
+        "Hint": "Horrors Within, Symbiotic Being dark gift. A button under your own failed save spends one of your Hit Dice, rolls it, adds it and spends a use. Needs a GM connected."
+      },
+      "SteelYourselfEnabled": {
+        "Name": "Steel Yourself Button",
+        "Hint": "Horrors Within, Survivor feat. A button under your own failed save against Charmed or Frightened adds your Proficiency Bonus. Once per Long Rest. Needs a GM connected."
+      },
+      "FueledSpellfireEnabled": {
+        "Name": "Fueled Spellfire Button",
+        "Hint": "Heroes of Faerûn, Spellfire Adept feat. A spell's Radiant damage gets a button that spends one or two of your Hit Dice and adds them as Radiant damage, once per turn."
+      },
+      "GatheredWhispersEnabled": {
+        "Name": "Unearthly Scream Button",
+        "Hint": "Horrors Within, Gathered Whispers dark gift. A creature hit by an attack can add its Proficiency Bonus to its AC against that attack, which can make it miss. Spends a use, with an undo. Needs a GM connected."
+      },
+      "RunicShieldEnabled": {
+        "Name": "Runic Shield Button",
+        "Hint": "Tasha's, Rune Knight. A fighter gets a button under an enemy's attack on another creature within 60 ft. The attacker rerolls the d20 and the new roll stands. Spends a use. Needs a GM connected."
+      },
+      "DivinationAdeptEnabled": {
+        "Name": "Prescient Intervention Button",
+        "Hint": "Arcana Unleashed, Divination Adept feat. Only with Allow advantage and disadvantage after the roll. A button under a D20 Test within 60 ft gives it Advantage or Disadvantage after the roll and spends the use. Needs a GM connected."
+      },
+      "SentinelAtDeathsDoorEnabled": {
+        "Name": "Sentinel at Death's Door Button",
+        "Hint": "Horrors Within, Grave cleric. A button under an attack's damage on the cleric, or on a Bloodied creature within 60 ft, halves the damage (rounded down, Critical Hit dice too) and spends a use, with an undo. Needs a GM connected."
       },
       "StrokeOfLuckEnabled": {
         "Name": "Stroke of Luck Button",
@@ -1085,7 +1129,14 @@
         "MarkMultiattack": "you hit {by} this turn, so {spell} gives your other attacks against {by} Disadvantage.",
         "MarkEldritch": "{by} hit you with a weapon, so with {spell} your next save against a spell of {by}'s has Disadvantage.",
         "MarkClairvoyant": "{target} failed the save against your {spell}.",
-        "MarkClairvoyantSelf": "you failed the save against {spell} from {by}, so your attacks against {by} have Disadvantage."
+        "MarkClairvoyantSelf": "you failed the save against {spell} from {by}, so your attacks against {by} have Disadvantage.",
+        "BraveAvoid": "this save is against being Frightened ({feature}).",
+        "BraveEnd": "this save can end a Frightened condition on you ({feature}).",
+        "FeyAncestryAvoid": "this save is against being Charmed ({feature}).",
+        "FeyAncestryEnd": "this save can end a Charmed condition on you ({feature}).",
+        "PoisonAvoid": "this save is against being Poisoned ({feature}).",
+        "PoisonEnd": "this save can end a Poisoned condition on you ({feature}).",
+        "MagicResistance": "this save is against a spell or magical effect ({feature})."
       },
       "ProneNear": "{target}: Prone, close",
       "ProneFar": "{target}: Prone, far",
@@ -1718,6 +1769,64 @@
       "Used": "{name}: {formula} rolled {result} damage.",
       "Pick": "{name}: choose the damage type for this casting.",
       "Confirm": "Add damage"
+    },
+    "BonusReactions": {
+      "flashOfGenius": {
+        "Use": "{name} ({actor}): add +{bonus} to this failed roll as a reaction, which can make it succeed ({uses} uses left)."
+      },
+      "arcaneOmens": {
+        "Use": "{name} ({actor}): roll 1d4 and add it to this failed save as a reaction ({uses} uses left)."
+      },
+      "spellResistant": {
+        "Use": "{name} ({actor}): roll 1d6 and add it to this failed save against magic ({uses} uses left)."
+      },
+      "steelYourself": {
+        "Use": "{name} ({actor}): add +{bonus} to this failed save against Charmed or Frightened as a reaction. Once per Long Rest."
+      },
+      "sustainedSymbiosis": {
+        "Use": "{name} ({actor}): spend a Hit Die, roll it and add it to this failed save as a reaction ({uses} uses left)."
+      },
+      "Used": "{name} ({actor}): added {formula}, rolled {result}.",
+      "Refused": "{name} couldn't be used on this roll. The roll may have succeeded, the creature may be out of range, or no use is left.",
+      "PickDie": "Which Hit Die do you spend?",
+      "Spend": "Spend and roll"
+    },
+    "UnearthlyScream": {
+      "Use": "{name} ({actor}): add +{bonus} to your AC against this attack as a reaction ({uses} uses left).",
+      "Used": "{name} ({actor}): AC {before} became {after} against this attack.",
+      "UsedNoAC": "{name} ({actor}): +{bonus} AC against this attack.",
+      "Undo": "{name} ({actor}): AC {before} became {after} against this attack. Click to undo it and get the use back.",
+      "UndoNoAC": "{name} ({actor}): +{bonus} AC against this attack. Click to undo it and get the use back.",
+      "Undone": "{name} ({actor}): undone.",
+      "Refused": "{name} couldn't be used on this attack. No use may be left, or the creature isn't a target of it."
+    },
+    "RunicShield": {
+      "Use": "{name} ({actor}): make the attacker reroll this d20 and use the new roll ({uses} uses left).",
+      "Used": "{name} ({actor}): the attacker rerolled {previous} and got {result}."
+    },
+    "Prescient": {
+      "Use": "{name} ({actor}): give this roll Advantage or Disadvantage as a reaction, after the roll. Once per Long Rest.",
+      "Confirm": "Use it",
+      "Advantage": "Advantage",
+      "Disadvantage": "Disadvantage",
+      "UsedAdvantage": "{name} ({actor}): Advantage after the roll. The d20s were {previous} and {rolled}, so {kept} counts.",
+      "UsedDisadvantage": "{name} ({actor}): Disadvantage after the roll. The d20s were {previous} and {rolled}, so {kept} counts.",
+      "UsedCancelled": "{name} ({actor}): it cancelled the roll's other mode, so the first d20 rolled ({kept}) counts.",
+      "Refused": "{name} couldn't be used on this roll. It may already have that mode, the creature may be out of range, or the use is spent."
+    },
+    "SentinelDeathsDoor": {
+      "Use": "{name} ({actor}): halve this attack's damage as a reaction, rounded down ({uses} uses left). Cancel any Critical Hit riders yourself.",
+      "Used": "{name} ({actor}): the damage went from {before} to {after}.",
+      "Undo": "{name} ({actor}): the damage was halved. Click to undo it and get the use back.",
+      "Undone": "{name} ({actor}): undone."
+    },
+    "FueledSpellfire": {
+      "Use": "{name}: spend up to two Hit Dice and add them to this spell's Radiant damage. Once per turn.",
+      "Pick": "Which Hit Dice do you spend?",
+      "Confirm": "Spend and roll",
+      "AlreadyUsed": "{name} was already used this turn.",
+      "NoDice": "{name}: those Hit Dice are spent.",
+      "Used": "{name}: {formula} rolled {result} Radiant damage."
     }
   }
 }

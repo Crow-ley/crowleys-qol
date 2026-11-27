@@ -6813,6 +6813,363 @@ canvas.scene = null;
   await game.settings.set(MODULE_ID, "conditionRules", rules);
 }
 
+/* ---------- 1.2.5: bonus reactions and save tags ---------- */
+{
+  const { SAVE_TAG_RULES, CONDITION_RULES } = await load("scripts/roll-mods/advantage.js");
+  const { ADDED_CHOICES, GROUPS } = await load("scripts/settings.js");
+  const { getReaction } = await load("scripts/roll-mods/reactions.js");
+  const { flashOfGenius, arcaneOmens, spellResistant, steelYourself, sustainedSymbiosis } = await load("scripts/roll-mods/modifiers/bonus-reactions.js");
+  const { unearthlyScream } = await load("scripts/roll-mods/modifiers/gathered-whispers.js");
+  const { runicShield } = await load("scripts/roll-mods/modifiers/runic-shield.js");
+  const { prescientIntervention } = await load("scripts/roll-mods/modifiers/divination-adept.js");
+  const { sentinelAtDeathsDoor } = await load("scripts/roll-mods/modifiers/sentinel-at-deaths-door.js");
+  const { fueledSpellfire } = await load("scripts/roll-mods/modifiers/fueled-spellfire.js");
+  const { hitDiceOptions, parseDice, canSpend, diceFormula } = await load("scripts/roll-mods/hit-dice.js");
+
+  const keys = [
+    "flashOfGeniusEnabled", "arcaneOmensEnabled", "spellResistantEnabled", "sustainedSymbiosisEnabled", "fueledSpellfireEnabled",
+    "gatheredWhispersEnabled", "runicShieldEnabled", "divinationAdeptEnabled", "sentinelAtDeathsDoorEnabled", "steelYourselfEnabled"
+  ];
+  check("the ten 1.2.5 settings are registered and each sits in one settings tab",
+    keys.every(key => registry.has(`${MODULE_ID}.${key}`) && GROUPS.filter(group => group.keys.includes(key)).length === 1));
+  const tab = key => GROUPS.find(group => group.keys.includes(key))?.id;
+  check("class features sit in their class tabs", tab("flashOfGeniusEnabled") === "artificer" && tab("runicShieldEnabled") === "fighter"
+    && tab("sentinelAtDeathsDoorEnabled") === "clericDruid" && tab("arcaneOmensEnabled") === "feats");
+  const batch = ADDED_CHOICES.find(b => b.flag === "saveTagRulesAdded");
+  check("older worlds get the four 1.2.5 save tags ticked once", batch?.setting === "conditionRules" && batch.keys.length === 4
+    && SAVE_TAG_RULES.every(key => batch.keys.includes(key) && CONDITION_RULES.includes(key)));
+  check("the 1.2.5 reactions are registered", ["flashOfGenius", "arcaneOmens", "spellResistant", "steelYourself", "sustainedSymbiosis",
+    "unearthlyScream", "runicShield", "prescientIntervention", "sentinelAtDeathsDoor"].every(id => !!getReaction(id)));
+  const missing = [
+    ...["flashOfGenius", "arcaneOmens", "spellResistant", "steelYourself", "sustainedSymbiosis"].map(id => `BonusReactions.${id}.Use`),
+    "BonusReactions.Used", "BonusReactions.Refused", "Prescient.UsedAdvantage", "Prescient.UsedDisadvantage", "Prescient.UsedCancelled",
+    "SentinelDeathsDoor.Undone", "UnearthlyScream.UndoNoAC", "UnearthlyScream.UsedNoAC",
+    ...["Brave", "FeyAncestry", "Poison"].flatMap(why => [`Advantage.Why.${why}Avoid`, `Advantage.Why.${why}End`]), "Advantage.Why.MagicResistance",
+    ...SAVE_TAG_RULES.map(key => `Settings.ConditionRules.${key.capitalize()}`),
+    ...keys.flatMap(key => ["Name", "Hint"].map(kind => `Settings.${key.capitalize()}.${kind}`))
+  ].filter(key => getProperty(lang, `CROWLEYS_QOL.${key}`) === undefined);
+  check("every 1.2.5 text exists", !missing.length, missing.join());
+
+  const feature = (actor, identifier, extra = {}) => {
+    const item = makeItem(actor, identifier, extra);
+    Object.assign(item, { documentName: "Item", type: "feat" });
+    item.update = async data => {
+      if ("system.uses.spent" in data) { item.system.uses.spent = data["system.uses.spent"]; item.system.uses.value = item.system.uses.max - item.system.uses.spent; }
+    };
+    docs.set(item.uuid, item);
+    return item;
+  };
+  const uses = (value, max = value) => ({ value, max, spent: max - value });
+
+  /* Save tags */
+  const rules = [...await game.settings.get(MODULE_ID, "conditionRules")];
+  await game.settings.set(MODULE_ID, "conditionRules", [...new Set([...rules, ...SAVE_TAG_RULES])]);
+  const effectWith = status => { const uuid = `Compendium.test.effects.ActiveEffect.${status}125`; docs.set(uuid, { statuses: new Set([status]) }); return uuid; };
+  const sourceCard = (id, item, status) => {
+    const m = makeMessage({ id, type: "usage", speaker: {} });
+    m.getAssociatedItem = () => item;
+    m.getAssociatedActivity = () => ({ type: "save", effects: status ? [{ uuid: effectWith(status) }] : [], item });
+    return m;
+  };
+  const caster = makeActor("b5-caster", "Caster");
+  const fear = feature(caster, "cause-fear");
+  fear.type = "spell";
+  const plainItem = feature(caster, "venom-spit");
+  plainItem.system.properties = new Set();
+  const wand = feature(caster, "wand-of-binding");
+  wand.type = "equipment";
+  wand.system.properties = new Set(["mgc"]);
+  sourceCard("b5-fear", fear, "frightened");
+  sourceCard("b5-charm", fear, "charmed");
+  sourceCard("b5-poison", plainItem, "poisoned");
+  sourceCard("b5-plain", plainItem, null);
+  sourceCard("b5-wand", wand, null);
+  const saveTags = (actor, origin) => {
+    const pre = { hookNames: ["savingThrow", "d20Test"], subject: actor, ability: "wis", rolls: [{ options: {} }] };
+    Hooks.call("dnd5e.preRollD20TestV2", pre, {}, { data: { system: { origin } } });
+    return pre.rolls[0].options[MODULE_ID]?.reasons ?? [];
+  };
+  const fearFrom = holder => flagged({
+    uuid: `${holder.uuid}.ActiveEffect.scared`, name: "Scared", disabled: false, active: true, statuses: new Set(["frightened"]), flags: {},
+    system: { origin: { item: fear.uuid } }, async delete() {}
+  });
+  const halfling = makeActor("b5-half", "Halfling");
+  feature(halfling, "brave");
+  check("Brave gives Advantage on a save against being Frightened", saveTags(halfling, "b5-fear").some(r => r.key === "brave" && r.mode === 1 && r.why === "BraveAvoid"));
+  check("Brave stays off a save against being Charmed", !saveTags(halfling, "b5-charm").some(r => r.key === "brave"));
+  check("Brave stays off a save that has nothing to do with Frightened", !saveTags(halfling, "b5-plain").some(r => r.key === "brave"));
+  halfling.effects = [fearFrom(halfling)];
+  check("Brave gives Advantage on a save that can end the spell's Frightened", saveTags(halfling, "b5-charm").some(r => r.key === "brave" && r.why === "BraveEnd"));
+  halfling.effects = [];
+  const khoravar = makeActor("b5-kho", "Khoravar");
+  feature(khoravar, "fey-ancestry");
+  check("Fey Ancestry gives Advantage against being Charmed", saveTags(khoravar, "b5-charm").some(r => r.key === "feyAncestry" && r.why === "FeyAncestryAvoid"));
+  const traveller = makeActor("b5-belt", "Traveller");
+  const belt = feature(traveller, "belt-of-dwarvenkind");
+  Object.assign(belt.system, { equipped: false, attunement: "required", attuned: true });
+  check("a magic item that isn't worn gives no tag", !saveTags(traveller, "b5-poison").some(r => r.key === "dwarvenResilience"));
+  belt.system.equipped = true;
+  check("a worn, attuned Belt of Dwarvenkind gives Advantage against being Poisoned", saveTags(traveller, "b5-poison").some(r => r.key === "dwarvenResilience" && r.why === "PoisonAvoid"));
+  belt.system.attuned = false;
+  check("an item that needs attunement gives nothing until attuned", !saveTags(traveller, "b5-poison").some(r => r.key === "dwarvenResilience"));
+  const golem = makeActor("b5-mr", "Golem");
+  feature(golem, "magic-resistance");
+  check("Magic Resistance gives Advantage on a save from a spell", saveTags(golem, "b5-fear").some(r => r.key === "magicResistance" && r.mode === 1));
+  check("Magic Resistance counts an item with the Magical property", saveTags(golem, "b5-wand").some(r => r.key === "magicResistance"));
+  check("Magic Resistance stays off a save from a plain feature", !saveTags(golem, "b5-plain").some(r => r.key === "magicResistance"));
+  const wearer = makeActor("b5-mantle", "Wearer");
+  const mantle = feature(wearer, "mantle-of-spell-resistance");
+  Object.assign(mantle.system, { equipped: true, attunement: "required", attuned: true });
+  check("the Mantle of Spell Resistance counts spells", saveTags(wearer, "b5-fear").some(r => r.key === "magicResistance"));
+  check("the Mantle of Spell Resistance skips a magic item's effect", !saveTags(wearer, "b5-wand").some(r => r.key === "magicResistance"));
+  await game.settings.set(MODULE_ID, "conditionRules", [...new Set([...rules, ...SAVE_TAG_RULES])].filter(key => key !== "brave"));
+  check("unticking Brave in Condition Rules turns its tag off", !saveTags(halfling, "b5-fear").some(r => r.key === "brave"));
+  await game.settings.set(MODULE_ID, "conditionRules", [...new Set([...rules, ...SAVE_TAG_RULES])]);
+
+  /* A scene and d20 rolls */
+  class D20Die extends Term {
+    toJSON() { return { faces: this.faces, total: this.total, results: this.results.map(r => ({ ...r })), modifiers: this.modifiers ?? [] }; }
+    static fromData(data) { return new D20Die({ ...data }); }
+  }
+  const d20 = (total, options = {}) => {
+    const roll = new D20Roll("1d20", {}, options);
+    roll.terms[0] = new D20Die({ faces: 20, total, results: [{ result: total, active: true }], modifiers: [] });
+    roll._total = total;
+    return roll;
+  };
+  const scn = { grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [] };
+  scn.tokens = Object.assign([], { get: id => scn.tokens.find(t => t.id === id) });
+  const place = (id, actor, x, disposition = 1) => {
+    const t = flagged({ uuid: `Scene.b5.Token.${id}`, id, documentName: "Token", name: actor.name, actor, parent: scn, x, y: 0, width: 1, height: 1, disposition, hidden: false, flags: {} });
+    t._source = { x, y: 0, width: 1, height: 1 };
+    scn.tokens.push(t);
+    docs.set(t.uuid, t);
+    return t;
+  };
+  const realScenes = game.scenes.get;
+  game.scenes.get = id => (id === "b5" ? scn : realScenes(id));
+  const rollMessage = (type, actor, token, roll, extra = {}) => {
+    const m = makeMessage({ id: `b5m${++itemCount}`, type, rolls: [roll], speaker: { actor: actor.id, scene: "b5", token: token.id }, system: { ability: "wis", type: "ability", ...extra.system } });
+    if (extra.origin) m.getOriginatingMessage = () => messages.get(extra.origin);
+    return m;
+  };
+  const send = (reaction, message, actor, source, data = {}, user = player) => ask("reaction", {
+    id: reaction.id, messageId: message.id, rollIndex: 0, actorUuid: actor.uuid, sourceUuid: source.uuid, data
+  }, user);
+  const offers = (reaction, message, user = player) => reaction.findSources({
+    message, roll: message.rolls[0], rollIndex: 0, rollType: message.rolls[0] instanceof D20Roll ? "d20" : "damage", user, used: []
+  });
+
+  /* Flash of Genius and Arcane Omens */
+  const artificer = makeActor("b5-art", "Artificer");
+  artificer.system.abilities.int = { mod: 3 };
+  const flash = feature(artificer, "flash-of-genius", { uses: uses(3) });
+  const friend = makeActor("b5-friend", "Friend");
+  const far = makeActor("b5-far", "Far");
+  place("art", artificer, 0);
+  const friendToken = place("friend", friend, 500);
+  const farToken = place("far", far, 1500);
+  const failedCheck = () => rollMessage("check", friend, friendToken, d20(8, { target: 10 }), { system: { type: "skill" } });
+  check("Flash of Genius applies to a failed check and save", flashOfGenius.appliesTo(failedCheck()) && flashOfGenius.appliesTo(rollMessage("save", friend, friendToken, d20(8, { target: 10 }))));
+  check("Flash of Genius skips initiative and death saves", !flashOfGenius.appliesTo(rollMessage("check", friend, friendToken, d20(8), { system: { type: "initiative" } }))
+    && !flashOfGenius.appliesTo(rollMessage("save", friend, friendToken, d20(8), { system: { type: "death" } })));
+  check("an artificer within 30 ft is offered Flash of Genius", offers(flashOfGenius, failedCheck()).some(s => s.actor === artificer));
+  check("a creature beyond 30 ft is not", offers(flashOfGenius, rollMessage("check", far, farToken, d20(8, { target: 10 }), { system: { type: "skill" } })).length === 0);
+  const noDC = rollMessage("check", friend, friendToken, d20(8), { system: { type: "skill" } });
+  check("a roll with no DC still gets the button, as for Indomitable", offers(flashOfGenius, noDC).length === 1);
+  check("a roll that visibly succeeded gets no button", offers(flashOfGenius, rollMessage("check", friend, friendToken, d20(12, { target: 10 }), { system: { type: "skill" } })).length === 0);
+  const flashed = failedCheck();
+  // The stub rolls every formula as 4
+  check("the GM side adds the Intelligence modifier", (await send(flashOfGenius, flashed, artificer, flash)) === true && flashed.updates[0]?.rolls?.[0]?.total === 12,
+    JSON.stringify(flashed.updates[0]?.rolls?.[0]));
+  check("Flash of Genius spends a use after the roll", flash.system.uses.value === 2);
+  check("the bonus rolled is the Intelligence modifier", flashed.updates[0]?.[`flags.${MODULE_ID}.used`]?.[0]?.formula === "3");
+  check("the same artificer can't add it twice to one roll", (await send(flashOfGenius, flashed, artificer, flash)) === false);
+  check("the GM side refuses a roll that succeeded", (await send(flashOfGenius, rollMessage("save", friend, friendToken, d20(14, { target: 10 })), artificer, flash)) === false);
+  check("the GM side refuses a creature beyond 30 ft", (await send(flashOfGenius, rollMessage("save", far, farToken, d20(8, { target: 10 })), artificer, flash)) === false);
+  flash.system.uses = uses(0, 3);
+  check("Flash of Genius isn't offered with no use left", offers(flashOfGenius, failedCheck()).length === 0);
+
+  const seer = makeActor("b5-seer", "Seer");
+  const omens = feature(seer, "arcane-omens", { uses: uses(2) });
+  place("seer", seer, 0);
+  check("Arcane Omens is for saves only", !arcaneOmens.appliesTo(failedCheck()) && arcaneOmens.appliesTo(rollMessage("save", friend, friendToken, d20(8, { target: 10 }))));
+  const omened = rollMessage("save", friend, friendToken, d20(8, { target: 10 }));
+  check("Arcane Omens rolls 1d4 onto a failed save within 30 ft", (await send(arcaneOmens, omened, seer, omens)) === true && omened.updates[0]?.rolls?.[0]?.total === 12 && omens.system.uses.value === 1);
+  check("the GM side takes a save with no DC as failed", (await send(arcaneOmens, rollMessage("save", friend, friendToken, d20(8)), seer, omens)) === true && omens.system.uses.value === 0);
+
+  /* Spell Resistant and Steel Yourself, on the creature's own save */
+  const mage = makeActor("b5-sr", "Resistant");
+  const resist = feature(mage, "spell-resistant", { uses: uses(2) });
+  const mageToken = place("sr", mage, 2000);
+  const ownSave = (actor, token, origin) => rollMessage("save", actor, token, d20(8, { target: 12 }), { origin });
+  check("Spell Resistant applies to a save from a spell card", spellResistant.appliesTo(ownSave(mage, mageToken, "b5-fear")));
+  check("Spell Resistant applies to a save from a Magical item", spellResistant.appliesTo(ownSave(mage, mageToken, "b5-wand")));
+  check("Spell Resistant skips a save from a plain feature", !spellResistant.appliesTo(ownSave(mage, mageToken, "b5-plain")));
+  check("Spell Resistant is offered only on the creature's own save", offers(spellResistant, ownSave(mage, mageToken, "b5-fear")).length === 1
+    && offers(spellResistant, ownSave(friend, friendToken, "b5-fear")).length === 0);
+  const resisted = ownSave(mage, mageToken, "b5-fear");
+  check("Spell Resistant adds 1d6 and spends a use", (await send(spellResistant, resisted, mage, resist)) === true && resisted.updates[0]?.rolls?.[0]?.total === 12 && resist.system.uses.value === 1
+    && resisted.updates[0]?.[`flags.${MODULE_ID}.used`]?.[0]?.formula === "1d6");
+
+  const survivor = makeActor("b5-surv", "Survivor");
+  const steel = feature(survivor, "survivor", { activities: [{ id: "sy", name: "Steel Yourself", type: "utility" }] });
+  survivor.system.attributes.prof = 3;
+  const survivorToken = place("surv", survivor, 2500);
+  check("Steel Yourself applies to a save against Charmed or Frightened", steelYourself.appliesTo(ownSave(survivor, survivorToken, "b5-fear")));
+  check("Steel Yourself skips other saves", !steelYourself.appliesTo(ownSave(survivor, survivorToken, "b5-poison")));
+  const steeled = ownSave(survivor, survivorToken, "b5-charm");
+  check("Steel Yourself adds the Proficiency Bonus", (await send(steelYourself, steeled, survivor, steel)) === true && steeled.updates[0]?.rolls?.[0]?.total === 12);
+  check("the bonus rolled is the Proficiency Bonus", steeled.updates[0]?.[`flags.${MODULE_ID}.used`]?.[0]?.formula === "3");
+  check("Steel Yourself is then spent until a Long Rest", steel.flags[MODULE_ID]?.steelYourselfUsed === true && offers(steelYourself, ownSave(survivor, survivorToken, "b5-fear")).length === 0);
+  Hooks.callAll("dnd5e.restCompleted", survivor, { longRest: false });
+  await tick();
+  check("a Short Rest leaves it spent", steel.flags[MODULE_ID]?.steelYourselfUsed === true);
+  Hooks.callAll("dnd5e.restCompleted", survivor, { longRest: true });
+  await tick();
+  check("a Long Rest gives it back", steel.flags[MODULE_ID]?.steelYourselfUsed === false && offers(steelYourself, ownSave(survivor, survivorToken, "b5-fear")).length === 1);
+  const plainSurvivor = makeActor("b5-surv2", "Other Survivor");
+  feature(plainSurvivor, "survivor");
+  check("an item called Survivor without Steel Yourself gives no button", offers(steelYourself, ownSave(plainSurvivor, place("surv2", plainSurvivor, 3000), "b5-fear")).length === 0);
+
+  /* Hit Dice and Sustained Symbiosis */
+  const fighterClass = { id: "cls-f", system: { hd: { denomination: "d10", value: 2, spent: 1 } } };
+  const wizardClass = { id: "cls-w", system: { hd: { denomination: "d6", value: 1, spent: 0 } } };
+  const host = makeActor("b5-host", "Host");
+  host.system.attributes.hd = { bySize: { d10: 2, d6: 1 }, classes: new Set([fighterClass, wizardClass]) };
+  const hdUpdates = [];
+  host.updateEmbeddedDocuments = async (type, updates) => { hdUpdates.push(...updates); };
+  check("Hit Dice options list one die of each size, then pairs", hitDiceOptions(host, 2).map(o => o.value).join("|") === "d10|d6|d10,d10|d10,d6", hitDiceOptions(host, 2).map(o => o.value).join("|"));
+  check("a single-die pick lists sizes only", hitDiceOptions(host, 1).map(o => o.label).join() === "1d10,1d6");
+  check("two dice of one size read as 2d10", diceFormula(["d10", "d10"]) === "2d10" && diceFormula(["d10", "d6"]) === "1d10 + 1d6");
+  check("a forged die size or too many dice are refused", parseDice("d100", 1) === null && parseDice("d10,d10", 1) === null && parseDice("d10", 1)?.[0] === "d10");
+  check("dice the actor doesn't have can't be spent", !canSpend(host, ["d6", "d6"]) && canSpend(host, ["d10", "d6"]));
+  const symbiote = feature(host, "symbiotic-being", { uses: uses(2) });
+  const hostToken = place("host", host, 3500);
+  const symbiosis = ownSave(host, hostToken, "b5-plain");
+  check("Sustained Symbiosis is offered on the creature's own failed save", offers(sustainedSymbiosis, symbiosis).length === 1);
+  check("the GM side refuses a die the creature doesn't have", (await send(sustainedSymbiosis, symbiosis, host, symbiote, { dice: "d12" })) === false);
+  check("Sustained Symbiosis rolls the Hit Die onto the save", (await send(sustainedSymbiosis, symbiosis, host, symbiote, { dice: "d10" })) === true && symbiosis.updates[0]?.rolls?.[0]?.total === 12);
+  check("it spends that Hit Die and a use", hdUpdates.some(u => u._id === "cls-f" && u["system.hd.spent"] === 2) && symbiote.system.uses.value === 1, JSON.stringify(hdUpdates));
+  host.system.attributes.hd = { bySize: {}, classes: new Set() };
+  check("no Hit Dice left, no button", offers(sustainedSymbiosis, ownSave(host, hostToken, "b5-plain")).length === 0);
+
+  /* Unearthly Scream */
+  const haunted = makeActor("b5-gw", "Haunted");
+  haunted.system.attributes.prof = 2;
+  const screamActivity = { id: "UXNlglsSGecujPQD", name: "Unearthly Scream", type: "utility", uses: { value: 2, max: 2, spent: 0 } };
+  screamActivity.update = async data => { screamActivity.uses.spent = data["uses.spent"]; screamActivity.uses.value = 2 - data["uses.spent"]; };
+  const whispers = feature(haunted, "gathered-whispers", { activities: [screamActivity] });
+  const hauntedToken = place("gw", haunted, 4000);
+  const ogre = makeActor("b5-ogre", "Ogre");
+  const ogreToken = place("ogre", ogre, 4100, -1);
+  const swing = (total, targets, target = 14) => rollMessage("attack", ogre, ogreToken, d20(total, { target }), { system: { targets } });
+  const atHaunted = () => swing(15, [{ token: hauntedToken.uuid, actor: haunted.uuid, name: "Haunted", ac: 14 }]);
+  check("Unearthly Scream is offered to the creature that was hit", offers(unearthlyScream, atHaunted()).some(s => s.actor === haunted));
+  check("Unearthly Scream isn't offered on a visible miss", offers(unearthlyScream, swing(10, [{ token: hauntedToken.uuid, actor: haunted.uuid, ac: 14 }])).length === 0);
+  const screamed = atHaunted();
+  check("the GM side raises the saved AC by the Proficiency Bonus", (await send(unearthlyScream, screamed, haunted, whispers)) === true
+    && screamed.updates[0]?.["system.targets"]?.[0]?.ac === 16 && screamActivity.uses.value === 1, JSON.stringify(screamed.updates[0]?.["system.targets"]));
+  const screamEntry = screamed.updates[0]?.[`flags.${MODULE_ID}.used`]?.[0];
+  check("a second scream on that attack is refused", (await send(unearthlyScream, screamed, haunted, whispers)) === false);
+  check("its undo puts the AC back and gives the use back", (await unearthlyScream.undo({ message: screamed, entryIndex: 0, entry: screamEntry, actor: haunted })) === true
+    && screamed.updates.at(-1)?.["system.targets"]?.[0]?.ac === 14 && screamActivity.uses.value === 2);
+
+  /* Runic Shield */
+  const knight = makeActor("b5-rk", "Rune Knight");
+  const runic = feature(knight, "runic-shield", { uses: uses(2) });
+  const knightToken = place("rk", knight, 4500);
+  const ally = makeActor("b5-ally", "Ally");
+  const allyToken = place("ally", ally, 4400);
+  const atAlly = (total = 16) => swing(total, [{ token: allyToken.uuid, actor: ally.uuid, name: "Ally", ac: 14 }]);
+  check("a Rune Knight within 60 ft of the creature hit is offered Runic Shield", offers(runicShield, atAlly()).some(s => s.actor === knight));
+  check("Runic Shield isn't offered on a visible miss", offers(runicShield, atAlly(10)).length === 0);
+  check("Runic Shield isn't offered when the knight is the one hit", !offers(runicShield, swing(16, [{ token: knightToken.uuid, actor: knight.uuid, ac: 14 }])).some(s => s.actor === knight));
+  const pal = makeActor("b5-pal", "Pal");
+  const palToken = place("pal", pal, 4300, 1);
+  const allyAttack = rollMessage("attack", pal, palToken, d20(16, { target: 14 }), { system: { targets: [{ token: allyToken.uuid, actor: ally.uuid, ac: 14 }] } });
+  check("Runic Shield isn't offered against an attacker on the knight's side", offers(runicShield, allyAttack).length === 0);
+  const shielded = atAlly();
+  check("the GM side makes the attacker reroll and spends a use", (await send(runicShield, shielded, knight, runic)) === true
+    && shielded.updates[0]?.[`flags.${MODULE_ID}.used`]?.[0]?.id === "runicShield" && runic.system.uses.value === 1);
+  check("one Runic Shield per attack", (await send(runicShield, shielded, knight, runic)) === false);
+
+  /* Prescient Intervention */
+  const diviner = makeActor("b5-div", "Diviner");
+  const adept = feature(diviner, "divination-adept", { uses: uses(1) });
+  place("div", diviner, 4200);
+  await game.settings.set(MODULE_ID, "lateAdvantage", false);
+  check("Prescient Intervention needs the late advantage setting", !prescientIntervention.enabled());
+  await game.settings.set(MODULE_ID, "lateAdvantage", true);
+  check("with it on, the feat's setting turns it on", prescientIntervention.enabled());
+  check("a diviner within 60 ft is offered it under an attack", offers(prescientIntervention, atAlly()).some(s => s.actor === diviner));
+  const foreseen = atAlly();
+  check("a forged mode is refused", (await send(prescientIntervention, foreseen, diviner, adept, { mode: 5 })) === false);
+  check("Disadvantage is added after the roll and the use is spent", (await send(prescientIntervention, foreseen, diviner, adept, { mode: -1 })) === true
+    && foreseen.updates.at(-1)?.rolls?.[0]?.options?.advantageMode === -1 && adept.system.uses.value === 0, JSON.stringify(foreseen.updates.at(-1)?.rolls?.[0]?.options));
+  check("with the use spent it isn't offered", offers(prescientIntervention, atAlly()).length === 0);
+  await game.settings.set(MODULE_ID, "lateAdvantage", false);
+
+  /* Sentinel at Death's Door */
+  const cleric = makeActor("b5-grave", "Grave Cleric");
+  const sentinel = feature(cleric, "sentinel-at-deaths-door", { uses: uses(2) });
+  const clericToken = place("grave", cleric, 4600);
+  const hitCard = makeMessage({ id: "b5-hitcard", type: "usage", speaker: {} });
+  const hitAttack = atAlly();
+  hitCard.getAssociatedRolls = kind => (kind === "attack" ? [hitAttack] : []);
+  const wound = (value, type = "slashing") => { const r = new DamageRoll("1d8", {}, { type }); r._total = value; return r; };
+  const damageOn = (victim, token, rolls, card = hitCard) => {
+    const m = makeMessage({ id: `b5d${++itemCount}`, type: "damage", rolls, speaker: { actor: ogre.id, scene: "b5", token: ogreToken.id },
+      system: { targets: [{ token: token.uuid, actor: victim.uuid, ac: 14 }] } });
+    m.getOriginatingMessage = () => card;
+    return m;
+  };
+  ally.system.attributes.hp = { value: 30, effectiveMax: 40, pct: 75, bloodied: 50 };
+  check("Sentinel at Death's Door isn't offered for a creature above half", offers(sentinelAtDeathsDoor, damageOn(ally, allyToken, [wound(7)])).length === 0);
+  ally.system.attributes.hp = { value: 15, effectiveMax: 40, pct: 37, bloodied: 50 };
+  check("it is offered for a Bloodied ally within 60 ft", offers(sentinelAtDeathsDoor, damageOn(ally, allyToken, [wound(7)])).some(s => s.actor === cleric));
+  check("it is offered for the cleric's own hit", offers(sentinelAtDeathsDoor, damageOn(cleric, clericToken, [wound(7)])).some(s => s.actor === cleric));
+  const halved = damageOn(ally, allyToken, [wound(7), wound(4, "fire")]);
+  check("the GM side halves the whole card, rounded down", (await send(sentinelAtDeathsDoor, halved, cleric, sentinel)) === true
+    && halved.updates[0]?.rolls?.reduce((sum, r) => sum + r.total, 0) === 5 && sentinel.system.uses.value === 1, JSON.stringify(halved.updates[0]?.rolls?.map(r => r.total)));
+  const halfEntry = halved.updates[0]?.[`flags.${MODULE_ID}.used`]?.[0];
+  check("the used entry says what the damage became", halfEntry?.before === 11 && halfEntry.after === 5 && halfEntry.refundable === true, JSON.stringify(halfEntry));
+  halved.rolls = halved.updates[0].rolls.map(r => DamageRoll.fromData(r));
+  halved.rolls.forEach((r, i) => { r.formula = halfEntry.halved.find(h => h.index === i)?.afterFormula ?? r.formula; });
+  check("one halving per damage card", (await send(sentinelAtDeathsDoor, halved, cleric, sentinel)) === false);
+  check("its undo restores the rolls and the use", (await sentinelAtDeathsDoor.undo({ message: halved, entryIndex: 0, entry: halfEntry, actor: cleric })) === true
+    && halved.updates.at(-1)?.rolls?.reduce((sum, r) => sum + r.total, 0) === 11 && sentinel.system.uses.value === 2);
+  const missedCard = makeMessage({ id: "b5-misscard", type: "usage", speaker: {} });
+  const missAttack = atAlly(10);
+  missedCard.getAssociatedRolls = kind => (kind === "attack" ? [missAttack] : []);
+  check("the GM side refuses damage from a miss", (await send(sentinelAtDeathsDoor, damageOn(ally, allyToken, [wound(7)], missedCard), cleric, sentinel)) === false);
+
+  /* Fueled Spellfire */
+  const adeptCaster = makeActor("b5-sf", "Spellfire");
+  const spellfire = feature(adeptCaster, "spellfire-adept");
+  adeptCaster.system.attributes.hd = { bySize: { d8: 1 }, classes: new Set([{ id: "cls-c", system: { hd: { denomination: "d8", value: 1, spent: 0 } } }]) };
+  const sfUpdates = [];
+  adeptCaster.updateEmbeddedDocuments = async (type, updates) => { sfUpdates.push(...updates); };
+  const bolt = feature(adeptCaster, "guiding-bolt");
+  bolt.type = "spell";
+  const spellDamage = (item, type) => {
+    const m = makeMessage({ id: `b5sf${++itemCount}`, type: "damage", rolls: [wound(9, type)], speaker: { actor: adeptCaster.id } });
+    m.getAssociatedItem = () => item;
+    return m;
+  };
+  check("Fueled Spellfire shows under a spell's Radiant damage", !!fueledSpellfire.findSource(adeptCaster, { message: spellDamage(bolt, "radiant") }));
+  check("Fueled Spellfire skips other damage types", fueledSpellfire.findSource(adeptCaster, { message: spellDamage(bolt, "fire") }) === null);
+  check("Fueled Spellfire skips damage that isn't from a spell", fueledSpellfire.findSource(adeptCaster, { message: spellDamage(plainItem, "radiant") }) === null);
+  const fueled = spellDamage(bolt, "radiant");
+  await fueledSpellfire.use({ message: fueled, actor: adeptCaster, source: spellfire });
+  const added = fueled.updates[0]?.rolls;
+  check("one Hit Die left is spent without a picker and added as Radiant damage", added?.length === 2 && added[1].options?.type === "radiant"
+    && sfUpdates.some(u => u._id === "cls-c" && u["system.hd.spent"] === 1), JSON.stringify(added?.map(r => r.options)));
+  check("Searing Spellfire lets the Hit Dice ignore Radiant resistance too", added?.[1]?.options?.properties?.includes(`${MODULE_ID}-ignoreResistance`), JSON.stringify(added?.[1]?.options));
+  game.scenes.get = realScenes;
+  await game.settings.set(MODULE_ID, "conditionRules", rules);
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

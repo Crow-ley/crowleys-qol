@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 1.2.5 | Bonus reactions and save tags (How and Why 7zzr). `advantage.js`: `SAVE_TAG_RULES` (`brave`, `feyAncestry`, `dwarvenResilience`, `magicResistance`, batch flag `saveTagRulesAdded`), `CONDITION_SAVES` and `conditionSaveReasons()` in place of `psychicReasons()`, `aboutStatus()`, `saveSourceItem()`, `magicalSource()`, `isBloodied()` exported. `rolls.js`: `halveDamage()`, `restoreHalved()`. New `hit-dice.js`, `bonus-reactions.js` (Flash of Genius, Arcane Omens, Spell Resistant, Steel Yourself, Sustained Symbiosis), `gathered-whispers.js`, `runic-shield.js`, `divination-adept.js`, `sentinel-at-deaths-door.js`, `fueled-spellfire.js`. Ten settings. 97 smoke checks, 1186 of 1186. `module.json` stays 1.2.0. | Reactions and save tags from other books that sheets leave to the player. The items were read in their packs first. The owner's answers (2026-11-26) are in 7zzr. |
 | 1.2.4 | Fixes from the Foundry run (How and Why 7zzo, 7zzp, 7zzq). `damage-dice.js`: `inheritFeatureResist()` (called from `rollExtraDamage()`), `castIdOf()`, `carriedAlready()` takes an id. `strike-dice.js`: Genie's Wrath uses `isAttackDamage()`. `mark-and-hex.js`: `shroudDice()` reads a number. `damage-prompts.js`: `consume: { resources: true }`. `flustering-strike.js`: spends after the card. | Test pass 1.2.4 F1 to F5 and N3. |
 | 1.2.4 | Tags and hit riders (How and Why 7zzq). `advantage.js`: `TAG_RULES` (`streetJustice`, `lastStand`, `strikeFear`, batch flag `tagRulesAdded`), `isBloodied()`, `streetJustice()`, `hasEffectFrom()` imported from `damage-bonus.js`. `cunning-strike.js`: `STRIKES` exported, a `terrify` row with a `setting` field. `bardic-inspiration.js`: `keepsDie()`, `originActor()`. New `wails-from-the-grave.js` and `flustering-strike.js`. Four settings (`unfailingInspirationEnabled` in Bard, `strikeFearEnabled` and `wailsFromTheGraveEnabled` in Rogue, `flusteringStrikeEnabled` in Feats). 27 smoke checks, 1089 of 1089. `module.json` stays 1.2.0. | Six features from other books that sheets leave to the player. The items were read in their packs first. The owner chose a button for Flustering Strike over an automatic roll (2026-11-24). |
 | 1.2.3 | Dice and damage rows (How and Why 7zzp). `strike-dice.js`: six rows (`polarStrikes`, `pullOfDeath`, `arcaneJolt`, `lightningLauncher`, `giantsMight`, `geniesWrath`) with new row fields `gate`, `rules`, `weaponType`, `flat`, `patron`; `typeFor()`; `initGeniesWrath()`. `feature-options.js`: `askAfterRest`. `colossus-slayer.js`: `isHurt()` exported. `damage-dice.js`: `castBonusReasons()`, `carriedAlready()` (was `empoweredAlready()`), `RESIST_ROWS`, `resistReasons()`, `spendUses()` on `dnd5e.rollDamageV2`, resistance reasons with no dice. `mark-and-hex.js`: `spiritShroud`. 16 settings (`GROUPS`: a new `artificer` tab), keys under `Settings`, `StrikeDice`, `DamageDice`, `SpiritShroud`. 47 smoke checks, 1062 of 1062. `module.json` stays 1.2.0. | Other books have extra damage that sheets leave to the player. The items were read in their packs first. The owner chose to ask Genie's Wrath's patron like Hunter's Prey, to turn the damage-part tags on and let the player switch them off, and to apply the resistance rows automatically with a tag (2026-11-24). |
@@ -88,6 +89,50 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a tag in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zzr. Bonus reactions and save tags (1.2.5)
+
+Built on 2026-11-26. Ships as part of the next release (`module.json` stays 1.2.0). Not checked in Foundry yet.
+
+### What the items hold
+
+Every item below is text only, or has an activity that rolls a die or spends a use and leaves the rest to the player.
+
+- Flash of Genius (Artificer 7, Forge of the Artificer): a reaction that spends a use. The bonus is only in the text. Tasha's 2014 version is skipped, since a 2024 version exists.
+- Arcane Omens (origin feat, Arcana Unleashed): Helpful Premonition rolls 1d4 and spends a use. Its text says any failed save, so there is no spell check.
+- Spell Resistant (feat, Arcana Unleashed): Magic Resistant rolls 1d6 and spends a use. Its Foundry note says to add it by hand.
+- Survivor (feat, Horrors Within): Steel Yourself has an activity with no use count, though the text says once per Long Rest.
+- Symbiotic Being (dark gift, Horrors Within): two Sustained Symbiosis activities (smallest or largest Hit Die).
+- Spellfire Adept (Heroes of Faerûn): Fueled Spellfire rolls the largest Hit Die and spends it. Searing Spellfire on the same feat was built in 1.2.3.
+- Gathered Whispers (dark gift): the Unearthly Scream activity has its own uses (`@prof`) and a "Modified AC" formula nothing applies.
+- Runic Shield (Rune Knight 7, Tasha's only, so both rules): a reaction that spends a use.
+- Divination Adept (feat, Arcana Unleashed): Prescient Intervention spends its one use.
+- Sentinel at Death's Door (Grave cleric 6, Horrors Within): a reaction that spends a use.
+- Brave, Fey Ancestry and Dwarven Resilience (PHB species), Fey Ancestry and Poison Tolerant (DMG monster features), Construct Resilience (Forge), Magic Resistance (Monster Manual): text only. dnd5e grants Dwarven Resilience's poison resistance but not the Advantage. Khoravar grants the Fey Ancestry item, so it needs no entry of its own.
+- Magic items: Belt of Dwarvenkind, Periapt of Health and Necklace of Adaptation (Poisoned); Mantle of Spell Resistance, Scarab of Protection, Robe of the Archmagi, Spellguard Shield, Ring of Spell Turning, Staff of the Magi, Ebonbane and Blessing of Magic Resistance (saves against spells). All need attunement except the Blessing.
+- Shared Resilience (Purple Dragon Knight 15) fits too, but is past level 10, so it was left out.
+
+### The owner's answers (2026-11-26)
+
+1. Spell Resistant and Magic Resistance count saves from a spell card, or from an item with dnd5e's Magical property (`mgc`). A save card shows only its source item, so that is the only way to read a "magical effect".
+2. Sentinel at Death's Door halves all of the damage, Critical Hit dice included. The text's "effects triggered by a Critical Hit" are riders such as a Vorpal Sword's, which the table cancels.
+3. The species and monster tags, the magic items and Survivor's Steel Yourself join the release.
+
+### How each one works
+
+- **Save tags.** `CONDITION_SAVES` in `advantage.js` lists each rule's identifiers and statuses, and Psychic Defenses became one of its rows. A row gives Advantage when the save's card applies one of its statuses (`appliesStatus()`), or when the creature has an effect with that status from the save card's item (`aboutStatus()` returns "end"). Magic Resistance reads `magicalSource()`: "spell" when the save card's item is a spell, "magic" when it has the Magical property. Four items say "against spells" only, so they skip "magic". An item counts while equipped, and attuned when it needs attunement (`inUse()`). Features always count. The four rules are Condition Rules ticks in their own batch, `saveTagRulesAdded`.
+- **Save source.** `saveSourceItem()` reads the roll config's `system.origin` before the roll and `getOriginatingMessage()` after it, so the tags and the reaction buttons read the same card.
+- **Bonus reactions** (`bonus-reactions.js`). One `make()` builds all five from a spec: the identifier, saves only or checks too, range (0 for the creature's own roll), an extra test, the formula, and how the use is spent. They go through the reaction engine, so they show on rolls the GM made for a player's creature. The button hides when the user can see the roll passed. A roll with no DC counts as failed, as for Indomitable, since most sheet rolls carry none. The GM side checks the range, a forced failure, and that each creature adds its bonus once per roll, then adds the bonus with `addBonusToRoll()` and spends after saving. Steel Yourself needs an activity named "Steel Yourself" on a `survivor` item, since the name is common. It keeps a flag `steelYourselfUsed` on the feat, cleared on `dnd5e.restCompleted` when `result.longRest` is true.
+- **Hit Dice** (`hit-dice.js`). `hitDiceLeft()` reads dnd5e's `attributes.hd.bySize`. `hitDiceOptions()` builds picker rows: one die of each size, then pairs for Fueled Spellfire. `parseDice()` refuses anything but known die sizes, and `spendHitDice()` raises `system.hd.spent` on the class items with one `updateEmbeddedDocuments()`. Sustained Symbiosis asks which size only when there is more than one.
+- **Fueled Spellfire** is a damage modifier on a spell's damage card with a Radiant roll, once per turn (flag `fueledSpellfireTurn`). It appends a separate Radiant `DamageRoll` and doesn't double it on a Critical Hit, since Hit Dice aren't the spell's dice. `inheritFeatureResist()` carries Searing Spellfire's ignore-resistance marker onto it.
+- **Unearthly Scream** copies Defensive Duelist with no effect and no weapon check. `changeTargetAC()` raises the AC by the proficiency bonus, the activity's own use is spent, and the undo (`restoreTargetAC()`) gives the use back.
+- **Runic Shield** is offered to a knight within 60 ft of an attack's target, when the attacker is hostile to the knight (opposite token dispositions) and the knight isn't the target. A miss the user can see hides it. `rerollD20()` rerolls the attack's d20. One Runic Shield per attack.
+- **Prescient Intervention** only shows with *Allow advantage and disadvantage after the roll* on, the owner's timing rule. The player picks Advantage or Disadvantage (`pickOption()`) and the GM runs `rollModeIntoD20()`. A roll that already had that mode spends nothing.
+- **Sentinel at Death's Door** is a damage reaction on an attack's damage card: the cleric's own hit, or a Bloodied creature within 60 ft that isn't hostile to the cleric. `halveDamage()` in `rolls.js` halves the whole card rounded down. Each damage roll gives up its share (rounded up, until the card's half is used), so resistances still apply per type. Its entry keeps each changed roll for `restoreHalved()`, which undoes only while every roll is as it left it.
+
+### Left to the table
+
+Critical Hit riders for Sentinel at Death's Door, Divination Adept's Restore Use after a Divination spell, Symbiotic Agenda and Voices from Beyond, and Fey Ancestry's sleep immunity.
 
 ## 7zzq. Tags and hit riders (1.2.4)
 
