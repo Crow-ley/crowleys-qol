@@ -137,3 +137,56 @@ Things that changed that I didn't mean to change:
 - A "Player Character" token at 1100, 100 appeared on QOL Test during the plain pass. I didn't make it.
 - After I closed Player5's tab, the Player4 tab reloaded as Player5 (both tabs share one session cookie), and I joined as Player4 again.
 - Other users changed `sets-and-tiers.palette` during the run (Player3 and Gamemaster). The two book modules wrote their `lastVersion` settings, and `core.compendiumConfiguration` and Sequencer's notice changed when the world reloaded.
+
+## Click test
+
+Run on 2026-11-27 by Claude in the app's browser, in the owner's `dfv` world, after the four fixes above. Every module button, sheet roll, card Save button, tray Apply and picker choice was a real mouse click at screen coordinates (`computer` tool). Targets were set by hovering a token and pressing T. Setup ran from the console: actors, tokens, the attack bonus, RSR's activity quick roll for the plain pass, and opening a sheet when a double-click on the canvas didn't open it. No module code was changed.
+
+### Setup
+
+- Repo at commit 4d8ce96, `module.json` 1.2.0. The repo's `scripts`, `styles`, `lang` and `module.json` were copied over the installed module. Foundry's world `reload` socket reloaded the owner's Gamemaster window (it went inactive and came back a second later), and it stayed the active GM. The server answers module files with `no-cache`, and the new `showDice()` was loaded.
+- I joined as Player3 (a GM user; Player4 showed as connected and dropped off on the reload). A second tab joined as Player5 for check 3. Attack Roll Visibility "none", Challenge Visibility "player".
+- Test actors named QOL17: Archer (Fighter 7, Arcane Archer, Arcane Shot with Beguiling, Bursting and Grasping, Curving Shot, Longbow, 22 Arrows), Caster (Wizard 9 with Mirror Image, Fear and Heroes of Faerûn's Death Armor), Knight (Fighter 7, Rune Knight, Runic Shield), Bard (Bard 6, Lore, Cutting Words), all owned by Player5, plus Goblin A, B and C, Goblin Crit (`weaponCriticalThreshold` 2 and Hunter's Prey set to Colossus Slayer) and Saver (a goblin with the PHB Brave). Items came from the book packs. No combat was used, so every once-per-turn flag stayed off.
+- The browser pane was hidden at the start, and canvas clicks did nothing until the owner showed it. Later a Sequencer error (`PersistentCanvasEffect._createFile`, then `Token5e._refreshPosition` reading a null position) froze the canvas in my tab at 1 FPS after the tray put a Duplicate on a goblin. `canvas.draw()` in my tab fixed it. The error came from Sequencer, not this module, and I can't see whether the owner's window froze too.
+
+### Results
+
+| Check | Result | Ran | Notes |
+|---|---|---|---|
+| 1. Curving Shot, RSR quick roll | pass | GM RSR | Archer at -30 to hit. The Longbow from the sheet missed Goblin B: Arrows 22 to 21. With Goblin C targeted (10 ft from B) the Curving Shot click posted the card and rolled the attack at Goblin C. Arrows stayed at 21. |
+| 1. Curving Shot, plain card | pass | GM plain | RSR activity quick roll off. Sheet, dnd5e's attack dialog, Normal: a natural 20 hit Goblin B and no Curving Shot button showed, as it should. The next shot missed Goblin C (20 to 19). Curving Shot at Goblin B posted its card and attack, and no dialog opened. Arrows stayed at 19. |
+| 2. Mirror Image, a hit | pass | GM RSR | Duplicates A to C applied from the cast card's tray (see N7 for how). Goblin A's Scimitar from its sheet hit the Caster, 16 against AC 10. The GM's click rolled `3 6 5`, saved AC 10 to 17, Duplicate A turned off. |
+| 2. Mirror Image, a Critical Hit | pass | GM RSR | Goblin Crit's Scimitar: d20 8, a Critical Hit. Mirror Image under the attack, Colossus Slayer under the damage. The click rolled `1 3`, the saved AC went to `null`, `evaluatedTargets` read `isMiss: true`, Duplicate C turned off, and Colossus Slayer was gone from the damage. The answer came 4.4 s after the click. |
+| 2. Mirror Image undo | pass | GM RSR | The undo marker's click answered in 7 ms. AC back to 10, `isMiss` false, Duplicate C on again, Colossus Slayer back under the damage, and the Mirror Image button back under the attack. |
+| 3. Reactions with the GM window in the background | pass, **with N4** | Player5 RSR | The owner put the Gamemaster window behind another window. Goblin A's hit on the Caster (16 against AC 10) showed Player5 Cutting Words, Mirror Image (2 duplicates) and Runic Shield. Mirror Image answered 4.3 s after the click (`5 6`, AC 10 to 17), 39 s after the owner said the window was behind. How long it had really been hidden isn't known. Cutting Words on the same message answered in 4.9 s (`- 1d8[Cutting Words]` for 2, Bardic Inspiration 3 to 2). A third one, Runic Shield, answered in 4.6 s (d20 12 to 1, uses 3 to 2). No reaction hung. Each answer is a little over the 4 s cap in `showDice()`. |
+| 4. Brave | pass | GM RSR | Fear cast at the Saver from the sheet (Place Measured Template unticked). The card's Save button: the tag read "this save is against being Frightened" (right, as the Saver wasn't Frightened yet), `2d20adv - 1` = 12, a success. The tray's Apply put Fear's Frightened effect on the Saver (origin the Caster's concentration). The same Save button again: "this save can end a Frightened condition on you" (`BraveEnd`), `2d20adv - 1`. |
+| 5. Arcane Shot | pass, **with N5** | GM RSR | A Longbow hit on Goblin B (35 against 15). The icon under the damage opened the picker ("Which option? 1 uses left."). Beguiling Shot and Use it: `2d6[Beguiling Shot]` psychic added to the hit's damage message, the save card posted with `arcaneShotFrom` and no rolls, uses 1 to 0. |
+| 5. Death Armor tray Apply | pass | GM RSR | Death Armor's Cast activity from the Caster's sheet with the Knight targeted. With the Knight selected, the tray's Apply put Death Armor on the Knight (origin the Caster's activity, `duplicateSource` set). The tray was in its Targeted mode with the Knight as the recorded target, so the selection played no part. Why it likely did nothing last run: see N7. |
+
+### Findings
+
+No new bugs (no F2).
+
+### Nits
+
+**N4. A GM-side reaction with dice always waits the full 4 seconds while the GM's window is in the background** (nit)
+`rolls.js` `showDice()`. Nothing hangs any more, but Dice So Nice never finishes in a window that isn't drawing, so every GM-side reaction that rolls dice answers after about 4.5 s. That's Mirror Image, Cutting Words, Runic Shield and the rest. My own GM clicks of Mirror Image before the owner moved the window also took 4.4 s. So the owner's window was probably already behind the Claude app, and this is the usual case while someone else is in front. A baseline with the GM window in front wasn't run. Fix idea, not made: skip the wait when `document.hidden` is true on the GM's browser.
+
+**N5. "1 uses left"** (nit)
+The Arcane Shot picker read "Which option? 1 uses left.", and its hover reads "(1 uses left)". The other strings that use `{uses} uses left` (Wails from the Grave, Indomitable) do the same when one use is left.
+
+**N6. Outside combat, a Curving Shot's own miss offers Curving Shot again** (nit)
+The once-per-turn flag only counts in a started combat (`usedThisTurn()` is false outside one), so the button shows under the ricochet attack too, as every once-per-turn button does outside combat. In combat the turn flag hides it.
+
+**N7. dnd5e's tray applies to the card's recorded targets, not the selected token** (not module code)
+The effects tray on a cast card uses the targets saved when the spell was cast, unless its target switch is set to Selected. My first Mirror Image Apply put Duplicate A on Goblin B, which was targeted at the cast, while the Caster was targeted and the Archer selected. With the switch on Selected and the Caster selected, all three Duplicates went on the Caster. That is the likely cause of last run's "Death Armor Apply did nothing with the Knight selected", where the cast had probably recorded another target. I didn't reproduce it. (With no target recorded, dnd5e switches the tray to Selected on its own, which would have worked.) Two more things: Apply on a popped-out card did nothing (its target list was empty), and after the RSR card redrew, the tray sat collapsed with its list spilling out under the chat input, so the Effects label had to be clicked first.
+
+### Not tested
+
+- A baseline time for the reactions with the GM window in front (see N4).
+- Curving Shot in combat (the turn flag, and its 60 ft refusal).
+- Mirror Image's undo from Player5, and Runic Shield or Cutting Words undo.
+
+### Cleanup
+
+Deleted the nine QOL17 actors, their nine tokens and the 39 chat messages from the run (all authored by Player3; the world had none at the start). RSR's activity quick roll was turned off for the plain pass and back on. I compared the world with a snapshot taken at the start, and these match: every world setting, the combats (round, turn, active), the active modules, the actor ids and effects on world actors, the world item count, each scene's region ids and wall count, and every token's id, name, position and token effects. World time is 366 and there are 0 messages. Not compared: scene flags (where Sequencer may keep effects), item data on existing actors, and users. I didn't touch the owner's combats. Both of my browser tabs are closed. Left as it was: Tasha's Cauldron and Ravenloft are still switched on, and the owner's Gamemaster window is behind another window, as asked for check 3.
