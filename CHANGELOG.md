@@ -2,7 +2,7 @@
 
 I make and test this module alone. I test it a lot, but one person misses things, so please send bug reports on [Discord](https://discord.gg/HXHdzXR6mC).
 
-## Next release
+## 1.3.0 (2026-11-27)
 
 New features:
 

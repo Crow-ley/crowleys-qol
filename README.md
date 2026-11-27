@@ -463,6 +463,45 @@ Four class features the Player's Handbook items leave half done. Each has its ow
 
 Settings: *Lay on Hands: Remove Poison*, *Vitality of the Tree: Life-Giving Force*, *Mindless Rage*, *Arcane Recovery*, *Natural Recovery*.
 
+### More class and subclass features
+
+Each has its own setting, on by default unless noted. The settings window has a tab per class, and a new Artificer tab.
+
+**Turn and 0 hit point prompts.** Festering Blast, Grave Ground, Cacophonic Shield, Doomtide, Spellfire Storm, Songal's Elemental Suffusion, Inflict Doubt, Uncertain Footing, Tasha's Caustic Brew and Gust of Wind (save at the end of a turn in the Line) join the turn prompts. Strength of the Grave (Shadow Sorcery) and Unholy Resuscitation (Undead Patron) join the prompts at 0 hit points.
+
+**Extra damage buttons on a hit.** Polar Strikes (Winter Walker), Pull of Death (Grave Domain, spells too), Arcane Jolt (Battle Smith), Lightning Launcher (Armorer), Giant's Might (Rune Knight), Genie's Wrath (Genie warlock, the patron is asked once) and Spirit Shroud. Wails from the Grave (Phantom) rolls half the Sneak Attack dice as Necrotic at a second creature within 30 feet. Flustering Strike (Fairy Trickster) spends a use and posts the Wisdom save card.
+
+**Damage tags in the roll dialog.** Alchemical Savant, Guided Precision, Arcane Firearm and Arcane Overload add their damage, and a click leaves one out. Biting Cold, Arcane Necrosis, Overwhelming Necrosis, Searing Spellfire and Death Touch ignore resistance.
+
+**Advantage and Disadvantage tags.** Last Stand (Purple Dragon Commandant) gives Advantage on attacks while Bloodied. Street Justice gives allies Advantage against a creature the holder grapples. Strike Fear (Scion of the Three 9) adds Terrify to the Cunning Strike picker and gives Advantage against the creature it frightened. Save tags: Brave, Fey Ancestry, Dwarven Resilience, Poison Tolerant and Construct Resilience against their conditions, and Magic Resistance on saves against spells and magic items. Magic items that grant the same Advantage count while worn and attuned.
+
+**Reactions and bonuses.** Needs a GM connected.
+
+- Unfailing Inspiration (College of Eloquence): the Bardic Inspiration die stays when the roll still fails.
+- Under a failed roll: Flash of Genius (Artificer), Arcane Omens, Spell Resistant, Steel Yourself (Survivor) and Sustained Symbiosis (Symbiotic Being, spends a Hit Die).
+- Fueled Spellfire (Spellfire Adept): under a spell's Radiant damage, spends up to two Hit Dice and adds them, once per turn.
+- Unearthly Scream (Gathered Whispers) adds your Proficiency Bonus to your AC against an attack, with an undo.
+- Runic Shield (Rune Knight): the attacker rerolls a hit on another creature within 60 feet.
+- Prescient Intervention (Divination Adept): Advantage or Disadvantage on a roll within 60 feet, after the roll. Only with *Allow advantage and disadvantage after the roll* on.
+- Sentinel at Death's Door (Grave cleric): halves the damage of a hit on the cleric or a Bloodied creature within 60 feet, with an undo.
+
+**Arcane Archer.** Arcane Shot: an icon under a ranged hit with an Ammunition weapon lists the options you know, once per turn. It adds the option's damage, spends a use and posts the save card, and a failed save places the effect. Bursting Shot hits every creature within 10 feet of the target. Curving Shot: a button under a missed Ammunition attack attacks another creature within 60 feet of the first. Settings: *Arcane Shot: GM Rolls the Save* (off).
+
+**Moving a creature.** Needs a GM viewing the scene.
+
+- Thunderwave, Gust of Wind, Lightning Lure and Telekinetic's shove move a creature that fails its save from their card. Telekinetic asks toward or away when you use it.
+- Gathered Swarm (Swarmkeeper): an icon under a hit adds 1d6 Piercing, moves the target 15 feet on a failed save, or moves you 5 feet.
+- Shield Bash (Shield Master): an icon under a melee hit within 5 feet posts the save card. Pick push or Prone first.
+- Thorn Whip: an icon under a hit pulls the target 5 or 10 feet toward you, with an undo.
+
+**Cold Caster and Thunder Pulse.** Cold Caster's Frostbite: an icon under a Cold damage hit gives the target -1d4 on its next save. Thunder Pulse (Armorer): an icon under the pulse's hit gives the creature Disadvantage on attacks against anyone but you until your next turn. Each has a setting to apply without the click (off).
+
+**Lucky (2024 rules).** A Lucky tag in your own roll dialogs gives Advantage and spends a Luck Point. The GM's attack dialog shows a grey tag when the target could spend one for Disadvantage. With *Allow advantage and disadvantage after the roll* on, buttons under rolled d20s do both.
+
+**Mirror Image (2024 rules).** A button under a hit on the caster rolls a d6 for each duplicate. On a 3 or higher the card shows a miss and one duplicate goes, with an undo. No button for an attacker that is Blinded or has Blindsight or Truesight. Needs a GM.
+
+**Armor of Agathys, Fire Shield and Death Armor.** Casting Armor of Agathys marks the caster until their Temporary Hit Points run out. A button under a melee hit on the holder rolls the damage at the attacker: Cold at the slot's level for Agathys, Fire or Cold for Fire Shield (a hit from within 5 feet), and Death Armor (Heroes of Faerûn) once per turn. Each has a setting to roll the damage without the click (off). Needs a GM.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
