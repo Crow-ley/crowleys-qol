@@ -167,7 +167,8 @@
         "Brave": "Brave",
         "FeyAncestry": "Fey Ancestry",
         "DwarvenResilience": "Dwarven Resilience and other Poisoned saves",
-        "MagicResistance": "Magic Resistance"
+        "MagicResistance": "Magic Resistance",
+        "ThunderPulse": "Thunder Pulse (Armorer)"
       },
       "AutoFailSaves": {
         "Name": "Automatic Strength and Dexterity Save Failures",
@@ -483,7 +484,8 @@
         "InflictDoubt": "Inflict Doubt (Arcana Unleashed)",
         "UncertainFooting": "Uncertain Footing (Arcana Unleashed)",
         "CausticBrew": "Tasha's Caustic Brew",
-        "HeroicWarrior": "Heroic Warrior (2024)"
+        "HeroicWarrior": "Heroic Warrior (2024)",
+        "GustOfWind": "Gust of Wind (2024, end of turn in the Line)"
       },
       "TurnPromptsOnEnter": {
         "Name": "Turn Prompts: Entering an Area",
@@ -620,6 +622,62 @@
       "DeathTouchEnabled": {
         "Name": "Death Touch",
         "Hint": "Ravenloft. Necrotic damage from the Touch of Death feat's Chill Touch ignores resistance."
+      },
+      "ArcaneShotEnabled": {
+        "Name": "Arcane Shot",
+        "Hint": "Arcana Unleashed, 2024. A ranged hit with an Ammunition weapon gets an icon listing the Arcane Shot options the fighter knows, once per turn. It adds the option's damage to the hit, spends a use and posts the save card. Piercing Shot and Seeking Shot stay on the sheet."
+      },
+      "ArcaneShotAutoSaves": {
+        "Name": "Arcane Shot: GM Rolls the Save",
+        "Hint": "The GM's browser rolls the target's save and applies the option's effect on a failure, instead of posting the save card."
+      },
+      "CurvingShotEnabled": {
+        "Name": "Curving Shot",
+        "Hint": "Arcana Unleashed, 2024. A missed attack with an Ammunition weapon gets a button that attacks another targeted creature within 60 ft of the first, once on the archer's turn. Shift-click skips the distance check."
+      },
+      "GatheredSwarmEnabled": {
+        "Name": "Gathered Swarm",
+        "Hint": "Tasha's. A hit on the Swarmkeeper's turn gets an icon, once per turn: 1d6 Piercing into the hit, a Strength save card that moves the target 15 ft in a direction the player picks, or a 5 ft move of the ranger's own token."
+      },
+      "ThunderwaveEnabled": {
+        "Name": "Thunderwave Push",
+        "Hint": "2024. A creature that fails its save from a Thunderwave card is pushed 10 ft away from the caster. Needs a GM viewing that scene."
+      },
+      "GustOfWindEnabled": {
+        "Name": "Gust of Wind Push",
+        "Hint": "2024. A creature that fails its save from a Gust of Wind card is pushed 15 ft away from the caster. Needs a GM viewing that scene."
+      },
+      "LightningLureEnabled": {
+        "Name": "Lightning Lure Pull",
+        "Hint": "Tasha's. A creature that fails its save from a Lightning Lure card is pulled up to 10 ft toward the caster. The GM gets a note when it is still beyond 5 ft, since it then takes no damage."
+      },
+      "ThornWhipEnabled": {
+        "Name": "Thorn Whip Pull",
+        "Hint": "2024. A Thorn Whip hit gets an icon that pulls a Large or smaller target 5 or 10 ft toward the caster, with an undo. Needs a GM viewing that scene."
+      },
+      "TelekineticShoveEnabled": {
+        "Name": "Telekinetic Shove",
+        "Hint": "2024. Using the Telekinetic feat's shove asks toward or away, and a failed save from its card moves the creature 5 ft that way."
+      },
+      "ShieldBashEnabled": {
+        "Name": "Shield Bash",
+        "Hint": "2024. A melee weapon hit within 5 ft gets a Shield Master icon while a shield is equipped, once on the holder's turn. Pick push or Prone, then a failed save from its card applies it."
+      },
+      "ColdCasterEnabled": {
+        "Name": "Cold Caster's Frostbite",
+        "Hint": "Heroes of Faerûn. A Cold damage hit gets an icon, once per turn, that gives the target -1d4 on its next save before the end of the caster's next turn."
+      },
+      "ColdCasterAutomatic": {
+        "Name": "Cold Caster: Without a Click",
+        "Hint": "Frostbite goes on the target as soon as the Cold damage of a hit is rolled, on the roller's browser."
+      },
+      "ThunderPulseEnabled": {
+        "Name": "Thunder Pulse",
+        "Hint": "Forge of the Artificer. A Thunder Pulse hit gets an icon that gives the creature Disadvantage on attacks against anyone but the armorer until the armorer's next turn. Needs the Thunder Pulse tick in Condition Rules."
+      },
+      "ThunderPulseAutomatic": {
+        "Name": "Thunder Pulse: Without a Click",
+        "Hint": "The Thunder Pulse effect goes on the creature as soon as the hit's damage is rolled, on the roller's browser."
       }
     },
     "SettingsMenu": {
@@ -1052,7 +1110,7 @@
         "TooBig": "{name}: {target} is larger than Large, so it can't be pushed.",
         "Applied": "{name}: {actor} pushed {target} {distance}.",
         "Blocked": "{name}: a wall stops {target} from being pushed.",
-        "ViewScene": "Handy Haversack: open the scene {scene} to push {target}. Walls are checked on the scene you are viewing."
+        "ViewScene": "Handy Haversack: open the scene {scene} to move {target}. Walls are checked on the scene you are viewing."
       },
       "Nick": {
         "Info": "{name}: the extra attack from the Light property can be made as part of the Attack action instead of a Bonus Action, once per turn.",
@@ -1827,6 +1885,111 @@
       "AlreadyUsed": "{name} was already used this turn.",
       "NoDice": "{name}: those Hit Dice are spent.",
       "Used": "{name}: {formula} rolled {result} Radiant damage."
+    },
+    "Moves": {
+      "Way": {
+        "away": "Away",
+        "toward": "Toward",
+        "prone": "Prone",
+        "n": "North",
+        "ne": "North-east",
+        "e": "East",
+        "se": "South-east",
+        "s": "South",
+        "sw": "South-west",
+        "w": "West",
+        "nw": "North-west"
+      },
+      "Pick": "What happens to {target} on a failed save?",
+      "Confirm": "Pick",
+      "OutOfReach": "{name}: {target} is still more than {reach} ft away, so it takes no damage.",
+      "Blocked": "{name}: a wall or another creature stopped {target} from moving."
+    },
+    "ArcaneShot": {
+      "Use": "{name}: apply an Arcane Shot option to this hit ({uses} uses left). Once per turn.",
+      "Pick": "Which option? {left} uses left.",
+      "Confirm": "Use it",
+      "PromptDie": "Arcane Shot Die",
+      "NoUses": "{name}: no uses left.",
+      "AlreadyUsed": "{name} was already used this turn.",
+      "NeedTarget": "{name}: target the creature you hit first.",
+      "Detail": {
+        "banishing": "Psychic die. Charisma save or banished until the end of its next turn.",
+        "beguiling": "Two Psychic dice. Wisdom save or Charmed until the start of your next turn.",
+        "bursting": "Two Force dice to the target and every creature within 10 ft of it.",
+        "enfeebling": "Two Necrotic dice. Constitution save or Poisoned, with less damage on its hits.",
+        "grasping": "Slashing die. Strength save or Restrained for 1 minute.",
+        "shadow": "Psychic die. Wisdom save or Blinded until the end of its next turn."
+      },
+      "Used": "{name}: +{total} {type} ({formula}) on {target}.",
+      "UsedBurst": "{name}: {total} Force ({formula}) to {count} creatures around {target}.",
+      "Result": {
+        "saved": "{target} made the save.",
+        "failed": "{target} failed the save.",
+        "noEffect": "{target} failed the save, but the option has no effect to place.",
+        "rerolled": "{target} failed, then rerolled to a success, so the effect was taken back."
+      }
+    },
+    "GatheredSwarm": {
+      "Use": "{name}: the swarm helps after this hit. Once on each of your turns.",
+      "Pick": "How does the swarm help?",
+      "Confirm": "Use it",
+      "Choice": {
+        "damage": "1d6 Piercing damage",
+        "push": "Move the target 15 ft (Strength save)",
+        "self": "Move yourself 5 ft"
+      },
+      "AlreadyUsed": "{name} was already used this turn.",
+      "NeedTarget": "{name}: target the creature you hit first.",
+      "NoToken": "{name}: your token isn't on the scene.",
+      "BlockedShort": "blocked",
+      "Used": {
+        "damage": "{name}: +{total} Piercing on {target}.",
+        "push": "{name}: {target} moves 15 ft ({way}) on a failed save.",
+        "self": "{name}: you moved 5 ft ({way})."
+      },
+      "PickSelf": "Which way do you move 5 ft?"
+    },
+    "ShieldBash": {
+      "Use": "{name}: bash the target with your shield. Strength save, then push 5 ft or Prone. Once on each of your turns.",
+      "AlreadyUsed": "{name} was already used this turn.",
+      "NeedTarget": "{name}: target the creature you hit first.",
+      "Used": "{name}: {target} gets {way} on a failed save."
+    },
+    "ThornWhip": {
+      "Use": "{name}: pull the target up to 10 feet toward you (Large or smaller).",
+      "Pick": "How far should {target} be pulled?",
+      "Confirm": "Pull",
+      "NeedTarget": "{name}: target the creature you hit first.",
+      "TooBig": "{name}: {target} is larger than Large and can't be pulled.",
+      "NotApplied": "{name}: the pull could not be made. A GM must be connected and viewing the scene.",
+      "Used": "{name}: {target} was pulled {distance} feet.",
+      "Blocked": "{name}: something stopped {target} from moving.",
+      "BlockedShort": "blocked",
+      "UndoRequest": "{name}: {target} was pulled. Click to move it back.",
+      "UndoRefused": "{name} couldn't be undone. The creature has moved since it was pulled, or no GM is connected."
+    },
+    "CurvingShot": {
+      "Use": "{name}: target another creature within 60 ft of the first, then click to attack it as a Bonus Action.",
+      "AlreadyUsed": "{name} was already used this turn.",
+      "NeedTarget": "{name}: target the new creature first, not the one you missed.",
+      "TooFar": "{name}: {target} is more than 60 ft from {first}. Shift-click to attack anyway.",
+      "Used": "{name}: the shot curved toward {target}."
+    },
+    "ColdCaster": {
+      "Use": "{name}: Frostbite. The target subtracts 1d4 from its next save before the end of your next turn. Once per turn.",
+      "NeedTarget": "{name}: target the creature you hit first.",
+      "NotApplied": "{name}: Frostbite couldn't be placed. A GM must be connected.",
+      "Used": "{name}: Frostbite on {target}.",
+      "Effect": "Frostbite",
+      "EffectText": "<p>Subtract 1d4 from the next saving throw, before the end of {name}'s next turn. Handy Haversack removes this once that save is rolled.</p>"
+    },
+    "ThunderPulse": {
+      "Use": "{name}: the target has Disadvantage on attacks against anyone but you until the start of your next turn.",
+      "NeedTarget": "{name}: target the creature you hit first.",
+      "NotApplied": "{name}: the effect couldn't be placed. A GM must be connected.",
+      "Used": "{name}: {target} has Disadvantage on attacks against others.",
+      "Effect": "Thunderous Disadvantage"
     }
   }
 }

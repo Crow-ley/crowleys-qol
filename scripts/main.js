@@ -49,6 +49,14 @@ import { flurryStrike, initFlurryOfBlows } from "./roll-mods/modifiers/flurry-of
 import { openHand, initOpenHand } from "./roll-mods/modifiers/open-hand.js";
 import { eldritchSmite } from "./roll-mods/modifiers/eldritch-smite.js";
 import { repellingBlast } from "./roll-mods/modifiers/repelling-blast.js";
+import { thornWhip } from "./roll-mods/modifiers/thorn-whip.js";
+import { arcaneShot, initArcaneShot } from "./roll-mods/modifiers/arcane-shot.js";
+import { curvingShot } from "./roll-mods/modifiers/curving-shot.js";
+import { gatheredSwarm } from "./roll-mods/modifiers/gathered-swarm.js";
+import { shieldBash } from "./roll-mods/modifiers/shield-bash.js";
+import { coldCaster, initColdCaster } from "./roll-mods/modifiers/cold-caster.js";
+import { thunderPulse, initThunderPulse } from "./roll-mods/modifiers/thunder-pulse.js";
+import { initSaveMoves } from "./roll-mods/save-moves.js";
 import {
   divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath,
   initGeniesWrath
@@ -78,12 +86,12 @@ import { initSlotRecovery } from "./roll-mods/modifiers/slot-recovery.js";
 const MODIFIERS = [
   bardicInspiration, tacticalMind, ambush, tacticalAssessment, commandingPresence,
   // Rerolls come after the d20 bonuses, so the bonuses can be added first
-  peerlessSkill, precisionAttack, indomitable, strokeOfLuck, guardedMind, metamagicAttack, heroicInspiration, recklessLate, studiedAttacks, eldritchStrike,
+  peerlessSkill, precisionAttack, indomitable, strokeOfLuck, guardedMind, metamagicAttack, heroicInspiration, recklessLate, studiedAttacks, eldritchStrike, curvingShot,
   // Masteries come after the bonuses, so a Graze waits until the attack has had its chance to hit
-  nick, graze, topple, cleave, slow, push, sap, vex, repellingBlast,
+  nick, graze, topple, cleave, slow, push, sap, vex, repellingBlast, thornWhip,
   // Savage Attacker and Piercer reroll the weapon's own dice, so they come before the add-ons
   savageAttacker, metamagicDamage, piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical,
-  sneakAttack, cunningStrike, wailsFromTheGrave, brutalStrike, stunningStrike, flusteringStrike, openHand, maneuver, divineSmite, strikeSpell, eldritchSmite, huntersMark, hex,
+  sneakAttack, cunningStrike, wailsFromTheGrave, brutalStrike, stunningStrike, flusteringStrike, openHand, maneuver, arcaneShot, gatheredSwarm, shieldBash, coldCaster, thunderPulse, divineSmite, strikeSpell, eldritchSmite, huntersMark, hex,
   colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath, spiritShroud, fueledSpellfire,
   heavyWeaponMastery, hew, combatOffense,
   chromaticOrb, multiRay, flurryStrike, heatMetal, firearmReload, firearmReloadCard, metamagicCast, sculptSpells, instantArea
@@ -118,6 +126,10 @@ Hooks.once("init", () => {
   initFlurryOfBlows();
   initOpenHand();
   initManeuvers();
+  initArcaneShot();
+  initSaveMoves();
+  initColdCaster();
+  initThunderPulse();
   initFirearmReload();
   initAdvantage();
   initDamageDice();

@@ -4,8 +4,8 @@ import { misses, rollTarget, resultKnown } from "./rolls.js";
 // Using activities without dialogs, and extra rolls from a card that was already used.
 
 /** Use an activity with no dialog. RSR reopens the cast dialog for leveled spells, so keepQuiet() closes it. */
-export function useQuietly(activity, usage = {}, message = {}) {
-  return activity.use({ ...usage, [MODULE_ID]: { quiet: true } }, { configure: false }, message);
+export function useQuietly(activity, usage = {}, message = {}, { noRolls = false } = {}) {
+  return activity.use({ ...usage, [MODULE_ID]: { quiet: true, noRolls } }, { configure: false }, message);
 }
 
 /** Usage that spends nothing, places no area, begins no concentration and rolls nothing by itself. */
@@ -20,8 +20,14 @@ export function quickRolled(card) {
 }
 
 // Registered on "ready" so it runs after RSR's own init-time hook
-export function keepQuiet(activity, usage, dialog) {
-  if (usage?.[MODULE_ID]?.quiet && dialog) dialog.configure = false;
+export function keepQuiet(activity, usage, dialog, message) {
+  const quiet = usage?.[MODULE_ID];
+  if (quiet?.quiet && dialog) dialog.configure = false;
+  // noRolls: a save card whose damage already went into the hit. RSR reads its own card flag, not subsequentActions
+  if (!quiet?.noRolls) return;
+  usage.subsequentActions = false;
+  const rsr = message?.data?.flags?.rsreforged;
+  if (rsr?.quickRoll) rsr.quickRoll = false;
 }
 
 export function initQuietUse() {

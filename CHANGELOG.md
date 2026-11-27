@@ -25,6 +25,15 @@ New features:
 - Prescient Intervention (Divination Adept): Advantage or Disadvantage on a roll within 60 ft, after the roll. Only with *Allow advantage and disadvantage after the roll* on.
 - Sentinel at Death's Door (Grave cleric): halve the damage of a hit on the cleric or a Bloodied creature within 60 ft, with an undo.
 - Save tags: Brave, Fey Ancestry, Dwarven Resilience, Poison Tolerant and Construct Resilience against their conditions, and Magic Resistance on saves against spells and magic items. Magic items that grant the same Advantage count while worn and attuned.
+- Arcane Shot (Arcane Archer): an icon under a ranged hit with an Ammunition weapon lists the options you know, once per turn. It adds the option's damage to the hit, spends a use and posts the save card, and a failed save places the option's effect. Bursting Shot hits every creature within 10 ft of the target. Setting *Arcane Shot: GM Rolls the Save* (off).
+- Curving Shot (Arcane Archer): a button under a missed Ammunition attack attacks another creature within 60 ft of the first.
+- Gathered Swarm (Swarmkeeper): an icon under a hit adds 1d6 Piercing, moves the target 15 ft on a failed save, or moves you 5 ft. You pick the direction.
+- Shield Bash (Shield Master): an icon under a melee hit within 5 ft posts the save card. Pick push or Prone first.
+- Thunderwave, Gust of Wind, Lightning Lure and Telekinetic's shove now move a creature that fails its save from their card. Telekinetic asks toward or away when you use it. Gust of Wind also prompts the save at the end of a turn in the Line.
+- Thorn Whip: an icon under a hit pulls the target 5 or 10 ft toward you, with an undo.
+- Cold Caster's Frostbite: an icon under a Cold damage hit gives the target -1d4 on its next save.
+- Thunder Pulse (Armorer): an icon under the pulse's hit gives the creature Disadvantage on attacks against anyone but you until your next turn. Cold Caster and Thunder Pulse each have a setting to apply without the click.
+- Each one has its own setting. Moves need a GM viewing the scene.
 
 ## 1.2.0 (2026-11-23)
 

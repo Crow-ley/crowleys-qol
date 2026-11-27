@@ -32,9 +32,12 @@ export const BOOK_TURN_PROMPTS = [
   "elementalSuffusion", "inflictDoubt", "uncertainFooting", "causticBrew"
 ];
 
+// 1.2.6: Gust of Wind's save at the end of a turn in the Line, which save-moves.js turns into the push
+export const GUST_TURN_PROMPTS = ["gustOfWind"];
+
 export const TURN_PROMPTS = [
   "spiritGuardians", "moonbeam", "cloudkill", "wallOfFire", "hungerOfHadar", "searingSmite", "heatMetal", "regeneration",
-  ...ADDED_TURN_PROMPTS, ...SMITE_TURN_PROMPTS, ...MOVE_TURN_PROMPTS, ...BOOK_TURN_PROMPTS, "heroicWarrior"
+  ...ADDED_TURN_PROMPTS, ...SMITE_TURN_PROMPTS, ...MOVE_TURN_PROMPTS, ...BOOK_TURN_PROMPTS, ...GUST_TURN_PROMPTS, "heroicWarrior"
 ];
 
 // 2014 area spells hit at the start of a turn, 2024 ones at the end
@@ -85,7 +88,8 @@ const ROWS = [
   { key: "elementalSuffusion", identifier: "elemental-suffusion", find: "own", when: START, use: "save", trigger: true, text: "ElementalSuffusion" },
   { key: "inflictDoubt", identifier: "inflict-doubt", find: "effect", when: END, use: "save", text: "Doubting", endsOnSave: true },
   { key: "uncertainFooting", identifier: "uncertain-footing", find: "effect", when: END, use: "save", text: "Hampered", endsOnSave: true },
-  { key: "causticBrew", identifier: "tashas-caustic-brew", find: "effect", when: START, use: "damage", text: "Caustic" }
+  { key: "causticBrew", identifier: "tashas-caustic-brew", find: "effect", when: START, use: "damage", text: "Caustic" },
+  { key: "gustOfWind", identifier: "gust-of-wind", find: "region", when: END, use: "save", text: "InArea" }
 ];
 
 /** Rows whose spell a successful repeat save ends. */

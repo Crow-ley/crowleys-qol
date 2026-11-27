@@ -6,6 +6,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 | Version | Change | Why |
 |---|---|---|
+| 1.2.6 | Arcane Shot and moving riders (How and Why 7zzs). `weapon-masteries.js`: `moveToken()`, `pullToken()`, `COMPASS`; `pushToken()` wraps `moveToken()`; `pickPushDistance()` takes its texts. `card-rolls.js`: `useQuietly()` option `noRolls`. `damage-bonus.js`: `autoUseOnDamage()`. `marks.js`: row `thunderPulse`, `PULSE_RULES` (batch flag `pulseRulesAdded`). New `save-moves.js` (Thunderwave, Gust of Wind, Lightning Lure, Telekinetic, Shield Bash and Gathered Swarm saves), `arcane-shot.js` (GM query `arcaneShotSave`), `curving-shot.js`, `gathered-swarm.js`, `shield-bash.js`, `thorn-whip.js` (`thornWhip`, `thornWhipUndo`), `cold-caster.js` (`coldCaster`), `thunder-pulse.js` (`thunderPulse`). Fourteen settings, one `turnPrompts` tick (Gust of Wind, flag `gustPromptAdded`). 49 smoke checks, 1235 of 1235. `module.json` stays 1.2.0. | Features from other books and the PHB that move a creature or place an effect the item leaves to the table. The items were read in their packs first. The owner's answers (2026-11-27) are in 7zzs. |
 | 1.2.5 | Bonus reactions and save tags (How and Why 7zzr). `advantage.js`: `SAVE_TAG_RULES` (`brave`, `feyAncestry`, `dwarvenResilience`, `magicResistance`, batch flag `saveTagRulesAdded`), `CONDITION_SAVES` and `conditionSaveReasons()` in place of `psychicReasons()`, `aboutStatus()`, `saveSourceItem()`, `magicalSource()`, `isBloodied()` exported. `rolls.js`: `halveDamage()`, `restoreHalved()`. New `hit-dice.js`, `bonus-reactions.js` (Flash of Genius, Arcane Omens, Spell Resistant, Steel Yourself, Sustained Symbiosis), `gathered-whispers.js`, `runic-shield.js`, `divination-adept.js`, `sentinel-at-deaths-door.js`, `fueled-spellfire.js`. Ten settings. 97 smoke checks, 1186 of 1186. `module.json` stays 1.2.0. | Reactions and save tags from other books that sheets leave to the player. The items were read in their packs first. The owner's answers (2026-11-26) are in 7zzr. |
 | 1.2.4 | Fixes from the Foundry run (How and Why 7zzo, 7zzp, 7zzq). `damage-dice.js`: `inheritFeatureResist()` (called from `rollExtraDamage()`), `castIdOf()`, `carriedAlready()` takes an id. `strike-dice.js`: Genie's Wrath uses `isAttackDamage()`. `mark-and-hex.js`: `shroudDice()` reads a number. `damage-prompts.js`: `consume: { resources: true }`. `flustering-strike.js`: spends after the card. | Test pass 1.2.4 F1 to F5 and N3. |
 | 1.2.4 | Tags and hit riders (How and Why 7zzq). `advantage.js`: `TAG_RULES` (`streetJustice`, `lastStand`, `strikeFear`, batch flag `tagRulesAdded`), `isBloodied()`, `streetJustice()`, `hasEffectFrom()` imported from `damage-bonus.js`. `cunning-strike.js`: `STRIKES` exported, a `terrify` row with a `setting` field. `bardic-inspiration.js`: `keepsDie()`, `originActor()`. New `wails-from-the-grave.js` and `flustering-strike.js`. Four settings (`unfailingInspirationEnabled` in Bard, `strikeFearEnabled` and `wailsFromTheGraveEnabled` in Rogue, `flusteringStrikeEnabled` in Feats). 27 smoke checks, 1089 of 1089. `module.json` stays 1.2.0. | Six features from other books that sheets leave to the player. The items were read in their packs first. The owner chose a button for Flustering Strike over an automatic roll (2026-11-24). |
@@ -89,6 +90,65 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a tag in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zzs. Arcane Shot and moving riders (1.2.6)
+
+Built on 2026-11-27. Ships as part of the next release (`module.json` stays 1.2.0). Not checked in Foundry yet.
+
+### What the items hold
+
+None of these items moves a token.
+
+- Arcane Shot (Arcane Archer 3, Arcana Unleashed): the item keeps the uses (Int modifier, minimum 1). Each option is its own feat item with its own identifier, taken through ItemChoice advancement. A taken option is a normal item on the actor, so `featureItem()` finds it through dnd5e's `identifiedItems`. Six options (Banishing, Beguiling, Bursting, Enfeebling, Grasping, Shadow) have a save or damage activity that rolls `@scale.arcane-archer.arcane-shot.die`, spends an Arcane Shot use and carries the effect for a failed save. Piercing Shot and Seeking Shot replace the attack roll, so they stay on the sheet. Ever-Ready Shot needs nothing: its advancement adds an `initiative` recovery to Arcane Shot.
+- Curving Shot (Arcane Archer 7): a bonus action utility activity that does nothing.
+- Gathered Swarm (Swarmkeeper 3, Tasha's, so both rules): a 1d6 Piercing damage activity and a Strength save activity, both with a manual trigger.
+- Lightning Lure (Tasha's cantrip): a Strength save with 1d8 Lightning, no damage on a success.
+- Thunderwave, Gust of Wind and Thorn Whip (PHB 2024): a save or attack with damage. The push and pull are text.
+- Shield Master (PHB 2024): Shield Bash is a save activity whose "Shield Bashed" effect is Prone. The push is text.
+- Telekinetic (PHB 2024): three Telekinetic Shove save activities, one per ability. The move is text.
+- Cold Caster (Heroes of Faerûn): a utility activity that does nothing to the target.
+- Thunder Pulse (Forge of the Artificer, Armorer 3): a weapon whose attack carries an empty "Thunderous Disadvantage" effect lasting to the armorer's turn start.
+- Grasp of Hadar is in no installed book. The 2024 PHB has no such invocation, so it was dropped.
+
+### The owner's answers (2026-11-27)
+
+1. Curving Shot, Cold Caster and Thunder Pulse join the release.
+2. Cold Caster and Thunder Pulse are buttons, each with a setting to apply without the click.
+3. The player picks the move on use: Gathered Swarm's direction, Telekinetic's toward or away, Shield Bash's push or Prone.
+
+### The mover
+
+`pushToken()` in `weapon-masteries.js` became a wrapper of `moveToken(target, way, wanted, { short })`, which steps along any direction, stops at walls and other creatures and saves `pushedFrom` and `pushedTo` as before. `pullToken()` aims at the puller and passes its centre as `short`, so a landing spot past the puller's centre is skipped and `occupied()` keeps it off the puller's square: a pull always stops beside. `COMPASS` holds the eight steps, north up the screen. Every handler takes a named way and a distance from the feature, never coordinates from the player.
+
+### Moves on a failed save (`save-moves.js`)
+
+`MOVE_ROWS` lists Thunderwave (10 ft away), Gust of Wind (15 ft away), Lightning Lure (10 ft toward), Telekinetic (5 ft toward or away), Shield Bash (5 ft away or Prone) and Gathered Swarm (15 ft away or a compass direction). A row with `ways` reads the choice from the card's flag `moveWay`. `dnd5e.postUseActivity` asks it on the user's browser when the activity is used from the sheet, and the Shield Bash and Gathered Swarm buttons put it on the card they post.
+
+On `createChatMessage` the active GM's browser looks at each save: its card's activity must match a row, the card must be a GM's or its author must own the caster, and the saver must be among the card's targets (any saver when the card has none). Each creature counts once per card (flag `moveDone` on the card, written before the move). A failure moves the saver from the caster's token. Lightning Lure whispers the GM when the creature is still beyond 5 ft, since it then takes no damage. A save rerolled to a success (`updateChatMessage`) calls `pushBack()`, which only moves a creature still standing where it was moved, or takes the Prone off.
+
+Saves from one card run one at a time (`queued()`), so two saves rolled together both land in `moveDone`. A creature behind another may still be stopped by it, since each save is its own message. A pull on a creature already beside the caster sends no blocked note. Gust of Wind's activity uses the item's 60 ft Line, which dnd5e places as a region, so its end-of-turn save is a turn prompt row (`gustOfWind`, END, batch `GUST_TURN_PROMPTS` with flag `gustPromptAdded`). The card that prompt posts is a GM's, so the push follows from the same watcher.
+
+### Arcane Shot (`arcane-shot.js`)
+
+The icon sits under the damage of a ranged hit with an Ammunition weapon, once per turn (flag `arcaneShotTurn`) while uses are left. The picker lists the options the fighter knows. The Arcane Shot Die comes from the scale value through `dieFromScale()`, and two-dice options roll two. The dice go into the hit with `rollExtraDamage()`, the roll is saved, and only then is the use spent.
+
+The save card is the option's own activity, posted with `useQuietly(..., { noRolls: true })`. That option (new in `card-rolls.js`) turns off `subsequentActions` and RSR's quick roll flag in `dnd5e.preUseActivity`, since the card's own damage part would roll the die a second time. With `arcaneShotAutoSaves` the GM query `arcaneShotSave` rolls the save instead. A failure copies the option's `applicableEffects` (dnd5e filters Enfeebling's four effects by level) onto the target with their own durations. dnd5e works out `targetEnd` and `sourceStart` live from the effect's origin, which is the archer's activity. A new Grasping Shot ends the archer's last one (actor flag `graspingShot`). A save rerolled to a success deletes the effects again, as maneuvers do.
+
+Bursting Shot rolls its two dice once and posts a damage card aimed at the target and every creature within 10 ft of it.
+
+### The other buttons
+
+- **Curving Shot** (`curving-shot.js`): a d20 button under a missed Ammunition attack, on the archer's turn, once (flag `curvingShotTurn`). It needs a new creature targeted within 60 ft of the first (Shift skips the check), then posts the same attack with nothing spent, like Hew.
+- **Gathered Swarm** (`gathered-swarm.js`): a picker under any attack hit, once on the ranger's turn (flag `gatheredSwarmTurn`): 1d6 Piercing added to the hit as its own roll, not doubled on a Critical Hit (the item's damage activity turns crits off), the save card with a direction, or a 5 ft move of the ranger's own token on the player's browser.
+- **Shield Bash** (`shield-bash.js`): under a melee weapon hit within 5 ft while a shield is equipped (`holdsShield()`), once on the holder's turn (flag `shieldBashTurn`). Push or Prone is picked, then the save card is posted.
+- **Thorn Whip** (`thorn-whip.js`): Repelling Blast's pattern with a pull. GM queries `thornWhip` and `thornWhipUndo`.
+- **Cold Caster** (`cold-caster.js`): under a hit by an attack roll with a Cold damage roll, once per turn (flag `coldCasterTurn`). The GM query `coldCaster` places Frostbite: `system.bonuses.abilities.save` minus 1d4 (dnd5e 6.1 reads it as `system.rolls.ability.save.bonus`), until the caster's next turn end. The active GM deletes it when the creature rolls its next save. Both GM queries refuse only a miss the player could see (`knownMiss(message, user)`), so a refusal never gives a hidden miss away.
+- **Thunder Pulse** (`thunder-pulse.js`): under the pulse weapon's hit. The GM query `thunderPulse` copies the item's effect with our `mark` flag until the armorer's turn start. The Disadvantage is the `thunderPulse` row in `marks.js` (`notVs`, like Goading Attack), a Condition Rules tick in batch `pulseRulesAdded`. The row also matches the effect when the GM applies it from the attack card's tray.
+- `autoUseOnDamage()` in `damage-bonus.js` runs a button on the damage roller's own browser when its setting is on, like `damageFeatsAutoCritical`. Cold Caster and Thunder Pulse use it.
+
+### Left to the table
+
+Piercing Shot, Seeking Shot, Banishing Shot's return to the nearest free space, the Charmed creature's choice of charmer, Grasping Shot's escape check, Gust of Wind's bonus action turn, and the halved movement toward a Gust of Wind caster.
 
 ## 7zzr. Bonus reactions and save tags (1.2.5)
 

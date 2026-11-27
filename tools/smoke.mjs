@@ -676,7 +676,7 @@ game.combats.length = 0;
 /* ---------- 7. turn prompts (0.10.0) ---------- */
 const { findSources, promptActivity, edgeDistance } = await load("scripts/roll-mods/turn-prompts.js");
 check("turnPrompt GM query registered", queries.includes("turnPrompt"));
-check("turnPrompts default ticks every feature", registry.get(`${MODULE_ID}.turnPrompts`)?.default.length === 32);
+check("turnPrompts default ticks every feature", registry.get(`${MODULE_ID}.turnPrompts`)?.default.length === 33);
 
 // A gridless scene: 100 px squares of 5 ft
 const scene = { grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [], regions: [] };
@@ -4231,7 +4231,7 @@ canvas.scene = null;
 
   // N34: every mark row belongs to one batch list, so a new row can't land in an old batch
   const marksApi = await load("scripts/roll-mods/marks.js");
-  const batches = ["MARK_RULES", "DECLARED_RULES", "AIMED_RULES", "BRUTAL_RULES", "STUNNING_RULES", "CRITICAL_RULES", "MANEUVER_RULES", "MOCKERY_RULES", "CHIP_MARK_RULES"].flatMap(name => marksApi[name]);
+  const batches = ["MARK_RULES", "DECLARED_RULES", "AIMED_RULES", "BRUTAL_RULES", "STUNNING_RULES", "CRITICAL_RULES", "MANEUVER_RULES", "MOCKERY_RULES", "CHIP_MARK_RULES", "PULSE_RULES"].flatMap(name => marksApi[name]);
   const rowKeys = marksApi.MARKS.map(mark => mark.key);
   check("every mark row sits in exactly one migration batch (N34)", batches.length === rowKeys.length && rowKeys.every(key => batches.filter(each => each === key).length === 1),
     rowKeys.filter(key => batches.filter(each => each === key).length !== 1).join());
@@ -7168,6 +7168,328 @@ canvas.scene = null;
   check("Searing Spellfire lets the Hit Dice ignore Radiant resistance too", added?.[1]?.options?.properties?.includes(`${MODULE_ID}-ignoreResistance`), JSON.stringify(added?.[1]?.options));
   game.scenes.get = realScenes;
   await game.settings.set(MODULE_ID, "conditionRules", rules);
+}
+
+/* ---------- 1.2.6: Arcane Shot and moving riders ---------- */
+{
+  const { ADDED_CHOICES, GROUPS } = await load("scripts/settings.js");
+  const { PULSE_RULES, markOf } = await load("scripts/roll-mods/marks.js");
+  const { CONDITION_RULES } = await load("scripts/roll-mods/advantage.js");
+  const { pullToken, moveToken, COMPASS } = await load("scripts/roll-mods/modifiers/weapon-masteries.js");
+  const { arcaneShot } = await load("scripts/roll-mods/modifiers/arcane-shot.js");
+  const { curvingShot } = await load("scripts/roll-mods/modifiers/curving-shot.js");
+  const { gatheredSwarm } = await load("scripts/roll-mods/modifiers/gathered-swarm.js");
+  const { shieldBash } = await load("scripts/roll-mods/modifiers/shield-bash.js");
+  const { coldCaster } = await load("scripts/roll-mods/modifiers/cold-caster.js");
+  const { thunderPulse } = await load("scripts/roll-mods/modifiers/thunder-pulse.js");
+  const { thornWhip } = await load("scripts/roll-mods/modifiers/thorn-whip.js");
+
+  const keys = [
+    "arcaneShotEnabled", "arcaneShotAutoSaves", "curvingShotEnabled", "gatheredSwarmEnabled", "thunderwaveEnabled", "gustOfWindEnabled",
+    "lightningLureEnabled", "thornWhipEnabled", "telekineticShoveEnabled", "shieldBashEnabled", "coldCasterEnabled", "coldCasterAutomatic",
+    "thunderPulseEnabled", "thunderPulseAutomatic"
+  ];
+  check("the fourteen 1.2.6 settings are registered and each sits in one settings tab",
+    keys.every(key => registry.has(`${MODULE_ID}.${key}`) && GROUPS.filter(group => group.keys.includes(key)).length === 1));
+  const batch = ADDED_CHOICES.find(b => b.flag === "pulseRulesAdded");
+  check("older worlds get the Thunder Pulse rule ticked once", batch?.setting === "conditionRules" && batch.keys.join() === "thunderPulse"
+    && PULSE_RULES.every(key => CONDITION_RULES.includes(key)));
+  const missing = [
+    "Settings.ConditionRules.ThunderPulse", "Moves.Way.prone", "Moves.Way.nw", "Moves.OutOfReach", "ArcaneShot.Detail.bursting", "ArcaneShot.Result.rerolled",
+    "GatheredSwarm.Used.self", "ShieldBash.Used", "ThornWhip.UndoRefused", "CurvingShot.TooFar", "ColdCaster.EffectText", "ThunderPulse.Effect",
+    ...keys.flatMap(key => ["Name", "Hint"].map(kind => `Settings.${key.capitalize()}.${kind}`))
+  ].filter(key => getProperty(lang, `CROWLEYS_QOL.${key}`) === undefined);
+  check("every 1.2.6 text exists", !missing.length, missing.join());
+
+  const scn = { id: "m6", grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [] };
+  scn.tokens = Object.assign([], { get: id => scn.tokens.find(t => t.id === id) });
+  const place = (id, actor, x, y = 0) => {
+    const t = flagged({ uuid: `Scene.m6.Token.${id}`, id, documentName: "Token", name: actor.name, actor, parent: scn, x, y, width: 1, height: 1,
+      disposition: -1, hidden: false, isOwner: true, flags: {}, moves: [],
+      async update(data) { this.moves.push(data); for (const [k, v] of Object.entries(data)) setProperty(this, k, v); this._source = { x: this.x, y: this.y, width: 1, height: 1 }; } });
+    t._source = { x, y, width: 1, height: 1 };
+    actor.getActiveTokens = () => [t];
+    actor.toggleStatusEffect = async (status, { active }) => { if (active) actor.statuses.add(status); else actor.statuses.delete(status); };
+    scn.tokens.push(t);
+    docs.set(t.uuid, t);
+    return t;
+  };
+  const realScenes = game.scenes.get;
+  game.scenes.get = id => (id === "m6" ? scn : realScenes(id));
+  canvas.scene = scn;
+  CONFIG.Canvas = { polygonBackends: { move: { testCollision: () => false } } };
+  const at = token => token._source.x;
+
+  /* The mover */
+  const puller = place("puller", makeActor("m6-puller", "Puller"), 0, 900);
+  const pulled = place("pulled", makeActor("m6-pulled", "Pulled"), 400, 900);
+  const p1 = await pullToken(puller, pulled, 2);
+  check("a pull moves the creature toward the puller", p1?.spaces === 2 && at(pulled) === 200, JSON.stringify(p1));
+  pulled._source.x = 100; pulled.x = 100;
+  const p2 = await pullToken(puller, pulled, 2);
+  check("a pull never carries the creature through or onto the puller", p2?.spaces === 0 && at(pulled) === 100, JSON.stringify(p2));
+  const p3 = await moveToken(pulled, COMPASS.s, 1);
+  check("a compass step moves one space that way", p3?.spaces === 1 && pulled._source.y === 1000 && at(pulled) === 100, JSON.stringify(pulled._source));
+
+  /* Failed saves from a card */
+  const wizard = makeActor("m6-wiz", "Wizard");
+  place("wiz", wizard, 0);
+  const ogre = makeActor("m6-ogre", "Ogre");
+  const ogreTok = place("ogre", ogre, 200);
+  const saveCard = (id, actor, identifier, { author = gm, targets = [ogreTok], flags = {} } = {}) => {
+    const activity = { type: "save", item: { name: identifier, system: { identifier }, actor }, actor, save: { dc: { value: 15 } } };
+    const c = makeMessage({ id, type: "usage", author, speaker: { actor: actor.id, scene: "m6", token: actor.getActiveTokens()[0].id }, flags,
+      system: { targets: targets.map(t => ({ token: t.uuid, actor: t.actor.uuid, name: t.name })) } });
+    c.getAssociatedActivity = () => activity;
+    return c;
+  };
+  const saveRoll = (id, actor, from, total) => {
+    const r = new D20Roll("1d20", {}, { target: 15 });
+    r._total = total;
+    const m = makeMessage({ id, type: "save", rolls: [r], speaker: { actor: actor.id }, system: {} });
+    m.getOriginatingMessage = () => from;
+    return m;
+  };
+  const fire = async m => { Hooks.callAll("createChatMessage", m, {}, "gm"); await tick(); };
+
+  const wave = saveCard("m6-wave", wizard, "thunderwave");
+  await fire(saveRoll("m6-pass", ogre, wave, 16));
+  check("a passed save from a Thunderwave card moves nothing", at(ogreTok) === 200);
+  const failed = saveRoll("m6-fail", ogre, wave, 9);
+  await fire(failed);
+  check("a failed save from a Thunderwave card pushes 10 ft away from the caster", at(ogreTok) === 400, JSON.stringify(ogreTok._source));
+  await fire(saveRoll("m6-again", ogre, wave, 9));
+  check("each creature is moved once per card", at(ogreTok) === 400);
+  failed.rolls[0]._total = 18;
+  Hooks.callAll("updateChatMessage", failed, { rolls: [] }, {}, "gm");
+  await tick();
+  check("a failed save rerolled to a success takes the push back", at(ogreTok) === 200, JSON.stringify(ogreTok._source));
+
+  const stranger = makeActor("m6-stranger", "Stranger");
+  place("stranger", stranger, 1200);
+  stranger.testUserPermission = user => user.isGM;
+  await fire(saveRoll("m6-forged", ogre, saveCard("m6-forgedcard", stranger, "thunderwave", { author: player }), 3));
+  check("a card a player wrote for a caster they don't own moves nothing", at(ogreTok) === 200);
+  const elsewhere = makeActor("m6-else", "Elsewhere");
+  place("else", elsewhere, 1500);
+  await fire(saveRoll("m6-other", elsewhere, wave, 3));
+  check("a creature that isn't among the card's targets isn't moved", at(scn.tokens.get("else")) === 1500);
+
+  const goblin = makeActor("m6-gob", "Goblin");
+  const gobTok = place("gob", goblin, 300, 300);
+  const psion = makeActor("m6-psion", "Psion");
+  place("psion", psion, 0, 300);
+  await fire(saveRoll("m6-tk0", goblin, saveCard("m6-tkcard0", psion, "telekinetic", { targets: [gobTok] }), 3));
+  check("a shove card with no way picked moves nothing", at(gobTok) === 300);
+  await fire(saveRoll("m6-tk1", goblin, saveCard("m6-tkcard1", psion, "telekinetic", { targets: [gobTok], flags: { [MODULE_ID]: { moveWay: "toward" } } }), 3));
+  check("Telekinetic's shove moves 5 ft toward the feat's user", at(gobTok) === 200, JSON.stringify(gobTok._source));
+  await fire(saveRoll("m6-tk2", goblin, saveCard("m6-tkcard2", psion, "telekinetic", { targets: [gobTok], flags: { [MODULE_ID]: { moveWay: "n" } } }), 3));
+  check("a way the row doesn't offer is ignored", at(gobTok) === 200 && gobTok._source.y === 300);
+
+  const knight = makeActor("m6-knight", "Knight");
+  place("knight", knight, 0, 600);
+  const brute = makeActor("m6-brute", "Brute");
+  const bruteTok = place("brute", brute, 100, 600);
+  await fire(saveRoll("m6-bash", brute, saveCard("m6-bashcard", knight, "shield-master", { targets: [bruteTok], flags: { [MODULE_ID]: { moveWay: "prone" } } }), 3));
+  check("Shield Bash's Prone choice knocks the creature Prone on a failed save", brute.statuses.has("prone") && at(bruteTok) === 100);
+
+  const lure = makeActor("m6-lure", "Lurer");
+  place("lure", lure, 0, 1200);
+  const fish = makeActor("m6-fish", "Fish");
+  const fishTok = place("fish", fish, 600, 1200);
+  const notesBefore = created.length;
+  await fire(saveRoll("m6-lure-save", fish, saveCard("m6-lurecard", lure, "lightning-lure", { targets: [fishTok] }), 3));
+  check("Lightning Lure pulls 10 ft and tells the GM when the creature is still out of reach", at(fishTok) === 400
+    && created.slice(notesBefore).some(data => String(data.content ?? "").includes("takes no damage")));
+
+  /* Thorn Whip */
+  const druid = makeActor("m6-druid", "Druid");
+  const druidTok = place("druid", druid, 2000, 0);
+  const wolf = makeActor("m6-wolf", "Wolf");
+  const wolfTok = place("wolf", wolf, 2400, 0);
+  const whipSpell = { type: "spell", name: "Thorn Whip", img: "", uuid: "Item.m6-whip", system: { identifier: "thorn-whip" } };
+  const whip = makeMessage({ id: "m6-whip", type: "attack", author: player, speaker: { actor: druid.id, scene: "m6", token: druidTok.id },
+    system: { targets: [{ token: wolfTok.uuid, actor: wolf.uuid }] } });
+  whip.getAssociatedItem = () => whipSpell;
+  druid.testUserPermission = user => user.isGM;
+  check("thornWhip refuses a player who doesn't own the caster", (await ask("thornWhip", { messageId: "m6-whip", target: wolfTok.uuid, distance: 10 })) === false && at(wolfTok) === 2400);
+  druid.testUserPermission = () => true;
+  check("thornWhip refuses a creature that isn't a saved target", (await ask("thornWhip", { messageId: "m6-whip", target: ogreTok.uuid, distance: 10 })) === false && at(ogreTok) === 200);
+  await ask("thornWhip", { messageId: "m6-whip", target: wolfTok.uuid, distance: 10 });
+  const whipEntry = getProperty(whip, `flags.${MODULE_ID}.used`)?.[0];
+  check("thornWhip pulls the target 10 ft and saves an undo", at(wolfTok) === 2200 && whipEntry?.refundable === true, JSON.stringify(whipEntry));
+  check("one pull per attack", (await ask("thornWhip", { messageId: "m6-whip", target: wolfTok.uuid, distance: 10 })) === false);
+  await ask("thornWhipUndo", { messageId: "m6-whip", index: 0 });
+  check("thornWhipUndo moves it back", at(wolfTok) === 2400);
+  check("Thorn Whip's button shows under a hit with the spell", !!thornWhip.findSource(druid, { message: makeMessage({ id: "m6-whip2", type: "attack" }), roll: new D20Roll("1d20") }) === false
+    && !!thornWhip.findSource(druid, { message: Object.assign(makeMessage({ id: "m6-whip3", type: "attack" }), { getAssociatedItem: () => whipSpell }), roll: new D20Roll("1d20") }));
+
+  /* Arcane Shot */
+  const archer = makeActor("m6-archer", "Archer");
+  const archerTok = place("archer", archer, 0, 1500);
+  const target = makeActor("m6-target", "Target");
+  const targetTok = place("target", target, 500, 1500);
+  const shot = makeItem(archer, "arcane-shot", { uses: { value: 2, max: 2, spent: 0 } });
+  shot.update = async data => { shot.system.uses.spent = data["system.uses.spent"]; shot.system.uses.value = 2 - shot.system.uses.spent; };
+  const blindEffect = { documentName: "ActiveEffect", uuid: "Compendium.test.Item.shadow.ActiveEffect.e", statuses: new Set(["blinded"]), showIcon: 1, inCompendium: true,
+    toObject() { return { _id: "e", name: "Shadow Shot", statuses: ["blinded"], duration: { expiry: "targetEnd" } }; } };
+  const shadowSave = { type: "save", uuid: `${archer.uuid}.Item.shadow.Activity.s`, save: { ability: new Set(["wis"]), dc: { value: 14 } }, applicableEffects: [blindEffect], actor: archer };
+  const shadow = makeItem(archer, "shadow-shot", { activities: [shadowSave] });
+  shadowSave.item = shadow;
+  const bow = { type: "weapon", name: "Longbow", uuid: "Item.m6-bow", system: { identifier: "longbow", type: { value: "martialR" }, properties: new Set(["amm"]) } };
+  const hitWith = (id, weapon) => {
+    const m = makeMessage({ id, type: "damage", author: player, rolls: [new DamageRoll("1d8", {}, { type: "piercing" })], speaker: { actor: archer.id, scene: "m6", token: archerTok.id },
+      system: { targets: [{ token: targetTok.uuid, actor: target.uuid }] } });
+    m.getAssociatedItem = () => weapon;
+    m.getAssociatedActivity = () => ({ type: "attack" });
+    return m;
+  };
+  check("Arcane Shot shows under an Ammunition weapon's hit", !!arcaneShot.findSource(archer, { message: hitWith("m6-as1", bow) }));
+  const sword = { ...bow, system: { ...bow.system, type: { value: "martialM" }, properties: new Set() } };
+  check("Arcane Shot skips a melee weapon", arcaneShot.findSource(archer, { message: hitWith("m6-as2", sword) }) === null);
+  const shotHit = hitWith("m6-as3", bow);
+  await game.settings.set(MODULE_ID, "arcaneShotAutoSaves", true);
+  check("arcaneShotSave refuses a damage roll with no open Arcane Shot", (await ask("arcaneShotSave", { messageId: shotHit.id, target: targetTok.uuid })) === false);
+  shotHit.flags[MODULE_ID] = { used: [{ id: "arcaneShot", option: "shadow", name: "Shadow Shot" }] };
+  archer.testUserPermission = user => user.isGM;
+  check("arcaneShotSave refuses a player who doesn't own the archer", (await ask("arcaneShotSave", { messageId: shotHit.id, target: targetTok.uuid })) === false);
+  archer.testUserPermission = () => true;
+  const saveRollFor = new D20Roll("1d20", {}, { target: 14 });
+  saveRollFor._total = 6;
+  target.rollSavingThrow = async () => [saveRollFor];
+  const effectsBefore = created.length;
+  await ask("arcaneShotSave", { messageId: shotHit.id, target: targetTok.uuid });
+  const placed = created.slice(effectsBefore).map(data => data.effect).filter(Boolean);
+  check("a failed save places the option's effect with its own duration", placed.length === 1 && placed[0].flags?.[MODULE_ID]?.arcaneShot === "shadow"
+    && placed[0].duration?.expiry === "targetEnd" && placed[0].origin === shadowSave.uuid, JSON.stringify(placed));
+  check("the entry records the failed save", getProperty(shotHit, `flags.${MODULE_ID}.used`)?.[0]?.result === "failed");
+  await game.settings.set(MODULE_ID, "arcaneShotAutoSaves", false);
+
+  /* Curving Shot */
+  makeItem(archer, "curving-shot");
+  const missed = makeMessage({ id: "m6-miss", type: "attack", author: player, speaker: { actor: archer.id } });
+  missed.getAssociatedItem = () => bow;
+  const missRoll = new D20Roll("1d20", {}, { target: 18 });
+  missRoll._total = 9;
+  check("Curving Shot shows under a missed Ammunition attack", !!curvingShot.findSource(archer, { message: missed, roll: missRoll }));
+  const hitRoll = new D20Roll("1d20", {}, { target: 5 });
+  hitRoll._total = 12;
+  check("Curving Shot stays off a hit", curvingShot.findSource(archer, { message: missed, roll: hitRoll }) === null);
+
+  /* Gathered Swarm and Shield Bash */
+  const ranger = makeActor("m6-ranger", "Ranger");
+  makeItem(ranger, "gathered-swarm");
+  const rangerHit = hitWith("m6-gs", sword);
+  rangerHit.speaker = { actor: ranger.id };
+  check("Gathered Swarm shows under an attack hit", !!gatheredSwarm.findSource(ranger, { message: rangerHit }));
+  const basher = makeActor("m6-basher", "Basher");
+  makeItem(basher, "shield-master", { activities: [{ type: "save", name: "Shield Bash" }] });
+  const bashHit = hitWith("m6-sb", sword);
+  bashHit.speaker = { actor: basher.id };
+  check("Shield Bash needs an equipped shield", shieldBash.findSource(basher, { message: bashHit }) === null);
+  basher.system.attributes.ac = { equippedShield: true };
+  check("Shield Bash shows under a melee hit with a shield", !!shieldBash.findSource(basher, { message: bashHit }));
+
+  /* Cold Caster */
+  const frost = makeActor("m6-frost", "Frost Mage");
+  const frostTok = place("frost", frost, 3000);
+  makeItem(frost, "cold-caster");
+  const chilled = makeActor("m6-chilled", "Chilled");
+  const chilledTok = place("chilled", chilled, 3200);
+  const coldHit = makeMessage({ id: "m6-cold", type: "damage", author: player, rolls: [new DamageRoll("1d10", {}, { type: "cold" })],
+    speaker: { actor: frost.id, scene: "m6", token: frostTok.id }, system: { targets: [{ token: chilledTok.uuid, actor: chilled.uuid }] } });
+  coldHit.getAssociatedActivity = () => ({ type: "attack" });
+  check("Cold Caster shows under a Cold damage hit", !!coldCaster.findSource(frost, { message: coldHit }));
+  const fireHit = makeMessage({ id: "m6-fire", type: "damage", rolls: [new DamageRoll("1d10", {}, { type: "fire" })], speaker: { actor: frost.id } });
+  fireHit.getAssociatedActivity = () => ({ type: "attack" });
+  check("Cold Caster skips other damage types", coldCaster.findSource(frost, { message: fireHit }) === null);
+  frost.testUserPermission = user => user.isGM;
+  check("coldCaster refuses a player who doesn't own the caster", (await ask("coldCaster", { messageId: "m6-cold", target: chilledTok.uuid })) === false);
+  frost.testUserPermission = () => true;
+  const frostBefore = created.length;
+  await ask("coldCaster", { messageId: "m6-cold", target: chilledTok.uuid });
+  const frostbite = created.slice(frostBefore).map(data => data.effect).find(Boolean);
+  check("coldCaster places Frostbite with -1d4 on saves", frostbite?.flags?.[MODULE_ID]?.frostbite === frost.uuid
+    && frostbite.system?.changes?.[0]?.value === "-1d4", JSON.stringify(frostbite));
+  check("one Frostbite per hit", (await ask("coldCaster", { messageId: "m6-cold", target: chilledTok.uuid })) === false);
+  const deleted = [];
+  chilled.effects = [flagged({ id: "fb", flags: { [MODULE_ID]: { frostbite: frost.uuid } }, _stats: { createdTime: 1 } })];
+  chilled.deleteEmbeddedDocuments = async (type, ids) => { deleted.push(...ids); };
+  await fire(saveRoll("m6-chill-save", chilled, null, 12));
+  check("Frostbite ends once the creature rolls a save", deleted.includes("fb"));
+
+  /* Thunder Pulse */
+  const armorer = makeActor("m6-armor", "Armorer");
+  const armorTok = place("armor", armorer, 3500);
+  const pulse = { type: "weapon", name: "Thunder Pulse", img: "", uuid: `${armorer.uuid}.Item.pulse`, actor: armorer,
+    system: { identifier: "thunder-pulse", type: { value: "simpleM" }, properties: new Set() } };
+  const struck = makeActor("m6-struck", "Struck");
+  const struckTok = place("struck", struck, 3600);
+  const pulseHit = makeMessage({ id: "m6-pulse", type: "damage", author: player, rolls: [new DamageRoll("1d8", {}, { type: "thunder" })],
+    speaker: { actor: armorer.id, scene: "m6", token: armorTok.id }, system: { targets: [{ token: struckTok.uuid, actor: struck.uuid }] } });
+  pulseHit.getAssociatedItem = () => pulse;
+  pulseHit.getAssociatedActivity = () => ({ type: "attack", uuid: `${pulse.uuid}.Activity.a`, applicableEffects: [] });
+  const rules = [...await game.settings.get(MODULE_ID, "conditionRules")];
+  await game.settings.set(MODULE_ID, "conditionRules", rules.filter(key => key !== "thunderPulse"));
+  check("Thunder Pulse needs its Condition Rules tick", thunderPulse.enabled() === false
+    && (await ask("thunderPulse", { messageId: "m6-pulse", target: struckTok.uuid })) === false);
+  await game.settings.set(MODULE_ID, "conditionRules", [...new Set([...rules, "thunderPulse"])]);
+  check("Thunder Pulse shows under the pulse's hit", thunderPulse.enabled() && !!thunderPulse.findSource(armorer, { message: pulseHit }));
+  armorer.testUserPermission = user => user.isGM;
+  check("thunderPulse refuses a player who doesn't own the armorer", (await ask("thunderPulse", { messageId: "m6-pulse", target: struckTok.uuid })) === false);
+  armorer.testUserPermission = () => true;
+  const pulseBefore = created.length;
+  await ask("thunderPulse", { messageId: "m6-pulse", target: struckTok.uuid });
+  const mark = created.slice(pulseBefore).map(data => data.effect).find(Boolean);
+  check("thunderPulse places the mark that marks.js reads", mark?.flags?.[MODULE_ID]?.mark === "thunderPulse" && markOf(mark)?.key === "thunderPulse", JSON.stringify(mark));
+  await game.settings.set(MODULE_ID, "conditionRules", rules);
+
+  /* Review cases */
+  const { keepQuiet } = await load("scripts/roll-mods/card-rolls.js");
+  const usage = { [MODULE_ID]: { quiet: true, noRolls: true } };
+  const dialog = { configure: true };
+  const cardData = { data: { flags: { rsreforged: { quickRoll: true } } } };
+  keepQuiet({}, usage, dialog, cardData);
+  check("a noRolls card rolls nothing by itself, RSR's quick roll included", usage.subsequentActions === false && dialog.configure === false
+    && cardData.data.flags.rsreforged.quickRoll === false);
+
+  const shotCard = makeMessage({ id: "m6-shotcard", type: "usage", author: player, speaker: { actor: archer.id }, flags: { [MODULE_ID]: { arcaneShotFrom: "m6-as4" } },
+    system: { targets: [{ token: targetTok.uuid, actor: target.uuid }] } });
+  shotCard.getAssociatedActivity = () => shadowSave;
+  const shotHit2 = hitWith("m6-as4", bow);
+  shotHit2.flags[MODULE_ID] = { used: [{ id: "arcaneShot", option: "shadow", name: "Shadow Shot" }] };
+  const cardBefore = created.length;
+  const cardSave = saveRoll("m6-shotsave", target, shotCard, 5);
+  cardSave.rolls[0].options.target = 14;
+  await fire(cardSave);
+  check("a failed save from a posted Arcane Shot card places the effect", created.slice(cardBefore).some(data => data.effect?.flags?.[MODULE_ID]?.arcaneShot === "shadow")
+    && getProperty(shotHit2, `flags.${MODULE_ID}.used`)?.[0]?.saveId === "m6-shotsave", JSON.stringify(getProperty(shotHit2, `flags.${MODULE_ID}.used`)));
+
+  druid.testUserPermission = user => user.isGM;
+  wolfTok._source.x = 2200; wolfTok.x = 2200;
+  wolfTok.flags[MODULE_ID] = { pushedFrom: { x: 2400, y: 0 }, pushedTo: { x: 2200, y: 0 } };
+  whip.flags[MODULE_ID].used[0].refunded = false;
+  check("thornWhipUndo refuses a player who doesn't own the caster", (await ask("thornWhipUndo", { messageId: "m6-whip", index: 0 })) === false && at(wolfTok) === 2200);
+  druid.testUserPermission = () => true;
+
+  const crowd = saveCard("m6-crowd", wizard, "thunderwave", { targets: [] });
+  const imp = place("imp", makeActor("m6-imp", "Imp"), 100, 2000);
+  const elf = place("elf", makeActor("m6-elf", "Elf"), 0, 2200);
+  wizard.getActiveTokens = () => [scn.tokens.get("wiz")];
+  Hooks.callAll("createChatMessage", saveRoll("m6-crowd1", imp.actor, crowd, 3), {}, "gm");
+  Hooks.callAll("createChatMessage", saveRoll("m6-crowd2", elf.actor, crowd, 3), {}, "gm");
+  await tick(80);
+  const doneList = crowd.flags[MODULE_ID]?.moveDone ?? [];
+  check("two saves from one card at once both move and both stay recorded", doneList.length === 2 && doneList.every(each => each.moved), JSON.stringify(doneList));
+
+  const { GUST_TURN_PROMPTS } = await load("scripts/roll-mods/turn-prompts.js");
+  check("Gust of Wind's end-of-turn prompt is a turnPrompts tick added once", GUST_TURN_PROMPTS.join() === "gustOfWind"
+    && ADDED_CHOICES.some(b => b.flag === "gustPromptAdded" && b.setting === "turnPrompts")
+    && getProperty(lang, "CROWLEYS_QOL.Settings.TurnPrompts.GustOfWind") !== undefined);
+
+  game.scenes.get = realScenes;
+  canvas.scene = null;
+  delete CONFIG.Canvas;
 }
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));

@@ -1,5 +1,6 @@
 import { MODULE_ID } from "../constants.js";
-import { getRolls, isD20, misses, rollTarget, resultKnown } from "./rolls.js";
+import { getRolls, isD20, misses, rollTarget, resultKnown, isDamageMessage, getUsedEntries, rollsChanged } from "./rolls.js";
+import { setting, guard } from "../util.js";
 import { tokenDocument, userTargets, oneTarget } from "./distance.js";
 import { inheritDice, inheritFeatureResist } from "./damage-dice.js";
 import { sharesTurn } from "./initiative-groups.js";
@@ -170,4 +171,23 @@ export function usedThisTurn(actor, flag) {
 export async function markUsedThisTurn(actor, flag) {
   const key = currentTurnKey(actor);
   if (key) await actor.setFlag(MODULE_ID, flag, key);
+}
+
+/** With the setting on, the damage roller's own browser clicks `button` itself whenever it would show. Called during "init". */
+export function autoUseOnDamage(button, key) {
+  const started = new Set();
+  const run = guard(`${button.id}: automatic`, async message => {
+    if (!setting(key) || !button.enabled() || !isDamageMessage(message) || message.author?.id !== game.user.id) return;
+    const actor = ChatMessage.getSpeakerActor(message.speaker);
+    if (!actor?.isOwner || started.has(message.id) || getUsedEntries(message).some(entry => entry.id === button.id)) return;
+    const source = button.findSource(actor, { message, roll: getRolls(message)[0], rollIndex: 0 });
+    if (!source) return;
+    started.add(message.id);
+    await button.use({ message, rollIndex: 0, actor, source });
+  });
+  Hooks.on("createChatMessage", run);
+  // RSR adds damage to a card after it is created
+  Hooks.on("updateChatMessage", (message, changes) => {
+    if (rollsChanged(changes)) run(message);
+  });
 }

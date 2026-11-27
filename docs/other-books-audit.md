@@ -265,8 +265,8 @@ What is left has no 2024 version in any installed book: sixteen subclasses (Astr
 ## Questions for the release chats
 
 1. Spell Resistant and Arcane Omens: does the button show on every failed save, or only on saves from a spell card? A save from a monster feature has no readable source.
-2. Arcane Shot: the picker lists only the options the fighter knows, which is a character choice dnd5e records as ItemChoice advancement. Check that `identifiedItems` finds each option by `identifier` once taken.
-3. Cold Caster and Thunder Pulse: place the effect automatically on the hit, or add a button as Stunning Strike did?
+2. Arcane Shot: the picker lists only the options the fighter knows, which is a character choice dnd5e records as ItemChoice advancement. Check that `identifiedItems` finds each option by `identifier` once taken. Answered in 1.2.6: a taken option is an ordinary actor item with its own identifier, so `identifiedItems` finds it.
+3. Cold Caster and Thunder Pulse: place the effect automatically on the hit, or add a button as Stunning Strike did? Answered in 1.2.6 (owner): a button, with a setting each to apply without the click.
 4. Where to put these in the numbering. The picks beyond 1.1.3, 1.1.5 and 1.2.0 add patches before 1.2.0.
 5. Tasha's features: register for both rules and let the item on the sheet decide, as 0.9.16 did, or gate on `legacy`? The first is assumed above.
 6. The memory note "no 2014 rules work" is refined to: skip 2014 only where a 2024 version exists. Updated the same session.

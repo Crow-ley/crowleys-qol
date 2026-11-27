@@ -130,14 +130,14 @@ export function feet(distance) {
 }
 
 /** Ask how far to push in feet, as the rule is written whatever units the scene uses. Null if closed. */
-export async function pickPushDistance(title, icon, target, distances = [5, 10]) {
+export async function pickPushDistance(title, icon, target, distances = [5, 10], texts = "Masteries.Push") {
   return pickOption({
     title,
     icon: icon.replace(/^fa-solid\s+/, ""),
-    intro: escape(game.i18n.format(`${I18N}.Masteries.Push.Pick`, { target })),
+    intro: escape(game.i18n.format(`${I18N}.${texts}.Pick`, { target })),
     options: distances.map(distance => ({ value: distance, label: feet(distance) })),
     initial: distances.at(-1),
-    confirm: game.i18n.localize(`${I18N}.Masteries.Push.Confirm`)
+    confirm: game.i18n.localize(`${I18N}.${texts}.Confirm`)
   });
 }
 
@@ -645,8 +645,28 @@ masteryHandler("push", async ({ message, target, missed }, data) => {
   await noteForGM(message, "push", { kind: "push", token: target.uuid, from: pushed.from }, { applied: !missed, target: target.name });
 });
 
+/** Compass steps for a move in a direction of the user's choice, north up the screen. */
+export const COMPASS = {
+  n: { x: 0, y: -1 }, ne: { x: 1, y: -1 }, e: { x: 1, y: 0 }, se: { x: 1, y: 1 },
+  s: { x: 0, y: 1 }, sw: { x: -1, y: 1 }, w: { x: -1, y: 0 }, nw: { x: -1, y: -1 }
+};
+
 /** GM side: push up to `wanted` spaces away, fewer at a wall. Saves both spots for pushBack(). */
 export async function pushToken(attacker, target, wanted) {
+  const from = tokenCenter(attacker);
+  const start = tokenCenter(target);
+  return moveToken(target, { x: start.x - from.x, y: start.y - from.y }, wanted);
+}
+
+/** GM side: pull up to `wanted` spaces toward `puller`, stopping beside it. */
+export async function pullToken(puller, target, wanted) {
+  const to = tokenCenter(puller);
+  const start = tokenCenter(target);
+  return moveToken(target, { x: to.x - start.x, y: to.y - start.y }, wanted, { short: to });
+}
+
+/** Move up to `wanted` spaces along `way`. With `short`, never past that point. Null when it can't be tried. */
+export async function moveToken(target, way, wanted, { short = null } = {}) {
   const scene = target.parent;
   // Walls are checked on the canvas, so the GM has to be looking at that scene
   if (canvas.scene !== scene) {
@@ -654,12 +674,10 @@ export async function pushToken(attacker, target, wanted) {
     return null;
   }
 
-  // Centre to centre
-  const from = tokenCenter(attacker);
   const start = tokenCenter(target);
-  const length = Math.hypot(start.x - from.x, start.y - from.y);
+  const length = Math.hypot(way.x, way.y);
   if (!length) return null;
-  const direction = { x: (start.x - from.x) / length, y: (start.y - from.y) / length };
+  const direction = { x: way.x / length, y: way.y / length };
 
   const grid = scene.grid;
   // On a square grid a diagonal square counts as one space, so step by the longer axis
@@ -674,6 +692,8 @@ export async function pushToken(attacker, target, wanted) {
   for (let spaces = wanted; spaces >= 1; spaces--) {
     const pixels = spaces * grid.size;
     const end = { x: start.x + direction.x * pixels, y: start.y + direction.y * pixels };
+    // A pull that would carry it through the puller stops short
+    if (short && (end.x - short.x) * (start.x - short.x) + (end.y - short.y) * (start.y - short.y) <= 0) continue;
     const blocked = CONFIG.Canvas.polygonBackends.move.testCollision(start, end, { type: "move", mode: "any" });
     if (blocked) continue;
 

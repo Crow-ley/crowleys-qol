@@ -11,7 +11,7 @@ import { metamagicSaveReasons, distantCovers } from "./modifiers/metamagic.js";
 import { sculptSaveReasons } from "./modifiers/sculpt-spells.js";
 import { strikeSaveReasons } from "./smite-spells.js";
 import { damageDiceReasons } from "./damage-dice.js";
-import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, CHIP_MARK_RULES, addMarkReasons, useUpMarks, initMarks, aimedAt, sourceItem } from "./marks.js";
+import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, CHIP_MARK_RULES, PULSE_RULES, addMarkReasons, useUpMarks, initMarks, aimedAt, sourceItem } from "./marks.js";
 import { eldritchStrikeReasons, onEldritchStrikeRoll } from "./modifiers/feature-marks.js";
 import { sharesTurn } from "./initiative-groups.js";
 import { declaredOffers, spendOffers } from "./modifiers/declared-reactions.js";
@@ -40,7 +40,7 @@ export const CONDITION_RULES = [
   "dodging", "hiding", "proneDistance", "autoCrit", "longRange", "nearbyFoe",
   "sharpshooter", "packTactics",
   ...MARK_RULES, ...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES, ...CRITICAL_RULES, ...MANEUVER_RULES, ...MOCKERY_RULES,
-  ...CHIP_MARK_RULES, ...FEATURE_RULES, ...TAG_RULES, ...SAVE_TAG_RULES
+  ...CHIP_MARK_RULES, ...FEATURE_RULES, ...TAG_RULES, ...SAVE_TAG_RULES, ...PULSE_RULES
 ];
 
 // Rules added after 0.6.0. settings.js ticks each batch once in worlds with an older saved list.
