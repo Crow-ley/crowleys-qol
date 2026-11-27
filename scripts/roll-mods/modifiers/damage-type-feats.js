@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, escape, guard } from "../../util.js";
-import { isDamageMessage, isDamage, getRolls, saveRolls, addRollToMessage, addUsedEntry, getUsedEntries, updateUsedEntry, sourceOf, rolledEntry } from "../rolls.js";
+import { showDice, isDamageMessage, isDamage, getRolls, saveRolls, addRollToMessage, addUsedEntry, getUsedEntries, updateUsedEntry, sourceOf, rolledEntry } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { speakerToken } from "../distance.js";
 import { featureItem } from "../items.js";
@@ -108,7 +108,7 @@ export const piercer = {
     // Same modifiers, so Great Weapon Fighting's min3 still counts
     const modifiers = (term.modifiers ?? []).filter(m => !/^(k|d)[hl]?\d*$/i.test(m)).join("");
     const fresh = await new Roll(`1d${die.faces}${modifiers}`).evaluate();
-    if (game.dice3d) await game.dice3d.showForRoll(fresh, game.user, true);
+    if (game.dice3d) await showDice(fresh, game.user, true);
     const value = fresh.total;
 
     const old = term.results[die.resultIndex];

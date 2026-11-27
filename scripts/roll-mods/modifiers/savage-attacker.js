@@ -1,6 +1,6 @@
 import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
-import { isDamageMessage, getRolls, saveRolls, sourceOf } from "../rolls.js";
+import { showDice, isDamageMessage, getRolls, saveRolls, sourceOf } from "../rolls.js";
 import { weaponOf, knownMiss, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
 
 // Savage Attacker (2024): reroll the weapon's damage once per turn and keep the higher.
@@ -29,7 +29,7 @@ export const savageAttacker = {
     const rolls = getRolls(message);
     const first = rolls[rollIndex];
     const second = await first.reroll();
-    if (game.dice3d) await game.dice3d.showForRoll(second, game.user, true);
+    if (game.dice3d) await showDice(second, game.user, true);
 
     const kept = second.total > first.total ? second : first;
     rolls[rollIndex] = kept;

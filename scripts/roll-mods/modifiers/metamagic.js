@@ -1,7 +1,7 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { ticked, escape, pickOption, guard } from "../../util.js";
 import {
-  getRolls, isAttackMessage, isDamageMessage, isDamage, isHealing, rollTarget, misses, resultKnown, rulesVersion,
+  showDice, getRolls, isAttackMessage, isDamageMessage, isDamage, isHealing, rollTarget, misses, resultKnown, rulesVersion,
   rerollD20, saveRolls, addUsedEntry, getUsedEntries, sourceOf, rollsChanged
 } from "../rolls.js";
 import { featureItem, findLinkedItem, changeSpent, concentrationItem } from "../items.js";
@@ -215,7 +215,7 @@ async function empower(id, chosen, message, rollIndex, actor) {
     return `1d${die.faces}${modifiers}`;
   });
   const fresh = await new Roll(formulas.join(" + ")).evaluate();
-  if (game.dice3d) await game.dice3d.showForRoll(fresh, game.user, true);
+  if (game.dice3d) await showDice(fresh, game.user, true);
   const values = fresh.dice.map(die => die.total);
 
   // Later results first, so earlier indexes stay right

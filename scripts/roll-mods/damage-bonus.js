@@ -56,8 +56,14 @@ function attackMissed(roll) {
 /** Did the attack behind this damage miss an AC dnd5e knew about, as `user` can see? Hidden results count as hits, so buttons give nothing away. */
 export function knownMiss(message, user = game.user) {
   if (user && !resultKnown(user)) return false;
-  const roll = attackFor(message)?.roll;
-  return !!roll && attackMissed(roll);
+  const found = attackFor(message);
+  if (!found?.roll) return false;
+  return attackMissed(found.roll) || divertedHit(found.message);
+}
+
+/** A Critical Hit a duplicate took: changeTargetAC() blanked the saved AC, which dnd5e reads as a miss. */
+function divertedHit(attack) {
+  return getUsedEntries(attack).some(entry => !entry.refunded && entry.acChanges?.some(change => change.after === null));
 }
 
 /** attackMissed() for a miss this user can see. */

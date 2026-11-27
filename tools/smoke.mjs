@@ -6900,6 +6900,9 @@ canvas.scene = null;
   check("Brave stays off a save that has nothing to do with Frightened", !saveTags(halfling, "b5-plain").some(r => r.key === "brave"));
   halfling.effects = [fearFrom(halfling)];
   check("Brave gives Advantage on a save that can end the spell's Frightened", saveTags(halfling, "b5-charm").some(r => r.key === "brave" && r.why === "BraveEnd"));
+  halfling.effects = [fearFrom(halfling)];
+  check("Brave says it can end the condition when the save's card applies it and the creature already has it",
+    saveTags(halfling, "b5-fear").some(r => r.key === "brave" && r.why === "BraveEnd"));
   halfling.effects = [];
   const khoravar = makeActor("b5-kho", "Khoravar");
   feature(khoravar, "fey-ancestry");
@@ -7376,6 +7379,18 @@ canvas.scene = null;
   hitRoll._total = 12;
   check("Curving Shot stays off a hit", curvingShot.findSource(archer, { message: missed, roll: hitRoll }) === null);
 
+  /* F1 (1.3.0 test pass): the ricochet's attack puts the arrow back */
+  const { spendNoAmmo, onFreeAmmo } = await load("scripts/roll-mods/card-rolls.js");
+  const ricochet = { uuid: "Actor.m6-archer.Item.bow.Activity.atk", actor: { items: { get: id => (id === "arrows" ? { system: { quantity: 22 } } : undefined) } } };
+  const spend = () => ({ id: "arrows", quantity: 21, destroy: false });
+  spendNoAmmo(ricochet);
+  const free = spend();
+  onFreeAmmo([], { subject: ricochet, ammoUpdate: free });
+  check("Curving Shot's attack leaves the arrows as they were", free.quantity === 22 && free.destroy === false);
+  const normal = spend();
+  onFreeAmmo([], { subject: ricochet, ammoUpdate: normal });
+  check("the next attack from that activity spends an arrow again", normal.quantity === 21);
+
   /* Gathered Swarm and Shield Bash */
   const ranger = makeActor("m6-ranger", "Ranger");
   makeItem(ranger, "gathered-swarm");
@@ -7657,6 +7672,17 @@ canvas.scene = null;
   globalThis.Roll = realRoll;
   check("all d6s under 3: the hit stands, the roll is recorded and nothing is undone", heldDone === true && used(held)[0]?.diverted === false
     && !("system.targets" in (held.updates[0] ?? {})) && duplicates(mage).length === 3 && !used(held)[0]?.refundable, JSON.stringify(used(held)));
+  // A Dice So Nice animation that never ends (window not drawing frames) must not hold the reaction
+  dups.forEach(effect => { effect.disabled = false; });
+  game.dice3d = { showForRoll: () => new Promise(() => {}) };
+  const hung = atMage(15);
+  const hungDone = await send(mirrorImage, hung, mage, mirror);
+  check("a dice animation that never ends doesn't stop the reaction", hungDone === true && used(hung)[0]?.id === "mirrorImage", String(hungDone));
+  check("the busy key is cleared: a repeat is refused by the rule, not left pending", (await send(mirrorImage, hung, mage, mirror)) === false && used(hung).length === 1);
+  dups.forEach(effect => { effect.disabled = false; });
+  const hungNext = atMage(15);
+  check("a later reaction on another attack still goes through", (await send(mirrorImage, hungNext, mage, mirror)) === true && used(hungNext).length === 1);
+  delete game.dice3d;
   await game.settings.set("dnd5e", "attackRollVisibility", "none");
   check("with hit or miss hidden the button shows on a miss", offers(mirrorImage, atMage(9)).length === 1);
   check("but the GM side refuses a miss", (await send(mirrorImage, atMage(9), mage, mirror)) === false);

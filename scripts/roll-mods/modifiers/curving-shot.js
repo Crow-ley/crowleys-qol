@@ -4,7 +4,7 @@ import { isAttackMessage, addUsedEntry, rulesVersion, sourceOf } from "../rolls.
 import { featureItem } from "../items.js";
 import { ownTurn, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
 import { oneTarget, withinFeet, tokenDocument } from "../distance.js";
-import { useQuietly, freeUse, quickRolled, rollFromCard } from "../card-rolls.js";
+import { useQuietly, freeUse, quickRolled, rollFromCard, spendNoAmmo, stopSpendingNoAmmo } from "../card-rolls.js";
 import { showFor } from "./weapon-masteries.js";
 
 // Curving Shot (Arcana Unleashed, Arcane Archer 7; How and Why 7zzs): a missed Ammunition shot ricochets to another creature.
@@ -41,13 +41,16 @@ export const curvingShot = {
     const activity = message.getAssociatedActivity?.();
     if (activity?.type !== "attack") return;
 
+    // dnd5e spends the arrow when the attack is rolled, not when the card is posted
+    spendNoAmmo(activity);
     const posted = await useQuietly(activity, freeUse(), { data: { flags: { [MODULE_ID]: { [FLAG]: message.id } } } });
     const card = posted?.message;
-    if (!card) return;
+    if (!card) return stopSpendingNoAmmo(activity);
     await addUsedEntry(message, { id: this.id, name: item.name, img: item.img, target: target.name, text: `→ ${target.name}` });
     await markUsedThisTurn(actor, TURN_FLAG);
     if (quickRolled(card) || card.getAssociatedRolls?.("attack")?.length) return;
     await rollFromCard(card, { event, flags: { [MODULE_ID]: { [FLAG]: message.id } } });
+    stopSpendingNoAmmo(activity);
   },
 
   usedTooltip(entry) {

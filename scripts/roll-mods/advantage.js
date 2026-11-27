@@ -437,13 +437,13 @@ function heldItem(actor, identifiers) {
   return null;
 }
 
-/** Is this save about these statuses? "avoid" when its card applies one, "end" when it can end one its source applied, else null. */
+/** Is this save about these statuses? "end" when it can end one its source applied, else "avoid" when its card applies one, else null. */
 export function aboutStatus(actor, message, statuses) {
-  if (appliesStatus(message, statuses)) return "avoid";
   const source = saveSourceItem(message);
   const ends = !!source && (actor.appliedEffects ?? []).some(effect => !effect.disabled
     && statuses.some(status => effect.statuses?.has?.(status)) && sourceItem(effect)?.uuid === source.uuid);
-  return ends ? "end" : null;
+  if (ends) return "end";
+  return appliesStatus(message, statuses) ? "avoid" : null;
 }
 
 /** Psychic Defenses, Brave, Fey Ancestry, Dwarven Resilience and Magic Resistance tags on a save. */

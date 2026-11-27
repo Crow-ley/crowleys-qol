@@ -151,11 +151,22 @@ export function rolledEntry(id, source, roll, extra = {}) {
   return { id, name: source.name, img: source.img, text: `+${roll.total}`, formula: roll.formula, result: roll.total, ...extra };
 }
 
+/** Show a roll in Dice So Nice, but stop waiting after a few seconds: a window that draws no frames never ends the animation. */
+export async function showDice(roll, ...args) {
+  let timer;
+  const wait = new Promise(resolve => { timer = setTimeout(resolve, 4000); });
+  try {
+    await Promise.race([game.dice3d.showForRoll(roll, ...args), wait]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Roll a formula, label its dice and show Dice So Nice. */
 export async function rollBonus(formula, flavor) {
   const roll = await new Roll(formula).evaluate();
   for (const term of roll.terms) term.options.flavor ??= flavor;
-  if (game.dice3d) await game.dice3d.showForRoll(roll, game.user, true);
+  if (game.dice3d) await showDice(roll, game.user, true);
   return roll;
 }
 
@@ -276,7 +287,7 @@ export const rerollD20 = locked(async (message, rollIndex, makeEntry, { bonus = 
   const freshOptions = rerollOptions(first, advantage);
   const fresh = new RollClass("1d20", {}, { ...freshOptions, configured: false });
   await fresh.evaluate();
-  if (game.dice3d) await game.dice3d.showForRoll(fresh, game.user, true);
+  if (game.dice3d) await showDice(fresh, game.user, true);
   const newDie = fresh.terms[0];
 
   // Read again after the dice landed: another browser may have changed the roll meanwhile
@@ -390,7 +401,7 @@ export const rollModeIntoD20 = locked(async (message, rollIndex, mode, makeEntry
     if (Array.isArray(stored) && stored.length) added = [{ ...stored[0], active: true }];
     else {
       const extra = await new Roll(`1d20${keptModifiers(first.terms[0]).join("")}`).evaluate();
-      if (game.dice3d) await game.dice3d.showForRoll(extra, game.user, true);
+      if (game.dice3d) await showDice(extra, game.user, true);
       added = extra.terms[0].results.map(result => ({ ...result }));
     }
   }
@@ -455,12 +466,12 @@ export const addRollToMessage = locked(async (message, roll, usedEntry) => {
   const rolls = getRolls(message);
   rolls.push(roll);
   // Dice So Nice animates rolls added to message.rolls by itself. It doesn't watch RSR's flag.
-  if (game.dice3d && usesRsrFlagRolls(message)) await game.dice3d.showForRoll(roll, game.user, true);
+  if (game.dice3d && usesRsrFlagRolls(message)) await showDice(roll, game.user, true);
   await saveRolls(message, rolls, usedEntry);
   // The skip flag stops Dice So Nice on RSR's quick rolls, so throw only the new roll here
   if (!game.dice3d || !rsrRethrows(message)) return;
   const whisper = message.whisper?.length ? message.whisper : null;
-  await game.dice3d.showForRoll(roll, game.user, true, whisper, message.blind ?? false, message.id, message.speaker);
+  await showDice(roll, game.user, true, whisper, message.blind ?? false, message.id, message.speaker);
 });
 
 /** RSR throws every roll on these again when Dice So Nice reacts to them: quick-roll children and checks with its extra d20. */

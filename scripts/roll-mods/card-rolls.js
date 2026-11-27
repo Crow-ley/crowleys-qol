@@ -30,8 +30,33 @@ export function keepQuiet(activity, usage, dialog, message) {
   if (rsr?.quickRoll) rsr.quickRoll = false;
 }
 
+// Activities whose next attack spends no ammunition: id -> expiry time. RSR rolls after activity.use() returns.
+const FREE_AMMO = new Map();
+
+/** The next attack from this activity uses no ammunition (a ricochet). Clears itself after 15 seconds. */
+export function spendNoAmmo(activity) {
+  FREE_AMMO.set(activity.uuid, Date.now() + 15000);
+}
+
+export function stopSpendingNoAmmo(activity) {
+  FREE_AMMO.delete(activity.uuid);
+}
+
+/** dnd5e.rollAttackV2: dnd5e commits `ammoUpdate` after this hook, so put the quantity back. */
+export function onFreeAmmo(rolls, { subject, ammoUpdate } = {}) {
+  const until = FREE_AMMO.get(subject?.uuid);
+  if (until === undefined) return;
+  FREE_AMMO.delete(subject.uuid);
+  if (!ammoUpdate || until < Date.now()) return;
+  const spent = subject.actor?.items.get(ammoUpdate.id);
+  if (!spent) return;
+  ammoUpdate.quantity = spent.system.quantity;
+  ammoUpdate.destroy = false;
+}
+
 export function initQuietUse() {
   Hooks.once("ready", () => Hooks.on("dnd5e.preUseActivity", keepQuiet));
+  Hooks.on("dnd5e.rollAttackV2", onFreeAmmo);
 }
 
 /** Another attack and damage linked to the card, spending nothing. Alt advantage, Ctrl disadvantage. */
