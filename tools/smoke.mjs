@@ -7683,6 +7683,19 @@ canvas.scene = null;
   const hungNext = atMage(15);
   check("a later reaction on another attack still goes through", (await send(mirrorImage, hungNext, mage, mirror)) === true && used(hungNext).length === 1);
   delete game.dice3d;
+  // A hidden window shows the roll but doesn't wait for it (N4)
+  const { showDice } = await load("scripts/roll-mods/rolls.js");
+  let shownHidden = 0;
+  game.dice3d = { showForRoll: () => { shownHidden++; return new Promise(() => {}); } };
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+  const hiddenStart = Date.now();
+  await showDice({}, game.user, true);
+  delete document.hidden;
+  check("a hidden window shows the dice and returns at once", shownHidden === 1 && Date.now() - hiddenStart < 1000);
+  // One use left reads in the singular (N5)
+  const pluralStrings = [];
+  (function walk(node) { for (const v of Object.values(node)) typeof v === "string" ? pluralStrings.push(v) : walk(v); })(lang.CROWLEYS_QOL);
+  check("no string says \"uses left\" after a number placeholder", !pluralStrings.some(text => /\{(uses|left)\} uses left/.test(text)));
   await game.settings.set("dnd5e", "attackRollVisibility", "none");
   check("with hit or miss hidden the button shows on a miss", offers(mirrorImage, atMage(9)).length === 1);
   check("but the GM side refuses a miss", (await send(mirrorImage, atMage(9), mage, mirror)) === false);

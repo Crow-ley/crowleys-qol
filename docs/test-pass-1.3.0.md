@@ -169,10 +169,10 @@ No new bugs (no F2).
 
 ### Nits
 
-**N4. A GM-side reaction with dice always waits the full 4 seconds while the GM's window is in the background** (nit)
+**N4 (fixed). A GM-side reaction with dice always waits the full 4 seconds while the GM's window is in the background** (nit)
 `rolls.js` `showDice()`. Nothing hangs any more, but Dice So Nice never finishes in a window that isn't drawing, so every GM-side reaction that rolls dice answers after about 4.5 s. That's Mirror Image, Cutting Words, Runic Shield and the rest. My own GM clicks of Mirror Image before the owner moved the window also took 4.4 s. So the owner's window was probably already behind the Claude app, and this is the usual case while someone else is in front. A baseline with the GM window in front wasn't run. Fix idea, not made: skip the wait when `document.hidden` is true on the GM's browser.
 
-**N5. "1 uses left"** (nit)
+**N5 (fixed). "1 uses left"** (nit)
 The Arcane Shot picker read "Which option? 1 uses left.", and its hover reads "(1 uses left)". The other strings that use `{uses} uses left` (Wails from the Grave, Indomitable) do the same when one use is left.
 
 **N6. Outside combat, a Curving Shot's own miss offers Curving Shot again** (nit)

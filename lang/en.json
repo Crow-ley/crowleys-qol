@@ -759,7 +759,7 @@
       "Cancel": "Cancel"
     },
     "Wails": {
-      "Use": "{name}: roll half your Sneak Attack dice as Necrotic at a second creature you target within 30 ft of the one you hit ({uses} uses left).",
+      "Use": "{name}: roll half your Sneak Attack dice as Necrotic at a second creature you target within 30 ft of the one you hit ({uses} left).",
       "NeedTarget": "{name}: target one creature other than the one you hit.",
       "TooFar": "{name}: the second creature must be within 30 ft of the one you hit.",
       "NoUses": "{name}: no uses left.",
@@ -1077,7 +1077,7 @@
       "UndoRefused": "{name} can't be undone, because the roll was changed after Guarded Mind."
     },
     "Indomitable": {
-      "Use": "Use {name}: reroll this save and add {level} (your Fighter level). You must keep the new roll. {uses} uses left.",
+      "Use": "Use {name}: reroll this save and add {level} (your Fighter level). You must keep the new roll. {uses} left.",
       "NoUses": "{name}: no uses left.",
       "Used": "{name}: the d20 was {previous}, rerolled to {result}, plus {level}."
     },
@@ -1864,19 +1864,19 @@
     },
     "BonusReactions": {
       "flashOfGenius": {
-        "Use": "{name} ({actor}): add +{bonus} to this failed roll as a reaction, which can make it succeed ({uses} uses left)."
+        "Use": "{name} ({actor}): add +{bonus} to this failed roll as a reaction, which can make it succeed ({uses} left)."
       },
       "arcaneOmens": {
-        "Use": "{name} ({actor}): roll 1d4 and add it to this failed save as a reaction ({uses} uses left)."
+        "Use": "{name} ({actor}): roll 1d4 and add it to this failed save as a reaction ({uses} left)."
       },
       "spellResistant": {
-        "Use": "{name} ({actor}): roll 1d6 and add it to this failed save against magic ({uses} uses left)."
+        "Use": "{name} ({actor}): roll 1d6 and add it to this failed save against magic ({uses} left)."
       },
       "steelYourself": {
         "Use": "{name} ({actor}): add +{bonus} to this failed save against Charmed or Frightened as a reaction. Once per Long Rest."
       },
       "sustainedSymbiosis": {
-        "Use": "{name} ({actor}): spend a Hit Die, roll it and add it to this failed save as a reaction ({uses} uses left)."
+        "Use": "{name} ({actor}): spend a Hit Die, roll it and add it to this failed save as a reaction ({uses} left)."
       },
       "Used": "{name} ({actor}): added {formula}, rolled {result}.",
       "Refused": "{name} couldn't be used on this roll. The roll may have succeeded, the creature may be out of range, or no use is left.",
@@ -1884,7 +1884,7 @@
       "Spend": "Spend and roll"
     },
     "UnearthlyScream": {
-      "Use": "{name} ({actor}): add +{bonus} to your AC against this attack as a reaction ({uses} uses left).",
+      "Use": "{name} ({actor}): add +{bonus} to your AC against this attack as a reaction ({uses} left).",
       "Used": "{name} ({actor}): AC {before} became {after} against this attack.",
       "UsedNoAC": "{name} ({actor}): +{bonus} AC against this attack.",
       "Undo": "{name} ({actor}): AC {before} became {after} against this attack. Click to undo it and get the use back.",
@@ -1893,7 +1893,7 @@
       "Refused": "{name} couldn't be used on this attack. No use may be left, or the creature isn't a target of it."
     },
     "RunicShield": {
-      "Use": "{name} ({actor}): make the attacker reroll this d20 and use the new roll ({uses} uses left).",
+      "Use": "{name} ({actor}): make the attacker reroll this d20 and use the new roll ({uses} left).",
       "Used": "{name} ({actor}): the attacker rerolled {previous} and got {result}."
     },
     "Prescient": {
@@ -1907,7 +1907,7 @@
       "Refused": "{name} couldn't be used on this roll. It may already have that mode, the creature may be out of range, or the use is spent."
     },
     "SentinelDeathsDoor": {
-      "Use": "{name} ({actor}): halve this attack's damage as a reaction, rounded down ({uses} uses left). Cancel any Critical Hit riders yourself.",
+      "Use": "{name} ({actor}): halve this attack's damage as a reaction, rounded down ({uses} left). Cancel any Critical Hit riders yourself.",
       "Used": "{name} ({actor}): the damage went from {before} to {after}.",
       "Undo": "{name} ({actor}): the damage was halved. Click to undo it and get the use back.",
       "Undone": "{name} ({actor}): undone."
@@ -1940,8 +1940,8 @@
       "Blocked": "{name}: a wall or another creature stopped {target} from moving."
     },
     "ArcaneShot": {
-      "Use": "{name}: apply an Arcane Shot option to this hit ({uses} uses left). Once per turn.",
-      "Pick": "Which option? {left} uses left.",
+      "Use": "{name}: apply an Arcane Shot option to this hit ({uses} left). Once per turn.",
+      "Pick": "Which option? {left} left.",
       "Confirm": "Use it",
       "PromptDie": "Arcane Shot Die",
       "NoUses": "{name}: no uses left.",

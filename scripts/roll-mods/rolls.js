@@ -153,6 +153,11 @@ export function rolledEntry(id, source, roll, extra = {}) {
 
 /** Show a roll in Dice So Nice, but stop waiting after a few seconds: a window that draws no frames never ends the animation. */
 export async function showDice(roll, ...args) {
+  // A hidden window draws no frames, so show the roll and don't wait.
+  if (document.hidden) {
+    game.dice3d.showForRoll(roll, ...args)?.catch?.(() => {});
+    return;
+  }
   let timer;
   const wait = new Promise(resolve => { timer = setTimeout(resolve, 4000); });
   try {
