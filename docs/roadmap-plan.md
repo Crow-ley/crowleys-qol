@@ -383,9 +383,29 @@ Planned with the owner on 2026-11-23, after 1.2.0 was released.
 
 **Left out of this road:** Path to the Grave and Bloodthirst (audit "Later"), Instinctive Charm (low priority), Song of Defense (no damage reduction pattern), Reassert Honor (needs damage tracking per ally), the movement group, the moved-region watcher for Moonbeam and Cloudkill (test pass 1.2.0), Grease, and the "not now" list (cover, ammunition recovery, status list).
 
-## Ideas for the road to 1.4.0 (2026-11-26)
+## The road to 1.4.0 (chosen 2026-11-27)
 
-Taken by the owner as listed on 2026-11-26. Not numbered yet: the order and versions are set when the road is planned, after 1.3.0. Found by going through the 747 modern automations in Chris's Premades' changelog (its v14 build 2.0.2 ships only about 90), dropping what is built, dropped, parked or done by dnd5e, then reading the PHB 3.0.0 and Monster Manual items. Every item below is text only, an empty effect or a manual activity in its pack. Each release chat reads the items again before building. Suggested first: Evasion, the 0 hit point rows and the repeat saves, since they come up at most tables and add rows to existing code.
+Planned with the owner on 2026-11-27, after 1.3.0 was released.
+
+**Numbering:** every release a 1.3.x patch, the last one 1.4.0. `module.json` stays at 1.3.0 until the owner releases. One release per chat. The levels 1 to 10 rule stands.
+
+**Before building:** a grep on 2026-11-27 found none of these features in `scripts/` (the only hit, Knock Out, is Cunning Strike's). Each release chat reads the items in their packs again, drops anything already handled, and asks the owner the open questions in its row.
+
+| Version | Release | Contents | Open questions for the release chat | Fits | Model |
+|---|---|---|---|---|---|
+| 1.3.1 | Evasion | Evasion (Rogue 7, Monk 7): on a Dex save for half, a success takes none and a failure half. Shield Master's Interpose Shield (feat 4): no damage on a successful Dex save for half while holding a shield | Interpose Shield: automatic or a reaction button, since it spends the Reaction | `spared.js`'s `dnd5e.preCalculateDamage` hook, `holdsShield()` | Sonnet 5.5, high |
+| 1.3.2 | At 0 hit points and Bloodied | Relentless Endurance (Orc), Death Ward (spell 4), Gift of the Protectors (invocation 9), Dark One's Blessing (Fiend 3, temporary hit points when the warlock drops an enemy), the 2024 knock-out button on a melee drop (1 HP and Unconscious), a prompt to move Hunter's Mark or Hex when its target drops. Owner (2026-11-27): Bloodthirst (Scion of the Three 3) joins with a prompt when an enemy within 30 ft becomes Bloodied, and Path to the Grave is checked in the same chat | Death Ward and Gift of the Protectors: prompt or automatic; who sees the knock-out button | `damage-prompts.js` (`dropFeatures()`, the `dnd5e.applyDamage` watch), a Bloodied watch beside it, `isBloodied()` | Opus 5.5, medium: many rows and two new triggers |
+| 1.3.3 | Repeat saves | Hold Person and Hold Monster (checked), Blindness/Deafness, Slow and Tasha's Hideous Laughter (not checked yet), Heroism's temporary hit points at each turn start | Which of the unchecked spells really need a row | `turn-prompts.js` rows with `endsOnSave` | Sonnet 5.5, high |
+| 1.3.4 | Strike dice | Divine Fury (Zealot 3, first hit while raging), Hand of Harm (Mercy 3, spends Focus), Radiant Soul (Celestial 6, Cha on a fire or radiant spell), Elemental Affinity (Draconic 6, Cha on spells of the chosen type), Celestial Revelation (Aasimar 3, proficiency bonus while transformed), Psionic Strike (Psi Warrior 3, spends a die) | Elemental Affinity's type: asked like Hunter's Prey or read from the item | `strike-dice.js` `DEFINITIONS`, `registerFeatureOption()` | Sonnet 5.5, high |
+| 1.3.5 | d20 add-ons and marks | Guided Strike (War 3, +10 on a missed attack, also an ally's within 30 ft), Dark One's Own Luck (Fiend 6, +1d10 on a check or save), Psi-Bolstered Knack (Soulknife 3, a die on a failed check), Tides of Chaos (Wild Magic 3, an Advantage tag before the roll), Lucky Foot (Arcana Unleashed, reroll a 1 on a save or check), Compelled Duel (Disadvantage on attacks against anyone but the caster), Repulsion Shield (Forge, 15 ft push after a melee hit from within 5 ft). Owner (2026-11-27): Restore Balance (Clockwork 3) joins as both a grey GM offer tag before the roll and a button after it behind `lateAdvantage` | Repulsion Shield: a button or a setting to push without the click, like Agathys | Tactical Mind's pattern, the reaction engine, `marks.js` like Goading Attack, `retaliation.js` with `pushToken()`, the offer tags in `declared-reactions.js` | Opus 5.5, medium: many features on shared helpers |
+| 1.3.6 | Movement | Spike Growth (2d4 per 5 ft moved inside), Booming Blade (Tasha's), Charger and the Monster Manual's Charge, Pounce and Trampling Charge (a straight move before the hit), Guardian of Faith (entering or starting within 10 ft, a 60 damage pool). Owner (2026-11-27): opportunity attacks, Reactive Strike and Sentinel stay parked | Spike Growth: a prompt per move or damage rolled on its own | `movement.js` path squares, `enters` rows | Opus 5.5, high: new uses of the move watcher |
+| 1.4.0 | Bigger pieces | Wild Magic Surge (roll the PHB table after a Sorcerer slot spell), Arcane Ward (Abjurer 3, a hit point pool that absorbs damage), an Initiative Swap button for Alert | Wild Magic Surge: every slot spell or the d20 roll of 1 first; where the ward's pool is shown | New code; the swap fits `initiative-groups.js`'s tracker buttons | Opus 5.5, high |
+
+**Left out of this road:** movement reactions (opportunity attacks, Reactive Strike, Sentinel), Grease, the moved-region watcher for Moonbeam and Cloudkill, CPR's cover check (cover is "not now") and its crit and fumble table (no official book).
+
+### Ideas the road was built from (2026-11-26)
+
+Taken by the owner as listed on 2026-11-26. Found by going through the 747 modern automations in Chris's Premades' changelog (its v14 build 2.0.2 ships only about 90), dropping what is built, dropped, parked or done by dnd5e, then reading the PHB 3.0.0 and Monster Manual items. Every item below is text only, an empty effect or a manual activity in its pack. Each release chat reads the items again before building. Suggested first: Evasion, the 0 hit point rows and the repeat saves, since they come up at most tables and add rows to existing code.
 
 | Group | Features | What the pack has | Fits |
 |---|---|---|---|
@@ -398,8 +418,6 @@ Taken by the owner as listed on 2026-11-26. Not numbered yet: the order and vers
 | Marks | Compelled Duel (Disadvantage on attacks against anyone but the caster) | Empty "Compelled" effect | `marks.js`, like Goading Attack |
 | Bigger pieces | Wild Magic Surge (roll the PHB table after a Sorcerer slot spell), Arcane Ward (Abjurer 3, a hit point pool that absorbs damage), an Initiative Swap button for Alert | Nothing, or utility activities | New code; the swap fits `initiative-groups.js`'s tracker buttons |
 
-**Open questions:** Restore Balance (Clockwork 3) cancels Advantage or Disadvantage before the roll, so under the timing rule it would be a grey GM offer tag or sit behind `lateAdvantage`. Left out: CPR's cover check (cover is "not now") and its crit and fumble table (no official book).
-
 **Left as they are (2026-11-22):** N14 (Relentless unlimited outside a started combat) and N17 (damage applied before a spared creature's save) from `docs/test-pass-1.1.0.md`, for the reasons written there. The owner can still ask for either.
 
 ## Parked: fits, not scheduled
@@ -407,9 +425,6 @@ Taken by the owner as listed on 2026-11-26. Not numbered yet: the order and vers
 | Candidate | What is missing | Fits |
 |---|---|---|
 | Silvery Barbs | Not in any pack | Reaction engine, a keep-the-lower `rerollD20()` |
-| Armor of Agathys, Fire Shield | The retaliation damage is a sheet activity nobody remembers | A reminder button for the target's owner on a melee hit. Armor of Agathys has no effect to detect |
-| Mirror Image | The d6 for each duplicate is rolled by hand | Same target-side button as Shield |
-| Lucky (origin feat) | The Advantage and Disadvantage activities spend a Luck Point but apply nothing (PHB note) | A dialog tag, a grey GM offer tag for attacks against the holder, and the `lateAdvantage` button. Offered for 1.2.0 on 2026-11-22 with Mirror Image, Armor of Agathys and Fire Shield, not picked. All four scheduled for 1.3.0 (2026-11-23) |
 | Eldritch Hex | Description only | Advantage engine, low value |
 | Gear checks for fighting styles and armor | The PHB effects for Defense (wearing armor), Dueling (one weapon), Fast Movement and Roving (no heavy armor) are switched off by hand | Later, as an optional setting (owner, 2026-11-22): making players equip and unequip weapons in combat is too much work for most tables |
 | Past level 10 | Persistent Rage (15), Perfect Focus (15), Superior Inspiration (18), Boon of Fate (19): refills when Initiative is rolled. Survivor (18): death saves of 18 and 19 count as 20. Supreme Healing (17): maximum healing dice. Corona of Light (17), Spell Resistance (14), Smite of Protection (15) | Checked 2026-11-22. Waiting for the level 1 to 10 focus to end (owner, 2026-11-22) |
