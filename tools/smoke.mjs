@@ -8359,6 +8359,237 @@ canvas.scene = null;
   check("a successful repeat save ends Hold Person on that creature", deleted.includes("held1"));
 }
 
+/* ---------- 1.3.4: strike dice (Divine Fury, Hand of Harm, Psionic Strike, Celestial Revelation, Radiant Soul) ---------- */
+{
+  const { divineFury, handOfHarm, psionicStrike, celestialRevelation, strikeInfo } = await load("scripts/roll-mods/modifiers/strike-dice.js");
+  const { damageDiceReasons } = await load("scripts/roll-mods/damage-dice.js");
+  const { currentTurnKey } = await load("scripts/roll-mods/damage-bonus.js");
+  const { GROUPS } = await load("scripts/settings.js");
+  const lookup = key => getProperty(lang, `CROWLEYS_QOL.${key}`);
+  const keys = ["divineFuryEnabled", "handOfHarmEnabled", "psionicStrikeEnabled", "celestialRevelationEnabled", "radiantSoulEnabled", "elementalAffinityEnabled"];
+  const tab = key => GROUPS.filter(group => group.keys.includes(key)).map(group => group.id).join();
+
+  check("the six 1.3.4 settings are registered, on by default, each in one tab",
+    keys.every(key => registry.get(`${MODULE_ID}.${key}`)?.default === true && GROUPS.filter(group => group.keys.includes(key)).length === 1));
+  check("they sit in the Barbarian, Monk, Fighter, Feats, Warlock and Sorcerer tabs",
+    tab("divineFuryEnabled") === "barbarian" && tab("handOfHarmEnabled") === "monk" && tab("psionicStrikeEnabled") === "fighter"
+    && tab("celestialRevelationEnabled") === "feats" && tab("radiantSoulEnabled") === "warlock" && tab("elementalAffinityEnabled") === "sorcerer");
+  const missing = [
+    ...["divineFury", "handOfHarm", "psionicStrike", "celestialRevelation"].map(name => `StrikeDice.${name}.Name`),
+    "StrikeDice.celestialRevelation.Marker", "DamageDice.RadiantSoul.Chip", "DamageDice.RadiantSoul.Why", "DamageDice.ElementalAffinity.Chip", "DamageDice.ElementalAffinity.Why",
+    ...["Pick", "Confirm", "Legend", "Label", "None", "acid", "cold", "fire", "lightning", "poison"].map(name => `DamageDice.AffinityType.${name}`),
+    ...keys.flatMap(key => ["Name", "Hint"].map(kind => `Settings.${key.capitalize()}.${kind}`))
+  ].filter(key => lookup(key) === undefined);
+  check("every 1.3.4 text exists", !missing.length, missing.join());
+
+  const feat = (actor, identifier, extra = {}) => {
+    const item = makeItem(actor, identifier, extra);
+    Object.assign(item, { documentName: "Item", type: "feat", isOwner: true, update: async () => {} });
+    docs.set(item.uuid, item);
+    return item;
+  };
+  const unarmed = { type: "weapon", name: "Unarmed Strike", identifier: "unarmed-strike", system: { properties: new Set() } };
+  const sword = { type: "weapon", name: "Sword", identifier: "sword", system: { properties: new Set() } };
+  const spell = { type: "spell", name: "Spell", identifier: "spell", system: { level: 1, school: "evo", classIdentifier: "wizard" } };
+  const hitWith = (item, { type = "slashing", targets = [] } = {}) => {
+    const m = makeMessage({ id: `s134-${++itemCount}`, type: "damage", rolls: [new DamageRoll("1d8", {}, { type })], speaker: { actor: "s134" }, system: { targets } });
+    m.getAssociatedItem = () => item;
+    m.getAssociatedActivity = () => ({ type: item.type === "spell" ? "save" : "attack" });
+    return { message: m, roll: m.rolls[0] };
+  };
+  const inCombat = actor => {
+    const fight = { id: `s134cb${++itemCount}`, started: true, round: 1, turn: 0, combatant: { id: "s134c", actor }, combatants: [{ actor }] };
+    game.combats.push(fight);
+    return fight;
+  };
+  const endCombat = () => { game.combats.length = 0; };
+
+  // Divine Fury
+  const zealot = makeActor("s134z", "Zealot");
+  zealot.classes = { barbarian: { system: { levels: 7 } } };
+  const rageItem = feat(zealot, "rage");
+  feat(zealot, "divine-fury");
+  const furyInfo = strikeInfo(zealot, "divineFury");
+  check("Divine Fury is 1d6 plus half the Barbarian level, rounded down", furyInfo?.dice === "1d6 + 3" && furyInfo.formula === "1d6 + 3", JSON.stringify(furyInfo?.dice));
+  zealot.classes.barbarian.system.levels = 1;
+  check("Divine Fury at level 1 is 1d6 alone", strikeInfo(zealot, "divineFury")?.dice === "1d6");
+  zealot.classes.barbarian.system.levels = 7;
+  check("Divine Fury hides while not raging", divineFury.findSource(zealot, hitWith(sword)) === null);
+  const rageEffect = flagged({ id: "s134r", uuid: `${zealot.uuid}.ActiveEffect.s134r`, parent: zealot, disabled: false, duration: { expired: false }, statuses: new Set(), flags: {}, system: { origin: { item: rageItem.uuid } } });
+  zealot.effects.push(rageEffect);
+  check("Divine Fury shows on a weapon hit while raging", !!divineFury.findSource(zealot, hitWith(sword)));
+  check("Divine Fury shows on an Unarmed Strike hit", !!divineFury.findSource(zealot, hitWith(unarmed)));
+  check("Divine Fury hides under a spell", divineFury.findSource(zealot, hitWith(spell)) === null);
+  check("Divine Fury is a 2024 rule", divineFury.rules.join() === "modern");
+  rageEffect.duration.expired = true;
+  check("Divine Fury hides once the Rage has run out", divineFury.findSource(zealot, hitWith(sword)) === null);
+  rageEffect.duration.expired = false;
+  inCombat(zealot);
+  await zealot.setFlag(MODULE_ID, "divineFuryTurn", currentTurnKey(zealot));
+  check("Divine Fury hides after its use this turn", divineFury.findSource(zealot, hitWith(sword)) === null);
+  endCombat();
+
+  // Hand of Harm
+  const monk = makeActor("s134m", "Monk");
+  monk.items = new Map();
+  monk.system.abilities = { wis: { mod: 3 } };
+  monk.getRollData = () => ({ scale: { monk: { die: { die: "d8", formula: "1d8" } } } });
+  const focus = feat(monk, "monks-focus", { uses: { value: 3, max: 5, spent: 2 } });
+  const harm = feat(monk, "hand-of-harm", { activities: [{ id: "h1", type: "damage", consumption: { targets: [{ type: "itemUses", value: "1", target: "feat:monks-focus" }] } }] });
+  const harmInfo = strikeInfo(monk, "handOfHarm");
+  check("Hand of Harm is one Martial Arts die plus the Wisdom modifier", harmInfo?.dice === "1d8 + 3", JSON.stringify(harmInfo?.dice));
+  check("Hand of Harm spends the Focus item, not its own uses", harmInfo?.holder?.holder === focus);
+  check("Hand of Harm shows under an Unarmed Strike hit", !!handOfHarm.findSource(monk, hitWith(unarmed)));
+  check("Hand of Harm hides under a weapon or a spell", handOfHarm.findSource(monk, hitWith(sword)) === null && handOfHarm.findSource(monk, hitWith(spell)) === null);
+  monk.system.abilities.wis.mod = -1;
+  check("Hand of Harm subtracts a negative modifier", strikeInfo(monk, "handOfHarm")?.dice === "1d8 - 1");
+  monk.system.abilities.wis.mod = 3;
+  focus.system.uses.value = 0;
+  check("Hand of Harm hides with no Focus Point left", handOfHarm.findSource(monk, hitWith(unarmed)) === null);
+  focus.system.uses.value = 3;
+  check("Hand of Harm shows on any turn, not only the monk's own", handOfHarm.yourTurn !== true && !!handOfHarm.findSource(monk, hitWith(unarmed)));
+
+  // Psionic Strike: a Soulknife's item has the same identifier
+  const psi = makeActor("s134p", "Psi Warrior");
+  psi.system.abilities = { int: { mod: 2 } };
+  psi.getRollData = () => ({ scale: { "psi-warrior": { die: { die: "d8", formula: "6d8", number: 6 } } } });
+  const soulknife = feat(psi, "psionic-power", { activities: [{ id: "w1", type: "utility", name: "Psychic Whispers" }], uses: { value: 6, max: 6, spent: 0 } });
+  const warrior = feat(psi, "psionic-power", {
+    activities: [
+      { id: "FxJXB4BPlBnJLF7q", type: "damage", name: "Psionic Strike", consumption: { targets: [{ type: "itemUses", value: "1", target: "" }] } },
+      { id: "t1", type: "utility", name: "Telekinetic Movement", consumption: { targets: [{ type: "activityUses", value: "1" }] }, uses: { value: 1, max: 1, spent: 0 } }
+    ],
+    uses: { value: 6, max: 6, spent: 0 }
+  });
+  psi.identifiedItems.set("psionic-power", new Set([soulknife, warrior]));
+  const psiInfo = strikeInfo(psi, "psionicStrike");
+  check("Psionic Strike finds the Psi Warrior's item, not the Soulknife's", psiInfo?.feature === warrior, psiInfo?.feature?.id);
+  check("Psionic Strike is one Energy Die plus the Intelligence modifier", psiInfo?.dice === "1d8 + 2", JSON.stringify(psiInfo?.dice));
+  check("Psionic Strike spends the item's Energy Dice, not Telekinetic Movement's use", psiInfo?.holder?.holder === warrior);
+  check("Psionic Strike shows on a weapon hit, not a spell", !!psionicStrike.findSource(psi, hitWith(sword)) && psionicStrike.findSource(psi, hitWith(spell)) === null);
+  warrior.system.uses.value = 0;
+  check("Psionic Strike hides with no Energy Die left", psionicStrike.findSource(psi, hitWith(sword)) === null);
+  warrior.system.uses.value = 6;
+  const onlySoulknife = makeActor("s134s", "Soulknife");
+  onlySoulknife.getRollData = () => ({ scale: { soulknife: { die: { die: "d8" } } } });
+  feat(onlySoulknife, "psionic-power", { activities: [{ id: "w1", type: "utility", name: "Psychic Whispers" }] });
+  check("a Soulknife alone gets no Psionic Strike", strikeInfo(onlySoulknife, "psionicStrike") === null && psionicStrike.findSource(onlySoulknife, hitWith(sword)) === null);
+
+  // Psionic Strike reaches 30 feet: a gridless scene of 100 px squares, 5 ft each
+  const savedScenes = game.scenes;
+  const pscene = { id: "s134sc", documentName: "Scene", grid: { isGridless: true, size: 100, distance: 5, units: "ft" } };
+  const pToken = (id, actor, x) => {
+    const t = flagged({ uuid: `Scene.s134sc.Token.${id}`, id, documentName: "Token", name: id, actor, parent: pscene, x, y: 0, width: 1, height: 1, hidden: false, flags: {} });
+    t._source = { x, y: 0, width: 1, height: 1 };
+    docs.set(t.uuid, t);
+    return t;
+  };
+  const archer = pToken("s134a", psi, 0);
+  const nearFoe = pToken("s134n", makeActor("s134nf", "Near"), 600);
+  const farFoe = pToken("s134f", makeActor("s134ff", "Far"), 900);
+  const tokens = [archer, nearFoe, farFoe];
+  pscene.tokens = Object.assign(tokens, { get: id => tokens.find(t => t.id === id) });
+  game.scenes = Object.assign([pscene], { get: id => (id === pscene.id ? pscene : null) });
+  const aimed = foe => {
+    const shot = hitWith(sword, { targets: [{ token: foe.uuid, actor: foe.actor.uuid }] });
+    shot.message.speaker = { scene: pscene.id, token: archer.id, actor: "s134p" };
+    return shot;
+  };
+  check("Psionic Strike shows on a target 25 feet away", !!psionicStrike.findSource(psi, aimed(nearFoe)));
+  check("Psionic Strike hides on a target 40 feet away", psionicStrike.findSource(psi, aimed(farFoe)) === null);
+  game.scenes = savedScenes;
+
+  // Celestial Revelation: a 1 minute marker placed when a transformation is used
+  const aasimar = makeActor("s134a2", "Aasimar");
+  aasimar.system.attributes.prof = 3;
+  aasimar.deleteEmbeddedDocuments = async (type, ids) => { aasimar.effects = aasimar.effects.filter(effect => !ids.includes(effect.id)); };
+  const revelation = feat(aasimar, "celestial-revelation", { activities: [
+    { id: "LP871kJdn8h4YNYZ", type: "utility", name: "Heavenly Wings", uuid: "Actor.s134a2.Activity.w" },
+    { id: "CbkwF9PTlPUvnv7Q", type: "save", name: "Necrotic Shroud", uuid: "Actor.s134a2.Activity.n" }
+  ], uses: { value: 1, max: 1, spent: 0 } });
+  revelation.actor = aasimar;
+  const revInfo = strikeInfo(aasimar, "celestialRevelation");
+  check("Celestial Revelation is the proficiency bonus, rolled as @prof", revInfo?.dice === "3" && revInfo.formula === "@prof", `${revInfo?.dice} ${revInfo?.formula}`);
+  check("Celestial Revelation hides before a transformation", celestialRevelation.findSource(aasimar, hitWith(sword)) === null);
+
+  const transform = async activity => { Hooks.callAll("dnd5e.postUseActivity", { ...activity, item: revelation }, {}, {}); await tick(); };
+  const before = created.length;
+  await transform(revelation.system.activities[1]);
+  const placed = created.slice(before).map(each => each.effect).find(effect => effect?.flags?.[MODULE_ID]?.revelation);
+  check("using Necrotic Shroud places a 60 second necrotic marker", placed?.flags[MODULE_ID].revelation === "necrotic" && placed.duration.value === 60 && placed.duration.units === "seconds", JSON.stringify(placed?.flags));
+  const marker = type => flagged({ id: `s134k${type}`, parent: aasimar, disabled: false, duration: { expired: false }, flags: { [MODULE_ID]: { revelation: type } } });
+  const necroticMarker = marker("necrotic");
+  aasimar.effects.push(necroticMarker);
+  check("Celestial Revelation shows on a weapon hit while marked", !!celestialRevelation.findSource(aasimar, hitWith(sword)));
+  check("Celestial Revelation covers a spell's damage too", !!celestialRevelation.findSource(aasimar, hitWith(spell)));
+  necroticMarker.duration.expired = true;
+  check("Celestial Revelation hides once the marker has run out", celestialRevelation.findSource(aasimar, hitWith(sword)) === null);
+  necroticMarker.duration.expired = false;
+  necroticMarker.disabled = true;
+  check("Celestial Revelation hides when the player turns the marker off", celestialRevelation.findSource(aasimar, hitWith(sword)) === null);
+  necroticMarker.disabled = false;
+  await game.settings.set(MODULE_ID, "celestialRevelationEnabled", false);
+  const quiet = created.length;
+  await transform(revelation.system.activities[0]);
+  check("with the setting off a transformation places no marker", created.length === quiet);
+  await game.settings.set(MODULE_ID, "celestialRevelationEnabled", true);
+  const wings = created.length;
+  await transform(revelation.system.activities[0]);
+  check("Heavenly Wings and the other forms place a radiant marker", created.slice(wings).some(each => each.effect?.flags?.[MODULE_ID]?.revelation === "radiant"));
+  const otherFeature = feat(aasimar, "rage");
+  const other = created.length;
+  Hooks.callAll("dnd5e.postUseActivity", { id: "x", name: "Rage", item: otherFeature }, {}, {});
+  await tick();
+  check("another feature's use places nothing", created.length === other);
+
+  // Radiant Soul: Charisma on the first Radiant or Fire roll of a spell, once per turn
+  const warlock = makeActor("s134w", "Celestial");
+  warlock.system.abilities = { cha: { mod: 4 } };
+  feat(warlock, "radiant-soul");
+  const castOf = (item, type = "radiant", origin = "s134-cast") => damageDiceReasons({ subject: { actor: warlock, item, getActionType: () => "rsak" }, rolls: [{ parts: ["2d8"], data: {}, options: { type } }] }, { data: { system: { origin } } });
+  const soulOf = list => list.find(reason => reason.key === "radiantSoul");
+  const soul = soulOf(castOf(spell));
+  check("Radiant Soul adds the Charisma modifier to a Radiant spell roll", soul?.part === "@abilities.cha.mod" && soul.bonus === 4 && soul.who === "dice", JSON.stringify(soul));
+  check("Radiant Soul covers Fire too and skips Cold", !!soulOf(castOf(spell, "fire")) && !soulOf(castOf(spell, "cold")));
+  check("Radiant Soul skips a weapon's damage", !soulOf(damageDiceReasons({ subject: { actor: warlock, item: sword, getActionType: () => "mwak" }, rolls: [{ parts: [], data: {}, options: { type: "radiant" } }] }, { data: { system: {} } })));
+  const wrongFirst = damageDiceReasons({ subject: { actor: warlock, item: spell, getActionType: () => "rsak" }, rolls: [{ parts: [], data: {}, options: { type: "cold" } }, { parts: [], data: {}, options: { type: "fire" } }] }, { data: { system: {} } });
+  check("Radiant Soul needs the first roll to be Radiant or Fire, since the part goes on it", !soulOf(wrongFirst));
+  check("the mark names the turn flag and the actor", soul?.mark === "radiantSoulTurn" && soul.markActor === warlock.uuid);
+  warlock.system.abilities.cha.mod = 0;
+  check("Radiant Soul skips a Charisma modifier of 0", !soulOf(castOf(spell)));
+  warlock.system.abilities.cha.mod = 4;
+  await game.settings.set(MODULE_ID, "radiantSoulEnabled", false);
+  check("Radiant Soul's setting turns it off", !soulOf(castOf(spell)));
+  await game.settings.set(MODULE_ID, "radiantSoulEnabled", true);
+
+  // Elemental Affinity: a tag only for a sheet without the type sub-item
+  const dragon = makeActor("s134d", "Draconic");
+  dragon.system.abilities = { cha: { mod: 3 } };
+  const affinityItem = feat(dragon, "elemental-affinity");
+  const affinityOf = (type = "fire", castItem = spell) => damageDiceReasons({ subject: { actor: dragon, item: castItem, getActionType: () => "rsak" }, rolls: [{ parts: [], data: {}, options: { type } }] }, { data: { system: {} } }).find(reason => reason.key === "elementalAffinity");
+  check("Elemental Affinity gives no tag before a type is chosen", !affinityOf("fire"));
+  await affinityItem.setFlag(MODULE_ID, "affinityType", "fire");
+  const affinity = affinityOf("fire");
+  check("Elemental Affinity adds the Charisma modifier to a roll of the chosen type", affinity?.part === "@abilities.cha.mod" && affinity.bonus === 3 && affinity.damageType === "fire", JSON.stringify(affinity));
+  check("Elemental Affinity skips other types and weapons", !affinityOf("cold") && !affinityOf("fire", sword));
+  const subItem = feat(dragon, "elemental-affinity-fire");
+  check("Elemental Affinity gives way to a sheet with the type sub-item", !affinityOf("fire"));
+  dragon.identifiedItems.delete("elemental-affinity-fire");
+  check("Elemental Affinity is back once the sub-item is gone", !!affinityOf("fire") && !!subItem);
+  await game.settings.set(MODULE_ID, "elementalAffinityEnabled", false);
+  check("Elemental Affinity's setting turns it off", !affinityOf("fire"));
+  await game.settings.set(MODULE_ID, "elementalAffinityEnabled", true);
+
+  inCombat(warlock);
+  Hooks.callAll("dnd5e.rollDamageV2", [{ options: { [MODULE_ID]: { reasons: [{ key: "radiantSoul", mark: "radiantSoulTurn", markActor: warlock.uuid, off: true }] } } }]);
+  await tick();
+  check("a tag switched off marks no turn", !!soulOf(castOf(spell)));
+  Hooks.callAll("dnd5e.rollDamageV2", [{ options: { [MODULE_ID]: { reasons: [{ key: "radiantSoul", mark: "radiantSoulTurn", markActor: warlock.uuid }] } } }]);
+  await tick();
+  check("a rolled damage roll marks the turn, and a second spell goes without", warlock.getFlag(MODULE_ID, "radiantSoulTurn") === currentTurnKey(warlock) && !soulOf(castOf(spell)));
+  endCombat();
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

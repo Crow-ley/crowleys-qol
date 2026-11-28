@@ -2,6 +2,9 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { setting, escape, guard, pickOption } from "../util.js";
 import { getRolls, rulesVersion } from "./rolls.js";
 import { changeSpent } from "./items.js";
+import { registerFeatureOption } from "./feature-options.js";
+// damage-bonus.js imports this file back, so these two are only called, never read at load
+import { usedThisTurn, markUsedThisTurn } from "./damage-bonus.js";
 
 // Dice modifiers before a damage roll (How and Why 7za), shown as tags in the damage dialog.
 
@@ -10,6 +13,13 @@ const ADEPT_TYPES = ["acid", "cold", "fire", "lightning", "thunder"];
 
 /** Roll property the preCalculateDamage hook looks for. dnd5e only shows properties it has a label for. */
 const IGNORE_RESISTANCE = `${MODULE_ID}-ignoreResistance`;
+
+/** Actor flag holding Radiant Soul's turn. */
+const SOUL_FLAG = "radiantSoulTurn";
+
+/** Elemental Affinity's types, and the item flag holding the pick (asked through feature-options.js). */
+const AFFINITY_TYPES = ["acid", "cold", "fire", "lightning", "poison"];
+const AFFINITY_FLAG = "affinityType";
 
 /** Feat items being asked about, so one roll doesn't open two dialogs. */
 const asking = new Set();
@@ -86,10 +96,27 @@ function resistReasons(actor, item, types) {
 }
 
 /** One bonus to one damage roll of a cast, from a feature the player may have used the wrong focus for (tag switches it off). */
-function castBonusReasons(actor, item, castId, types, dealsDamage) {
+function castBonusReasons(actor, item, castId, types, dealsDamage, first) {
   const reasons = [];
   const school = item.system.school;
   const free = key => !carriedAlready(castId, key);
+
+  // Elemental Affinity (2024): Charisma on one roll of the chosen type. PHB 3.0.0's type sub-items add it themselves, so the tag is only for a sheet without one
+  const affinity = featsOf(actor, "elemental-affinity")[0];
+  const affinityType = affinity?.getFlag(MODULE_ID, AFFINITY_FLAG);
+  if (affinity && affinityType && setting("elementalAffinityEnabled") && rulesVersion() === "modern" && (actor.system.abilities?.cha?.mod ?? 0) !== 0
+    && first.has(affinityType) && !AFFINITY_TYPES.some(type => featsOf(actor, `elemental-affinity-${type}`).length) && free("elementalAffinity")) {
+    const mod = actor.system.abilities.cha.mod;
+    reasons.push({ key: "elementalAffinity", who: "dice", mode: 0, part: "@abilities.cha.mod", bonus: mod, damageType: affinityType, feature: affinity.name });
+  }
+
+  // Radiant Soul (2024): Charisma modifier on a Radiant or Fire roll of a spell, once per turn. The part goes on the first roll, so that must be one of the two
+  const soul = featsOf(actor, "radiant-soul")[0];
+  const chaMod = actor.system.abilities?.cha?.mod ?? 0;
+  if (soul && setting("radiantSoulEnabled") && rulesVersion() === "modern" && chaMod !== 0 && ["radiant", "fire"].some(type => first.has(type))
+    && !usedThisTurn(actor, SOUL_FLAG) && free("radiantSoul")) {
+    reasons.push({ key: "radiantSoul", who: "dice", mode: 0, part: "@abilities.cha.mod", bonus: chaMod, feature: soul.name, mark: SOUL_FLAG, markActor: actor.uuid });
+  }
 
   // Alchemical Savant: Int modifier on acid, fire or poison damage or healing, when cast through Alchemist's Supplies
   const savant = featsOf(actor, "alchemical-savant")[0];
@@ -172,7 +199,7 @@ export function damageDiceReasons(config, message) {
       reasons.push({ key: "empoweredEvocation", who: "dice", mode: 0, part: "@abilities.int.mod", bonus: intMod, feature: evoker.name });
     }
 
-    reasons.push(...castBonusReasons(actor, item, castIdOf(config, message), types, dealsDamage));
+    reasons.push(...castBonusReasons(actor, item, castIdOf(config, message), types, dealsDamage, configTypes({ rolls: config.rolls?.slice(0, 1) })));
 
     // Elemental Adept, once per chosen type (the feat is repeatable)
     if (setting("elementalAdeptEnabled")) {
@@ -233,12 +260,15 @@ function activeReasons(rolls) {
   return (data?.reasons ?? []).filter(reason => (reason.dice || reason.resist) && !reason.off);
 }
 
-/** A feature's use is spent once its bonus is in a rolled damage roll. */
+/** A feature's use is spent, or its turn flag set, once its bonus is in a rolled damage roll. */
 async function spendUses(rolls) {
   const data = rolls?.find?.(roll => roll.options?.[MODULE_ID]?.reasons)?.options[MODULE_ID];
   for (const reason of data?.reasons ?? []) {
-    const item = reason.spend && !reason.off ? fromUuidSync(reason.spend, { strict: false }) : null;
+    if (reason.off) continue;
+    const item = reason.spend ? fromUuidSync(reason.spend, { strict: false }) : null;
     if (item?.isOwner) await changeSpent(item, 1);
+    const actor = reason.mark ? fromUuidSync(reason.markActor ?? "", { strict: false }) : null;
+    if (actor?.isOwner) await markUsedThisTurn(actor, reason.mark);
   }
 }
 
@@ -357,4 +387,8 @@ export function initDamageDice() {
   Hooks.on("dnd5e.preCalculateDamage", guard("Elemental Adept resistance", onPreCalculate));
   Hooks.on("createItem", guard("Elemental Adept type", onCreateItem));
   Hooks.on("renderItemSheet5e", guard("Elemental Adept sheet field", onRenderItemSheet));
+  registerFeatureOption({
+    identifier: "elemental-affinity", flag: AFFINITY_FLAG, choices: AFFINITY_TYPES, lang: "DamageDice.AffinityType",
+    icon: "fa-dragon", enabled: () => setting("elementalAffinityEnabled"), askAfterRest: false
+  });
 }

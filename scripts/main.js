@@ -59,7 +59,7 @@ import { thunderPulse, initThunderPulse } from "./roll-mods/modifiers/thunder-pu
 import { initSaveMoves } from "./roll-mods/save-moves.js";
 import {
   divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath,
-  initGeniesWrath
+  divineFury, handOfHarm, psionicStrike, celestialRevelation, initGeniesWrath, initCelestialRevelation
 } from "./roll-mods/modifiers/strike-dice.js";
 import { heavyWeaponMastery, hew, initGreatWeaponMaster } from "./roll-mods/modifiers/great-weapon-master.js";
 import { defensiveDuelist } from "./roll-mods/modifiers/defensive-duelist.js";
@@ -96,7 +96,7 @@ const MODIFIERS = [
   // Savage Attacker and Piercer reroll the weapon's own dice, so they come before the add-ons
   savageAttacker, metamagicDamage, piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical,
   sneakAttack, cunningStrike, wailsFromTheGrave, brutalStrike, stunningStrike, flusteringStrike, openHand, maneuver, arcaneShot, gatheredSwarm, shieldBash, coldCaster, thunderPulse, divineSmite, strikeSpell, eldritchSmite, huntersMark, hex,
-  colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath, spiritShroud, fueledSpellfire,
+  colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath, divineFury, handOfHarm, psionicStrike, celestialRevelation, spiritShroud, fueledSpellfire,
   heavyWeaponMastery, hew, combatOffense,
   chromaticOrb, multiRay, flurryStrike, heatMetal, firearmReload, firearmReloadCard, metamagicCast, sculptSpells, instantArea, interposeShield
 ];
@@ -143,6 +143,7 @@ Hooks.once("init", () => {
   initGreatWeaponMaster();
   initColossusSlayer();
   initGeniesWrath();
+  initCelestialRevelation();
   initMetamagic();
   initSpared();
   initEvasion();

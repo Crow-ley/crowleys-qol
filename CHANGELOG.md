@@ -2,6 +2,18 @@
 
 I make and test this module alone. I test it a lot, but one person misses things, so please send bug reports on [Discord](https://discord.gg/HXHdzXR6mC).
 
+## 1.3.4 (unreleased)
+
+New features:
+
+- Divine Fury (Path of the Zealot): while raging, the first weapon or Unarmed Strike hit of your turn gets a button that adds 1d6 plus half your Barbarian level, Necrotic or Radiant.
+- Hand of Harm (Warrior of Mercy): an Unarmed Strike hit gets a button, once per turn, that spends a Focus Point and adds a Martial Arts die plus your Wisdom modifier as Necrotic.
+- Psionic Strike (Psi Warrior): a weapon hit on a creature within 30 feet gets a button, once per turn, that spends a Psionic Energy Die and adds it plus your Intelligence modifier as Force. A Soulknife doesn't get it.
+- Celestial Revelation (Aasimar): using a transformation puts a 60 second marker on you. While it is on, an attack or spell hit gets a button, once per turn, that adds your proficiency bonus as Necrotic (Necrotic Shroud) or Radiant. Delete the marker to end the transformation early.
+- Radiant Soul (Celestial Patron): a tag in the damage dialog adds your Charisma modifier to the first roll of a Radiant or Fire spell, once per turn. It applies to every target of the spell, so switch the tag off when it shouldn't.
+- Elemental Affinity (Draconic Sorcery): a tag adds your Charisma modifier to one damage roll of a spell of the chosen type. The type is asked when the feature is added. A sheet with an Elemental Affinity: <type> item gets no tag, since that item adds the modifier itself.
+- Each has its own setting.
+
 ## 1.3.3 (unreleased)
 
 New features:

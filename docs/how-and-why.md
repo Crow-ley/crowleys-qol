@@ -5,6 +5,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 ## Change log
 
 | Version | Change | Why |
+| 1.3.4 | Strike dice (How and Why 7zzx). `strike-dice.js` gets four rows: Divine Fury (1d6 plus half the Barbarian level while raging), Hand of Harm (a Martial Arts die plus Wisdom, spends a Focus Point, Unarmed Strike hits), Psionic Strike (an Energy Die plus Intelligence, 30 ft, spends an Energy Die) and Celestial Revelation (`@prof` while a 1 minute marker is on). New row fields `build`, `match`, `typeOf`, and `spends` as a function; `findFeature()` replaces `featureItem()` there. `initCelestialRevelation()` places the marker on `dnd5e.postUseActivity`. `damage-dice.js` gets Radiant Soul (Charisma on the first Radiant or Fire spell roll, once per turn) through `castBonusReasons()`, and `spendUses()` also sets a turn flag (`mark`, `markActor`). Six settings. Elemental Affinity is a tag in `damage-dice.js` that gives way to the type sub-items, asked through `registerFeatureOption()`. 52 new smoke checks, 1462 of 1462. `module.json` stays 1.3.0. | The PHB items for these features have a manual Extra Damage activity (Divine Fury, Hand of Harm, Psionic Strike, Radiant Soul) or none at all (Celestial Revelation), so each rolled as its own card or by hand. Elemental Affinity needed no code, because its five sub-items already carry a damage bonus effect for their type. The owner chose to ask Elemental Affinity's type like Hunter's Prey (2026-11-27). PHB 3.0.0's type sub-items already add the modifier, so the tag is only a fallback for a sheet without one. |
 | 1.3.3 | Repeat saves and Heroism (How and Why 7zzw). Ten rows in `ROWS` in `turn-prompts.js`, batch `REPEAT_TURN_PROMPTS` (flag `repeatPromptsAdded`): Hold Person, Hold Monster, Blindness/Deafness, Slow, Tasha's Hideous Laughter, Confusion, Crown of Madness, Ray of Enfeeblement and Phantasmal Killer post the save again at the end of the affected creature's turn (`find: "effect"`, `endsOnSave`), Heroism rolls its temporary hit points at the start of the target's turn. New row field `changes` for Ray of Enfeeblement. Two new texts with group forms (`RepeatSave`, `Haunted`) and `Heroism`. 14 new smoke checks, 1410 of 1410. `module.json` stays 1.3.0. | The PHB items for these spells keep the repeat save in their text only, with one save activity (or Heroism's one heal activity) and no activity for later turns. Nothing in dnd5e, RSR or Midi QoL rolls them. The owner (2026-11-27) chose the nine saves and Heroism, with Confusion, Crown of Madness, Ray of Enfeeblement and Phantasmal Killer added to the four named in the road. |
 | 1.3.2 | The 0 hit point rows and Bloodthirst (How and Why 7zzv). `damage-prompts.js`: a prompt now names a holder and a victim, `postOtherPrompts()` offers Gift of the Protectors, Dark One's Blessing, the 2024 knock-out and the Hunter's Mark or Hex move for another creature's drop (from the GM's browser, or from `noteDrop()` for a drop a player applied), Relentless Endurance is a self row, Death Ward is automatic through `dnd5e.preApplyDamage` (`holdWithWard()`), and an `updateActor` listener prompts Bloodthirst rogues when an enemy becomes Bloodied. Six rows join `dropPrompts` as batch `featureDropPromptsAdded`, plus the Boolean `deathWardEnabled`. 63 new smoke checks, 1397 of 1397. `module.json` stays 1.3.0. | None of these is automated: Relentless Endurance, Gift of the Protectors, Dark One's Blessing and Bloodthirst have manual activities, Death Ward's effect is empty, and the knock-out rule is text. Owner's choices (2026-11-27): Death Ward automatic, Gift offered for any ally, the knock-out prompt to the attacker's player and the GM, the Mark card posted from the spell's own activity, Bloodthirst on becoming Bloodied. Path to the Grave was checked and left out. |
 | 1.3.1 | Evasion, Avoidance and Interpose Shield (How and Why 7zzu). New `modifiers/evasion.js`: `initEvasion()` adds a second `dnd5e.preCalculateDamage` hook (`evadedDamage()`) and `interposeShield` is a d20 modifier under a passed Dexterity save. Three settings (`evasionEnabled`, `avoidanceEnabled`, `interposeShieldEnabled`). 33 smoke checks, 1334 of 1334. `module.json` stays 1.3.0. | The PHB Evasion items have no activity or effect, Shield Master's Interpose Shield is text only, and dnd5e 6 has no Evasion rule (`calculateDamage()` only applies the multiplier it is handed). Avoidance (Monster Manual) and the monster and sidekick Evasion read the same, so they joined. |
@@ -97,6 +98,63 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a tag in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zzx. Strike dice (1.3.4)
+
+Built on 2026-11-27. Ships as part of the next release (`module.json` stays 1.3.0). Not checked in Foundry yet.
+
+### What the items hold
+
+Each feature was read in its pack (LevelDB copy, classic-level), and the other installed books were scanned for the same names.
+
+- **Divine Fury** (Path of the Zealot, PHB): one damage activity, activation special, `1d6` with the bonus `floor(@classes.barbarian.levels / 2)`, types Necrotic and Radiant. Nothing rolls it. No effect.
+- **Hand of Harm** (Warrior of Mercy, PHB): two damage activities with a level gate (up to 5, from 6), custom formula `@scale.monk.die + @abilities.wis.mod`, Necrotic, consuming `feat:monks-focus`. Manual too. Tasha's has a 2014 Hand of Harm, and the 2024 one exists, so Tasha's is skipped.
+- **Psionic Strike** (Psi Warrior, PHB): an activity of the item Psionic Power (`FxJXB4BPlBnJLF7q`), custom formula `@scale.psi-warrior.die.die + @abilities.int.mod`, Force, consuming one use of the item. The Soulknife has an item with the same identifier `psionic-power`. Tasha's `psionic-strike` is the 2014 twin and is skipped.
+- **Radiant Soul** (Celestial Patron, PHB): a damage activity `@abilities.cha.mod`, no effect. The Resistance to Radiant is in the text only.
+- **Celestial Revelation** (Aasimar, PHB): three activities (Heavenly Wings, Inner Radiance, Necrotic Shroud) and three effects. Wings and Searing Radiance put effects on the Aasimar, Necrotic Shroud's effect (Frightened) lands on others. Nothing marks the transformation, and nothing adds the proficiency bonus.
+- **Elemental Affinity** (Draconic Sorcery, PHB): the item grants one of five sub-items through an ItemChoice. Each sub-item has a transfer effect `damage`, type `dnd5e.bonus`, value `@abilities.cha.mod`, conditions "roll.damage.type is the type" and "item.level at least 0". dnd5e 6.1.1 reads those as applied rules (`AppliedRules` for `damageRuleCategory:bonus`, filtered by `roll.damage.type` in `_buildDamageConfig()`) and adds them to the damage roll before the dialog, so the modifier is already there. Whether it lands on one roll of a spell or on every roll of that type is the item's behaviour, and I haven't seen it run in Foundry. A sheet with only the parent item, or a PHB 2.2.0 one, gets no Charisma from it, so the module has a fallback tag (see "Elemental Affinity in `damage-dice.js`"). Not built as a button row.
+
+### The four rows in `strike-dice.js`
+
+They join `DEFINITIONS` with new optional fields, and old rows keep their path.
+
+- `build(actor, feature)` returns `{ dice, formula }` from the sheet. The PHB activities use custom formulas the old `activityDice()` can't read, so each row builds its own: `furyDice()` (`1d6 + 3` at Barbarian 7), `harmDice()` and `psionicDice()` (one die read from the scale value's `.die`, plus the ability modifier, `plus()` writes `1d8 - 1` for a negative one).
+- `spends` can be a function returning `{ holder, uses }`. Hand of Harm uses `findLinkedItem(actor, feature, "monks-focus")`, since `useHolder()` rejects the `feat:monks-focus` target. Psionic Strike spends its item's uses through `itemHolder()`, because `useHolder()` would pick Telekinetic Movement's activity use first.
+- `match(item)` picks among items sharing an identifier. `findFeature()` walks every `psionic-power` item and takes the one with a Psionic Strike activity (`hasPsionicStrike()`), so a Soulknife never gets the button. It replaces `featureItem()` here and keeps its `cachedFor` skip.
+- `typeOf(actor, feature)` fixes the damage type without asking (Celestial Revelation).
+- Divine Fury's gate is `isRaging()`. Hand of Harm needs an Unarmed Strike (`weaponOf(message).identifier`) and is not limited to the monk's own turn, since its text says "once per turn". Psionic Strike is limited to targets within 30 ft of the fighter, skipped when a token is unknown, like Spirit Shroud.
+- All four are 2024 only (`rules: ["modern"]`), with their own settings in the Barbarian, Monk, Fighter and Feats tabs.
+
+### Celestial Revelation's marker
+
+Only Heavenly Wings and Searing Radiance leave an effect, so nothing could say "transformed". `onUseActivity()` on `dnd5e.postUseActivity` places a 60 second effect on the Aasimar when one of the item's activities is used (Necrotic Shroud by its id or name, else radiant), flagged `flags.crowleys-qol.revelation` with the type. The button needs that marker and takes its type, once per turn, under an attack or spell hit. The player deletes the marker to end the transformation early, as the rule allows. Using another transformation replaces the old marker. Time passing in the world ends it, so a table that never advances the clock keeps the marker until someone deletes it.
+
+### Radiant Soul in `damage-dice.js`
+
+The item rolls nothing, and the feature adds a modifier to a damage roll, so it is a tag, like Empowered Evocation. `castBonusReasons()` adds `radiantSoul` (part `@abilities.cha.mod`) to a spell cast when the first damage roll is Radiant or Fire, the Charisma modifier isn't 0 and the turn flag `radiantSoulTurn` isn't set. The part goes on the first roll only, which is why that roll must be one of the two types. The reason carries `mark` and `markActor`; `spendUses()` (on `dnd5e.rollDamageV2`) now also calls `markUsedThisTurn()` for a tag that stayed on. A tag switched off marks nothing, and the cast's next roll offers it again. `damage-dice.js` imports `usedThisTurn` and `markUsedThisTurn` from `damage-bonus.js`, which imports `inheritDice` back. That cycle is safe because both are only called at roll time. Radiant Soul is 2024 only, since the 2014 Celestial feature has a 2024 twin.
+
+### Elemental Affinity in `damage-dice.js`
+
+The owner chose to ask the type like Hunter's Prey, so `initDamageDice()` calls `registerFeatureOption()` for `elemental-affinity` (flag `affinityType`, five choices, `askAfterRest: false`): asked when the feature is added, with a dropdown on its Details tab. `castBonusReasons()` adds the `elementalAffinity` tag (part `@abilities.cha.mod`, one roll of a spell whose first roll is the chosen type) only when the sheet has none of the `elemental-affinity-<type>` items, since those add the modifier themselves and a tag would count it twice. On a 3.0.0 sheet the question is still asked once when the feature is granted, because the sub-item arrives after it. Answer it or leave it, nothing shows. Setting `elementalAffinityEnabled`, Sorcerer tab.
+
+### Known limits
+
+- Radiant Soul's rule says the bonus applies against one target. A part belongs to the roll, so every target gets it. The tag says so and can be switched off.
+- Celestial Revelation depends on the marker. A transformation begun outside Foundry, or before the module was on, needs the player to make one by using the activity again or the button stays hidden.
+- Psionic Strike's range check skips unknown tokens and other scenes.
+- Radiant Soul's tag shows whenever the first roll's types include Radiant or Fire, so Chromatic Orb gets it even with Cold picked. Alchemical Savant behaves the same way.
+
+### First things to check in Foundry
+
+1. A Zealot at Barbarian 7 while raging: the weapon hit shows "1d6 + 3", the pick asks Necrotic or Radiant, and a second hit the same turn shows nothing.
+2. A Warrior of Mercy's Unarmed Strike hit: the button spends a Focus Point, adds the die plus Wisdom as Necrotic.
+3. A Psi Warrior's hit at 25 ft and at 40 ft, and the Energy Die count dropping by one. A Soulknife sheet shows nothing.
+4. An Aasimar using Heavenly Wings: a marker appears on the token, a hit gets the radiant button, deleting the marker hides it.
+5. A Celestial warlock casting Sacred Flame or Fire Bolt: the Charisma tag shows in the damage dialog, a second spell the same turn has no tag.
+
+### Tests
+
+`tools/smoke.mjs` has 52 new checks (1462 of 1462): settings and texts, each row's dice (including a negative modifier and the Soulknife clash), the Focus holder and Energy Die holder, the 30 ft gate on a gridless scene, the marker placed and refused, Radiant Soul's reasons, once-per-turn mark and switched-off tag, and Elemental Affinity's tag (no type, chosen type, other types, the sub-item giving way, the setting).
 
 ## 7zzw. Repeat saves and Heroism (1.3.3)
 

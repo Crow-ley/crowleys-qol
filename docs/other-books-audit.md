@@ -281,3 +281,10 @@ What is left has no 2024 version in any installed book: sixteen subclasses (Astr
 4. Where to put these in the numbering. The picks beyond 1.1.3, 1.1.5 and 1.2.0 add patches before 1.2.0.
 5. Tasha's features: register for both rules and let the item on the sheet decide, as 0.9.16 did, or gate on `legacy`? The first is assumed above.
 6. The memory note "no 2014 rules work" is refined to: skip 2014 only where a 2024 version exists. Updated the same session.
+
+## 1.3.4 strike dice (checked 2026-11-27)
+
+- Built: Divine Fury (PHB, Zealot), Hand of Harm (PHB, Mercy), Psionic Strike (PHB, Psi Warrior, an activity of Psionic Power), Celestial Revelation (PHB, Aasimar), Radiant Soul (PHB, Celestial patron).
+- Elemental Affinity (Draconic Sorcery): its five sub-items carry a transfer effect that adds `@abilities.cha.mod` to spell damage of their type. Built only as a fallback tag for a sheet without a sub-item, with the type asked like Hunter's Prey (owner's choice).
+- Skipped as 2014 twins: Tasha's Hand of Harm and Tasha's Psionic Strike (the Soulknife and Psi Warrior items there).
+- No other installed book has an item named Divine Fury, Radiant Soul, Celestial Revelation or Elemental Affinity.

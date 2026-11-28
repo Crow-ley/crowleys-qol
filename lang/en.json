@@ -619,6 +619,30 @@
         "Name": "Arcane Overload",
         "Hint": "Arcana Unleashed. Adds the proficiency bonus to one damage roll of an Evocation spell and spends the feat's use."
       },
+      "DivineFuryEnabled": {
+        "Name": "Divine Fury",
+        "Hint": "Path of the Zealot. While raging, the first weapon or Unarmed Strike hit of your turn gets a button that adds 1d6 plus half your Barbarian level, Necrotic or Radiant."
+      },
+      "HandOfHarmEnabled": {
+        "Name": "Hand of Harm",
+        "Hint": "Warrior of Mercy. An Unarmed Strike hit gets a button, once per turn, that spends a Focus Point and adds a Martial Arts die plus your Wisdom modifier as Necrotic."
+      },
+      "PsionicStrikeEnabled": {
+        "Name": "Psionic Strike",
+        "Hint": "Psi Warrior. A weapon hit on a creature within 30 feet gets a button, once per turn, that spends a Psionic Energy Die and adds it plus your Intelligence modifier as Force."
+      },
+      "CelestialRevelationEnabled": {
+        "Name": "Celestial Revelation",
+        "Hint": "Aasimar. Using a transformation places a 1 minute marker. While it is on, an attack or spell hit gets a button, once per turn, that adds your proficiency bonus as Necrotic or Radiant."
+      },
+      "RadiantSoulEnabled": {
+        "Name": "Radiant Soul",
+        "Hint": "Celestial Patron. Adds your Charisma modifier to the first damage roll of a Radiant or Fire spell, once per turn. A tag in the dialog turns it off."
+      },
+      "ElementalAffinityEnabled": {
+        "Name": "Elemental Affinity",
+        "Hint": "Draconic Sorcery. Adds your Charisma modifier to one damage roll of a spell of the chosen type. The type is asked when the feature is added. Skipped when the sheet has an Elemental Affinity: <type> item, since that item adds it itself."
+      },
       "BitingColdEnabled": {
         "Name": "Biting Cold",
         "Hint": "Heroes of Faerûn. A Winter Walker's Cold damage from weapons, Ranger spells and Ranger features ignores resistance."
@@ -1548,6 +1572,19 @@
       "giantsMight": {
         "Name": "Giant's Might"
       },
+      "divineFury": {
+        "Name": "Divine Fury"
+      },
+      "handOfHarm": {
+        "Name": "Hand of Harm"
+      },
+      "psionicStrike": {
+        "Name": "Psionic Strike"
+      },
+      "celestialRevelation": {
+        "Name": "Celestial Revelation",
+        "Marker": "{feature}: while this is on, an attack or spell hit adds extra {type} damage equal to your proficiency bonus, once per turn. Delete it when the transformation ends."
+      },
       "geniesWrath": {
         "Name": "Genie's Wrath",
         "Patron": {
@@ -1617,6 +1654,26 @@
       "DeathTouch": {
         "Chip": "{feature} ({type})",
         "Why": "{feature}: {type} damage from this roll ignores Resistance. Click to leave it out of this roll."
+      },
+      "ElementalAffinity": {
+        "Chip": "{feature} {bonus}",
+        "Why": "{bonus} from {feature}, on one {type} roll of this spell. Click to leave it out. The cast's next roll then offers it."
+      },
+      "AffinityType": {
+        "Pick": "{feature}: which damage type did you choose?",
+        "Confirm": "Choose",
+        "Legend": "Elemental Affinity type",
+        "Label": "Damage type",
+        "None": "Not chosen (no tag)",
+        "acid": "Acid",
+        "cold": "Cold",
+        "fire": "Fire",
+        "lightning": "Lightning",
+        "poison": "Poison"
+      },
+      "RadiantSoul": {
+        "Chip": "{feature} {bonus}",
+        "Why": "{bonus} from {feature}, on the first Radiant or Fire roll of this spell, once per turn. The roll counts for every target, so click to leave it out if it shouldn't. The cast's next roll then offers it."
       },
       "AlchemicalSavant": {
         "Chip": "{feature} {bonus}",
