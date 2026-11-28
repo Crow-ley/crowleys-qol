@@ -2,13 +2,14 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { setting, ticked, escape, guard, onPageClick, chatLog } from "../util.js";
 import { askGM, registerSocketHandler, tokenFrom } from "../socket.js";
 import { rulesVersion, isDamageMessage, isSavingThrow, rollsChanged, getRolls, rollTarget } from "./rolls.js";
-import { tokenDocument, tokenCenter, withinFeet, withinFeetAt, toFeet, describeTargets, userTargets } from "./distance.js";
+import { tokenDocument, tokenCenter, withinFeet, withinFeetAt, gapAt, toFeet, describeTargets, userTargets } from "./distance.js";
 import { featureItem, concentrationItem } from "./items.js";
 import { sourceItem } from "./marks.js";
 import { rollFromCard, useQuietly, freeUse, quickRolled } from "./card-rolls.js";
 import { turnMembers, movedForward, turnStates, claimTurn } from "./initiative-groups.js";
 import { stopFollowing } from "./area-targets.js";
 import { registerMoveWatcher, firstEntry, moveStamp, combatantOf } from "./movement.js";
+import { currentTurnKey } from "./damage-bonus.js";
 
 // Turn prompts (How and Why 7zf): at a turn's start or end the active GM whispers a button that runs one activity.
 
@@ -41,16 +42,21 @@ export const REPEAT_TURN_PROMPTS = [
   "rayOfEnfeeblement", "phantasmalKiller", "heroism"
 ];
 
+// 1.3.6: damage for moving (move-damage.js), Guardian of Faith and Trampling Charge
+export const STEP_TURN_PROMPTS = ["spikeGrowth", "boomingBlade", "guardianOfFaith", "tramplingCharge"];
+
 export const TURN_PROMPTS = [
   "spiritGuardians", "moonbeam", "cloudkill", "wallOfFire", "hungerOfHadar", "searingSmite", "heatMetal", "regeneration",
   ...ADDED_TURN_PROMPTS, ...SMITE_TURN_PROMPTS, ...MOVE_TURN_PROMPTS, ...BOOK_TURN_PROMPTS, ...GUST_TURN_PROMPTS,
-  ...REPEAT_TURN_PROMPTS, "heroicWarrior"
+  ...REPEAT_TURN_PROMPTS, ...STEP_TURN_PROMPTS, "heroicWarrior"
 ];
 
 // 2014 area spells hit at the start of a turn, 2024 ones at the end
 const IN_AREA = { modern: "turnEnd", legacy: "turnStart" };
 const START = { modern: "turnStart", legacy: "turnStart" };
 const END = { modern: "turnEnd", legacy: "turnEnd" };
+// Rows that only prompt on entering
+const NEVER = {};
 
 // find: where the creature and caster come from. use: "save" posts the save card, the rest roll damage or healing.
 // trigger: prefer the activity with no activation type, the one the PHB keeps for later turns.
@@ -108,7 +114,11 @@ const ROWS = [
   { key: "crownOfMadness", identifier: "crown-of-madness", find: "effect", when: END, use: "save", text: "RepeatSave", endsOnSave: true },
   { key: "rayOfEnfeeblement", identifier: "ray-of-enfeeblement", find: "effect", when: END, use: "save", text: "RepeatSave", endsOnSave: true, changes: true },
   { key: "phantasmalKiller", identifier: "phantasmal-killer", find: "effect", when: END, use: "save", text: "Haunted", endsOnSave: true },
-  { key: "heroism", identifier: "heroism", find: "effect", when: START, use: "heal", text: "Heroism" }
+  { key: "heroism", identifier: "heroism", find: "effect", when: START, use: "heal", text: "Heroism" },
+  // 1.3.6: the summoned guardian stays put and needs no concentration. The 2014 text has no turn-start save
+  { key: "guardianOfFaith", identifier: "guardian-of-faith", find: "guardian", feet: 10, when: { modern: "turnStart" }, use: "save", text: "Guardian", enters: true, oncePerTurn: true },
+  // A Monster Manual bonus action: each creature whose space the charger enters saves once
+  { key: "tramplingCharge", identifier: "trampling-charge", find: "trample", when: NEVER, use: "save", enterText: "Trampled", enters: true }
 ];
 
 /** Rows whose spell a successful repeat save ends. */
@@ -117,6 +127,7 @@ const ENDS_ON_SAVE = new Set(ROWS.filter(row => row.endsOnSave).map(row => row.k
 export function initTurnPrompts() {
   Hooks.on("combatTurnChange", guard("turn prompts", onTurnChange));
   Hooks.on("createChatMessage", guard("turn prompts: ending a spell on a saved creature", endOnSave));
+  Hooks.on("dnd5e.preCreateUsageMessage", guard("Trampling Charge: the turn it was used", stampTrample));
   Hooks.on("updateChatMessage", guard("turn prompts: ending a spell on a rerolled save", (message, changes) => (rollsChanged(changes) ? endOnSave(message) : null)));
   onPageClick(`.${BUTTON}`, guard("turn prompt click", pressPrompt("turnPrompt", `${I18N}.TurnPrompts.Refused`, presserTargets)));
   registerMoveWatcher(onEnter);
@@ -171,6 +182,7 @@ export function findSources(row, token, actor) {
     case "emanation": return inEmanation(row, token);
     case "region": return inRegion(row, token);
     case "summon": return nearSummon(row, token);
+    case "guardian": return guardiansOf(row, token).filter(({ guardian }) => withinFeet(guardian, token, row.feet));
     case "effect": return fromEffect(row, token, actor);
     case "own": {
       const held = concentratingOn(actor, row.identifier);
@@ -247,7 +259,7 @@ function opposed(row, item, token) {
 }
 
 /** The scene's regions placed for the row's spell whose caster still concentrates on it, as { region, item, scaling }. */
-function spellRegions(row, scene) {
+export function spellRegions(row, scene) {
   const found = [];
   for (const region of scene?.regions ?? []) {
     const itemUuid = region.flags?.dnd5e?.item;
@@ -275,6 +287,20 @@ function nearSummon(row, token) {
     if (held?.item !== item || !withinFeet(other, token, row.feet)) continue;
     seen.add(origin);
     found.push({ caster: item.actor, ...held, target: token });
+  }
+  return found;
+}
+
+/** Guardian of Faith: the guardians dnd5e summoned from the spell, as { guardian, caster, item, scaling, target }. */
+function guardiansOf(row, token) {
+  const found = [];
+  for (const other of token.parent?.tokens ?? []) {
+    const origin = other.actor?.flags?.dnd5e?.summon?.origin;
+    if (other === token || typeof origin !== "string") continue;
+    const item = fromUuidSync(origin, { strict: false });
+    // Enemies only: not the guardian's side
+    if (identifierOf(item) !== row.identifier || !item.actor || item.actor === token.actor || other.disposition === token.disposition) continue;
+    found.push({ guardian: other, caster: item.actor, item, scaling: 0, target: token });
   }
   return found;
 }
@@ -407,6 +433,10 @@ function enteredSources(row, token, path) {
     }
     return found;
   }
+  if (row.find === "guardian") {
+    return guardiansOf(row, token).filter(({ guardian }) => entered(spot => withinFeetAt(token, spot, guardian, row.feet)));
+  }
+  if (row.find === "trample") return trampled(row, token, path);
   if (row.find !== "emanation") return [];
 
   const found = [];
@@ -429,7 +459,61 @@ function enteredSources(row, token, path) {
   return found;
 }
 
-function insideRegion(token, region, spot) {
+/** Trampling Charge: creatures whose space the charger entered on the turn it used the feature. */
+function trampled(row, token, path) {
+  const actor = token.actor;
+  const item = featureItem(actor, row.identifier);
+  if (!item || !declaredTrample(actor, item)) return [];
+  const largest = largestSize(promptActivity(item, "save")?.target?.affects?.special);
+  const found = [];
+  for (const other of token.parent?.tokens ?? []) {
+    if (other === token || !other.actor || isDown(other)) continue;
+    if (largest !== null && sizeIndex(other.actor) > largest) continue;
+    if (firstEntry(path, spot => occupies(token, spot, other)) > 0) found.push({ caster: actor, item, scaling: 0, target: other, reached: true });
+  }
+  return found;
+}
+
+/** A usage card for the feature from this turn, by a GM or the creature's owner. */
+function declaredTrample(actor, item) {
+  const turn = currentTurnKey(actor);
+  return !!turn && chatLog().slice(-50).some(card => card.type === "usage" && card.flags?.[MODULE_ID]?.trampleTurn === turn
+    && card.getAssociatedItem?.()?.uuid === item.uuid && (card.author?.isGM || actor.testUserPermission(card.author, "OWNER")));
+}
+
+/** dnd5e.preCreateUsageMessage: the card carries its turn from the start, so nothing writes to it later. */
+function stampTrample(activity, config) {
+  if (identifierOf(activity?.item) !== "trampling-charge" || !ticked("turnPrompts", "tramplingCharge")) return;
+  const turn = currentTurnKey(activity.actor);
+  if (turn) foundry.utils.setProperty(config, `data.flags.${MODULE_ID}.trampleTurn`, turn);
+}
+
+/** "Medium or smaller creatures" as the index of Medium, or null when no size is named. */
+function largestSize(text) {
+  const named = String(text ?? "").match(/(\w+)\s+or\s+smaller/i)?.[1]?.toLowerCase();
+  if (!named) return null;
+  const sizes = Object.entries(CONFIG.DND5E?.actorSizes ?? {});
+  const index = sizes.findIndex(([key, data]) => key === named || key.startsWith(named.slice(0, 3))
+    || String(game.i18n.localize(data?.label ?? "")).toLowerCase() === named);
+  return index === -1 ? null : index;
+}
+
+function sizeIndex(actor) {
+  return Object.keys(CONFIG.DND5E?.actorSizes ?? {}).indexOf(actor?.system?.traits?.size);
+}
+
+/** The mover standing at `spot` shares a square with `other` (gridless: their circles overlap). */
+function occupies(token, spot, other) {
+  const grid = token.parent?.grid;
+  if (!grid?.isGridless) return gapAt(token, spot, other) === 0;
+  const mine = (token._source ?? token).width ?? 1;
+  const theirs = (other._source ?? other).width ?? 1;
+  const a = { x: (spot.x ?? 0) + (mine * grid.size) / 2, y: (spot.y ?? 0) + (mine * grid.size) / 2 };
+  const b = tokenCenter(other);
+  return Math.hypot(a.x - b.x, a.y - b.y) < ((mine + theirs) * grid.size) / 2 - 1;
+}
+
+export function insideRegion(token, region, spot) {
   try {
     return !!token.testInsideRegion(region, spot);
   } catch {
@@ -533,20 +617,30 @@ async function postPrompt(row, { caster, item, scaling, targets, reached = false
   };
   if (alreadyPosted(data)) return;
 
-  const baseKey = timing === "enter" ? (reached ? "Reached" : "Entered")
+  const baseKey = timing === "enter" ? (row.enterText ?? (reached ? "Reached" : "Entered"))
     : row.text === "InArea" ? `InArea${timing === "turnStart" ? "Start" : "End"}` : row.text;
   const plural = targets.length > 1 && game.i18n.has(`${I18N}.TurnPrompts.Text.${baseKey}Group`);
   const names = targets.length ? listOf(targets.map(target => target.name)) : game.i18n.localize(`${I18N}.TurnPrompts.NoTarget`);
   data.text = game.i18n.format(`${I18N}.TurnPrompts.Text.${baseKey}${plural ? "Group" : ""}`, {
     target: names, targets: names, caster: caster.name, spell: item.name
   });
-  const label = game.i18n.localize(`${I18N}.TurnPrompts.Button.${row.use.capitalize()}`);
-  await ChatMessage.implementation.create({
+  await postNote({ caster, data, whisper: recipients(caster, targets), moved });
+}
+
+/** The prompt's note and button. move-damage.js posts its notes through here too. */
+export function postNote({ caster, data, whisper, moved = null }) {
+  return ChatMessage.implementation.create({
     speaker: ChatMessage.getSpeaker({ actor: caster }),
-    whisper: recipients(caster, targets),
-    content: `<p>${escape(data.text)}</p><button type="button" class="${BUTTON}"><i class="fa-solid fa-hourglass-half"></i> ${escape(label)}</button>`,
+    whisper,
+    content: noteHtml(data),
     flags: { [MODULE_ID]: { turnPrompt: data, ...(moved ? { moved } : {}) } }
   });
+}
+
+/** The note's text and button, also redrawn when a move prompt's count changes. */
+export function noteHtml(data) {
+  const label = game.i18n.localize(`${I18N}.TurnPrompts.Button.${data.use.capitalize()}`);
+  return `<p>${escape(data.text)}</p><button type="button" class="${BUTTON}"><i class="fa-solid fa-hourglass-half"></i> ${escape(label)}</button>`;
 }
 
 /** Heroic Warrior: a Champion starting a turn without Heroic Inspiration gets it. */
@@ -568,9 +662,10 @@ registerSocketHandler("turnPrompt", async ({ messageId, targets }, user) => {
   if (data.timing === "enter" && !setting("turnPromptsOnEnter")) return false;
   const activity = typeof data.activity === "string" ? await fromUuid(data.activity) : null;
   const caster = activity?.actor;
-  if (!caster || !mayPress(user, caster, note)) return false;
-  // An old prompt for a concentration spell dies with the concentration
-  if (!stillHeld(caster, activity.item)) {
+  if (!caster || !(mayPress(user, caster, note) || moverMayPress(user, data, note))) return false;
+  // An old prompt for a concentration spell dies with the concentration, and Booming Blade's with its effect
+  const gone = data.ends && typeof data.effect === "string" && !fromUuidSync(data.effect, { strict: false });
+  if (!stillHeld(caster, activity.item) || gone) {
     await note.update({
       content: `<p>${escape(data.text)}</p><p><em>${escape(game.i18n.localize(`${I18N}.TurnPrompts.Ended`))}</em></p>`,
       [`flags.${MODULE_ID}.turnPrompt.done`]: true
@@ -589,6 +684,13 @@ registerSocketHandler("turnPrompt", async ({ messageId, targets }, user) => {
     return true;
   });
 });
+
+/** A move prompt (move-damage.js) is the mover's to roll too: an owner of its one creature it was whispered to. */
+function moverMayPress(user, data, note) {
+  if (data.timing !== "move" || targetUuids(data).length !== 1 || !note.whisper?.includes?.(user.id)) return false;
+  const token = fromUuidSync(targetUuids(data)[0], { strict: false });
+  return !!token?.actor?.testUserPermission?.(user, "OWNER");
+}
 
 /** A concentration spell must still be the caster's concentration. Other items always count. */
 function stillHeld(caster, item) {
@@ -612,9 +714,34 @@ async function runPrompt(data, activity, pressed = []) {
   const scaling = Number.isFinite(data.scaling) && data.scaling > 0 ? data.scaling : 0;
   if (data.use === "save" && activity.type === "save") return postSave(activity, scaling, targets, tokens, data.key);
 
-  const scaled = scaling ? activity.item.scaledClone(scaling).system.activities.get(activity.id) : activity;
+  let scaled = scaling ? activity.item.scaledClone(scaling).system.activities.get(activity.id) : activity;
+  // Spike Growth: its dice once for every space moved (move-damage.js)
+  const times = Number.isInteger(data.steps) && data.steps > 0 ? Math.min(data.steps, 100) : 0;
+  if (data.timing === "move" && times) scaled = timesDice(scaled, times);
   const rolls = await scaled.rollDamage({}, { configure: false }, { data: { system: { targets } } });
-  return !!rolls?.length;
+  if (!rolls?.length) return false;
+  // Booming Blade: the spell ends on the creature once it has taken the damage
+  if (data.timing === "move" && data.ends) await endEffects(activity.item, tokens);
+  return true;
+}
+
+/** A copy of the activity with each damage part's dice multiplied, on an unsaved clone of its item. */
+function timesDice(activity, times) {
+  const parts = [...(activity.damage?.parts ?? [])].map(part => {
+    const data = part.toObject?.() ?? foundry.utils.deepClone(part);
+    return { ...data, number: (data.number || 1) * times };
+  });
+  const clone = activity.item.clone({ [`system.activities.${activity.id}.damage.parts`]: parts }, { keepId: true });
+  return clone?.system?.activities?.get?.(activity.id) ?? activity;
+}
+
+/** Delete the effects the item placed on these creatures. */
+async function endEffects(item, tokens) {
+  for (const token of tokens) {
+    const actor = token.actor;
+    const ids = (actor?.effects ?? []).filter(effect => sourceItem(effect)?.uuid === item.uuid).map(effect => effect.id);
+    if (ids.length) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
+  }
 }
 
 /** Animation modules read this browser's targets, not the card's. Left set, as RSR's quick roll ends later. */

@@ -4,10 +4,16 @@ import { guard, chatLog, escape } from "../util.js";
 // Movement tracking (1.2.0, How and Why 7zzi): reads each move's path from Foundry and never adds up distance.
 
 const WATCHERS = [];
+const UNDO_WATCHERS = [];
 
 /** Add a function called with { token, movement, path, combat } for each recorded move. */
 export function registerMoveWatcher(fn) {
   WATCHERS.push(fn);
+}
+
+/** Add a function called with { token, combat } after an undo shortened a mover's record. */
+export function registerUndoWatcher(fn) {
+  UNDO_WATCHERS.push(fn);
 }
 
 /** Called from main.js during "init". */
@@ -39,6 +45,58 @@ export function movePath(movement, token = null) {
   const path = [movement.origin, ...(movement.passed?.waypoints ?? [])];
   const grid = token?.parent?.grid;
   return grid?.isGridless ? withSteps(path, grid.size / 2) : path;
+}
+
+/**
+ * Every point the token's recorded moves passed this turn, its first start first. Reads core's internal
+ * _movementHistory, which Foundry wipes at each turn start. Gridless records get a point every grid space.
+ */
+export function recordedPath(token) {
+  const history = token?._source?._movementHistory ?? [];
+  const grid = token?.parent?.grid;
+  return grid?.isGridless ? withSteps(history, grid.size) : [...history];
+}
+
+/** Teleports (blink, displace) jump over the squares between. */
+export function isTeleport(point) {
+  return !!CONFIG.Token?.movement?.actions?.[point?.action]?.teleport || point?.action === "displace";
+}
+
+/** A move the creature didn't choose: our pushes fall, Foundry's displace teleports. */
+export function isForced(point) {
+  return point?.action === "fall" || isTeleport(point);
+}
+
+/**
+ * The longest straight stretch of chosen movement the token's record ends with, as { start, end, feet }, or null.
+ * Points may stray up to half a grid space from the line, since grid moves zigzag.
+ */
+export function straightRun(token) {
+  const history = token?._source?._movementHistory ?? [];
+  const grid = token?.parent?.grid;
+  if (history.length < 2 || !grid?.size) return null;
+  const end = history.at(-1);
+  let startIndex = history.length - 1;
+  for (let j = history.length - 2; j >= 0; j--) {
+    // The step into history[j + 1] must be walked, and every point between must hug the line
+    if (isForced(history[j + 1])) break;
+    const run = history.slice(j);
+    if (!run.every(point => offLine(history[j], end, point) <= grid.size / 2)) break;
+    startIndex = j;
+  }
+  if (startIndex === history.length - 1) return null;
+  const start = history[startIndex];
+  const pixels = Math.hypot(end.x - start.x, end.y - start.y);
+  return { start, end, feet: (pixels / grid.size) * (grid.distance ?? 5) };
+}
+
+/** Pixels from `point` to the segment a to b. */
+function offLine(a, b, point) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = dx * dx + dy * dy;
+  const t = length ? Math.min(1, Math.max(0, ((point.x - a.x) * dx + (point.y - a.y) * dy) / length)) : 0;
+  return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
 }
 
 /** Gridless moves get no in-between points from Foundry, so add one every `step` pixels along each walked segment. */
@@ -75,7 +133,12 @@ export function firstEntry(path, inside) {
 
 async function onMove(token, movement) {
   if (!game.users.activeGM?.isSelf || !movement) return;
-  if (movement.method === "undo") return takeBack(token);
+  if (movement.method === "undo") {
+    await takeBack(token);
+    const combat = combatOfToken(token);
+    if (combat) for (const watcher of UNDO_WATCHERS) await watcher({ token, combat });
+    return;
+  }
   // Foundry records moves only in a started combat, for combatants, so only those can be undone and taken back
   if (!movement.recorded || movement.method === "paste") return;
   const combat = combatOfToken(token);

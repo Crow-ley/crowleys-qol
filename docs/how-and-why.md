@@ -5,6 +5,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 ## Change log
 
 | Version | Change | Why |
+| 1.3.6 | Movement (How and Why 7zzz). `movement.js`: `registerUndoWatcher()` (called after `takeBack()` on an undo), `recordedPath()`, `isTeleport()`, `isForced()` and `straightRun()`, the reads of core's internal `_movementHistory`. New `move-damage.js` (Spike Growth and Booming Blade notes on the `turnPrompt` flag with timing `move`), `guardian-of-faith.js` (the 60 damage pool and its Dismiss note) and `modifiers/charger.js` (damage modifier `charger`, GM queries `charger` and `chargerUndo`). `turn-prompts.js`: rows `guardianOfFaith` (find `guardian`) and `tramplingCharge` (find `trample`, row field `enterText`), `postNote()` and `noteHtml()` exported, the handler lets the mover's player press a move prompt and reads `steps` and `ends`, `spellRegions()` and `insideRegion()` exported, batch `STEP_TURN_PROMPTS` (flag `stepPromptsAdded`). `canCrush()` exported from `damage-type-feats.js`. Two settings. 58 new smoke checks, 1607 of 1607. `module.json` stays 1.3.0. | Spike Growth, Booming Blade and Charger only roll their dice on their own card, Guardian of Faith's save activity has no trigger, and Trampling Charge's save card names nobody. Owner's choices (2026-11-28): Spike Growth and Booming Blade roll once, after the creature has decided how far it moves; Guardian of Faith whispers the GM a Dismiss button at 60 damage and leaves the token. |
 | 1.3.5 | d20 add-ons and marks (How and Why 7zzy). New `modifiers/d20-add-ons.js` (modifiers `darkOnesOwnLuck`, `psiBolsteredKnack`, `luckyFoot`; `tidesReasons()` and `initAddOns()` for the Tides of Chaos tag), `modifiers/guided-strike.js` (reaction `guidedStrike`, own miss and a non-hostile creature's within 30 ft), `modifiers/restore-balance.js` (`restoreOffers()`, the grey GM tag with `even: true`, spent on `dnd5e.postD20TestRollConfiguration`; reaction `restoreBalanceLate` behind `lateAdvantage`), `modifiers/repulsion-shield.js` (reaction `repulsionShield` with `pushToken()` and an undo, `initRepulsionShield()` for the automatic setting). `advantage.js`: `applyReasons()` and `setAdvantageMode()` read `even`, `chipKind()` draws it as a ward, `who: "tides"` texts, Restore Balance offers on attacks, checks and saves, kept by `onPostBuildAttack()`. `marks.js`: row `compelledDuel` (`notVs`), batch `DUEL_RULES` (flag `duelRulesAdded`). Eight settings. 87 new smoke checks, 1549 of 1549. `module.json` stays 1.3.0. | Every item is a utility activity that only spends a use or rolls a die on its own card. Nothing touches the d20, and Compelled's effect is empty. Owner's choices (2026-11-27): Restore Balance as a GM tag plus a late button, Repulsion Shield a button plus a setting to push without the click, Lucky Foot spends its one use (the item stays), Guided Strike only for creatures not hostile to the cleric. |
 | 1.3.4 | Strike dice (How and Why 7zzx). `strike-dice.js` gets four rows: Divine Fury (1d6 plus half the Barbarian level while raging), Hand of Harm (a Martial Arts die plus Wisdom, spends a Focus Point, Unarmed Strike hits), Psionic Strike (an Energy Die plus Intelligence, 30 ft, spends an Energy Die) and Celestial Revelation (`@prof` while a 1 minute marker is on). New row fields `build`, `match`, `typeOf`, and `spends` as a function; `findFeature()` replaces `featureItem()` there. `initCelestialRevelation()` places the marker on `dnd5e.postUseActivity`. `damage-dice.js` gets Radiant Soul (Charisma on the first Radiant or Fire spell roll, once per turn) through `castBonusReasons()`, and `spendUses()` also sets a turn flag (`mark`, `markActor`). Six settings. Elemental Affinity is a tag in `damage-dice.js` that gives way to the type sub-items, asked through `registerFeatureOption()`. 52 new smoke checks, 1462 of 1462. `module.json` stays 1.3.0. | The PHB items for these features have a manual Extra Damage activity (Divine Fury, Hand of Harm, Psionic Strike, Radiant Soul) or none at all (Celestial Revelation), so each rolled as its own card or by hand. Elemental Affinity needed no code, because its five sub-items already carry a damage bonus effect for their type. The owner chose to ask Elemental Affinity's type like Hunter's Prey (2026-11-27). PHB 3.0.0's type sub-items already add the modifier, so the tag is only a fallback for a sheet without one. |
 | 1.3.3 | Repeat saves and Heroism (How and Why 7zzw). Ten rows in `ROWS` in `turn-prompts.js`, batch `REPEAT_TURN_PROMPTS` (flag `repeatPromptsAdded`): Hold Person, Hold Monster, Blindness/Deafness, Slow, Tasha's Hideous Laughter, Confusion, Crown of Madness, Ray of Enfeeblement and Phantasmal Killer post the save again at the end of the affected creature's turn (`find: "effect"`, `endsOnSave`), Heroism rolls its temporary hit points at the start of the target's turn. New row field `changes` for Ray of Enfeeblement. Two new texts with group forms (`RepeatSave`, `Haunted`) and `Heroism`. 14 new smoke checks, 1410 of 1410. `module.json` stays 1.3.0. | The PHB items for these spells keep the repeat save in their text only, with one save activity (or Heroism's one heal activity) and no activity for later turns. Nothing in dnd5e, RSR or Midi QoL rolls them. The owner (2026-11-27) chose the nine saves and Heroism, with Confusion, Crown of Madness, Ray of Enfeeblement and Phantasmal Killer added to the four named in the road. |
@@ -99,6 +100,69 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a tag in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zzz. Movement (1.3.6)
+
+Built on 2026-11-28. Ships as part of the next release (`module.json` stays 1.3.0). Not checked in Foundry yet.
+
+### What the items hold
+
+Each item was read in its pack (LevelDB copy, classic-level).
+
+- **Spike Growth** (PHB `spike-growth`, concentration): one damage activity, 2d4 Piercing with no scaling, that places the 20 ft region. Nothing rolls when a creature moves.
+- **Booming Blade** (Tasha's `booming-blade`): two damage activities. The first (`dnd5eactivity000`, 1d8 Thunder, cantrip scaling) places the "Booming Energy" effect, which lasts until the caster's next turn start and changes nothing. The second is the hit's own extra dice.
+- **Charger** (PHB feat `charger`): a "Charge Attack" damage activity, 1d8 of any type, with a condition line and no trigger. The push isn't there.
+- **Guardian of Faith** (PHB `guardian-of-faith`): a summon activity and a Dexterity save activity (20 Radiant, half on a success). The summoned Guardian actor carries a Guarded Area item with uses max 60, there for tracking the damage by hand.
+- **Trampling Charge** (Monster Manual `trampling-charge`): a bonus action save activity, Strength, `target.affects.special` "Medium or smaller creatures", with a Prone effect on a failure. Nothing finds the creatures.
+- **Charge** and **Pounce** (Monster Manual): utility activities that only spend. The text is a move, so there is nothing to add. The "moved 20+ feet straight toward" riders on beasts are separate "Moving Attack" activities that already have the dice and Prone, so they are left out too.
+
+### The record of a turn's moves
+
+Foundry v14 keeps each token's moves for the current turn in `_source._movementHistory` and wipes every token's record at each turn start. It is internal, so only `movement.js` reads it: `recordedPath(token)` (gridless records get a point every grid space) and `straightRun(token)`, with the helpers `isTeleport()` (a teleport action, or `displace`) and `isForced()` (a teleport, or the `fall` our pushes use). An undo now also calls the watchers from `registerUndoWatcher()`, after `takeBack()` has crossed out its notes.
+
+### Spike Growth
+
+The owner asked for one roll once the creature has decided how far it moves. So each mover gets one open note per Spike Growth and turn. Every move and undo counts again, from the record, the spaces the creature reached inside the region (`stepsInside()`). A push counts, a teleport doesn't. One space is 5 ft, diagonals included. Every creature counts, the caster too. The note's text and `steps` follow the count, and an undo that leaves no space crosses it out. Pressing rolls the damage activity once with each part's `number` times the steps, on an unsaved item clone (`timesDice()` in `turn-prompts.js`). Spaces after a press start a new note with only the new ones, since pressed notes are subtracted. The note goes to the GM, the caster's players and the mover's players. The mover's players may press it (`moverMayPress()`: timing `move`, one creature, owned, whispered to).
+
+### Booming Blade
+
+A creature carrying an effect whose `sourceItem()` is `booming-blade` and that moves 5 ft or more by its own choice (pushes and teleports aren't willing) gets one note. More moves add nothing while that note is open. Pressing rolls the damage activity that places the effect, then deletes the spell's effects from the creature (data `ends`). A press after the effect ran out at the caster's next turn closes the note and rolls nothing (data `effect`). An undo takes the note back like any move note.
+
+### Charger
+
+A damage modifier under a melee weapon hit on the knight's own turn, once per turn (flag `chargerTurn`), when `charged()` agrees: `straightRun()` found at least 10 ft of walked movement whose points all lie within half a grid space of one line, and that run brought the token 10 ft closer to the target. A picker offers 1d8 into the hit's roll (`rollExtraDamage()`, the weapon's type) or, for a target no more than one size larger, a 10 ft push. The push goes through GM query `charger`, which checks the owner, the hit, the charge and the size again on the GM's side, pushes 2 spaces with `pushToken()` and writes an undo entry. `chargerUndo` uses `pushBack()`. Foundry records moves only in a started combat, so the icon never shows outside one. 2024 only, since the 2014 Charger is a different feat.
+
+### Guardian of Faith
+
+A `turnPrompts` row with a new find, `guardian`: tokens whose actor has `flags.dnd5e.summon.origin` set to the spell. No concentration is needed, and only enemies count (a disposition other than the guardian's). It prompts at the start of an enemy's turn within 10 ft and, once per turn, when one moves within 10 ft. No 2014 row: the 2014 text has no turn-start save, and entering prompts are 2024 only.
+
+The pool lives in `guardian-of-faith.js`. Damage from the spell, or from the guardian's own Guarded Area save, is counted on the guardian's Guarded Area uses (a token flag when that item is missing). dnd5e's tray passes the damage message to `dnd5e.applyDamage`. RSR's apply buttons pass none, so for those the active GM's `updateActor` hook matches the hit point drop to the newest Guardian damage card that saved the creature as a target, as Banishing Smite does. Each card counts once per creature (flag `guardianCounted`, written first). At 60 the GMs get a whispered note with a Dismiss button (the owner's choice). Only a GM's click on a GM-written note deletes the token.
+
+### Trampling Charge
+
+A `turnPrompts` row with find `trample` and no turn timing. `dnd5e.preCreateUsageMessage` stamps the use card with the turn (flag `trampleTurn`), so nothing writes to the card after RSR may have rolled on it. A move by that creature in the same turn prompts the save for each creature whose space it entered (`occupies()`: a shared square, or overlapping circles on a gridless scene), skipping any larger than the activity's "X or smaller" text. Each creature is prompted once per turn. The text is the row's `enterText`, "Trampled".
+
+### Known limits
+
+- Spike Growth counts spaces, so a 10 ft diagonal under the 5/10/5 rule counts as one.
+- Spike Growth and Booming Blade notes only exist in a started combat, since Foundry records nothing else.
+- Booming Blade can't tell a willing walk from one a spell forced. Only pushes and teleports are left out.
+- Guardian of Faith counts the damage applied, temporary hit points included. A hit applied from a player's browser is missed.
+- Charger can't tell whether the hit was part of the Attack action.
+- Guardian of Faith's entering save and Trampling Charge are entering prompts, so they need *Turn Prompts: Entering an Area* on and 2024 rules.
+- The RSR fallback credits a hit point drop to the newest Guardian damage card that targeted the creature, so an unrelated hit applied before that card's damage would count.
+
+### First things to check in Foundry
+
+1. A goblin walks 15 ft into Spike Growth, then 10 ft more: one note whose count goes 3, then 5. Ctrl+Z lowers it. The goblin's player presses it and the card shows 10d4.
+2. A creature hit by Booming Blade walks one square: the press rolls the Thunder damage and the effect is gone. A Push mastery on it gives no note.
+3. A knight walks 10 ft straight at an orc and hits: the Charger icon adds 1d8 or pushes 10 ft with an undo. A bent path shows no icon.
+4. Guardian of Faith by a doorway: an enemy walking up gets a save prompt, and at 60 damage the GM gets the Dismiss button.
+5. A Centaur Trooper uses Trampling Charge and runs through two goblins: one prompt names both.
+
+### Tests
+
+`tools/smoke.mjs` has 58 new checks (1607 of 1607): settings, batch and texts, `straightRun()` and `recordedPath()`, Charger's show and hide cases and its push and undo with forged requests (another owner, a token not targeted, a Huge target, a copied undo entry), Spike Growth's note, count, undo, push, the press by the mover's player and its refusals (a stranger, a forged note, not whispered, not a move prompt), Booming Blade (a push, one note, the press ending the effect, a press after the effect ran out), a square-grid case for Spike Growth and Trampling Charge, Guardian of Faith (range, side, entering, the tray count, no double count, the RSR drop, the guardian's own save, the 60 note, a player's and the GM's click) and Trampling Charge (no use card, the stamp, sizes, once per creature).
 
 ## 7zzy. d20 add-ons and marks (1.3.5)
 

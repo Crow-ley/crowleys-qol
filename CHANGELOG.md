@@ -2,6 +2,17 @@
 
 I make and test this module alone. I test it a lot, but one person misses things, so please send bug reports on [Discord](https://discord.gg/HXHdzXR6mC).
 
+## 1.3.6 (unreleased)
+
+New features:
+
+- Spike Growth: a creature moving through the thorns gets one whispered note per turn that counts the spaces it moved inside, pushes included. It goes to the GM, the caster's player and the mover's player, and rolls 2d4 per space once pressed. An undo takes spaces off.
+- Booming Blade: when a creature sheathed in booming energy moves 5 feet or more by itself, a note rolls the Thunder damage and ends the spell on it.
+- Charger: after a straight run of 10 feet or more at a creature, your melee weapon hit on your turn gets an icon that adds 1d8 or pushes the target 10 feet, with an undo. Once per turn.
+- Guardian of Faith: an enemy that starts its turn or moves within 10 feet of the guardian gets the save prompt. The damage is counted on the guardian, and at 60 the GM gets a button to dismiss it.
+- Trampling Charge (Monster Manual): after the Centaur uses it, each Medium or smaller creature whose space it moves through gets the save prompt, once.
+- Spike Growth, Booming Blade, Guardian of Faith and Trampling Charge are in *Turn Prompts*. Charger and the Guardian count have their own settings.
+
 ## 1.3.5 (unreleased)
 
 New features:

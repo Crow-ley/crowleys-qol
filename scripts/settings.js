@@ -2,7 +2,7 @@ import { MODULE_ID, I18N } from "./constants.js";
 import { forgetSettings } from "./util.js";
 import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES, FEATURE_RULES, TAG_RULES, SAVE_TAG_RULES } from "./roll-mods/advantage.js";
 import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, CHIP_MARK_RULES, PULSE_RULES, DUEL_RULES } from "./roll-mods/marks.js";
-import { TURN_PROMPTS, ADDED_TURN_PROMPTS, SMITE_TURN_PROMPTS, MOVE_TURN_PROMPTS, BOOK_TURN_PROMPTS, GUST_TURN_PROMPTS, REPEAT_TURN_PROMPTS } from "./roll-mods/turn-prompts.js";
+import { TURN_PROMPTS, ADDED_TURN_PROMPTS, SMITE_TURN_PROMPTS, MOVE_TURN_PROMPTS, BOOK_TURN_PROMPTS, GUST_TURN_PROMPTS, REPEAT_TURN_PROMPTS, STEP_TURN_PROMPTS } from "./roll-mods/turn-prompts.js";
 import { DROP_PROMPTS, BOOK_DROP_PROMPTS, FEATURE_DROP_PROMPTS } from "./roll-mods/damage-prompts.js";
 import { METAMAGIC } from "./roll-mods/modifiers/metamagic.js";
 import { registerSettingsMenu } from "./settings-menu.js";
@@ -30,7 +30,7 @@ export const GROUPS = [
   { id: "wizard", keys: ["arcaneRecoveryEnabled", "sculptSpellsEnabled", "empoweredEvocationEnabled", "overwhelmingNecrosisEnabled"] },
   { id: "warlock", keys: ["hexEnabled", "eldritchSmiteEnabled", "repellingBlastEnabled", "geniesWrathEnabled", "arcaneNecrosisEnabled", "radiantSoulEnabled", "darkOnesOwnLuckEnabled"] },
   { id: "spells", keys: ["multiRayEnabled", "chromaticOrbEnabled", "shieldEnabled", "heatMetalAutoSaves", "heatMetalOnDamage", "spiritShroudEnabled", "thunderwaveEnabled", "gustOfWindEnabled", "lightningLureEnabled", "thornWhipEnabled",
-    "mirrorImageEnabled", "armorOfAgathysEnabled", "armorOfAgathysAutomatic", "fireShieldEnabled", "fireShieldAutomatic", "deathArmorEnabled", "deathArmorAutomatic", "deathWardEnabled"] },
+    "mirrorImageEnabled", "armorOfAgathysEnabled", "armorOfAgathysAutomatic", "fireShieldEnabled", "fireShieldAutomatic", "deathArmorEnabled", "deathArmorAutomatic", "deathWardEnabled", "guardianOfFaithPool"] },
   {
     id: "feats",
     keys: [
@@ -39,7 +39,7 @@ export const GROUPS = [
       "damageFeatsAutoCritical", "slasherAllSpeeds", "greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled",
       "twoWeaponFightingEnabled", "crossbowExpertEnabled", "arcaneOverloadEnabled", "searingSpellfireEnabled", "deathTouchEnabled", "flusteringStrikeEnabled",
       "arcaneOmensEnabled", "spellResistantEnabled", "sustainedSymbiosisEnabled", "fueledSpellfireEnabled", "gatheredWhispersEnabled",
-      "divinationAdeptEnabled", "steelYourselfEnabled", "shieldBashEnabled", "telekineticShoveEnabled", "coldCasterEnabled", "coldCasterAutomatic", "luckyEnabled", "luckyFootEnabled", "interposeShieldEnabled", "celestialRevelationEnabled"
+      "divinationAdeptEnabled", "steelYourselfEnabled", "shieldBashEnabled", "telekineticShoveEnabled", "coldCasterEnabled", "coldCasterAutomatic", "luckyEnabled", "luckyFootEnabled", "interposeShieldEnabled", "celestialRevelationEnabled", "chargerEnabled"
     ]
   },
   { id: "weapons", keys: ["masteries", "masteryAutoSaves", "npcMasteries", "firearmReloadEnabled", "reloadWithoutAmmo"] },
@@ -124,6 +124,7 @@ export function registerSettings() {
     "guidedStrikeEnabled", "darkOnesOwnLuckEnabled", "psiBolsteredKnackEnabled", "tidesOfChaosEnabled", "restoreBalanceEnabled", "luckyFootEnabled", "repulsionShieldEnabled"
   ]);
   toggles(["repulsionShieldAutomatic"], false);
+  toggles(["chargerEnabled", "guardianOfFaithPool"]);
 
   // Hidden: has migrateSettings() added each batch of new choices in this world?
   for (const { flag } of ADDED_CHOICES) {
@@ -184,6 +185,7 @@ export const ADDED_CHOICES = [
   { flag: "bookPromptsAdded", setting: "turnPrompts", keys: BOOK_TURN_PROMPTS },
   { flag: "gustPromptAdded", setting: "turnPrompts", keys: GUST_TURN_PROMPTS },
   { flag: "repeatPromptsAdded", setting: "turnPrompts", keys: REPEAT_TURN_PROMPTS },
+  { flag: "stepPromptsAdded", setting: "turnPrompts", keys: STEP_TURN_PROMPTS },
   { flag: "bookDropPromptsAdded", setting: "dropPrompts", keys: BOOK_DROP_PROMPTS },
   { flag: "featureDropPromptsAdded", setting: "dropPrompts", keys: FEATURE_DROP_PROMPTS }
 ];

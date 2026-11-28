@@ -496,7 +496,11 @@
         "CrownOfMadness": "Crown of Madness (repeat save)",
         "RayOfEnfeeblement": "Ray of Enfeeblement (repeat save)",
         "PhantasmalKiller": "Phantasmal Killer (repeat save)",
-        "Heroism": "Heroism (temporary Hit Points)"
+        "Heroism": "Heroism (temporary Hit Points)",
+        "SpikeGrowth": "Spike Growth (damage for moving)",
+        "BoomingBlade": "Booming Blade (moving while sheathed)",
+        "GuardianOfFaith": "Guardian of Faith",
+        "TramplingCharge": "Trampling Charge (Monster Manual)"
       },
       "TurnPromptsOnEnter": {
         "Name": "Turn Prompts: Entering an Area",
@@ -799,6 +803,14 @@
       "RepulsionShieldAutomatic": {
         "Name": "Repulsion Shield without the click",
         "Hint": "The GM's browser pushes the attacker as soon as the hit is rolled, with the holder's Reaction and a charge. The GM has to be viewing the scene."
+      },
+      "ChargerEnabled": {
+        "Name": "Charger",
+        "Hint": "After a straight 10 ft run at a creature, a melee weapon hit on your turn gets an icon: add 1d8 or push it 10 ft. Once per turn. Needs a started combat, since Foundry only records moves there."
+      },
+      "GuardianOfFaithPool": {
+        "Name": "Guardian of Faith: 60 damage",
+        "Hint": "Counts the damage the guardian's saves deal and whispers the GM a Dismiss button once it reaches 60."
       }
     },
     "SettingsMenu": {
@@ -1839,7 +1851,13 @@
         "Heroism": "{target} starts its turn under {caster}'s {spell} and gains temporary Hit Points.",
         "HeroismGroup": "{targets} start their turn under {caster}'s {spell} and gain temporary Hit Points.",
         "Entered": "{target} moved into {caster}'s {spell}.",
-        "Reached": "{caster} moved {spell} onto {target}."
+        "Reached": "{caster} moved {spell} onto {target}.",
+        "Guardian": "{target} starts its turn within 10 feet of {caster}'s {spell}.",
+        "GuardianGroup": "{targets} start their turn within 10 feet of {caster}'s {spell}.",
+        "Trampled": "{caster} moved through {target}'s space with {spell}.",
+        "TrampledGroup": "{caster} moved through the spaces of {targets} with {spell}.",
+        "SpikeGrowth": "{target} has moved {distance} through {caster}'s {spell} this turn: {dice}. Roll it once the move is done.",
+        "BoomingBlade": "{target} moved while sheathed in {caster}'s {spell}. It takes the damage and the spell ends."
       },
       "Button": {
         "Save": "Post the save",
@@ -2249,6 +2267,24 @@
       "Undone": "{name} ({actor}): the push on {target} was undone and the charge given back.",
       "Undo": "{name} pushed {target}. Click to move {target} back and get the charge back.",
       "Refused": "{name} couldn't push the attacker. Check the attacker is Large or smaller, within 5 feet, has room to move and the GM is viewing the scene."
+    },
+    "Charger": {
+      "Use": "{name}: you charged 10 feet straight at the target. Add 1d8 to the damage or push it.",
+      "Bonus": "Add 1d8 to the damage",
+      "Push": "Push the target up to 10 feet away",
+      "Confirm": "Charge",
+      "Added": "{name}: charge damage added {result}.",
+      "Pushed": "{name}: {target} was pushed.",
+      "Blocked": "{name}: {target} couldn't be pushed. The turn's use stays.",
+      "BlockedShort": "Blocked",
+      "NotApplied": "{name} could not be applied. A GM must be connected and viewing the scene.",
+      "UndoRequest": "{name} on {target}: click to move it back.",
+      "Undone": "{name} on {target} was undone."
+    },
+    "Guardian": {
+      "Spent": "{caster}'s {spell} has dealt {pool} damage and vanishes.",
+      "Dismiss": "Dismiss the guardian",
+      "Dismissed": "The guardian was dismissed."
     }
   }
 }

@@ -41,7 +41,7 @@ function sizeIndex(actor) {
 }
 
 /** Crusher: no more than one size larger than the attacker. */
-function canCrush(attacker, target) {
+export function canCrush(attacker, target) {
   const mine = sizeIndex(attacker);
   const theirs = sizeIndex(target);
   return mine === -1 || theirs === -1 || theirs <= mine + 1;

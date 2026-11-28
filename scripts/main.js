@@ -89,6 +89,9 @@ import { darkOnesOwnLuck, psiBolsteredKnack, luckyFoot, initAddOns } from "./rol
 import { guidedStrike } from "./roll-mods/modifiers/guided-strike.js";
 import { restoreBalanceLate, initRestoreBalance } from "./roll-mods/modifiers/restore-balance.js";
 import { repulsionShield, initRepulsionShield } from "./roll-mods/modifiers/repulsion-shield.js";
+import { charger } from "./roll-mods/modifiers/charger.js";
+import { initMoveDamage } from "./roll-mods/move-damage.js";
+import { initGuardianOfFaith } from "./roll-mods/guardian-of-faith.js";
 
 /** Roll modifiers. Buttons appear in this order. */
 const MODIFIERS = [
@@ -101,7 +104,7 @@ const MODIFIERS = [
   savageAttacker, metamagicDamage, piercer, piercerCritical, crusherPush, crusherCritical, slasher, slasherCritical,
   sneakAttack, cunningStrike, wailsFromTheGrave, brutalStrike, stunningStrike, flusteringStrike, openHand, maneuver, arcaneShot, gatheredSwarm, shieldBash, coldCaster, thunderPulse, divineSmite, strikeSpell, eldritchSmite, huntersMark, hex,
   colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath, divineFury, handOfHarm, psionicStrike, celestialRevelation, spiritShroud, fueledSpellfire,
-  heavyWeaponMastery, hew, combatOffense,
+  heavyWeaponMastery, hew, combatOffense, charger,
   chromaticOrb, multiRay, flurryStrike, heatMetal, firearmReload, firearmReloadCard, metamagicCast, sculptSpells, instantArea, interposeShield
 ];
 
@@ -153,6 +156,8 @@ Hooks.once("init", () => {
   initEvasion();
   initTurnPrompts();
   initMovement();
+  initMoveDamage();
+  initGuardianOfFaith();
   initQuietUse();
   initSelfEmanations();
   initAreaTargets();

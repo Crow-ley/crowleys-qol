@@ -676,7 +676,7 @@ game.combats.length = 0;
 /* ---------- 7. turn prompts (0.10.0) ---------- */
 const { findSources, promptActivity, edgeDistance } = await load("scripts/roll-mods/turn-prompts.js");
 check("turnPrompt GM query registered", queries.includes("turnPrompt"));
-check("turnPrompts default ticks every feature", registry.get(`${MODULE_ID}.turnPrompts`)?.default.length === 43);
+check("turnPrompts default ticks every feature", registry.get(`${MODULE_ID}.turnPrompts`)?.default.length === 47);
 
 // A gridless scene: 100 px squares of 5 ft
 const scene = { grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [], regions: [] };
@@ -8936,6 +8936,416 @@ canvas.scene = null;
   canvas.scene = null;
   delete CONFIG.Canvas;
   game.scenes.get = realScenes;
+}
+
+/* ---------- 1.3.6: movement (Spike Growth, Booming Blade, Charger, Guardian of Faith, Trampling Charge) ---------- */
+{
+  const { GROUPS, ADDED_CHOICES } = await load("scripts/settings.js");
+  const { STEP_TURN_PROMPTS, findSources } = await load("scripts/roll-mods/turn-prompts.js");
+  const { straightRun, recordedPath } = await load("scripts/roll-mods/movement.js");
+  const { charger, charged } = await load("scripts/roll-mods/modifiers/charger.js");
+  const { currentTurnKey } = await load("scripts/roll-mods/damage-bonus.js");
+  const ask = (action, data, user = player) => CONFIG.queries[`${MODULE_ID}.${action}`](data, { user });
+  const tab = key => GROUPS.filter(group => group.keys.includes(key)).map(group => group.id).join();
+  const used = message => getProperty(message, `flags.${MODULE_ID}.used`) ?? [];
+
+  check("Charger and the Guardian pool are registered, on, in the Feats and Spells tabs",
+    registry.get(`${MODULE_ID}.chargerEnabled`)?.default === true && registry.get(`${MODULE_ID}.guardianOfFaithPool`)?.default === true
+    && tab("chargerEnabled") === "feats" && tab("guardianOfFaithPool") === "spells");
+  check("the four 1.3.6 turnPrompts rows are one migration batch, ticked by default",
+    ADDED_CHOICES.some(b => b.flag === "stepPromptsAdded" && b.keys.join() === "spikeGrowth,boomingBlade,guardianOfFaith,tramplingCharge")
+    && STEP_TURN_PROMPTS.every(key => registry.get(`${MODULE_ID}.turnPrompts`).default.includes(key)));
+  check("charger and chargerUndo GM queries are registered", !!CONFIG.queries[`${MODULE_ID}.charger`] && !!CONFIG.queries[`${MODULE_ID}.chargerUndo`]);
+  const missing = [
+    ...["SpikeGrowth", "BoomingBlade", "GuardianOfFaith", "TramplingCharge"].map(k => `Settings.TurnPrompts.${k}`),
+    ...["Guardian", "GuardianGroup", "Trampled", "TrampledGroup", "SpikeGrowth", "BoomingBlade"].map(k => `TurnPrompts.Text.${k}`),
+    ...["Use", "Bonus", "Push", "Confirm", "Added", "Pushed", "Blocked", "BlockedShort", "NotApplied", "UndoRequest", "Undone"].map(k => `Charger.${k}`),
+    "Guardian.Spent", "Guardian.Dismiss", "Guardian.Dismissed",
+    ...["chargerEnabled", "guardianOfFaithPool"].flatMap(key => ["Name", "Hint"].map(kind => `Settings.${key.capitalize()}.${kind}`))
+  ].filter(key => getProperty(lang, `CROWLEYS_QOL.${key}`) === undefined);
+  check("every 1.3.6 text exists", !missing.length, missing.join());
+
+  // A gridless scene of 100 px spaces, 5 ft each
+  const scn = { id: "s136", name: "Field", documentName: "Scene", grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, regions: [] };
+  scn.tokens = Object.assign([], { get: id => scn.tokens.find(t => t.id === id) });
+  const place = (id, actor, x, y = 0, disposition = -1) => {
+    const t = flagged({ uuid: `Scene.s136.Token.${id}`, id, documentName: "Token", name: actor.name, actor, parent: scn, x, y, width: 1, height: 1, disposition, hidden: false, flags: {}, moves: [],
+      async update(data) { this.moves.push(data); for (const [k, v] of Object.entries(data)) setProperty(this, k, v); Object.assign(this._source, { x: this.x, y: this.y }); } });
+    t._source = { x, y, width: 1, height: 1, _movementHistory: [] };
+    t.testInsideRegion = (region, spot) => region.contains(spot);
+    scn.tokens.push(t);
+    docs.set(t.uuid, t);
+    return t;
+  };
+  const realScenes = game.scenes.get;
+  game.scenes.get = id => (id === "s136" ? scn : realScenes(id));
+  game.scenes.push(scn);
+  const fighters = new Map();
+  fighters.find = fn => [...fighters.values()].find(fn);
+  fighters.some = fn => [...fighters.values()].some(fn);
+  const fight = { id: "s136cb", started: true, round: 1, turn: 0, combatants: fighters, combatant: null };
+  const join = (key, token) => {
+    const c = { id: key, token, actor: token.actor, tokenId: token.id, sceneId: "s136", isDefeated: false };
+    fighters.set(key, c);
+    return c;
+  };
+  game.combats.push(fight);
+  let moveCount = 0;
+  const move = (token, spots, { action = "walk" } = {}) => {
+    const origin = { x: token._source.x, y: token._source.y, width: 1, height: 1, action: "walk" };
+    const waypoints = spots.map(([x, y]) => ({ x, y, width: 1, height: 1, action }));
+    const id = `s136m${++moveCount}`;
+    const before = token._source._movementHistory.length;
+    const last = token._source._movementHistory.at(-1);
+    const start = last && last.x === origin.x && last.y === origin.y ? [] : [{ ...origin, action: before ? "displace" : "walk" }];
+    token._source._movementHistory = [...token._source._movementHistory, ...[...start, ...waypoints].map(w => ({ ...w, movementId: id }))];
+    Object.assign(token._source, { x: spots.at(-1)[0], y: spots.at(-1)[1] });
+    Hooks.callAll("moveToken", token, { id, method: "dragging", recorded: true, origin, passed: { waypoints }, history: { recorded: { waypoints: Array(before).fill({}) } } });
+  };
+  const undo = (token, length) => {
+    token._source._movementHistory = token._source._movementHistory.slice(0, length);
+    const at = token._source._movementHistory.at(-1) ?? { x: 0, y: 0 };
+    Object.assign(token._source, { x: at.x, y: at.y });
+    Hooks.callAll("moveToken", token, { id: `s136u${++moveCount}`, method: "undo", recorded: false, origin: at, passed: { waypoints: [{ ...at, action: "displace" }] } });
+  };
+  const settle = async () => { await tick(); messages.contents = [...messages.values()]; Hooks.callAll("createChatMessage", {}); };
+  CONFIG.Token ??= {};
+  CONFIG.Token.movement ??= { actions: {} };
+  CONFIG.Token.movement.actions.displace = { teleport: true };
+  const notesOf = key => [...messages.values()].filter(m => m.flags?.[MODULE_ID]?.turnPrompt?.key === key);
+
+  /* straightRun */
+  const runner = place("runner", makeActor("s136-run", "Runner"), 0, 0, 1);
+  runner._source._movementHistory = [{ x: 0, y: 0, action: "walk" }, { x: 100, y: 0, action: "walk" }, { x: 200, y: 0, action: "walk" }];
+  check("straightRun reads a straight 10 ft stretch from the record", straightRun(runner)?.feet === 10 && straightRun(runner).start.x === 0);
+  runner._source._movementHistory = [{ x: 0, y: 300, action: "walk" }, { x: 0, y: 0, action: "walk" }, { x: 100, y: 0, action: "walk" }, { x: 200, y: 0, action: "walk" }];
+  check("a bend ends the straight stretch", straightRun(runner)?.feet === 10 && straightRun(runner).start.y === 0);
+  runner._source._movementHistory = [{ x: 0, y: 0, action: "walk" }, { x: 100, y: 0, action: "fall" }, { x: 200, y: 0, action: "walk" }];
+  check("a push in the middle doesn't count as the creature's own run", straightRun(runner)?.feet === 5);
+  runner._source._movementHistory = [];
+  check("no record, no run", straightRun(runner) === null);
+  runner._source._movementHistory = [{ x: 0, y: 0, action: "walk" }, { x: 300, y: 0, action: "walk" }];
+  check("recordedPath adds a point every space on a gridless record", recordedPath(runner).length === 4);
+
+  /* Charger */
+  const knight = makeActor("s136-kn", "Knight");
+  knight.system.traits.size = "med";
+  const kTok = place("knight", knight, 0, 0, 1);
+  const ogre = makeActor("s136-og", "Ogre");
+  ogre.system.traits.size = "lg";
+  const oTok = place("ogre", ogre, 300, 0, -1);
+  const feat = makeItem(knight, "charger");
+  Object.assign(feat, { name: "Charger", type: "feat" });
+  docs.set(feat.uuid, feat);
+  const kc = join("s136k", kTok);
+  join("s136o", oTok);
+  fight.combatant = kc;
+  const sword = { type: "weapon", name: "Sword", system: { properties: new Set() } };
+  const hit = (total = 18, activityType = "mwak") => {
+    const atk = makeMessage({ id: `s136a${++itemCount}`, type: "attack", rolls: [new D20Roll("1d20", {}, { target: 12 })], speaker: { actor: knight.id, scene: "s136", token: kTok.id } });
+    atk.rolls[0]._total = total;
+    atk.getAssociatedActivity = () => ({ type: "attack", getActionType: () => activityType });
+    const usage = makeMessage({ id: `s136c${itemCount}`, type: "usage" });
+    usage.getAssociatedRolls = kind => (kind === "attack" ? [atk] : []);
+    const m = makeMessage({ id: `s136d${itemCount}`, type: "damage", rolls: [new DamageRoll("1d8", {}, { type: "slashing" })], speaker: { actor: knight.id, scene: "s136", token: kTok.id },
+      system: { targets: [{ token: oTok.uuid, actor: ogre.uuid, name: "Ogre" }] } });
+    m.getAssociatedItem = () => sword;
+    m.getAssociatedActivity = () => ({ type: "attack" });
+    m.getOriginatingMessage = () => usage;
+    return m;
+  };
+  check("no Charger icon without a run first", charger.findSource(knight, { message: hit() }) === null);
+  move(kTok, [[100, 0], [200, 0]]);
+  await settle();
+  check("a straight 10 ft run at the target counts as a charge", charged(kTok, oTok));
+  const charge = hit();
+  check("the Charger icon shows under a melee weapon hit after the run", !!charger.findSource(knight, { message: charge }));
+  check("not under a visible miss", charger.findSource(knight, { message: hit(5) }) === null);
+  check("not under a ranged attack", charger.findSource(knight, { message: hit(18, "rwak") }) === null);
+  check("Charger is a 2024 rule", charger.rules.join() === "modern");
+  // Running past the side doesn't close on the target
+  const passer = place("passer", makeActor("s136-ps", "Passer"), 200, 500, 1);
+  passer._source._movementHistory = [{ x: 0, y: 500, action: "walk" }, { x: 100, y: 500, action: "walk" }, { x: 200, y: 500, action: "walk" }];
+  const farOff = place("faroff", makeActor("s136-fo", "Far"), 100, 900, -1);
+  check("a run that doesn't close on the target isn't a charge", !charged(passer, farOff));
+  const stranger = { ...player, id: "p9" };
+  knight.testUserPermission = user => user.isGM || user.id === "p1";
+  check("the push refuses a user who doesn't own the attacker", (await ask("charger", { messageId: charge.id, target: oTok.uuid }, stranger)) === false);
+  check("the push refuses a token the hit didn't save as a target", (await ask("charger", { messageId: charge.id, target: passer.uuid })) === false);
+  canvas.scene = scn;
+  CONFIG.Canvas = { polygonBackends: { move: { testCollision: () => false } } };
+  check("the GM side pushes the target 10 ft", (await ask("charger", { messageId: charge.id, target: oTok.uuid })) !== false
+    && oTok._source.x === 500 && used(charge)[0]?.refundable === true && used(charge)[0].pushed.spaces === 2, JSON.stringify({ x: oTok._source.x, used: used(charge) }));
+  check("one charge per hit", (await ask("charger", { messageId: charge.id, target: oTok.uuid })) === false);
+  const huge = makeActor("s136-hg", "Giant");
+  huge.system.traits.size = "huge";
+  const hTok = place("giant", huge, 300, 0, -1);
+  const atGiant = hit();
+  atGiant.system.targets = [{ token: hTok.uuid, actor: huge.uuid, name: "Giant" }];
+  check("the GM side refuses to push a creature two sizes larger", (await ask("charger", { messageId: atGiant.id, target: hTok.uuid })) === false && hTok._source.x === 300);
+  scn.tokens.splice(scn.tokens.indexOf(hTok), 1);
+  const forged = hit();
+  forged.speaker = { actor: ogre.id, scene: "s136", token: oTok.id };
+  ogre.testUserPermission = user => user.isGM;
+  await forged.setFlag(MODULE_ID, "used", [{ ...used(charge)[0] }]);
+  check("an undo entry copied onto a hit by a creature the player doesn't own is refused", (await ask("chargerUndo", { messageId: forged.id, index: 0 })) === false && oTok._source.x === 500);
+  check("the undo moves the target back", (await ask("chargerUndo", { messageId: charge.id, index: 0 })) !== false && oTok._source.x === 300 && used(charge)[0]?.refunded === true);
+  await knight.setFlag(MODULE_ID, "chargerTurn", currentTurnKey(knight));
+  check("once per turn", charger.findSource(knight, { message: hit() }) === null);
+  await knight.setFlag(MODULE_ID, "chargerTurn", null);
+  fight.combatant = fighters.get("s136o");
+  check("only on the knight's own turn", charger.findSource(knight, { message: hit() }) === null);
+  fight.combatant = kc;
+  await game.settings.set(MODULE_ID, "chargerEnabled", false);
+  check("off with its setting", charger.findSource(knight, { message: hit() }) === null);
+  await game.settings.set(MODULE_ID, "chargerEnabled", true);
+  canvas.scene = null;
+
+  /* Spike Growth */
+  const druid = makeActor("s136-dr", "Druid");
+  druid.testUserPermission = user => user.isGM || user.id === "p1";
+  place("druid", druid, 3000, 3000, 1);
+  const rolled = [];
+  const spikeHit = { id: "s136sg", type: "damage", damage: { parts: [{ number: 2, denomination: 4, toObject() { return { number: 2, denomination: 4 }; } }] },
+    async rollDamage(config, dialog, message) { rolled.push({ parts: this.damage.parts.map(p => p.number), message }); return [{}]; } };
+  const spikes = spell(druid, "spike-growth", [spikeHit], 2);
+  spikes.name = "Spike Growth";
+  spikes.clone = data => {
+    const parts = data[`system.activities.${spikeHit.id}.damage.parts`];
+    return { system: { activities: { get: () => ({ ...spikeHit, damage: { parts } }) } } };
+  };
+  concentrate(druid, spikes);
+  // The thorns cover x 1000 to 1399
+  scn.regions.push({ flags: { dnd5e: { item: spikes.uuid } }, tokens: new Set(), contains: spot => spot.x >= 1000 && spot.x < 1400 && spot.y === 0 });
+  const wolf = makeActor("s136-wf", "Wolf");
+  const wolfOwner = { ...player, id: "p3", name: "Wolf Player" };
+  wolf.testUserPermission = user => user.isGM || user.id === "p3";
+  const usersBefore = game.users.filter;
+  game.users.filter = fn => [gm, player, wolfOwner].filter(fn);
+  const wTok = place("wolf", wolf, 800, 0, -1);
+  const wc = join("s136w", wTok);
+  fight.combatant = wc;
+  fight.round = 2;
+  move(wTok, [[900, 0], [1000, 0], [1100, 0]]);
+  await settle();
+  const spikeNote = notesOf("spikeGrowth")[0];
+  const spikeData = spikeNote?.flags[MODULE_ID].turnPrompt;
+  check("walking into Spike Growth whispers one prompt to the GM, the caster's player and the mover's player",
+    notesOf("spikeGrowth").length === 1 && spikeData.steps === 2 && spikeData.timing === "move"
+    && ["gm", "p1", "p3"].every(id => spikeNote.whisper.includes(id)) && spikeNote.content.includes("10 ft") && spikeNote.content.includes("4d4"), spikeNote?.content);
+  move(wTok, [[1200, 0], [1300, 0]]);
+  await settle();
+  check("moving on inside adds to the same prompt", notesOf("spikeGrowth").length === 1 && spikeNote.flags[MODULE_ID].turnPrompt.steps === 4 && spikeNote.content.includes("8d4"), spikeNote.content);
+  undo(wTok, 4);
+  await settle();
+  check("an undo takes the undone spaces off the count", spikeNote.flags[MODULE_ID].turnPrompt.steps === 2 && !spikeNote.flags[MODULE_ID].moved.takenBack, JSON.stringify(spikeNote.flags[MODULE_ID].turnPrompt.steps));
+  move(wTok, [[1200, 0], [1300, 0]], { action: "fall" });
+  await settle();
+  check("a push through the thorns counts too", spikeNote.flags[MODULE_ID].turnPrompt.steps === 4);
+  check("a player who owns neither creature can't roll it", (await ask("turnPrompt", { messageId: spikeNote.id }, stranger)) === false && rolled.length === 0);
+  check("the mover's player rolls it once, with the dice times the spaces",
+    (await ask("turnPrompt", { messageId: spikeNote.id }, wolfOwner)) === true && rolled.length === 1 && rolled[0].parts[0] === 8
+    && rolled[0].message.data.system.targets[0]?.token === wTok.uuid, JSON.stringify(rolled[0]?.parts));
+  move(wTok, [[1200, 0]]);
+  await settle();
+  const second = notesOf("spikeGrowth").find(m => m !== spikeNote);
+  check("moving again after the roll starts a new prompt for the new spaces only", !!second && second.flags[MODULE_ID].turnPrompt.steps === 1, JSON.stringify(second?.flags[MODULE_ID].turnPrompt));
+  const forgedSpike = makeMessage({ id: "s136-fsg", author: player, whisper: ["gm", "p3"], flags: { [MODULE_ID]: { turnPrompt: { ...spikeData, done: false } } } });
+  check("a move prompt a player wrote is refused", (await ask("turnPrompt", { messageId: forgedSpike.id }, wolfOwner)) === false && rolled.length === 1);
+  const unsent = makeMessage({ id: "s136-usg", author: gm, whisper: ["gm"], flags: { [MODULE_ID]: { turnPrompt: { ...spikeData, done: false } } } });
+  check("the mover's player can't roll a prompt not whispered to them", (await ask("turnPrompt", { messageId: unsent.id }, wolfOwner)) === false && rolled.length === 1);
+  const enterSpike = makeMessage({ id: "s136-esg", author: gm, whisper: ["gm", "p3"], flags: { [MODULE_ID]: { turnPrompt: { ...spikeData, timing: "enter", done: false } } } });
+  check("only a move prompt lets the mover's player press", (await ask("turnPrompt", { messageId: enterSpike.id }, wolfOwner)) === false);
+
+  /* Booming Blade */
+  const blade = makeActor("s136-bb", "Bladesinger");
+  blade.testUserPermission = user => user.isGM || user.id === "p1";
+  place("blade", blade, 3000, 0, 1);
+  const boomRolls = [];
+  const boomHit = { id: "s136bh", type: "damage", effects: [], damage: { parts: [] } };
+  const boomMove = { id: "s136bm", type: "damage", effects: [{ _id: "e1" }], damage: { parts: [] }, async rollDamage() { boomRolls.push(true); return [{}]; } };
+  const boom = spell(blade, "booming-blade", [boomHit, boomMove], 0);
+  boom.name = "Booming Blade";
+  const orc = makeActor("s136-orc", "Orc");
+  const orcTok = place("orc", orc, 2000, 0, -1);
+  const oc = join("s136orc", orcTok);
+  const energy = flagged({ id: "be1", uuid: `${orc.uuid}.ActiveEffect.be1`, parent: orc, disabled: false, statuses: new Set(), flags: {}, origin: boom.uuid, system: { origin: { item: boom.uuid } }, _stats: { modifiedTime: 0 } });
+  orc.effects.push(energy);
+  docs.set(energy.uuid, energy);
+  orc.deleteEmbeddedDocuments = async (type, ids) => { for (const id of ids) orc.effects.splice(orc.effects.findIndex(e => e.id === id), 1); };
+  fight.combatant = oc;
+  move(orcTok, [[2100, 0]], { action: "fall" });
+  await settle();
+  check("Booming Blade: a push isn't a willing move", notesOf("boomingBlade").length === 0);
+  move(orcTok, [[2200, 0]]);
+  await settle();
+  const boomNote = notesOf("boomingBlade")[0];
+  check("Booming Blade: moving 5 ft prompts the move damage", notesOf("boomingBlade").length === 1 && boomNote.flags[MODULE_ID].turnPrompt.activity === boomMove.uuid
+    && boomNote.content.includes("Orc moved while sheathed in Bladesinger's Booming Blade."), boomNote?.content);
+  move(orcTok, [[2300, 0]]);
+  await settle();
+  check("Booming Blade: one prompt, however far it goes", notesOf("boomingBlade").length === 1);
+  check("Booming Blade: the press rolls the damage and ends the spell on it", (await ask("turnPrompt", { messageId: boomNote.id })) === true && boomRolls.length === 1 && orc.effects.length === 0);
+  // The effect ran out on the caster's turn before anyone pressed
+  const lateEnergy = flagged({ id: "be2", uuid: `${orc.uuid}.ActiveEffect.be2`, parent: orc, disabled: false, statuses: new Set(), flags: {}, origin: boom.uuid, system: { origin: { item: boom.uuid } } });
+  orc.effects.push(lateEnergy);
+  docs.set(lateEnergy.uuid, lateEnergy);
+  fight.round = 5;
+  move(orcTok, [[2400, 0]]);
+  await settle();
+  const lateNote = notesOf("boomingBlade").find(m => m !== boomNote);
+  docs.delete(lateEnergy.uuid);
+  orc.effects.length = 0;
+  check("Booming Blade: a note whose effect ended is closed, not rolled", !!lateNote && (await ask("turnPrompt", { messageId: lateNote.id })) === false
+    && boomRolls.length === 1 && lateNote.flags[MODULE_ID].turnPrompt.done === true);
+
+  /* Guardian of Faith */
+  const cleric = makeActor("s136-cl", "Cleric");
+  cleric.testUserPermission = user => user.isGM || user.id === "p1";
+  place("cleric", cleric, 5000, 5000, 1);
+  const gSave = { id: "s136gs", type: "save", save: { ability: new Set(["dex"]), dc: { value: 15 } } };
+  const gof = spell(cleric, "guardian-of-faith", [{ id: "s136gsum", type: "summon" }, gSave], 4);
+  gof.name = "Guardian of Faith";
+  const guardian = makeActor("s136-gd", "Guardian");
+  guardian.flags.dnd5e = { summon: { origin: gof.uuid } };
+  const pool = { system: { uses: { max: "60", spent: 0 } }, async update(data) { this.system.uses.spent = data["system.uses.spent"]; } };
+  guardian.items = [pool];
+  const gTok = place("guard", guardian, 4000, 0, 1);
+  gTok.delete = async () => { gTok.deleted = true; };
+  const bandit = makeActor("s136-bd", "Bandit");
+  const bTok = place("bandit", bandit, 4100, 0, -1);
+  const friend = place("friend", makeActor("s136-fr", "Friend"), 4100, 100, 1);
+  const gRow = { key: "guardianOfFaith", identifier: "guardian-of-faith", find: "guardian", feet: 10 };
+  check("Guardian of Faith reaches an enemy within 10 ft at its turn start", findSources(gRow, bTok, bandit).some(f => f.caster === cleric && f.item === gof));
+  check("not the cleric's side", findSources(gRow, friend, friend.actor).length === 0);
+  const far = place("far", makeActor("s136-far", "Far"), 4500, 0, -1);
+  check("not an enemy 25 ft away", findSources(gRow, far, far.actor).length === 0);
+  const fc = join("s136far", far);
+  fight.combatant = fc;
+  fight.round = 3;
+  move(far, [[4300, 0], [4200, 0]]);
+  await settle();
+  const gNotes = notesOf("guardianOfFaith").filter(m => m.flags[MODULE_ID].turnPrompt.timing === "enter");
+  check("walking within 10 ft of the guardian prompts its save", gNotes.length === 1 && gNotes[0].flags[MODULE_ID].turnPrompt.activity === gSave.uuid, gNotes[0]?.content);
+  // Its damage: counted from dnd5e's tray, then from a plain hit point drop
+  const gDamage = makeMessage({ id: "s136gdm", type: "damage", system: { targets: [{ token: bTok.uuid, actor: bandit.uuid }] } });
+  gDamage.getAssociatedItem = () => gof;
+  Hooks.callAll("dnd5e.preApplyDamage", bandit, 20, {}, { originatingMessage: gDamage });
+  Hooks.callAll("dnd5e.applyDamage", bandit, 20, { originatingMessage: gDamage });
+  await tick();
+  check("the tray's 20 damage is counted on the guardian's own use tracker", pool.system.uses.spent === 20);
+  Hooks.callAll("dnd5e.applyDamage", bandit, 20, { originatingMessage: gDamage });
+  await tick();
+  check("the same hit isn't counted twice", pool.system.uses.spent === 20);
+  const gDamage2 = makeMessage({ id: "s136gdm2", type: "damage", system: { targets: [{ token: far.uuid, actor: far.actor.uuid }] } });
+  gDamage2.getAssociatedItem = () => gof;
+  messages.contents = [...messages.values()];
+  far.actor.system.attributes.hp = { value: 10, temp: 0 };
+  Hooks.callAll("updateActor", far.actor, { system: { attributes: { hp: { value: 10 } } } }, { dnd5e: { hp: { value: 30, temp: 0 } } });
+  await tick();
+  check("an apply button with no message (RSR) counts the hit point drop", pool.system.uses.spent === 40);
+  const guarded = { name: "Guarded Area", actor: guardian, system: { identifier: "guarded-area" } };
+  const gDamageOwn = makeMessage({ id: "s136gdo", type: "damage", system: { targets: [{ token: bTok.uuid, actor: bandit.uuid }] } });
+  gDamageOwn.getAssociatedItem = () => guarded;
+  Hooks.callAll("dnd5e.applyDamage", bandit, 5, { originatingMessage: gDamageOwn });
+  await tick();
+  check("damage from the guardian's own Guarded Area save counts too", pool.system.uses.spent === 45);
+  const gDamage3 = makeMessage({ id: "s136gdm3", type: "damage", system: { targets: [{ token: bTok.uuid, actor: bandit.uuid }] } });
+  gDamage3.getAssociatedItem = () => gof;
+  const beforeNotes = created.length;
+  Hooks.callAll("dnd5e.applyDamage", bandit, 20, { originatingMessage: gDamage3 });
+  await tick();
+  const vanish = created.slice(beforeNotes).find(d => d.flags?.[MODULE_ID]?.guardianVanish);
+  check("at 60 the GM gets a note with a Dismiss button, the token stays", pool.system.uses.spent === 60 && !!vanish && vanish.whisper.join() === "gm" && !gTok.deleted, JSON.stringify(vanish?.content));
+  const vanishNote = [...messages.values()].find(m => m.flags?.[MODULE_ID]?.guardianVanish && m.author === gm);
+  const li = document.createElement("li");
+  li.dataset.messageId = vanishNote?.id ?? "";
+  li.innerHTML = `<button class="crowleys-qol-guardian-dismiss"></button>`;
+  document.body.append(li);
+  game.user = player;
+  click(li.querySelector("button"));
+  await tick();
+  check("a player's click dismisses nothing", !gTok.deleted);
+  game.user = gm;
+  click(li.querySelector("button"));
+  await tick();
+  check("the GM's click dismisses the guardian", gTok.deleted === true && vanishNote?.flags[MODULE_ID].guardianVanish.done === true);
+  li.remove();
+
+  /* Trampling Charge */
+  const centaur = makeActor("s136-ce", "Centaur");
+  const trample = makeItem(centaur, "trampling-charge", { activities: [{ id: "s136ts", type: "save", target: { affects: { special: "Medium or smaller creatures" } } }] });
+  Object.assign(trample, { name: "Trampling Charge", type: "feat" });
+  for (const a of trample.system.activities) Object.assign(a, { uuid: `${trample.uuid}.Activity.${a.id}`, actor: centaur });
+  docs.set(trample.uuid, trample);
+  CONFIG.DND5E ??= {};
+  CONFIG.DND5E.actorSizes ??= { tiny: {}, sm: {}, med: {}, lg: {}, huge: {}, grg: {} };
+  const cTok = place("centaur", centaur, 0, 2000, -1);
+  const cc = join("s136ce", cTok);
+  const elf = makeActor("s136-elf", "Elf");
+  elf.system.traits.size = "med";
+  const elfTok = place("elf", elf, 200, 2000, 1);
+  const troll = makeActor("s136-tr", "Troll");
+  troll.system.traits.size = "lg";
+  place("troll", troll, 300, 2000, 1);
+  fight.combatant = cc;
+  fight.round = 4;
+  move(cTok, [[100, 2000], [200, 2000], [300, 2000], [400, 2000]]);
+  await settle();
+  check("Trampling Charge prompts nothing until it was used this turn", notesOf("tramplingCharge").length === 0);
+  const config = { data: {} };
+  Hooks.callAll("dnd5e.preCreateUsageMessage", { item: trample, actor: centaur }, config);
+  check("the use card is stamped with its turn as it is made", config.data.flags?.[MODULE_ID]?.trampleTurn === currentTurnKey(centaur));
+  const tCard = makeMessage({ id: "s136tc", type: "usage", flags: config.data.flags });
+  tCard.getAssociatedItem = () => trample;
+  messages.contents = [...messages.values()];
+  cTok._source.x = 0;
+  move(cTok, [[100, 2000], [200, 2000], [300, 2000], [400, 2000]]);
+  await settle();
+  const tNotes = notesOf("tramplingCharge");
+  check("moving through a Medium creature's space after the use prompts its save, not the Large one's",
+    tNotes.length === 1 && tNotes[0].flags[MODULE_ID].turnPrompt.targets.join() === elfTok.uuid && tNotes[0].content.includes("Centaur moved through Elf's space"), tNotes.map(m => m.content).join(" | "));
+  cTok._source.x = 0;
+  move(cTok, [[100, 2000], [200, 2000], [300, 2000]]);
+  await settle();
+  check("each creature is targeted once", notesOf("tramplingCharge").length === 1);
+
+  // A square grid: Foundry records every square, and a shared square is a gap of 0
+  scn.grid = { isGridless: false, size: 100, distance: 5, units: "ft", getCenterPoint: o => ({ x: o.j * 100 + 50, y: o.i * 100 + 50 }),
+    measurePath: ([p, q]) => ({ distance: (Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)) / 100) * 5 }) };
+  for (const t of scn.tokens) t.getOccupiedGridSpaceOffsets = data => [{ i: Math.round((data.y ?? t._source.y) / 100), j: Math.round((data.x ?? t._source.x) / 100) }];
+  fight.round = 6;
+  fight.combatant = cc;
+  cTok._source = { x: 0, y: 3000, width: 1, height: 1, _movementHistory: [] };
+  elfTok._source = { ...elfTok._source, x: 200, y: 3100 };
+  const goblinSq = makeActor("s136-gsq", "Grid Goblin");
+  goblinSq.system.traits.size = "sm";
+  const gSq = place("gsq", goblinSq, 200, 3000, 1);
+  gSq.getOccupiedGridSpaceOffsets = data => [{ i: Math.round((data.y ?? gSq._source.y) / 100), j: Math.round((data.x ?? gSq._source.x) / 100) }];
+  const stamp = { data: {} };
+  Hooks.callAll("dnd5e.preCreateUsageMessage", { item: trample, actor: centaur }, stamp);
+  const sqCard = makeMessage({ id: "s136tc2", type: "usage", flags: stamp.data.flags });
+  sqCard.getAssociatedItem = () => trample;
+  messages.contents = [...messages.values()];
+  move(cTok, [[100, 3000], [200, 3000], [300, 3000]]);
+  await settle();
+  const sqNote = notesOf("tramplingCharge").find(m => m.flags[MODULE_ID].turnPrompt.round === 6);
+  check("square grid: Trampling Charge names the creature whose square it crossed, not the one beside the path",
+    sqNote?.flags[MODULE_ID].turnPrompt.targets.join() === gSq.uuid, JSON.stringify(sqNote?.flags[MODULE_ID].turnPrompt.targets));
+  const sqWolf = place("sqwolf", makeActor("s136-sqw", "Grid Wolf"), 800, 0, -1);
+  sqWolf.getOccupiedGridSpaceOffsets = data => [{ i: Math.round((data.y ?? sqWolf._source.y) / 100), j: Math.round((data.x ?? sqWolf._source.x) / 100) }];
+  const sqc = join("s136sqw", sqWolf);
+  fight.combatant = sqc;
+  move(sqWolf, [[900, 0], [1000, 0], [1100, 0], [1200, 0]]);
+  await settle();
+  const sqSpike = notesOf("spikeGrowth").find(m => m.flags[MODULE_ID].turnPrompt.targets[0] === sqWolf.uuid);
+  check("square grid: Spike Growth counts each square reached inside", sqSpike?.flags[MODULE_ID].turnPrompt.steps === 3, JSON.stringify(sqSpike?.flags[MODULE_ID].turnPrompt.steps));
+
+  game.users.filter = usersBefore;
+  game.combats.splice(game.combats.indexOf(fight), 1);
+  game.scenes.get = realScenes;
+  game.scenes.splice(game.scenes.indexOf(scn), 1);
+  delete CONFIG.Canvas;
 }
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
