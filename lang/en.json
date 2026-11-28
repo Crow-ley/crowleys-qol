@@ -485,7 +485,17 @@
         "UncertainFooting": "Uncertain Footing (Arcana Unleashed)",
         "CausticBrew": "Tasha's Caustic Brew",
         "HeroicWarrior": "Heroic Warrior (2024)",
-        "GustOfWind": "Gust of Wind (2024, end of turn in the Line)"
+        "GustOfWind": "Gust of Wind (2024, end of turn in the Line)",
+        "HoldPerson": "Hold Person (repeat save)",
+        "HoldMonster": "Hold Monster (repeat save)",
+        "BlindnessDeafness": "Blindness/Deafness (repeat save)",
+        "Slow": "Slow (repeat save)",
+        "HideousLaughter": "Tasha's Hideous Laughter (repeat save)",
+        "Confusion": "Confusion (repeat save)",
+        "CrownOfMadness": "Crown of Madness (repeat save)",
+        "RayOfEnfeeblement": "Ray of Enfeeblement (repeat save)",
+        "PhantasmalKiller": "Phantasmal Killer (repeat save)",
+        "Heroism": "Heroism (temporary Hit Points)"
       },
       "TurnPromptsOnEnter": {
         "Name": "Turn Prompts: Entering an Area",
@@ -1729,6 +1739,12 @@
         "HamperedGroup": "{targets} end their turn hampered by {caster}'s {spell}. Each makes the Intelligence save to end it.",
         "Caustic": "{target} starts its turn covered in acid from {caster}'s {spell} and takes the acid damage. A creature can use its action to scrape it off.",
         "CausticGroup": "{targets} start their turn covered in acid from {caster}'s {spell}. Each takes the acid damage. A creature can use its action to scrape it off.",
+        "RepeatSave": "{target} ends its turn under {caster}'s {spell}. It repeats the save, ending the spell on itself on a success.",
+        "RepeatSaveGroup": "{targets} end their turn under {caster}'s {spell}. Each repeats the save, ending the spell on itself on a success.",
+        "Haunted": "{target} ends its turn haunted by {caster}'s {spell}. A failed save takes the damage again. A success ends the spell with no damage, so skip the damage on the card.",
+        "HauntedGroup": "{targets} end their turn haunted by {caster}'s {spell}. A failed save takes the damage again. A success ends the spell with no damage, so skip the damage on the card.",
+        "Heroism": "{target} starts its turn under {caster}'s {spell} and gains temporary Hit Points.",
+        "HeroismGroup": "{targets} start their turn under {caster}'s {spell} and gain temporary Hit Points.",
         "Entered": "{target} moved into {caster}'s {spell}.",
         "Reached": "{caster} moved {spell} onto {target}."
       },

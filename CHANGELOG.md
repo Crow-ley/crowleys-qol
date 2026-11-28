@@ -2,6 +2,14 @@
 
 I make and test this module alone. I test it a lot, but one person misses things, so please send bug reports on [Discord](https://discord.gg/HXHdzXR6mC).
 
+## 1.3.3 (unreleased)
+
+New features:
+
+- Turn prompts for repeat saves at the end of a creature's turn: Hold Person, Hold Monster, Blindness/Deafness, Slow, Tasha's Hideous Laughter, Confusion, Crown of Madness, Ray of Enfeeblement and Phantasmal Killer. A success ends the spell on that creature.
+- Heroism rolls its temporary hit points at the start of the target's turn.
+- Each can be turned off in the *Turn Prompts* setting.
+
 ## 1.3.2 (unreleased)
 
 New features:

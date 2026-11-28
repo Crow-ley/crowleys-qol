@@ -5,6 +5,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 ## Change log
 
 | Version | Change | Why |
+| 1.3.3 | Repeat saves and Heroism (How and Why 7zzw). Ten rows in `ROWS` in `turn-prompts.js`, batch `REPEAT_TURN_PROMPTS` (flag `repeatPromptsAdded`): Hold Person, Hold Monster, Blindness/Deafness, Slow, Tasha's Hideous Laughter, Confusion, Crown of Madness, Ray of Enfeeblement and Phantasmal Killer post the save again at the end of the affected creature's turn (`find: "effect"`, `endsOnSave`), Heroism rolls its temporary hit points at the start of the target's turn. New row field `changes` for Ray of Enfeeblement. Two new texts with group forms (`RepeatSave`, `Haunted`) and `Heroism`. 14 new smoke checks, 1410 of 1410. `module.json` stays 1.3.0. | The PHB items for these spells keep the repeat save in their text only, with one save activity (or Heroism's one heal activity) and no activity for later turns. Nothing in dnd5e, RSR or Midi QoL rolls them. The owner (2026-11-27) chose the nine saves and Heroism, with Confusion, Crown of Madness, Ray of Enfeeblement and Phantasmal Killer added to the four named in the road. |
 | 1.3.2 | The 0 hit point rows and Bloodthirst (How and Why 7zzv). `damage-prompts.js`: a prompt now names a holder and a victim, `postOtherPrompts()` offers Gift of the Protectors, Dark One's Blessing, the 2024 knock-out and the Hunter's Mark or Hex move for another creature's drop (from the GM's browser, or from `noteDrop()` for a drop a player applied), Relentless Endurance is a self row, Death Ward is automatic through `dnd5e.preApplyDamage` (`holdWithWard()`), and an `updateActor` listener prompts Bloodthirst rogues when an enemy becomes Bloodied. Six rows join `dropPrompts` as batch `featureDropPromptsAdded`, plus the Boolean `deathWardEnabled`. 63 new smoke checks, 1397 of 1397. `module.json` stays 1.3.0. | None of these is automated: Relentless Endurance, Gift of the Protectors, Dark One's Blessing and Bloodthirst have manual activities, Death Ward's effect is empty, and the knock-out rule is text. Owner's choices (2026-11-27): Death Ward automatic, Gift offered for any ally, the knock-out prompt to the attacker's player and the GM, the Mark card posted from the spell's own activity, Bloodthirst on becoming Bloodied. Path to the Grave was checked and left out. |
 | 1.3.1 | Evasion, Avoidance and Interpose Shield (How and Why 7zzu). New `modifiers/evasion.js`: `initEvasion()` adds a second `dnd5e.preCalculateDamage` hook (`evadedDamage()`) and `interposeShield` is a d20 modifier under a passed Dexterity save. Three settings (`evasionEnabled`, `avoidanceEnabled`, `interposeShieldEnabled`). 33 smoke checks, 1334 of 1334. `module.json` stays 1.3.0. | The PHB Evasion items have no activity or effect, Shield Master's Interpose Shield is text only, and dnd5e 6 has no Evasion rule (`calculateDamage()` only applies the multiplier it is handed). Avoidance (Monster Manual) and the monster and sidekick Evasion read the same, so they joined. |
 | 1.3.0 | Two nits from the click test (2026-11-27, N4 and N5 of `docs/test-pass-1.3.0.md`). `showDice()` in `rolls.js` shows the roll and returns at once while `document.hidden` is true, since a window that draws no frames never ends the animation and every GM-side reaction waited the full 4 s; the 4 s timeout stays for a visible window. Seven `lang/en.json` strings said "({uses} uses left)" and two said "{uses} left." with a trailing "uses", which read "1 uses left". They now read "({uses} left)", matching the other strings, so no plural helper is needed. 1301 of 1301 smoke checks. | The test pass found reactions took about 4.5 s with the GM window in the background, and the Arcane Shot picker read "1 uses left". |
@@ -96,6 +97,52 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a tag in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zzw. Repeat saves and Heroism (1.3.3)
+
+Built on 2026-11-27. Ships as part of the next release (`module.json` stays 1.3.0). Not checked in Foundry yet.
+
+### What the items hold
+
+Each spell was read in the PHB pack (LevelDB copy, classic-level) and the other installed books were scanned for the same wording.
+
+- **Hold Person, Hold Monster, Blindness/Deafness, Slow, Tasha's Hideous Laughter, Confusion, Crown of Madness, Ray of Enfeeblement**: one save activity (activation action) and, for the condition, one effect that applies on a failed save. The end-of-turn repeat save is in the description only. No item has an activity for later turns, so none already rolls it and none was dropped.
+- **Phantasmal Killer**: the same, but its save activity carries the 4d10 Psychic damage with half on a save.
+- **Heroism**: one heal activity, type temporary hit points, custom formula `@mod`, action activation. The text gives that many temporary hit points at the start of each of the target's turns.
+- Left out because the repeat doesn't fit a plain end-of-turn save: Contagion and Flesh to Stone (three successes or failures are counted), Sleep (a second save, then Unconscious), Fear and Compulsion (the save depends on line of sight or on moving), Otto's Irresistible Dance (an action) and the Dominate spells (on taking damage). Hideous Laughter's extra save when it takes damage is also left out, only its end-of-turn save is built. Spells above level 5 in Arcana Unleashed and other books stay out under the levels 1 to 10 rule. Inflict Doubt, Uncertain Footing and Festering Blast were already rows (1.2.2).
+
+### How a row works
+
+All ten are plain `ROWS` entries. The creature carrying an effect that came from the spell (`find: "effect"`, `sourceItem()`) gets a prompt at the end of its turn (start for Heroism) in both rules, since the 2014 spells say the same. The press posts the cast's save activity with `freeUse()` (nothing spent), `postSave()` writes the row's key on the card, and with `endsOnSave` a successful save from that card deletes the creature's effects from that spell (`endOnSave()`, setting `turnPromptsEndOnSave`). Several creatures under one caster's spell merge into one prompt and one card, as for the older rows. The prompt only runs while the caster still concentrates, otherwise the note closes with the "Ended" line.
+
+Heroism uses `use: "heal"`, so the press rolls the heal activity at the creature through `rollDamage()` like Aura of Vitality, and the card's tray applies the temporary hit points.
+
+### Ray of Enfeeblement
+
+The item has two effects: "Enervated" (the failed-save effect, six changes) and "Brief Enfeeblement" (the success effect, no changes, until the caster's next turn). A creature that saved would otherwise get a repeat save prompt while the brief effect lasts. The row has a new field `changes: true`, and `fromEffect()` skips an effect whose `system.changes` is empty.
+
+### Settings
+
+The ten rows join the `turnPrompts` multi-select. They are batch `REPEAT_TURN_PROMPTS`, ticked once in older worlds by `migrateSettings()` through the hidden flag `repeatPromptsAdded`. The default list has 43 ticks now (33 before).
+
+### Known limits
+
+- The effect is found by its source item, so a condition put on by hand (the token HUD) gets no prompt.
+- Phantasmal Killer's card shows half damage on a success, since that is the activity's setting. The text says a success ends the spell with no damage, and the prompt says to skip the damage on the card. With `turnPromptsAutoSaves` on, the GM's browser also rolls the card's damage, so keep that in mind for this one row.
+- A failed repeat save posts the same save card as the first cast. Its tray can apply the condition effect again, which dnd5e matches to the existing copy.
+- The extra save when Hideous Laughter's target takes damage is not built.
+
+### First things to check in Foundry
+
+1. Cast Hold Person on a creature, end its turn, press the prompt, and check a success removes the Paralyzed effect.
+2. Cast Slow on three creatures and check one prompt and one card list all three.
+3. Ray of Enfeeblement: a creature that saved gets no prompt, one that failed does.
+4. Heroism: the temporary hit points land on the creature at the start of its turn, and a creature that is the caster works too.
+5. Phantasmal Killer's card on a success.
+
+### Tests
+
+`tools/smoke.mjs` has 14 new checks (1410 of 1410): the batch and labels, the row identifiers and timings, the activity picked for the save and the heal, Hold Person's effect found on a creature, the `changes` skip, and a failed and a successful repeat save on a posted card.
 
 ## 7zzv. The 0 hit point rows and Bloodthirst (1.3.2)
 

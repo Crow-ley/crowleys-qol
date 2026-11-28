@@ -35,9 +35,16 @@ export const BOOK_TURN_PROMPTS = [
 // 1.2.6: Gust of Wind's save at the end of a turn in the Line, which save-moves.js turns into the push
 export const GUST_TURN_PROMPTS = ["gustOfWind"];
 
+// 1.3.3: end-of-turn repeat saves, and Heroism's temporary hit points at a turn's start
+export const REPEAT_TURN_PROMPTS = [
+  "holdPerson", "holdMonster", "blindnessDeafness", "slow", "hideousLaughter", "confusion", "crownOfMadness",
+  "rayOfEnfeeblement", "phantasmalKiller", "heroism"
+];
+
 export const TURN_PROMPTS = [
   "spiritGuardians", "moonbeam", "cloudkill", "wallOfFire", "hungerOfHadar", "searingSmite", "heatMetal", "regeneration",
-  ...ADDED_TURN_PROMPTS, ...SMITE_TURN_PROMPTS, ...MOVE_TURN_PROMPTS, ...BOOK_TURN_PROMPTS, ...GUST_TURN_PROMPTS, "heroicWarrior"
+  ...ADDED_TURN_PROMPTS, ...SMITE_TURN_PROMPTS, ...MOVE_TURN_PROMPTS, ...BOOK_TURN_PROMPTS, ...GUST_TURN_PROMPTS,
+  ...REPEAT_TURN_PROMPTS, "heroicWarrior"
 ];
 
 // 2014 area spells hit at the start of a turn, 2024 ones at the end
@@ -50,6 +57,7 @@ const END = { modern: "turnEnd", legacy: "turnEnd" };
 // endsOnSave: a success on the posted save ends the spell's effect on that creature (setting turnPromptsEndOnSave).
 // enters: entering the area mid-move prompts too (2024). oncePerTurn: the spell says "only once per turn".
 // foes: only creatures whose token disposition differs from the caster's (Grave Ground).
+// changes: an effect from the spell counts only when it changes something (Ray of Enfeeblement).
 const ROWS = [
   { key: "spiritGuardians", identifier: "spirit-guardians", find: "emanation", feet: 15, when: IN_AREA, use: "save", text: "InArea", enters: true, oncePerTurn: true },
   { key: "moonbeam", identifier: "moonbeam", find: "region", when: IN_AREA, use: "save", text: "InArea", enters: true, oncePerTurn: true },
@@ -89,7 +97,18 @@ const ROWS = [
   { key: "inflictDoubt", identifier: "inflict-doubt", find: "effect", when: END, use: "save", text: "Doubting", endsOnSave: true },
   { key: "uncertainFooting", identifier: "uncertain-footing", find: "effect", when: END, use: "save", text: "Hampered", endsOnSave: true },
   { key: "causticBrew", identifier: "tashas-caustic-brew", find: "effect", when: START, use: "damage", text: "Caustic" },
-  { key: "gustOfWind", identifier: "gust-of-wind", find: "region", when: END, use: "save", text: "InArea" }
+  { key: "gustOfWind", identifier: "gust-of-wind", find: "region", when: END, use: "save", text: "InArea" },
+  // 1.3.3: the PHB items keep the repeat save in their text only, so the cast's save activity is posted again
+  { key: "holdPerson", identifier: "hold-person", find: "effect", when: END, use: "save", text: "RepeatSave", endsOnSave: true },
+  { key: "holdMonster", identifier: "hold-monster", find: "effect", when: END, use: "save", text: "RepeatSave", endsOnSave: true },
+  { key: "blindnessDeafness", identifier: "blindness-deafness", find: "effect", when: END, use: "save", text: "RepeatSave", endsOnSave: true },
+  { key: "slow", identifier: "slow", find: "effect", when: END, use: "save", text: "RepeatSave", endsOnSave: true },
+  { key: "hideousLaughter", identifier: "tashas-hideous-laughter", find: "effect", when: END, use: "save", text: "RepeatSave", endsOnSave: true },
+  { key: "confusion", identifier: "confusion", find: "effect", when: END, use: "save", text: "RepeatSave", endsOnSave: true },
+  { key: "crownOfMadness", identifier: "crown-of-madness", find: "effect", when: END, use: "save", text: "RepeatSave", endsOnSave: true },
+  { key: "rayOfEnfeeblement", identifier: "ray-of-enfeeblement", find: "effect", when: END, use: "save", text: "RepeatSave", endsOnSave: true, changes: true },
+  { key: "phantasmalKiller", identifier: "phantasmal-killer", find: "effect", when: END, use: "save", text: "Haunted", endsOnSave: true },
+  { key: "heroism", identifier: "heroism", find: "effect", when: START, use: "heal", text: "Heroism" }
 ];
 
 /** Rows whose spell a successful repeat save ends. */
@@ -268,6 +287,8 @@ function fromEffect(row, token, actor) {
     if (effect.disabled || effect.isSuppressed) continue;
     // The caster's own "Concentrating" effect comes from the spell too
     if (effect.statuses?.has(CONFIG.specialStatusEffects?.CONCENTRATING ?? "concentrating")) continue;
+    // Ray of Enfeeblement's short effect for a success changes nothing, and nothing repeats for it
+    if (row.changes && !(effect.system?.changes ?? effect.changes)?.length) continue;
     const item = sourceItem(effect);
     if (identifierOf(item) !== row.identifier || !item.actor || seen.has(item)) continue;
     seen.add(item);

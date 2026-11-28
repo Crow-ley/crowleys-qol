@@ -676,7 +676,7 @@ game.combats.length = 0;
 /* ---------- 7. turn prompts (0.10.0) ---------- */
 const { findSources, promptActivity, edgeDistance } = await load("scripts/roll-mods/turn-prompts.js");
 check("turnPrompt GM query registered", queries.includes("turnPrompt"));
-check("turnPrompts default ticks every feature", registry.get(`${MODULE_ID}.turnPrompts`)?.default.length === 33);
+check("turnPrompts default ticks every feature", registry.get(`${MODULE_ID}.turnPrompts`)?.default.length === 43);
 
 // A gridless scene: 100 px squares of 5 ft
 const scene = { grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [], regions: [] };
@@ -8272,6 +8272,91 @@ canvas.scene = null;
   await applyDamage(near, 9);
   check("Gift, Dark One's Blessing and knock out are off when unticked", dropCount() === before);
   await game.settings.set(MODULE_ID, "dropPrompts", all);
+}
+
+/* ---------- 1.3.3: repeat saves and Heroism ---------- */
+{
+  const { findSources, promptActivity, REPEAT_TURN_PROMPTS, TURN_PROMPTS } = await load("scripts/roll-mods/turn-prompts.js");
+  const { ADDED_CHOICES } = await load("scripts/settings.js");
+  const lookup = key => getProperty(lang, `CROWLEYS_QOL.${key}`);
+  const source = readFileSync(join(repo, "scripts/roll-mods/turn-prompts.js"), "utf8");
+  const rowOf = key => source.split(/\r?\n/).find(line => line.includes(`{ key: "${key}", identifier:`)) ?? "";
+
+  check("the ten repeat rows are turnPrompts ticks, added once in older worlds",
+    REPEAT_TURN_PROMPTS.length === 10 && REPEAT_TURN_PROMPTS.every(key => TURN_PROMPTS.includes(key))
+    && ADDED_CHOICES.some(b => b.flag === "repeatPromptsAdded" && b.setting === "turnPrompts" && b.keys === REPEAT_TURN_PROMPTS)
+    && registry.has(`${MODULE_ID}.repeatPromptsAdded`));
+  check("lang: every repeat row has a setting name",
+    REPEAT_TURN_PROMPTS.every(key => lookup(`Settings.TurnPrompts.${key[0].toUpperCase()}${key.slice(1)}`)));
+  check("lang: the repeat texts exist, with group forms",
+    ["RepeatSave", "Haunted", "Heroism"].every(k => lookup(`TurnPrompts.Text.${k}`) && lookup(`TurnPrompts.Text.${k}Group`)));
+
+  const identifiers = {
+    holdPerson: "hold-person", holdMonster: "hold-monster", blindnessDeafness: "blindness-deafness", slow: "slow",
+    hideousLaughter: "tashas-hideous-laughter", confusion: "confusion", crownOfMadness: "crown-of-madness",
+    rayOfEnfeeblement: "ray-of-enfeeblement", phantasmalKiller: "phantasmal-killer", heroism: "heroism"
+  };
+  check("each row names its spell's identifier and finds the effect on the target",
+    Object.entries(identifiers).every(([key, id]) => rowOf(key).includes(`identifier: "${id}"`) && rowOf(key).includes('find: "effect"')));
+  check("every save row ends at turn end with endsOnSave, Heroism heals at turn start",
+    Object.keys(identifiers).filter(key => key !== "heroism").every(key => rowOf(key).includes("when: END") && rowOf(key).includes('use: "save"') && rowOf(key).includes("endsOnSave: true"))
+    && rowOf("heroism").includes("when: START") && rowOf("heroism").includes('use: "heal"'));
+
+  // The PHB items hold one save activity (action) or one heal activity, so the type picks it
+  const cast = { id: "s", type: "save", activation: { type: "action" } };
+  check("the PHB save and Heroism's heal activity are the ones prompted",
+    promptActivity({ system: { activities: [cast] } }, "save")?.id === "s"
+    && promptActivity({ system: { activities: [{ id: "h", type: "heal", activation: { type: "action" } }] } }, "heal")?.id === "h");
+
+  // Hold Person on a goblin: the effect finds the caster, and a success ends it
+  const wiz = makeActor("rp-wiz", "Wizard");
+  const gob = makeActor("rp-gob", "Goblin");
+  const hold = makeItem(wiz, "hold-person", { activities: [{ ...cast, uuid: "Actor.rp-wiz.Item.x.Activity.s", actor: wiz }] });
+  Object.assign(hold, { type: "spell", documentName: "Item" });
+  hold.system.level = 2;
+  docs.set(hold.uuid, hold);
+  const activityUuid = `${hold.uuid}.Activity.s`;
+  hold.system.activities[0].uuid = activityUuid;
+  docs.set(activityUuid, hold.system.activities[0]);
+  const gobToken = { documentName: "Token", id: "rp-gt", uuid: "Scene.rp.Token.gt", name: "Goblin", actor: gob, hidden: false };
+  docs.set(gobToken.uuid, gobToken);
+  const held = flagged({ id: "held1", disabled: false, flags: { dnd5e: { spellLevel: 2 } }, system: { origin: { activity: activityUuid }, changes: [] } });
+  const brief = flagged({ id: "brief1", disabled: false, flags: {}, system: { origin: { activity: activityUuid }, changes: [] } });
+  gob.effects.push(held);
+  const deleted = [];
+  gob.deleteEmbeddedDocuments = async (type, ids) => { deleted.push(...ids); gob.effects = gob.effects.filter(effect => !ids.includes(effect.id)); };
+
+  const holdRow = { key: "holdPerson", identifier: "hold-person", find: "effect" };
+  const foundHold = findSources(holdRow, gobToken, gob);
+  check("Hold Person's effect on a creature is found for its end-of-turn save", foundHold.length === 1 && foundHold[0].caster === wiz && foundHold[0].item === hold);
+  check("a creature with no Hold Person effect finds nothing", findSources(holdRow, gobToken, makeActor("rp-clean", "Clean")).length === 0);
+
+  // Ray of Enfeeblement's success effect changes nothing, so its row skips it
+  gob.effects.splice(0, gob.effects.length, brief);
+  const rayRow = { key: "rayOfEnfeeblement", identifier: "hold-person", find: "effect", changes: true };
+  check("a row with `changes` skips an effect that changes nothing", findSources(rayRow, gobToken, gob).length === 0);
+  check("a row without it still finds that effect", findSources(holdRow, gobToken, gob).length === 1);
+  brief.system.changes = [{ key: "system.bonuses.mwak.damage", value: "- 1d8" }];
+  check("a row with `changes` finds an effect that changes something", findSources(rayRow, gobToken, gob).length === 1);
+  gob.effects.splice(0, gob.effects.length, held);
+
+  // A success on the prompt's save ends the spell on that creature, a failure leaves it
+  const promptCard = makeMessage({ id: "rp-card", type: "usage", author: gm, flags: { [MODULE_ID]: { turnPromptKey: "holdPerson" } } });
+  promptCard.getAssociatedItem = () => hold;
+  promptCard.getAssociatedActivity = () => ({ save: { dc: { value: 15 } } });
+  const saveFrom = total => {
+    const roll = new D20Roll("1d20", {}, { target: 15 });
+    roll._total = total;
+    const save = makeMessage({ id: `rp-save${total}`, type: "save", author: player, rolls: [roll], speaker: { actor: gob.id } });
+    save.getOriginatingMessage = () => promptCard;
+    return save;
+  };
+  Hooks.callAll("createChatMessage", saveFrom(9));
+  await tick();
+  check("a failed repeat save leaves Hold Person on", !deleted.includes("held1"));
+  Hooks.callAll("createChatMessage", saveFrom(17));
+  await tick();
+  check("a successful repeat save ends Hold Person on that creature", deleted.includes("held1"));
 }
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
