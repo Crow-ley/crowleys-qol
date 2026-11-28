@@ -710,6 +710,18 @@
       "DeathArmorAutomatic": {
         "Name": "Death Armor: Without a Click",
         "Hint": "The GM's browser rolls the Necrotic damage as soon as the melee hit is rolled. A Shield or Mirror Image used after that doesn't take the roll back."
+      },
+      "EvasionEnabled": {
+        "Name": "Evasion",
+        "Hint": "Rogue, Monk, Expert sidekick and monsters with Evasion. On a Dexterity save for half damage, a pass takes none and a failure takes half. Not while Incapacitated."
+      },
+      "AvoidanceEnabled": {
+        "Name": "Avoidance",
+        "Hint": "Monsters with Avoidance. Same as Evasion for a save of any ability."
+      },
+      "InterposeShieldEnabled": {
+        "Name": "Interpose Shield",
+        "Hint": "2024. Shield Master. A button under a passed Dexterity save for half damage, shown while a shield is held, makes the damage none. Using it takes your Reaction, which Foundry doesn't track."
       }
     },
     "SettingsMenu": {
@@ -2040,6 +2052,12 @@
       "Held": "{name} ({actor}) rolled {dice}. No duplicate took it, so the hit stands.",
       "Undo": "Undo {name} ({actor}): the hit lands again and the duplicate comes back.",
       "Refused": "{name} couldn't be used on this attack."
+    },
+    "InterposeShield": {
+      "Use": "{name}: use your Reaction to take no damage from this effect.",
+      "Used": "{name}: no damage from this effect.",
+      "Undo": "Undo {name}: the damage stands.",
+      "Refused": "{name} can't be used now. A shield must be held and you can't be Incapacitated."
     },
     "Retaliation": {
       "Agathys": {

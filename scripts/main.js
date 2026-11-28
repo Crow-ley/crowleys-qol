@@ -84,6 +84,7 @@ import { initSlotRecovery } from "./roll-mods/modifiers/slot-recovery.js";
 import { luckyLate, luckyAgainst, initLucky } from "./roll-mods/modifiers/lucky.js";
 import { mirrorImage } from "./roll-mods/modifiers/mirror-image.js";
 import { armorOfAgathys, fireShield, deathArmor, initRetaliation } from "./roll-mods/modifiers/retaliation.js";
+import { interposeShield, initEvasion } from "./roll-mods/modifiers/evasion.js";
 
 /** Roll modifiers. Buttons appear in this order. */
 const MODIFIERS = [
@@ -97,7 +98,7 @@ const MODIFIERS = [
   sneakAttack, cunningStrike, wailsFromTheGrave, brutalStrike, stunningStrike, flusteringStrike, openHand, maneuver, arcaneShot, gatheredSwarm, shieldBash, coldCaster, thunderPulse, divineSmite, strikeSpell, eldritchSmite, huntersMark, hex,
   colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath, spiritShroud, fueledSpellfire,
   heavyWeaponMastery, hew, combatOffense,
-  chromaticOrb, multiRay, flurryStrike, heatMetal, firearmReload, firearmReloadCard, metamagicCast, sculptSpells, instantArea
+  chromaticOrb, multiRay, flurryStrike, heatMetal, firearmReload, firearmReloadCard, metamagicCast, sculptSpells, instantArea, interposeShield
 ];
 
 /** Reactions on someone else's roll, drawn after the roller's own buttons. */
@@ -144,6 +145,7 @@ Hooks.once("init", () => {
   initGeniesWrath();
   initMetamagic();
   initSpared();
+  initEvasion();
   initTurnPrompts();
   initMovement();
   initQuietUse();

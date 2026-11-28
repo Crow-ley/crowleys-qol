@@ -39,13 +39,13 @@ export const GROUPS = [
       "damageFeatsAutoCritical", "slasherAllSpeeds", "greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled",
       "twoWeaponFightingEnabled", "crossbowExpertEnabled", "arcaneOverloadEnabled", "searingSpellfireEnabled", "deathTouchEnabled", "flusteringStrikeEnabled",
       "arcaneOmensEnabled", "spellResistantEnabled", "sustainedSymbiosisEnabled", "fueledSpellfireEnabled", "gatheredWhispersEnabled",
-      "divinationAdeptEnabled", "steelYourselfEnabled", "shieldBashEnabled", "telekineticShoveEnabled", "coldCasterEnabled", "coldCasterAutomatic", "luckyEnabled"
+      "divinationAdeptEnabled", "steelYourselfEnabled", "shieldBashEnabled", "telekineticShoveEnabled", "coldCasterEnabled", "coldCasterAutomatic", "luckyEnabled", "interposeShieldEnabled"
     ]
   },
   { id: "weapons", keys: ["masteries", "masteryAutoSaves", "npcMasteries", "firearmReloadEnabled", "reloadWithoutAmmo"] },
   { id: "advantage", keys: ["conditionRules", "lateAdvantage", "autoFailSaves", "autoThrown", "advantageCardChips", "ac5eFlags"] },
   { id: "areas", keys: ["turnPrompts", "turnPromptsOnEnter", "turnPromptsAutoSaves", "turnPromptsEndOnSave", "selfEmanationsEnabled", "areaTargetsEnabled", "concentrationRegions", "instantAreasEnabled", "instantAreasButton"] },
-  { id: "combat", keys: ["initiativeGroupsEnabled", "dropPrompts", "parryEnabled"] }
+  { id: "combat", keys: ["initiativeGroupsEnabled", "dropPrompts", "parryEnabled", "evasionEnabled", "avoidanceEnabled"] }
 ];
 
 /** Register every setting. Called from "init". */
@@ -118,6 +118,7 @@ export function registerSettings() {
   toggles(["arcaneShotAutoSaves", "coldCasterAutomatic", "thunderPulseAutomatic"], false);
   toggles(["luckyEnabled", "mirrorImageEnabled", "armorOfAgathysEnabled", "fireShieldEnabled", "deathArmorEnabled"]);
   toggles(["armorOfAgathysAutomatic", "fireShieldAutomatic", "deathArmorAutomatic"], false);
+  toggles(["evasionEnabled", "avoidanceEnabled", "interposeShieldEnabled"]);
 
   // Hidden: has migrateSettings() added each batch of new choices in this world?
   for (const { flag } of ADDED_CHOICES) {

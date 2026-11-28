@@ -5,6 +5,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 ## Change log
 
 | Version | Change | Why |
+| 1.3.1 | Evasion, Avoidance and Interpose Shield (How and Why 7zzu). New `modifiers/evasion.js`: `initEvasion()` adds a second `dnd5e.preCalculateDamage` hook (`evadedDamage()`) and `interposeShield` is a d20 modifier under a passed Dexterity save. Three settings (`evasionEnabled`, `avoidanceEnabled`, `interposeShieldEnabled`). 33 smoke checks, 1334 of 1334. `module.json` stays 1.3.0. | The PHB Evasion items have no activity or effect, Shield Master's Interpose Shield is text only, and dnd5e 6 has no Evasion rule (`calculateDamage()` only applies the multiplier it is handed). Avoidance (Monster Manual) and the monster and sidekick Evasion read the same, so they joined. |
 | 1.3.0 | Two nits from the click test (2026-11-27, N4 and N5 of `docs/test-pass-1.3.0.md`). `showDice()` in `rolls.js` shows the roll and returns at once while `document.hidden` is true, since a window that draws no frames never ends the animation and every GM-side reaction waited the full 4 s; the 4 s timeout stays for a visible window. Seven `lang/en.json` strings said "({uses} uses left)" and two said "{uses} left." with a trailing "uses", which read "1 uses left". They now read "({uses} left)", matching the other strings, so no plural helper is needed. 1301 of 1301 smoke checks. | The test pass found reactions took about 4.5 s with the GM window in the background, and the Arcane Shot picker read "1 uses left". |
 | 1.3.0 | A Dice So Nice animation can no longer hold a roll (2026-11-27, N1 of `docs/test-pass-1.3.0.md`). `showDice()` in `rolls.js` wraps `game.dice3d.showForRoll()` and stops waiting after 4 seconds, since a window that draws no frames never ends the animation. Every call site uses it: `rollBonus()`, `rerollD20()`, the late advantage extra d20, `addRollToMessage()`, Savage Attacker, Metamagic and the damage type feats. The `reaction` handler already cleared its busy key in a `finally`; the hang was inside, so that and the per-message roll lock stayed held. Smoke case: a `showForRoll` that never settles, Mirror Image still completes and a later reaction goes through. 1299 of 1299 smoke checks. | On the active GM's browser a hidden window hung Mirror Image's `rollBonus()`, the busy key stayed set and every later reaction on that message was refused. |
 |---|---|---|
@@ -94,6 +95,52 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a tag in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zzu. Evasion, Avoidance and Interpose Shield (1.3.1)
+
+Built on 2026-11-27. Ships as part of the next release (`module.json` stays 1.3.0). Not checked in Foundry yet.
+
+### What the items hold
+
+- Evasion (PHB 3.0.0 Rogue 7 and Monk 7, `evasion`): description only, no activity or effect. The Monster Manual's monster trait and Tasha's sidekick (Expert 7) have items with the same identifier and the same rule, so one lookup covers them.
+- Avoidance (Monster Manual, `avoidance`): the same rule for a save of any ability.
+- Shield Master (PHB feat, `shield-master`): the pack item has a Shield Bash save activity. Its Foundry note mentions an Interpose Shield activity for tables that track Reactions, but the copy read here has none, so the feat is found by identifier and nothing is spent.
+- dnd5e 6 has no Evasion rule. `calculateDamage()` multiplies by whatever `options.multiplier` it is handed, and the damage tray hands it 0.5 for a creature whose save passed when the card says half on a pass, and the tray's own multiplier (1) otherwise.
+- Left out: Leading Evasion (College of Dance 11, above the level 10 rule), Mounted Combatant's Leap Aside (the mount's save, which needs the rider), and the auras (Circle of Power, Aura of Evasion), which change many creatures at once.
+- Ring of Evasion (DMG) turns a failed Dexterity save into a pass with a Reaction and a charge. That is a different rule, and it was left for later.
+
+### Evasion and Avoidance (`evadedDamage()`)
+
+A second `dnd5e.preCalculateDamage` hook, beside the one in `spared.js`, registered by `initEvasion()`. Both can run on the same creature: Careful Spell turns 0.5 into 0 for a creature whose save passed, and Evasion turns 0.5 into 0 for the same pass, so the order doesn't matter. A creature at multiplier 0 is left alone.
+
+The hook reads the save from the cast card instead of the tray's display:
+
+1. `options.originatingMessage` is the damage message. It must say `system.onSave === "half"`, so a card that takes nothing on a pass is left alone.
+2. `castCard()` gives the cast card. `saveFrom()` takes the creature's newest save from `card.getAssociatedRolls("save")` and reads pass or fail from the roll against its DC. A save with no DC, or no save rolled yet, changes nothing. A save forced to succeed (`system.forceSuccess`) counts as a pass.
+3. Evasion needs `dex` as the save's ability. Avoidance takes any.
+4. Pass with multiplier 0.5: none. Fail with multiplier 1: half. A fail with multiplier 0.5 stays half, since someone already picked it. A pass at 1 stays full, since someone clicked the tray's full button.
+5. An Incapacitated creature gets nothing.
+
+Two known limits. A failed save left at 1 can't be told from a table that clicked "full" on purpose, so the hook halves it. RSR's own apply buttons call `applyDamage()` with only a multiplier, no `originatingMessage`, so Evasion, Interpose Shield and Careful Spell do nothing through them. They work through dnd5e's damage tray.
+
+The hook is cheap: it reads the setting and the actor's feature first, and only then touches chat. It runs on whichever browser draws or applies the tray.
+
+### Interpose Shield (`interposeShield`)
+
+The text takes a Reaction, so the owner chose a button over an automatic rule (2026-11-27). It sits under the creature's own passed Dexterity save, 2024 only, when:
+
+- the save came from a cast card whose activity has damage parts and says `damage.onSave === "half"` (a save with no damage, such as Grease or Web, carries the default "half" too),
+- the creature has no enabled Evasion or Avoidance that already covers the save,
+- the roll visibly passed (`visiblyPassed()`),
+- the creature has `shield-master`, holds a shield (`holdsShield()` from `marks.js`) and isn't Incapacitated.
+
+Pressing it saves a used entry on the save message (`refundable`, no resource spent). `evadedDamage()` then turns 0.5 into 0 for that creature, but only when the save's author is a GM or owns the creature, like Careful Spell's entries. The marker is an undo button that sets `refunded`, and the damage comes back. dnd5e tracks no Reaction, so neither does the module. The GM sees the button on every creature that qualifies, since a GM owns all actors. A save the GM rolled for a player's creature gets no button for the player, since only a message's author or a GM can edit it. The GM presses it for them.
+
+An Evasion that covers the save hides the button, so nobody spends a Reaction for nothing.
+
+### Settings
+
+`evasionEnabled` and `avoidanceEnabled` (Combat tab), `interposeShieldEnabled` (Feats tab). All three are on. No `migrateSettings()` batch is needed, since each is a plain toggle.
 
 ## 7zzt. Lucky, Mirror Image and the retaliation spells (1.3.0)
 

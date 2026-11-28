@@ -260,6 +260,11 @@ What is left has no 2024 version in any installed book: sixteen subclasses (Astr
 - Death Armor (Heroes of Faerûn spell 2, `death-armor`): built in 1.3.0 as a third retaliation row next to Fire Shield.
 - Repulsion Shield (Forge of the Artificer, `repulsion-shield`): a reaction and a charge to push a Large or smaller attacker 15 ft after a melee hit from within 5 ft. Fits `retaliation.js` with `pushToken()`. Not built yet.
 - Lucky Foot (Arcana Unleashed, `lucky-foot`): reroll a 1 on a save or check, then the foot is gone. A Heroic Inspiration style reroll button. Not built yet.
+- Avoidance (Monster Manual, `avoidance`) and the monster and Tasha's sidekick Evasion (`evasion`): built in 1.3.1 with the PHB Evasion in `evasion.js`.
+- Leading Evasion (College of Dance 11, `leading-evasion`): Evasion that can be shared with creatures within 5 ft. Above level 10, left out.
+- Mounted Combatant's Leap Aside (PHB feat): Evasion for the mount's Dexterity save while ridden. Needs the rider found from the mount. Not built.
+- Ring of Evasion (DMG, `ring-of-evasion`): a Reaction and a charge turn a failed Dexterity save into a pass. A Stroke of Luck style button. Not built yet.
+- Aura of Evasion (Arcana Unleashed spell) and Circle of Power (PHB spell): an aura gives Evasion or no damage on a pass to everyone inside. Both need the aura's creatures found at save time. Not built.
 
 ## Looked at and left out
 

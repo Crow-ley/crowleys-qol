@@ -7791,6 +7791,137 @@ canvas.scene = null;
   game.scenes.get = realScenes;
 }
 
+/* ---------- 1.3.1: Evasion, Avoidance and Interpose Shield ---------- */
+{
+  const { GROUPS } = await load("scripts/settings.js");
+  const { interposeShield } = await load("scripts/roll-mods/modifiers/evasion.js");
+  const keys = ["evasionEnabled", "avoidanceEnabled", "interposeShieldEnabled"];
+  check("the three 1.3.1 settings are registered and each sits in one settings tab",
+    keys.every(key => registry.has(`${MODULE_ID}.${key}`) && GROUPS.filter(group => group.keys.includes(key)).length === 1));
+  const missing = [
+    ...["Use", "Used", "Undo", "Refused"].map(k => `InterposeShield.${k}`),
+    ...keys.flatMap(key => ["Name", "Hint"].map(kind => `Settings.${key.capitalize()}.${kind}`))
+  ].filter(key => getProperty(lang, `CROWLEYS_QOL.${key}`) === undefined);
+  check("every 1.3.1 text exists", !missing.length, missing.join());
+
+  let n = 0;
+  const saves = [];
+  const cast = makeMessage({ id: "e131-cast", type: "usage" });
+  cast.getAssociatedActivity = () => ({ damage: { parts: [{}], onSave: "half" } });
+  cast.getAssociatedRolls = kind => (kind === "save" ? saves : []);
+  const dmg = makeMessage({ id: "e131-dmg", type: "damage", system: { onSave: "half" } });
+  dmg.getOriginatingMessage = () => cast;
+  const saveBy = (actor, total, { ability = "dex", forced = false, author = player } = {}) => {
+    const roll = new D20Roll("1d20", {}, { target: 15, ability });
+    roll._total = total;
+    const save = makeMessage({ id: `e131-save${++n}`, type: "save", author, rolls: [roll], speaker: { actor: actor.id }, system: { ability, forceSuccess: forced } });
+    save.getOriginatingMessage = () => cast;
+    save.timestamp = Date.now() + n;
+    saves.push(save);
+    return save;
+  };
+  const multiplierFor = (actor, multiplier, message = dmg) => {
+    const options = { multiplier, originatingMessage: message };
+    Hooks.call("dnd5e.preCalculateDamage", actor, [], options);
+    return options.multiplier;
+  };
+  const withFeature = (id, identifier) => {
+    const actor = makeActor(id, id);
+    makeItem(actor, identifier);
+    return actor;
+  };
+
+  // Evasion
+  const rogue = withFeature("e131-rogue", "evasion");
+  saveBy(rogue, 18);
+  check("Evasion: a passed Dexterity save for half takes no damage", multiplierFor(rogue, 0.5) === 0);
+  saves.length = 0;
+  saveBy(rogue, 9);
+  check("Evasion: a failed one takes half", multiplierFor(rogue, 1) === 0.5);
+  check("a half the table already picked stays half", multiplierFor(rogue, 0.5) === 0.5);
+  saves.length = 0;
+  saveBy(rogue, 18, { ability: "con" });
+  check("Evasion leaves a Constitution save alone", multiplierFor(rogue, 0.5) === 0.5);
+  saves.length = 0;
+  saveBy(rogue, 9, { ability: "con" });
+  check("and a failed Constitution one takes full damage", multiplierFor(rogue, 1) === 1);
+  saves.length = 0;
+  saveBy(rogue, 9, { forced: true });
+  check("a save forced to succeed counts as a pass", multiplierFor(rogue, 0.5) === 0);
+  saves.length = 0;
+  check("no save rolled from the card changes nothing", multiplierFor(rogue, 0.5) === 0.5 && multiplierFor(rogue, 1) === 1);
+  saveBy(rogue, 18);
+  const flat = makeMessage({ id: "e131-flat", type: "damage", system: { onSave: "none" } });
+  flat.getOriginatingMessage = () => cast;
+  check("a card that takes nothing on a pass isn't a save for half", multiplierFor(rogue, 1, flat) === 1);
+  rogue.statuses.add("incapacitated");
+  check("an Incapacitated creature gets no benefit", multiplierFor(rogue, 0.5) === 0.5);
+  rogue.statuses.delete("incapacitated");
+  await game.settings.set(MODULE_ID, "evasionEnabled", false);
+  check("Evasion is off with its setting", multiplierFor(rogue, 0.5) === 0.5);
+  await game.settings.set(MODULE_ID, "evasionEnabled", true);
+  const plain = makeActor("e131-plain", "Plain");
+  saveBy(plain, 18);
+  check("a creature without the feature is unchanged", multiplierFor(plain, 0.5) === 0.5);
+
+  // Avoidance covers any save
+  saves.length = 0;
+  const beast = withFeature("e131-beast", "avoidance");
+  saveBy(beast, 18, { ability: "con" });
+  check("Avoidance: a passed save of any ability takes none", multiplierFor(beast, 0.5) === 0);
+  saves.length = 0;
+  saveBy(beast, 9, { ability: "wis" });
+  check("and a failed one takes half", multiplierFor(beast, 1) === 0.5);
+  await game.settings.set(MODULE_ID, "avoidanceEnabled", false);
+  check("Avoidance is off with its setting", multiplierFor(beast, 1) === 1);
+  await game.settings.set(MODULE_ID, "avoidanceEnabled", true);
+
+  // Interpose Shield
+  saves.length = 0;
+  const knight = withFeature("e131-knight", "shield-master");
+  knight.system.attributes.ac = { equippedShield: { id: "shield" } };
+  const passed = saveBy(knight, 18);
+  const source = interposeShield.findSource(knight, { message: passed, roll: passed.rolls[0] });
+  check("Interpose Shield shows under a passed Dexterity save for half while a shield is held", source?.name === "shield-master");
+  check("without the button used a pass still takes half", multiplierFor(knight, 0.5) === 0.5);
+  await interposeShield.use({ message: passed, rollIndex: 0, actor: knight, source: { name: "Shield Master", img: "" } });
+  const entry = getProperty(passed.flags, `${MODULE_ID}.used`)?.[0];
+  check("using it saves an entry", entry?.id === "interposeShield" && entry.refundable === true && entry.actorUuid === knight.uuid, JSON.stringify(entry));
+  check("then the pass takes no damage", multiplierFor(knight, 0.5) === 0);
+  check("a failed save isn't helped", multiplierFor(knight, 1) === 1);
+  knight.testUserPermission = () => false;
+  check("an entry on a save its roller couldn't have made is ignored", multiplierFor(knight, 0.5) === 0.5);
+  knight.testUserPermission = () => true;
+  await interposeShield.refund({ message: passed, entryIndex: 0, entry, actor: knight });
+  check("undo puts the damage back", getProperty(passed.flags, `${MODULE_ID}.used`)[0].refunded === true && multiplierFor(knight, 0.5) === 0.5);
+  await game.settings.set(MODULE_ID, "interposeShieldEnabled", false);
+  check("Interpose Shield is off with its setting", !interposeShield.enabled());
+  await game.settings.set(MODULE_ID, "interposeShieldEnabled", true);
+
+  const offerFor = (actor, total, extra = {}) => {
+    const save = saveBy(actor, total, extra);
+    return interposeShield.findSource(actor, { message: save, roll: save.rolls[0] });
+  };
+  check("no button for a failed save", offerFor(knight, 9) === null);
+  check("no button for a Constitution save", offerFor(knight, 18, { ability: "con" }) === null);
+  knight.statuses.add("incapacitated");
+  check("no button while Incapacitated", offerFor(knight, 18) === null);
+  knight.statuses.delete("incapacitated");
+  knight.system.attributes.ac = {};
+  check("no button without a shield", offerFor(knight, 18) === null);
+  knight.system.attributes.ac = { equippedShield: { id: "shield" } };
+  cast.getAssociatedActivity = () => ({ damage: { parts: [{}], onSave: "none" } });
+  check("no button on a save that takes nothing when passed anyway", offerFor(knight, 18) === null);
+  cast.getAssociatedActivity = () => ({ damage: { parts: [], onSave: "half" } });
+  check("no button on a save that deals no damage (Grease, Web)", offerFor(knight, 18) === null);
+  cast.getAssociatedActivity = () => ({ damage: { parts: [{}], onSave: "half" } });
+  makeItem(knight, "evasion");
+  check("no button when Evasion already covers the save", offerFor(knight, 18) === null);
+  knight.identifiedItems.delete("evasion");
+  check("the button is back without it", offerFor(knight, 18)?.name === "shield-master");
+  check("no button for a creature without Shield Master", offerFor(plain, 18) === null);
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;
