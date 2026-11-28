@@ -1,7 +1,7 @@
 import { MODULE_ID, I18N } from "./constants.js";
 import { forgetSettings } from "./util.js";
 import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES, FEATURE_RULES, TAG_RULES, SAVE_TAG_RULES } from "./roll-mods/advantage.js";
-import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, CHIP_MARK_RULES, PULSE_RULES } from "./roll-mods/marks.js";
+import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, CHIP_MARK_RULES, PULSE_RULES, DUEL_RULES } from "./roll-mods/marks.js";
 import { TURN_PROMPTS, ADDED_TURN_PROMPTS, SMITE_TURN_PROMPTS, MOVE_TURN_PROMPTS, BOOK_TURN_PROMPTS, GUST_TURN_PROMPTS, REPEAT_TURN_PROMPTS } from "./roll-mods/turn-prompts.js";
 import { DROP_PROMPTS, BOOK_DROP_PROMPTS, FEATURE_DROP_PROMPTS } from "./roll-mods/damage-prompts.js";
 import { METAMAGIC } from "./roll-mods/modifiers/metamagic.js";
@@ -11,10 +11,10 @@ const MASTERIES = ["graze", "topple", "cleave", "slow", "push", "sap", "vex", "n
 
 /** The settings menu's tabs, in order. Every world setting from register() sits in exactly one. */
 export const GROUPS = [
-  { id: "artificer", keys: ["arcaneJoltEnabled", "lightningLauncherEnabled", "alchemicalSavantEnabled", "guidedPrecisionEnabled", "arcaneFirearmEnabled", "flashOfGeniusEnabled", "thunderPulseEnabled", "thunderPulseAutomatic"] },
+  { id: "artificer", keys: ["repulsionShieldEnabled", "repulsionShieldAutomatic", "arcaneJoltEnabled", "lightningLauncherEnabled", "alchemicalSavantEnabled", "guidedPrecisionEnabled", "arcaneFirearmEnabled", "flashOfGeniusEnabled", "thunderPulseEnabled", "thunderPulseAutomatic"] },
   { id: "barbarian", keys: ["brutalStrikeEnabled", "vitalityOfTheTreeEnabled", "mindlessRageEnabled", "divineFuryEnabled"] },
   { id: "bard", keys: ["bardicEnabled", "bardicEffectNames", "peerlessSkillEnabled", "cuttingWordsEnabled", "countercharmEnabled", "combatInspirationEnabled", "unfailingInspirationEnabled"] },
-  { id: "clericDruid", keys: ["divineStrikeEnabled", "primalStrikeEnabled", "pullOfDeathEnabled", "potentSpellcastingEnabled", "naturalRecoveryEnabled", "sentinelAtDeathsDoorEnabled"] },
+  { id: "clericDruid", keys: ["divineStrikeEnabled", "primalStrikeEnabled", "pullOfDeathEnabled", "potentSpellcastingEnabled", "naturalRecoveryEnabled", "sentinelAtDeathsDoorEnabled", "guidedStrikeEnabled"] },
   { id: "fighter", keys: ["tacticalMindEnabled", "indomitableEnabled", "precisionAttackEnabled", "maneuversEnabled", "maneuverAutoSaves", "maneuverChecksEnabled", "giantsMightEnabled", "runicShieldEnabled", "arcaneShotEnabled", "arcaneShotAutoSaves", "curvingShotEnabled", "psionicStrikeEnabled"] },
   { id: "monk", keys: ["stunningStrikeEnabled", "stunningStrikeAutoSaves", "flurryOfBlowsEnabled", "openHandEnabled", "openHandAutoSaves", "handOfHarmEnabled"] },
   {
@@ -25,10 +25,10 @@ export const GROUPS = [
     ]
   },
   { id: "ranger", keys: ["huntersMarkEnabled", "colossusSlayerEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled", "polarStrikesEnabled", "bitingColdEnabled", "strikeSpellsEnabled", "strikeAutoSaves", "gatheredSwarmEnabled"] },
-  { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic", "strokeOfLuckEnabled", "surprisingStrikesEnabled", "strikeFearEnabled", "wailsFromTheGraveEnabled"] },
-  { id: "sorcerer", keys: ["metamagic", "elementalAffinityEnabled"] },
+  { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic", "strokeOfLuckEnabled", "surprisingStrikesEnabled", "strikeFearEnabled", "wailsFromTheGraveEnabled", "psiBolsteredKnackEnabled"] },
+  { id: "sorcerer", keys: ["metamagic", "elementalAffinityEnabled", "tidesOfChaosEnabled", "restoreBalanceEnabled"] },
   { id: "wizard", keys: ["arcaneRecoveryEnabled", "sculptSpellsEnabled", "empoweredEvocationEnabled", "overwhelmingNecrosisEnabled"] },
-  { id: "warlock", keys: ["hexEnabled", "eldritchSmiteEnabled", "repellingBlastEnabled", "geniesWrathEnabled", "arcaneNecrosisEnabled", "radiantSoulEnabled"] },
+  { id: "warlock", keys: ["hexEnabled", "eldritchSmiteEnabled", "repellingBlastEnabled", "geniesWrathEnabled", "arcaneNecrosisEnabled", "radiantSoulEnabled", "darkOnesOwnLuckEnabled"] },
   { id: "spells", keys: ["multiRayEnabled", "chromaticOrbEnabled", "shieldEnabled", "heatMetalAutoSaves", "heatMetalOnDamage", "spiritShroudEnabled", "thunderwaveEnabled", "gustOfWindEnabled", "lightningLureEnabled", "thornWhipEnabled",
     "mirrorImageEnabled", "armorOfAgathysEnabled", "armorOfAgathysAutomatic", "fireShieldEnabled", "fireShieldAutomatic", "deathArmorEnabled", "deathArmorAutomatic", "deathWardEnabled"] },
   {
@@ -39,7 +39,7 @@ export const GROUPS = [
       "damageFeatsAutoCritical", "slasherAllSpeeds", "greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled",
       "twoWeaponFightingEnabled", "crossbowExpertEnabled", "arcaneOverloadEnabled", "searingSpellfireEnabled", "deathTouchEnabled", "flusteringStrikeEnabled",
       "arcaneOmensEnabled", "spellResistantEnabled", "sustainedSymbiosisEnabled", "fueledSpellfireEnabled", "gatheredWhispersEnabled",
-      "divinationAdeptEnabled", "steelYourselfEnabled", "shieldBashEnabled", "telekineticShoveEnabled", "coldCasterEnabled", "coldCasterAutomatic", "luckyEnabled", "interposeShieldEnabled", "celestialRevelationEnabled"
+      "divinationAdeptEnabled", "steelYourselfEnabled", "shieldBashEnabled", "telekineticShoveEnabled", "coldCasterEnabled", "coldCasterAutomatic", "luckyEnabled", "luckyFootEnabled", "interposeShieldEnabled", "celestialRevelationEnabled"
     ]
   },
   { id: "weapons", keys: ["masteries", "masteryAutoSaves", "npcMasteries", "firearmReloadEnabled", "reloadWithoutAmmo"] },
@@ -120,6 +120,10 @@ export function registerSettings() {
   toggles(["luckyEnabled", "mirrorImageEnabled", "armorOfAgathysEnabled", "fireShieldEnabled", "deathArmorEnabled", "deathWardEnabled"]);
   toggles(["armorOfAgathysAutomatic", "fireShieldAutomatic", "deathArmorAutomatic"], false);
   toggles(["evasionEnabled", "avoidanceEnabled", "interposeShieldEnabled"]);
+  toggles([
+    "guidedStrikeEnabled", "darkOnesOwnLuckEnabled", "psiBolsteredKnackEnabled", "tidesOfChaosEnabled", "restoreBalanceEnabled", "luckyFootEnabled", "repulsionShieldEnabled"
+  ]);
+  toggles(["repulsionShieldAutomatic"], false);
 
   // Hidden: has migrateSettings() added each batch of new choices in this world?
   for (const { flag } of ADDED_CHOICES) {
@@ -173,6 +177,7 @@ export const ADDED_CHOICES = [
   { flag: "tagRulesAdded", setting: "conditionRules", keys: TAG_RULES },
   { flag: "saveTagRulesAdded", setting: "conditionRules", keys: SAVE_TAG_RULES },
   { flag: "pulseRulesAdded", setting: "conditionRules", keys: PULSE_RULES },
+  { flag: "duelRulesAdded", setting: "conditionRules", keys: DUEL_RULES },
   { flag: "turnPromptsAdded", setting: "turnPrompts", keys: ADDED_TURN_PROMPTS },
   { flag: "smitePromptsAdded", setting: "turnPrompts", keys: SMITE_TURN_PROMPTS },
   { flag: "movePromptsAdded", setting: "turnPrompts", keys: MOVE_TURN_PROMPTS },

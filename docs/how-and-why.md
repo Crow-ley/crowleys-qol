@@ -5,6 +5,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 ## Change log
 
 | Version | Change | Why |
+| 1.3.5 | d20 add-ons and marks (How and Why 7zzy). New `modifiers/d20-add-ons.js` (modifiers `darkOnesOwnLuck`, `psiBolsteredKnack`, `luckyFoot`; `tidesReasons()` and `initAddOns()` for the Tides of Chaos tag), `modifiers/guided-strike.js` (reaction `guidedStrike`, own miss and a non-hostile creature's within 30 ft), `modifiers/restore-balance.js` (`restoreOffers()`, the grey GM tag with `even: true`, spent on `dnd5e.postD20TestRollConfiguration`; reaction `restoreBalanceLate` behind `lateAdvantage`), `modifiers/repulsion-shield.js` (reaction `repulsionShield` with `pushToken()` and an undo, `initRepulsionShield()` for the automatic setting). `advantage.js`: `applyReasons()` and `setAdvantageMode()` read `even`, `chipKind()` draws it as a ward, `who: "tides"` texts, Restore Balance offers on attacks, checks and saves, kept by `onPostBuildAttack()`. `marks.js`: row `compelledDuel` (`notVs`), batch `DUEL_RULES` (flag `duelRulesAdded`). Eight settings. 87 new smoke checks, 1549 of 1549. `module.json` stays 1.3.0. | Every item is a utility activity that only spends a use or rolls a die on its own card. Nothing touches the d20, and Compelled's effect is empty. Owner's choices (2026-11-27): Restore Balance as a GM tag plus a late button, Repulsion Shield a button plus a setting to push without the click, Lucky Foot spends its one use (the item stays), Guided Strike only for creatures not hostile to the cleric. |
 | 1.3.4 | Strike dice (How and Why 7zzx). `strike-dice.js` gets four rows: Divine Fury (1d6 plus half the Barbarian level while raging), Hand of Harm (a Martial Arts die plus Wisdom, spends a Focus Point, Unarmed Strike hits), Psionic Strike (an Energy Die plus Intelligence, 30 ft, spends an Energy Die) and Celestial Revelation (`@prof` while a 1 minute marker is on). New row fields `build`, `match`, `typeOf`, and `spends` as a function; `findFeature()` replaces `featureItem()` there. `initCelestialRevelation()` places the marker on `dnd5e.postUseActivity`. `damage-dice.js` gets Radiant Soul (Charisma on the first Radiant or Fire spell roll, once per turn) through `castBonusReasons()`, and `spendUses()` also sets a turn flag (`mark`, `markActor`). Six settings. Elemental Affinity is a tag in `damage-dice.js` that gives way to the type sub-items, asked through `registerFeatureOption()`. 52 new smoke checks, 1462 of 1462. `module.json` stays 1.3.0. | The PHB items for these features have a manual Extra Damage activity (Divine Fury, Hand of Harm, Psionic Strike, Radiant Soul) or none at all (Celestial Revelation), so each rolled as its own card or by hand. Elemental Affinity needed no code, because its five sub-items already carry a damage bonus effect for their type. The owner chose to ask Elemental Affinity's type like Hunter's Prey (2026-11-27). PHB 3.0.0's type sub-items already add the modifier, so the tag is only a fallback for a sheet without one. |
 | 1.3.3 | Repeat saves and Heroism (How and Why 7zzw). Ten rows in `ROWS` in `turn-prompts.js`, batch `REPEAT_TURN_PROMPTS` (flag `repeatPromptsAdded`): Hold Person, Hold Monster, Blindness/Deafness, Slow, Tasha's Hideous Laughter, Confusion, Crown of Madness, Ray of Enfeeblement and Phantasmal Killer post the save again at the end of the affected creature's turn (`find: "effect"`, `endsOnSave`), Heroism rolls its temporary hit points at the start of the target's turn. New row field `changes` for Ray of Enfeeblement. Two new texts with group forms (`RepeatSave`, `Haunted`) and `Heroism`. 14 new smoke checks, 1410 of 1410. `module.json` stays 1.3.0. | The PHB items for these spells keep the repeat save in their text only, with one save activity (or Heroism's one heal activity) and no activity for later turns. Nothing in dnd5e, RSR or Midi QoL rolls them. The owner (2026-11-27) chose the nine saves and Heroism, with Confusion, Crown of Madness, Ray of Enfeeblement and Phantasmal Killer added to the four named in the road. |
 | 1.3.2 | The 0 hit point rows and Bloodthirst (How and Why 7zzv). `damage-prompts.js`: a prompt now names a holder and a victim, `postOtherPrompts()` offers Gift of the Protectors, Dark One's Blessing, the 2024 knock-out and the Hunter's Mark or Hex move for another creature's drop (from the GM's browser, or from `noteDrop()` for a drop a player applied), Relentless Endurance is a self row, Death Ward is automatic through `dnd5e.preApplyDamage` (`holdWithWard()`), and an `updateActor` listener prompts Bloodthirst rogues when an enemy becomes Bloodied. Six rows join `dropPrompts` as batch `featureDropPromptsAdded`, plus the Boolean `deathWardEnabled`. 63 new smoke checks, 1397 of 1397. `module.json` stays 1.3.0. | None of these is automated: Relentless Endurance, Gift of the Protectors, Dark One's Blessing and Bloodthirst have manual activities, Death Ward's effect is empty, and the knock-out rule is text. Owner's choices (2026-11-27): Death Ward automatic, Gift offered for any ally, the knock-out prompt to the attacker's player and the GM, the Mark card posted from the spell's own activity, Bloodthirst on becoming Bloodied. Path to the Grave was checked and left out. |
@@ -98,6 +99,72 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a tag in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 7zzy. d20 add-ons and marks (1.3.5)
+
+Built on 2026-11-27. Ships as part of the next release (`module.json` stays 1.3.0). Not checked in Foundry yet.
+
+### What the items hold
+
+Each item was read in its pack (LevelDB copy, classic-level). None changes a roll.
+
+- **Guided Strike** (War Domain, PHB `guided-strike`): two utility activities, Guide Yourself and Guide Another Creature (activation reaction, 30 ft). Both consume `feat:channel-divinity-cleric`. No roll.
+- **Dark One's Own Luck** (Fiend Patron, PHB `dark-ones-own-luck`): uses `max(1, @abilities.cha.mod)`, one utility activity with a `1d10` roll formula that only posts its own card.
+- **Psi-Bolstered Knack** (Soulknife, PHB): no item of its own. It is activity `lPsbFldwEL8ElBGY` on the Soulknife's Psionic Power (`psionic-power`, the same identifier as the Psi Warrior's item), roll formula `@scale.soulknife.die.die`, consuming one use of Psionic Power. Tasha's `psi-bolstered-knack` is the 2014 twin and is skipped.
+- **Tides of Chaos** (Wild Magic, PHB `tides-of-chaos`): one use, an "Expend for Advantage" activity that spends it, and "Recharge from Spell", which gives it back. Nothing gives the Advantage.
+- **Restore Balance** (Clockwork Soul, PHB `restore-balance`): uses `max(1, @abilities.cha.mod)`, a utility reaction at 60 ft. Tasha's Restore Balance is the 2014 twin and is skipped.
+- **Lucky Foot** (Arcana Unleashed `lucky-foot`): one use with no recovery, a "Lucky Reroll" activity that spends it.
+- **Compelled Duel** (PHB `compelled-duel`, id `phbsplCompelledD`): a Wisdom save activity whose "Compelled" effect has no changes.
+- **Repulsion Shield** (Forge of the Artificer `repulsion-shield`): a shield with 4 charges (1d4 back at dawn) and a Repulse reaction that spends one and moves nothing. The Forge plan item is `repulsion-shield-plan`. Tasha's infusion is a feat with the same identifier and is the 2014 twin, so it is skipped, and the lookup takes only equipment with uses.
+
+### Roll modifiers in `d20-add-ons.js`
+
+- **Dark One's Own Luck** follows Tactical Mind's pattern: a button under the warlock's own check or save (not initiative or death saves, not one the user can see passed), `rollBonus("1d10")` and `addBonusToRoll()`, then a use spent. It always spends, so there is no refund. 2024 only, since the 2014 feature has a 2024 twin.
+- **Psi-Bolstered Knack** goes under a failed check (`message.type === "check"`) with `system.skill` or `system.tool` set and that skill or tool at `value` 1 or more. `knackFeature()` walks every `psionic-power` item and takes the one with the Knack activity, so a Psi Warrior never gets it. The die is read from `scale.soulknife.die.die`, because `dieFromScale(actor, "die")` could match the Psi Warrior's scale too. As with Tactical Mind, the die is spent only when the check then succeeds, and on a roll with no DC it is spent with a refund. The refund finds Psionic Power on the actor again and refuses an entry that names another item.
+- **Lucky Foot** goes under a check or save whose kept d20 shows 1 (`terms[0].total`). `rerollD20()` rerolls it (the advantage mode stays, like Heroic Inspiration), then the item's one use is spent. The owner chose to leave the item on the sheet with 0 uses; the GM can delete it. Both rules, since it is an item.
+
+### Tides of Chaos
+
+A tag, like Lucky: `tidesReasons()` adds an off `who: "tides"` Advantage reason to the holder's own attack, check and save dialogs while the feature has its use. `spendTides()` on `dnd5e.postD20TestRollConfiguration` spends it when the dialog was confirmed with the tag on. The Wild Magic Surge after a Sorcerer spell belongs to 1.4.0. Until then the sheet's "Recharge from Spell" gives the use back.
+
+### Restore Balance
+
+Before the roll, `restoreOffers()` (GM only) adds a grey offer tag in `onPreRoll()` for each creature with a use left, able to react and within 60 ft of the roller's token, the roller itself included. It shows when the roll has Advantage or Disadvantage from dnd5e (`config` or a roll's options) or when any reason could give one, on or off, so a tag clicked later still has the offer next to it. The reason has `mode: 0` and `even: true`. `applyReasons()` turns both Advantage and Disadvantage off while an `even` reason is on, `setAdvantageMode()` then picks the Normal button, and `chipKind()` draws it as a ward. On attacks, `onPostBuildAttack()` keeps the old Restore Balance reasons when the mode changes, like the AC5E ones. The use is spent once, in `spendOffer()` on `dnd5e.postD20TestRollConfiguration` on the GM's browser. `spendOffers()` in `declared-reactions.js` has no case for it, so attacks don't spend twice.
+
+After the roll, behind `lateAdvantage`, the reaction `restoreBalanceLate` goes under any attack, check or save (not settled) whose d20 has Advantage or Disadvantage. The GM side calls `rollModeIntoD20()` with the opposite mode, which cancels to Normal and keeps the first d20 rolled (the owner's rule). One per roll, a use spent after the roll is saved.
+
+### Compelled Duel
+
+One `marks.js` row: `{ key: "compelledDuel", on: "self", mode: DISADVANTAGE, notVs: true }`, the Goading Attack shape. The effect comes from dnd5e's tray, and `usedBy()` reads `sourceItem()`, which finds the caster through `system.origin.activity` or `_stats.duplicateSource`, so attacks against the caster are left alone. New batch `DUEL_RULES` with flag `duelRulesAdded`. The spell's end conditions and its 30 ft leash stay with the table.
+
+### Guided Strike
+
+One reaction for both cases. The cleric's own attack is found through `offeredTo(roller.actor, user)` and needs no Reaction. Another creature's attack offers it to a cleric within 30 ft whose token isn't hostile to the roller (the owner's choice) and who can react. The button hides on a natural 1, a Critical Hit, or a hit the user can see. When hit or miss is hidden from a player it shows on every attack and the GM side spends it either way, as Cutting Words does, so a refusal never gives the result away. The GM side checks range, hostility and Incapacitated again, adds `10` as a number term with `addBonusToRoll()`, then spends the Channel Divinity found by `findLinkedItem(..., "channel-divinity-cleric")` (the activity's `feat:` target can't be resolved) or `channel-divinity`. One per attack. 2024 only.
+
+### Repulsion Shield
+
+A reaction under a melee hit (`isMelee()` from `parry.js`) on the holder, by a Large or smaller attacker whose token is within 5 ft of the holder's, while the shield is equipped with a charge and the holder can react. `repel()` on the GM's browser checks all of that again, pushes 3 grid spaces with `pushToken()`, writes the used entry and then spends a charge. A push that can't happen (the GM views another scene, walls or tokens in the way) returns false and spends nothing. The entry is an undo: `pushBack()` moves the attacker back only to the spot saved on its own token, and the charge is given back on a shield found on the actor again, never from the entry. Setting `repulsionShieldAutomatic` (off) runs `repel()` on the active GM's browser on `createChatMessage` and on a changed roll, inside the same `reaction.<message id>` lock as a click. Both rules.
+
+### Known limits
+
+- Dark One's Own Luck, Psi-Bolstered Knack and Lucky Foot have no GM path, so a roll the GM made for a player's character shows the player no button.
+- Restore Balance's tag is offered only in the GM's dialog. A player's sorcerer reacting to an ally's roll uses the late button.
+- Compelled Duel never ends itself. Its end conditions are left to the table.
+- Repulsion Shield doesn't track the Reaction, as dnd5e doesn't.
+
+### First things to check in Foundry
+
+1. A Fiend warlock's failed Wisdom save: the button adds 1d10 and the use count drops.
+2. A Soulknife's failed Stealth check: the die is added, spent only when the check now passes. A Psi Warrior sheet shows nothing.
+3. A Lucky Foot holder rolling a natural 1 on a save: the reroll replaces it and the foot shows 0 uses.
+4. A Wild Magic sorcerer's attack dialog: the Tides of Chaos tag gives Advantage, and the use is gone after the roll.
+5. A goblin attacking with Advantage near a Clockwork sorcerer, rolled by the GM: the grey tag sets the dialog to Normal and spends a use.
+6. A War cleric watching an ally miss by 5: the button adds +10 and turns the miss into a hit.
+7. A Repulsion Shield holder hit in melee: the attacker slides 15 ft, the charge drops, and the undo brings both back.
+
+### Tests
+
+`tools/smoke.mjs` has 87 new checks (1549 of 1549): settings and texts, each modifier's show and hide cases and what it spends, the Knack's refund and Psi Warrior clash, the Tides tag spent and switched off, the Restore Balance offer (range, players, the dialog click on and off, spending) and its late reaction (range, a forged source, one per roll), Compelled Duel against the caster and others, Guided Strike (own, ally, hostile, hidden results, range, Incapacitated, a seen hit, one per attack), and Repulsion Shield (Tasha's infusion, size, distance, a forged source, a holder not targeted, the GM on another scene, the push, the undo, an undo copied onto another attack and the automatic setting).
 
 ## 7zzx. Strike dice (1.3.4)
 

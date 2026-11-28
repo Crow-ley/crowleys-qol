@@ -2,6 +2,20 @@
 
 I make and test this module alone. I test it a lot, but one person misses things, so please send bug reports on [Discord](https://discord.gg/HXHdzXR6mC).
 
+## 1.3.5 (unreleased)
+
+New features:
+
+- Guided Strike (War Domain): a button under your missed attack adds +10 and spends a Channel Divinity use. A creature within 30 feet that isn't hostile to you gets it too, which takes your Reaction.
+- Dark One's Own Luck (Fiend Patron): a button under your own check or save adds 1d10 and spends a use.
+- Psi-Bolstered Knack (Soulknife): a failed check with a skill or tool you're proficient in gets a button that adds a Psionic Energy Die. The die is only spent if the check then succeeds.
+- Tides of Chaos (Wild Magic): a tag in your own roll dialogs gives Advantage and spends the feature.
+- Restore Balance (Clockwork Soul): when a creature within 60 feet of a Clockwork sorcerer rolls with Advantage or Disadvantage, the GM's roll dialog gets a grey tag that takes both away and spends a use. With Allow Advantage and Disadvantage After the Roll on, a button under the rolled d20 does the same and keeps the first die.
+- Lucky Foot: a 1 on your check or save gets a button that rerolls it and uses up the foot.
+- Compelled Duel: the dueled creature has Disadvantage on attacks against anyone but the caster. It can be turned off in *Condition Rules*.
+- Repulsion Shield: when a Large or smaller creature within 5 feet hits you in melee, a button pushes it 15 feet and spends a charge, with an undo. A setting pushes without the click.
+- Each has its own setting.
+
 ## 1.3.4 (unreleased)
 
 New features:

@@ -85,12 +85,16 @@ import { luckyLate, luckyAgainst, initLucky } from "./roll-mods/modifiers/lucky.
 import { mirrorImage } from "./roll-mods/modifiers/mirror-image.js";
 import { armorOfAgathys, fireShield, deathArmor, initRetaliation } from "./roll-mods/modifiers/retaliation.js";
 import { interposeShield, initEvasion } from "./roll-mods/modifiers/evasion.js";
+import { darkOnesOwnLuck, psiBolsteredKnack, luckyFoot, initAddOns } from "./roll-mods/modifiers/d20-add-ons.js";
+import { guidedStrike } from "./roll-mods/modifiers/guided-strike.js";
+import { restoreBalanceLate, initRestoreBalance } from "./roll-mods/modifiers/restore-balance.js";
+import { repulsionShield, initRepulsionShield } from "./roll-mods/modifiers/repulsion-shield.js";
 
 /** Roll modifiers. Buttons appear in this order. */
 const MODIFIERS = [
-  bardicInspiration, tacticalMind, ambush, tacticalAssessment, commandingPresence,
+  bardicInspiration, tacticalMind, psiBolsteredKnack, darkOnesOwnLuck, ambush, tacticalAssessment, commandingPresence,
   // Rerolls come after the d20 bonuses, so the bonuses can be added first
-  peerlessSkill, precisionAttack, indomitable, strokeOfLuck, guardedMind, metamagicAttack, heroicInspiration, recklessLate, luckyLate, studiedAttacks, eldritchStrike, curvingShot,
+  peerlessSkill, precisionAttack, indomitable, strokeOfLuck, guardedMind, metamagicAttack, heroicInspiration, luckyFoot, recklessLate, luckyLate, studiedAttacks, eldritchStrike, curvingShot,
   // Masteries come after the bonuses, so a Graze waits until the attack has had its chance to hit
   nick, graze, topple, cleave, slow, push, sap, vex, repellingBlast, thornWhip,
   // Savage Attacker and Piercer reroll the weapon's own dice, so they come before the add-ons
@@ -103,9 +107,9 @@ const MODIFIERS = [
 
 /** Reactions on someone else's roll, drawn after the roller's own buttons. */
 const REACTIONS = [
-  cuttingWords, countercharm, flashOfGenius, arcaneOmens, spellResistant, steelYourself, sustainedSymbiosis,
-  shield, mirrorImage, parry, defensiveDuelist, unearthlyScream, runicShield, combatDefense, sentinelAtDeathsDoor, lateDeclared, luckyAgainst, prescientIntervention,
-  armorOfAgathys, fireShield, deathArmor
+  cuttingWords, guidedStrike, countercharm, flashOfGenius, arcaneOmens, spellResistant, steelYourself, sustainedSymbiosis,
+  shield, mirrorImage, parry, defensiveDuelist, unearthlyScream, runicShield, combatDefense, sentinelAtDeathsDoor, lateDeclared, luckyAgainst, prescientIntervention, restoreBalanceLate,
+  armorOfAgathys, fireShield, deathArmor, repulsionShield
 ];
 
 Hooks.once("init", () => {
@@ -162,6 +166,9 @@ Hooks.once("init", () => {
   initSlotRecovery();
   initLucky();
   initRetaliation();
+  initAddOns();
+  initRestoreBalance();
+  initRepulsionShield();
   // Last, since initAdvantage registers the final GM handler
   initSocket();
 

@@ -52,7 +52,9 @@ export const MARKS = [
   // on "spell": only eldritchStrikeReasons() reads it, for a save against the fighter's spell
   { key: "eldritchStrike", identifier: "eldritch-strike", id: "phbftrEldritchSt", on: "spell", mode: DISADVANTAGE, once: true },
   // 1.2.6 (thunder-pulse.js): the struck creature's attacks on anyone but the armorer
-  { key: "thunderPulse", identifier: "thunder-pulse", id: "efaThunderPulse0", on: "self", mode: DISADVANTAGE, notVs: true }
+  { key: "thunderPulse", identifier: "thunder-pulse", id: "efaThunderPulse0", on: "self", mode: DISADVANTAGE, notVs: true },
+  // 1.3.5: the dueled creature's attacks on anyone but the caster
+  { key: "compelledDuel", identifier: "compelled-duel", id: "phbsplCompelledD", on: "self", mode: DISADVANTAGE, notVs: true }
 ];
 
 // Condition Rules keys by the release that added them. settings.js ticks each batch once.
@@ -65,6 +67,7 @@ export const MANEUVER_RULES = ["distractingStrike", "goadingAttack"];
 export const MOCKERY_RULES = ["viciousMockery"];
 export const CHIP_MARK_RULES = ["vowOfEnmity", "feintingAttack", "clairvoyantCombatant", "multiattackDefense", "eldritchStrike"];
 export const PULSE_RULES = ["thunderPulse"];
+export const DUEL_RULES = ["compelledDuel"];
 // The 0.9.8 batch, listed by hand. A new MARKS row needs its own list above (smoke.mjs checks every key is in one).
 export const MARK_RULES = ["faerieFire", "guidingBolt", "shiningSmite", "blur", "protectionEvilGood", "heatMetal"];
 

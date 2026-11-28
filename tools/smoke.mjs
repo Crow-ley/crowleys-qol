@@ -4231,7 +4231,7 @@ canvas.scene = null;
 
   // N34: every mark row belongs to one batch list, so a new row can't land in an old batch
   const marksApi = await load("scripts/roll-mods/marks.js");
-  const batches = ["MARK_RULES", "DECLARED_RULES", "AIMED_RULES", "BRUTAL_RULES", "STUNNING_RULES", "CRITICAL_RULES", "MANEUVER_RULES", "MOCKERY_RULES", "CHIP_MARK_RULES", "PULSE_RULES"].flatMap(name => marksApi[name]);
+  const batches = ["MARK_RULES", "DECLARED_RULES", "AIMED_RULES", "BRUTAL_RULES", "STUNNING_RULES", "CRITICAL_RULES", "MANEUVER_RULES", "MOCKERY_RULES", "CHIP_MARK_RULES", "PULSE_RULES", "DUEL_RULES"].flatMap(name => marksApi[name]);
   const rowKeys = marksApi.MARKS.map(mark => mark.key);
   check("every mark row sits in exactly one migration batch (N34)", batches.length === rowKeys.length && rowKeys.every(key => batches.filter(each => each === key).length === 1),
     rowKeys.filter(key => batches.filter(each => each === key).length !== 1).join());
@@ -8588,6 +8588,354 @@ canvas.scene = null;
   await tick();
   check("a rolled damage roll marks the turn, and a second spell goes without", warlock.getFlag(MODULE_ID, "radiantSoulTurn") === currentTurnKey(warlock) && !soulOf(castOf(spell)));
   endCombat();
+}
+
+/* ---------- 1.3.5: d20 add-ons and marks ---------- */
+{
+  const { GROUPS, ADDED_CHOICES } = await load("scripts/settings.js");
+  const { getReaction } = await load("scripts/roll-mods/reactions.js");
+  const { darkOnesOwnLuck, psiBolsteredKnack, luckyFoot, tidesReasons } = await load("scripts/roll-mods/modifiers/d20-add-ons.js");
+  const { guidedStrike } = await load("scripts/roll-mods/modifiers/guided-strike.js");
+  const { restoreOffers, restoreBalanceLate } = await load("scripts/roll-mods/modifiers/restore-balance.js");
+  const { repulsionShield, shieldOf } = await load("scripts/roll-mods/modifiers/repulsion-shield.js");
+  const { MARKS, DUEL_RULES, addMarkReasons } = await load("scripts/roll-mods/marks.js");
+
+  const keys = ["guidedStrikeEnabled", "darkOnesOwnLuckEnabled", "psiBolsteredKnackEnabled", "tidesOfChaosEnabled", "restoreBalanceEnabled", "luckyFootEnabled", "repulsionShieldEnabled", "repulsionShieldAutomatic"];
+  check("the eight 1.3.5 settings are registered and each sits in one settings tab",
+    keys.every(key => registry.has(`${MODULE_ID}.${key}`) && GROUPS.filter(group => group.keys.includes(key)).length === 1));
+  check("Repulsion Shield without the click starts off", registry.get(`${MODULE_ID}.repulsionShieldAutomatic`)?.default === false);
+  check("the 1.3.5 reactions are registered", ["guidedStrike", "restoreBalanceLate", "repulsionShield"].every(id => !!getReaction(id)));
+  check("Compelled Duel's rule is its own migration batch", ADDED_CHOICES.some(batch => batch.flag === "duelRulesAdded" && batch.keys.join() === DUEL_RULES.join()) && DUEL_RULES.includes("compelledDuel"));
+  const missing = [
+    "Advantage.Why.MarkCompelled", "Advantage.OfferWhy.restoreBalance", "Advantage.TidesWhy", "Settings.ConditionRules.CompelledDuel",
+    ...["UseDC", "UseNoDC", "Spent", "NotSpent", "Refunded", "Refund", "Name", "Prompt"].map(k => `AddOns.Knack.${k}`),
+    "AddOns.Luck.Use", "AddOns.Luck.Used", "AddOns.Foot.Use", "AddOns.Foot.Used", "AddOns.NoUses",
+    ...["UseOwn", "UseOther", "Used", "Refused"].map(k => `GuidedStrike.${k}`),
+    ...["Use", "Used", "Refused"].map(k => `RestoreBalance.${k}`),
+    ...["Use", "Used", "Undone", "Undo", "Refused"].map(k => `RepulsionShield.${k}`),
+    ...keys.flatMap(key => ["Name", "Hint"].map(kind => `Settings.${key.capitalize()}.${kind}`))
+  ].filter(key => getProperty(lang, `CROWLEYS_QOL.${key}`) === undefined);
+  check("every 1.3.5 text exists", !missing.length, missing.join());
+
+  class D20Die extends Term {
+    toJSON() { return { faces: this.faces, total: this.total, results: this.results.map(r => ({ ...r })), modifiers: this.modifiers ?? [] }; }
+    static fromData(data) { return new D20Die({ ...data }); }
+  }
+  const d20 = (total, options = {}, results = [{ result: total, active: true }]) => {
+    const roll = new D20Roll("1d20", {}, options);
+    roll.terms[0] = new D20Die({ faces: 20, total, results, modifiers: [] });
+    roll._total = total;
+    return roll;
+  };
+  const scn = { id: "b135", grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [] };
+  scn.tokens = Object.assign([], { get: id => scn.tokens.find(t => t.id === id) });
+  const place = (id, actor, x, disposition = 1) => {
+    const t = flagged({ uuid: `Scene.b135.Token.${id}`, id, documentName: "Token", name: actor.name, actor, parent: scn, x, y: 0, width: 1, height: 1, disposition, hidden: false, flags: {}, moves: [],
+      async update(data) { this.moves.push(data); for (const [k, v] of Object.entries(data)) setProperty(this, k, v); this._source = { x: this.x, y: this.y, width: 1, height: 1 }; } });
+    t._source = { x, y: 0, width: 1, height: 1 };
+    scn.tokens.push(t);
+    docs.set(t.uuid, t);
+    return t;
+  };
+  const realScenes = game.scenes.get;
+  game.scenes.get = id => (id === "b135" ? scn : realScenes(id));
+  const ask = (action, data, user = player) => CONFIG.queries[`${MODULE_ID}.${action}`](data, { user });
+  const send = (reaction, message, actor, source, data = {}, user = player) => ask("reaction", {
+    id: reaction.id, messageId: message.id, rollIndex: 0, actorUuid: actor.uuid, sourceUuid: source.uuid, data
+  }, user);
+  const offers = (reaction, message, user = player) => reaction.findSources({ message, roll: message.rolls[0], rollIndex: 0, rollType: "d20", user, used: [] });
+  const feature = (actor, identifier, extra = {}) => {
+    const item = makeItem(actor, identifier, extra);
+    Object.assign(item, { documentName: "Item", type: "feat", isOwner: true });
+    item.update = async data => {
+      if ("system.uses.spent" in data) { item.system.uses.spent = data["system.uses.spent"]; item.system.uses.value = item.system.uses.max - item.system.uses.spent; }
+    };
+    docs.set(item.uuid, item);
+    return item;
+  };
+  const uses = (value, max = value) => ({ value, max, spent: max - value });
+  const used = message => getProperty(message, `flags.${MODULE_ID}.used`) ?? [];
+  const melee = { getActionType: () => "mwak" };
+  const attack = (attacker, token, total, targets, { activity = melee } = {}) => {
+    const roll = d20(total, { target: targets[0]?.ac });
+    const m = makeMessage({ id: `b135m${++itemCount}`, type: "attack", rolls: [roll], speaker: { actor: attacker.id, scene: "b135", token: token.id }, system: { targets } });
+    m.getAssociatedActivity = () => activity;
+    return m;
+  };
+  const roll135 = (type, actor, total, target, system = {}, options = {}) =>
+    makeMessage({ id: `b135r${++itemCount}`, type, rolls: [d20(total, { target, ...options })], speaker: { actor: actor.id }, system: { type: "ability", ...system } });
+
+  /* Dark One's Own Luck */
+  const fiend = makeActor("b135-fiend", "Fiend Warlock");
+  const luck = feature(fiend, "dark-ones-own-luck", { uses: uses(2) });
+  const fiendSave = roll135("save", fiend, 9, 14);
+  check("Dark One's Own Luck shows under the warlock's own failed save", !!darkOnesOwnLuck.findSource(fiend, { message: fiendSave, roll: fiendSave.rolls[0] }));
+  const fiendCheck = roll135("check", fiend, 9, null);
+  check("and under a check with no DC", !!darkOnesOwnLuck.findSource(fiend, { message: fiendCheck, roll: fiendCheck.rolls[0] }));
+  const passed = roll135("save", fiend, 18, 14);
+  check("not under a save that visibly passed", darkOnesOwnLuck.findSource(fiend, { message: passed, roll: passed.rolls[0] }) === null);
+  const fiendAttack = makeMessage({ id: "b135-fatk", type: "attack", rolls: [d20(9)], speaker: { actor: fiend.id } });
+  check("not under an attack", darkOnesOwnLuck.findSource(fiend, { message: fiendAttack, roll: fiendAttack.rolls[0] }) === null);
+  await darkOnesOwnLuck.use({ message: fiendSave, rollIndex: 0, actor: fiend });
+  check("the button adds 1d10 to the roll and spends a use", fiendSave.updates.length === 1 && used(fiendSave)[0]?.id === "darkOnesOwnLuck" && luck.system.uses.value === 1);
+  luck.system.uses = uses(0, 2);
+  check("no button with no uses left", darkOnesOwnLuck.findSource(fiend, { message: fiendCheck, roll: fiendCheck.rolls[0] }) === null);
+
+  /* Psi-Bolstered Knack */
+  const soulknife = makeActor("b135-soul", "Soulknife");
+  soulknife.system.skills = { ste: { value: 1 }, ath: { value: 0 } };
+  soulknife.system.tools = { thief: { value: 1 } };
+  soulknife.system.scale = { soulknife: { die: { die: "d8" } } };
+  const warrior = feature(soulknife, "psionic-power", { uses: uses(4), activities: [{ id: "FxJXB4BPlBnJLF7q", name: "Psionic Strike" }] });
+  const power = feature(soulknife, "psionic-power", { uses: uses(4), activities: [{ id: "lPsbFldwEL8ElBGY", name: "Psi-Bolstered Knack" }] });
+  soulknife.identifiedItems.set("psionic-power", new Set([warrior, power]));
+  const stealth = (total, target = 14, system = { skill: "ste" }) => roll135("check", soulknife, total, target, system);
+  const knackOf = message => psiBolsteredKnack.findSource(soulknife, { message, roll: message.rolls[0] });
+  check("the Knack shows under a failed proficient skill check, from the Soulknife's Psionic Power", knackOf(stealth(9))?.uuid === power.uuid);
+  check("and under a proficient tool check", !!knackOf(stealth(9, 14, { tool: "thief" })));
+  check("not under a skill without proficiency", knackOf(stealth(9, 14, { skill: "ath" })) === null);
+  check("not under a plain ability check", knackOf(stealth(9, 14, { skill: null })) === null);
+  check("not under a check that succeeded", knackOf(stealth(15)) === null);
+  const knackShort = stealth(9, 20);
+  await psiBolsteredKnack.use({ message: knackShort, rollIndex: 0, actor: soulknife });
+  const shortEntry = used(knackShort)[0];
+  check("a die that leaves the check failed is not spent", shortEntry?.spent === false && shortEntry.formula === "1d8" && power.system.uses.value === 4, JSON.stringify(shortEntry));
+  const knackMade = stealth(9, 12);
+  await psiBolsteredKnack.use({ message: knackMade, rollIndex: 0, actor: soulknife });
+  check("a die that makes the check succeed is spent from Psionic Power", used(knackMade)[0]?.spent === true && power.system.uses.value === 3 && warrior.system.uses.value === 4);
+  const knackOpen = stealth(9, null);
+  await psiBolsteredKnack.use({ message: knackOpen, rollIndex: 0, actor: soulknife });
+  const openEntry = used(knackOpen)[0];
+  check("with no DC it is spent and refundable", openEntry?.spent === true && openEntry.refundable === true && power.system.uses.value === 2);
+  await psiBolsteredKnack.refund({ message: knackOpen, entryIndex: 0, entry: openEntry, actor: soulknife });
+  check("the refund gives the die back", power.system.uses.value === 3 && used(knackOpen)[0]?.refunded === true);
+  let refused = false;
+  try { await psiBolsteredKnack.refund({ message: knackOpen, entryIndex: 0, entry: { ...openEntry, itemUuid: warrior.uuid }, actor: soulknife }); } catch { refused = true; }
+  check("a refund naming another item is refused", refused && warrior.system.uses.value === 4);
+
+  /* Lucky Foot */
+  const footed = makeActor("b135-foot", "Footed");
+  const foot = feature(footed, "lucky-foot", { uses: uses(1) });
+  foot.type = "consumable";
+  const ones = roll135("save", footed, 1, 12);
+  check("Lucky Foot shows under a save that rolled a 1", !!luckyFoot.findSource(footed, { message: ones, roll: ones.rolls[0] }));
+  const twos = roll135("save", footed, 2, 12);
+  check("not under a save that rolled a 2", luckyFoot.findSource(footed, { message: twos, roll: twos.rolls[0] }) === null);
+  const deathOne = roll135("save", footed, 1, 10, { type: "death" });
+  check("not under a death save", luckyFoot.findSource(footed, { message: deathOne, roll: deathOne.rolls[0] }) === null);
+  await luckyFoot.use({ message: ones, rollIndex: 0, actor: footed });
+  check("the reroll replaces the d20 and the foot's one use is spent", ones.updates.length === 1 && used(ones)[0]?.previous === 1 && foot.system.uses.value === 0);
+  const onesAgain = roll135("check", footed, 1, 12);
+  check("a spent foot shows no button", luckyFoot.findSource(footed, { message: onesAgain, roll: onesAgain.rolls[0] }) === null);
+
+  /* Tides of Chaos */
+  const wild = makeActor("b135-wild", "Wild Sorcerer");
+  const tides = feature(wild, "tides-of-chaos", { uses: uses(1) });
+  const tide = tidesReasons(wild)[0];
+  check("Tides of Chaos draws an off Advantage tag in the holder's own dialog", tide?.who === "tides" && tide.mode === 1 && tide.off === true && tide.item === tides.uuid);
+  Hooks.callAll("dnd5e.postD20TestRollConfiguration", [{ options: { [MODULE_ID]: { reasons: [{ ...tide }] } } }]);
+  await tick(10);
+  check("an off Tides tag spends nothing", tides.system.uses.value === 1);
+  Hooks.callAll("dnd5e.postD20TestRollConfiguration", [{ options: { [MODULE_ID]: { reasons: [{ ...tide, off: false }] } } }]);
+  await tick(10);
+  check("rolling with the Tides tag on spends its use, and a spent feature draws no tag", tides.system.uses.value === 0 && tidesReasons(wild).length === 0);
+  const tideSave = { hookNames: ["savingThrow", "d20Test"], subject: wild, ability: "dex", rolls: [{ options: {} }] };
+  tides.system.uses = uses(1);
+  Hooks.call("dnd5e.preRollD20TestV2", tideSave, {}, {});
+  check("the tag reaches the save dialog", tideSave.rolls[0].options[MODULE_ID]?.reasons?.some(r => r.who === "tides"));
+
+  /* Restore Balance */
+  const clock = makeActor("b135-clock", "Clockwork");
+  const balance = feature(clock, "restore-balance", { uses: uses(2) });
+  const clockToken = place("clock", clock, 0);
+  const rogue = makeActor("b135-rogue", "Rogue");
+  const rogueToken = place("rogue", rogue, 500, -1);
+  const farRogue = makeActor("b135-far", "Far Rogue");
+  const farToken = place("far", farRogue, 1400, -1);
+  check("the GM gets a Restore Balance tag for a roll with Advantage within 60 ft",
+    restoreOffers(rogue, rogueToken, [], true).some(r => r.key === "restoreBalance" && r.even === true && r.off === true && r.mode === 0 && r.offer.item === balance.uuid));
+  check("and for a roll whose tag could give Disadvantage", restoreOffers(rogue, rogueToken, [{ mode: -1, off: true }], false).length === 1);
+  check("no tag for a roll with neither", restoreOffers(rogue, rogueToken, [], false).length === 0);
+  check("no tag beyond 60 ft", restoreOffers(farRogue, farToken, [], true).length === 0);
+  check("the sorcerer's own roll counts", restoreOffers(clock, clockToken, [], true).length === 1);
+  game.user = player;
+  check("players get no Restore Balance tag", restoreOffers(rogue, rogueToken, [], true).length === 0);
+  game.user = gm;
+
+  // The dialog: turning the tag on takes the Advantage away
+  rogue.getActiveTokens = () => [rogueToken];
+  const balanced = { hookNames: ["savingThrow", "d20Test"], subject: rogue, ability: "dex", rolls: [{ options: { advantage: true } }] };
+  Hooks.call("dnd5e.preRollD20TestV2", balanced, {}, {});
+  const options = balanced.rolls[0].options;
+  const index = options[MODULE_ID]?.reasons?.findIndex(r => r.key === "restoreBalance");
+  check("the save dialog of a creature with Advantage carries the tag", index >= 0 && options.advantage === true);
+  const element = document.createElement("div");
+  element.innerHTML = `<div class="window-content"><div class="dialog-buttons"></div></div>`;
+  const app = { config: { rolls: [balanced.rolls[0]] }, element, rebuild() {}, render: async () => {} };
+  Hooks.callAll("renderD20RollConfigurationDialog", app, element);
+  const chips = element.querySelectorAll("button.crowleys-qol-chip");
+  chips[index]?.click();
+  check("clicking the tag on drops Advantage and picks the normal button",
+    options.advantage === false && options.disadvantage === false && options.advantageMode === 0, JSON.stringify({ a: options.advantage, d: options.disadvantage, m: options.advantageMode, n: chips.length }));
+  Hooks.callAll("dnd5e.postD20TestRollConfiguration", [balanced.rolls[0]]);
+  await tick(10);
+  check("rolling with the tag on spends the sorcerer's use", balance.system.uses.value === 1);
+  chips[index]?.click();
+  check("clicking it off gives the Advantage back", options.advantage === true && options.advantageMode === 1);
+  delete rogue.getActiveTokens;
+
+  check("the late Restore Balance button waits for Allow Advantage and Disadvantage After the Roll", !restoreBalanceLate.enabled());
+  await game.settings.set(MODULE_ID, "lateAdvantage", true);
+  const advSave = (actor, token, mode = 1) => makeMessage({
+    id: `b135s${++itemCount}`, type: "save", speaker: { actor: actor.id, scene: "b135", token: token.id }, system: { type: "ability" },
+    rolls: [d20(15, { target: 14, advantageMode: mode }, [{ result: 15, active: true }, { result: 3, active: false, discarded: true }])]
+  });
+  const rogueAdv = advSave(rogue, rogueToken);
+  check("Restore Balance's late button only goes under a roll with Advantage or Disadvantage",
+    restoreBalanceLate.appliesTo(rogueAdv, rogueAdv.rolls[0]) && !restoreBalanceLate.appliesTo(rogueAdv, d20(15, { advantageMode: 0 })));
+  check("it is offered to the sorcerer within 60 ft", offers(restoreBalanceLate, rogueAdv).some(s => s.actor === clock));
+  const farAdv = advSave(farRogue, farToken);
+  check("not beyond 60 ft", offers(restoreBalanceLate, farAdv).length === 0);
+  check("the GM side refuses a forged source", (await send(restoreBalanceLate, rogueAdv, clock, luck)) === false);
+  check("the GM side refuses a sorcerer out of range", (await send(restoreBalanceLate, farAdv, clock, balance)) === false);
+  check("the GM side puts the first d20 back and spends a use", (await send(restoreBalanceLate, rogueAdv, clock, balance)) === true
+    && rogueAdv.updates.at(-1)?.rolls?.[0]?.options?.advantageMode === 0 && balance.system.uses.value === 0, JSON.stringify(rogueAdv.updates.at(-1)?.rolls?.[0]?.options));
+  balance.system.uses = uses(2);
+  check("one Restore Balance per roll", (await send(restoreBalanceLate, rogueAdv, clock, balance)) === false);
+  await game.settings.set(MODULE_ID, "lateAdvantage", false);
+
+  /* Compelled Duel */
+  const rules = [...await game.settings.get(MODULE_ID, "conditionRules")];
+  await game.settings.set(MODULE_ID, "conditionRules", [...new Set([...rules, ...DUEL_RULES])]);
+  const paladin = makeActor("b135-pal", "Paladin");
+  const duelSpell = feature(paladin, "compelled-duel");
+  duelSpell.type = "spell";
+  const paladinToken = place("pal", paladin, 100);
+  const bard = makeActor("b135-bard", "Bard");
+  const bardToken = place("bard", bard, 200);
+  const dueled = makeActor("b135-duel", "Dueled");
+  const compelled = flagged({ id: "cd1", uuid: `${dueled.uuid}.ActiveEffect.cd1`, parent: dueled, name: "Compelled", disabled: false, flags: {}, statuses: new Set(),
+    system: { changes: [], origin: { activity: `${duelSpell.uuid}.Activity.dnd5eactivity000` } }, _stats: { duplicateSource: `${duelSpell.uuid}.ActiveEffect.FqWUxRHs4LAj7IIb` } });
+  dueled.effects.push(compelled);
+  check("the Compelled Duel row reads the PHB spell", MARKS.some(row => row.key === "compelledDuel" && row.notVs && row.on === "self"));
+  const duelAt = target => addMarkReasons([], dueled, target, "attack").find(r => r.key === "compelledDuel");
+  check("the dueled creature's attack on someone else has Disadvantage", duelAt(bardToken)?.mode === -1, JSON.stringify(addMarkReasons([], dueled, bardToken, "attack")));
+  check("its attack on the caster doesn't, with the tray's copy of the effect", !duelAt(paladinToken));
+  await game.settings.set(MODULE_ID, "conditionRules", rules.filter(key => key !== "compelledDuel"));
+  check("unticking the rule turns it off", !duelAt(bardToken));
+  await game.settings.set(MODULE_ID, "conditionRules", rules);
+
+  /* Guided Strike */
+  const war = makeActor("b135-war", "War Cleric");
+  war.items = Object.assign([], { get: () => null });
+  const guided = feature(war, "guided-strike", { activities: [{ id: "dnd5eactivity000", consumption: { targets: [{ type: "itemUses", target: "feat:channel-divinity-cleric" }] } }] });
+  const channel = feature(war, "channel-divinity-cleric", { uses: uses(2) });
+  const warToken = place("war", war, 2000);
+  const ogre = makeActor("b135-ogre", "Ogre");
+  const ogreToken = place("ogre", ogre, 2100, -1);
+  const fighter = makeActor("b135-fighter", "Fighter");
+  const fighterToken = place("fighter", fighter, 2300, 1);
+  const goblin = makeActor("b135-gob", "Goblin");
+  const goblinToken = place("gob", goblin, 2200, -1);
+  const vsOgre = () => [{ token: ogreToken.uuid, actor: ogre.uuid, name: "Ogre", ac: 15 }];
+  const ownMiss = attack(war, warToken, 10, vsOgre());
+  check("Guided Strike shows under the cleric's own miss", offers(guidedStrike, ownMiss).some(s => s.actor === war && s.source.uuid === guided.uuid));
+  check("not under a visible hit", offers(guidedStrike, attack(war, warToken, 16, vsOgre())).length === 0);
+  const fumble = attack(war, warToken, 1, vsOgre());
+  fumble.rolls[0].isFumble = true;
+  check("not under a natural 1", !guidedStrike.appliesTo(fumble, fumble.rolls[0]));
+  const allyMiss = attack(fighter, fighterToken, 10, vsOgre());
+  check("it shows under an ally's miss within 30 ft", offers(guidedStrike, allyMiss).some(s => s.actor === war));
+  const foeMiss = attack(goblin, goblinToken, 10, [{ token: fighterToken.uuid, actor: fighter.uuid, name: "Fighter", ac: 15 }]);
+  check("not under a hostile creature's miss", !offers(guidedStrike, foeMiss).some(s => s.actor === war));
+  await game.settings.set("dnd5e", "attackRollVisibility", "none");
+  check("with hit and miss hidden it shows under a hit too", offers(guidedStrike, attack(war, warToken, 16, vsOgre())).some(s => s.actor === war));
+  await game.settings.set("dnd5e", "attackRollVisibility", "all");
+  check("the GM side refuses a forged source", (await send(guidedStrike, allyMiss, war, channel)) === false);
+  check("the GM side refuses a hostile creature's attack", (await send(guidedStrike, foeMiss, war, guided)) === false);
+  const farFighter = makeActor("b135-farf", "Far Fighter");
+  const farFighterToken = place("farf", farFighter, 2900, 1);
+  check("the GM side refuses an ally beyond 30 ft", (await send(guidedStrike, attack(farFighter, farFighterToken, 10, vsOgre()), war, guided)) === false);
+  war.statuses.add("incapacitated");
+  check("an Incapacitated cleric can't take the Reaction", (await send(guidedStrike, allyMiss, war, guided)) === false);
+  war.statuses.delete("incapacitated");
+  check("the GM side refuses a hit the player could see", (await send(guidedStrike, attack(fighter, fighterToken, 16, vsOgre()), war, guided)) === false);
+  check("the GM side adds +10 to the ally's attack and spends Channel Divinity", (await send(guidedStrike, allyMiss, war, guided)) === true
+    && used(allyMiss)[0]?.formula === "10" && channel.system.uses.value === 1, JSON.stringify(used(allyMiss)[0]));
+  check("one Guided Strike per attack", (await send(guidedStrike, allyMiss, war, guided)) === false && channel.system.uses.value === 1);
+  check("the cleric's own miss works the same", (await send(guidedStrike, ownMiss, war, guided)) === true && channel.system.uses.value === 0);
+  check("no button once Channel Divinity is spent", offers(guidedStrike, attack(war, warToken, 10, vsOgre())).length === 0);
+
+  /* Repulsion Shield */
+  const knight = makeActor("b135-knight", "Knight");
+  const shield = feature(knight, "repulsion-shield", { uses: uses(4) });
+  shield.type = "equipment";
+  shield.system.equipped = true;
+  const infusion = feature(knight, "repulsion-shield");
+  knight.identifiedItems.set("repulsion-shield", new Set([infusion, shield]));
+  check("the held shield is found, not Tasha's infusion feat with the same identifier", shieldOf(knight) === shield);
+  const knightToken = place("knight", knight, 4000);
+  const brute = makeActor("b135-brute", "Brute");
+  const bruteToken = place("brute", brute, 4100, -1);
+  const atKnight = (total = 16, extra) => attack(brute, bruteToken, total, [{ token: knightToken.uuid, actor: knight.uuid, name: "Knight", ac: 15 }], extra);
+  check("Repulsion Shield is offered under a melee hit from within 5 ft", offers(repulsionShield, atKnight()).some(s => s.actor === knight && s.source.uuid === shield.uuid));
+  check("not under a visible miss", offers(repulsionShield, atKnight(10)).length === 0);
+  check("not under a ranged attack", !repulsionShield.appliesTo(atKnight(16, { activity: { getActionType: () => "rwak" } })));
+  brute.system.traits.size = "huge";
+  check("not against a Huge attacker", offers(repulsionShield, atKnight()).length === 0);
+  brute.system.traits.size = "lg";
+  shield.system.equipped = false;
+  check("not while the shield isn't held", offers(repulsionShield, atKnight()).length === 0);
+  shield.system.equipped = true;
+  const archer = makeActor("b135-archer", "Archer");
+  const archerToken = place("archer", archer, 4400, -1);
+  const fromAfar = attack(archer, archerToken, 16, [{ token: knightToken.uuid, actor: knight.uuid, name: "Knight", ac: 15 }]);
+  check("not from 15 ft away", offers(repulsionShield, fromAfar).length === 0);
+  check("the GM side refuses an attacker more than 5 ft away", (await send(repulsionShield, fromAfar, knight, shield)) === false && shield.system.uses.value === 4);
+  check("the GM side refuses a forged source", (await send(repulsionShield, atKnight(), knight, infusion)) === false);
+  const bystander = makeActor("b135-by", "Bystander");
+  const byShield = feature(bystander, "repulsion-shield", { uses: uses(4) });
+  byShield.type = "equipment";
+  byShield.system.equipped = true;
+  check("the GM side refuses a holder the attack doesn't target", (await send(repulsionShield, atKnight(), bystander, byShield)) === false);
+  const notViewing = atKnight();
+  check("with the GM on another scene nothing is pushed or spent", (await send(repulsionShield, notViewing, knight, shield)) === false && shield.system.uses.value === 4 && used(notViewing).length === 0);
+  // The archer stood where the push lands
+  scn.tokens.splice(scn.tokens.indexOf(archerToken), 1);
+  canvas.scene = scn;
+  CONFIG.Canvas = { polygonBackends: { move: { testCollision: () => false } } };
+  const shoved = atKnight();
+  check("the GM side pushes the attacker 15 ft and spends a charge", (await send(repulsionShield, shoved, knight, shield)) === true
+    && bruteToken._source.x === 4400 && shield.system.uses.value === 3, JSON.stringify({ x: bruteToken._source.x, moves: bruteToken.moves }));
+  const shoveEntry = used(shoved)[0];
+  check("its entry is an undo with the spot it came from", shoveEntry?.refundable === true && shoveEntry.pushed?.from?.x === 4100 && shoveEntry.pushed.spaces === 3, JSON.stringify(shoveEntry));
+  check("one push per attack", (await send(repulsionShield, shoved, knight, shield)) === false);
+  const undo = (entryIndex, user = player) => ask("reactionUndo", { messageId: shoved.id, entryIndex }, user);
+  const forged = attack(archer, archerToken, 16, [{ token: knightToken.uuid, actor: knight.uuid, name: "Knight", ac: 15 }]);
+  await forged.setFlag(MODULE_ID, "used", [{ ...shoveEntry }]);
+  check("an undo entry copied onto another attacker's message is refused", (await ask("reactionUndo", { messageId: forged.id, entryIndex: 0 })) === false && shield.system.uses.value === 3);
+  check("the undo moves the attacker back and gives the charge back", (await undo(0)) === true && bruteToken._source.x === 4100 && shield.system.uses.value === 4 && used(shoved)[0]?.refunded === true);
+  check("a second undo is refused", (await undo(0)) === false);
+
+  // Without the click: the active GM's browser pushes on the hit
+  const autoBefore = shield.system.uses.value;
+  const quietHit = atKnight();
+  Hooks.callAll("createChatMessage", quietHit);
+  await tick();
+  check("with the automatic setting off nothing happens on its own", used(quietHit).length === 0 && shield.system.uses.value === autoBefore);
+  await game.settings.set(MODULE_ID, "repulsionShieldAutomatic", true);
+  const autoMiss = atKnight(10);
+  Hooks.callAll("createChatMessage", autoMiss);
+  await tick();
+  check("with it on, never on a miss", used(autoMiss).length === 0);
+  const autoHit = atKnight();
+  Hooks.callAll("createChatMessage", autoHit);
+  await tick();
+  check("with it on, the GM's browser pushes and spends on the hit", used(autoHit)[0]?.id === "repulsionShield" && shield.system.uses.value === autoBefore - 1);
+  await game.settings.set(MODULE_ID, "repulsionShieldAutomatic", false);
+  canvas.scene = null;
+  delete CONFIG.Canvas;
+  game.scenes.get = realScenes;
 }
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));

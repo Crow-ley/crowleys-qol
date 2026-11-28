@@ -168,7 +168,8 @@
         "FeyAncestry": "Fey Ancestry",
         "DwarvenResilience": "Dwarven Resilience and other Poisoned saves",
         "MagicResistance": "Magic Resistance",
-        "ThunderPulse": "Thunder Pulse (Armorer)"
+        "ThunderPulse": "Thunder Pulse (Armorer)",
+        "CompelledDuel": "Compelled Duel"
       },
       "AutoFailSaves": {
         "Name": "Automatic Strength and Dexterity Save Failures",
@@ -766,6 +767,38 @@
       "InterposeShieldEnabled": {
         "Name": "Interpose Shield",
         "Hint": "2024. Shield Master. A button under a passed Dexterity save for half damage, shown while a shield is held, makes the damage none. Using it takes your Reaction, which Foundry doesn't track."
+      },
+      "GuidedStrikeEnabled": {
+        "Name": "Guided Strike (War Domain)",
+        "Hint": "A button under a missed attack by the cleric adds +10 and spends a Channel Divinity use. A creature within 30 feet that isn't hostile to the cleric gets the button too, which takes the cleric's Reaction. While hit or miss is hidden from a player, it shows on every attack."
+      },
+      "DarkOnesOwnLuckEnabled": {
+        "Name": "Dark One's Own Luck (Fiend Patron)",
+        "Hint": "A button under the warlock's own check or save adds 1d10 and spends a use. Once per roll."
+      },
+      "PsiBolsteredKnackEnabled": {
+        "Name": "Psi-Bolstered Knack (Soulknife)",
+        "Hint": "A button under a failed check with a skill or tool the rogue is proficient in adds a Psionic Energy Die. The die is only spent if the check then succeeds."
+      },
+      "TidesOfChaosEnabled": {
+        "Name": "Tides of Chaos (Wild Magic)",
+        "Hint": "A Tides of Chaos tag in the sorcerer's own roll dialogs gives Advantage and spends the feature's use. Getting the use back after a Sorcerer spell is left to the sheet."
+      },
+      "RestoreBalanceEnabled": {
+        "Name": "Restore Balance (Clockwork Soul)",
+        "Hint": "When a creature within 60 feet of a Clockwork sorcerer rolls with Advantage or Disadvantage, the GM's roll dialog gets a grey tag. Turned on, the roll has neither and a use is spent. With Allow Advantage and Disadvantage After the Roll on, a button under the rolled d20 keeps its first die."
+      },
+      "LuckyFootEnabled": {
+        "Name": "Lucky Foot",
+        "Hint": "A button under the holder's own check or save that rolled a 1 rerolls the d20 and spends the foot's one use."
+      },
+      "RepulsionShieldEnabled": {
+        "Name": "Repulsion Shield",
+        "Hint": "When a Large or smaller creature within 5 feet hits the holder with a melee attack, a button pushes it up to 15 feet straight away and spends a charge. The marker undoes the push and gives the charge back."
+      },
+      "RepulsionShieldAutomatic": {
+        "Name": "Repulsion Shield without the click",
+        "Hint": "The GM's browser pushes the attacker as soon as the hit is rolled, with the holder's Reaction and a charge. The GM has to be viewing the scene."
       }
     },
     "SettingsMenu": {
@@ -1282,7 +1315,8 @@
         "FeyAncestryEnd": "this save can end a Charmed condition on you ({feature}).",
         "PoisonAvoid": "this save is against being Poisoned ({feature}).",
         "PoisonEnd": "this save can end a Poisoned condition on you ({feature}).",
-        "MagicResistance": "this save is against a spell or magical effect ({feature})."
+        "MagicResistance": "this save is against a spell or magical effect ({feature}).",
+        "MarkCompelled": "{by} compelled you into a duel with {spell}, so your attacks against anyone else have Disadvantage."
       },
       "ProneNear": "{target}: Prone, close",
       "ProneFar": "{target}: Prone, far",
@@ -1301,7 +1335,8 @@
         "protection": "{by} could use {feature} to protect {target}. Click to turn it on: this attack gets Disadvantage, and in 2024 attacks against {target} keep it until {by}'s next turn.",
         "wardingFlare": "{by} could use {feature} on this attack. Click to turn it on: the attack gets Disadvantage and a use of {feature} is spent.",
         "shadowyDodge": "{by} could use {feature} against this attack. Click to turn it on: the attack gets Disadvantage. The teleport is left to {by}'s player.",
-        "lucky": "{by} could spend a Luck Point ({feature}) on this attack. Click to turn it on: the attack gets Disadvantage and the point is spent."
+        "lucky": "{by} could spend a Luck Point ({feature}) on this attack. Click to turn it on: the attack gets Disadvantage and the point is spent.",
+        "restoreBalance": "{by} could use {feature} on {target}'s roll. Click to turn it on: the roll has neither Advantage nor Disadvantage, and a use is spent."
       },
       "OutOfRange": "Out of range",
       "OutOfRangeWhy": "{target} is {distance} away. The range is {limit}.",
@@ -1343,7 +1378,8 @@
       "MetamagicCarefulRolled": "The roll totalled {rolled} before that.",
       "MetamagicExtendedWhy": "Advantage: {feature} doubled the duration of {spell}, so saves to keep Concentration on it have Advantage.",
       "MetamagicDistantWhy": "{feature}: {target} is {distance} away, past the range of {limit} but inside the doubled range.",
-      "LuckyWhy": "Advantage: a Luck Point from {feature}, spent when you roll."
+      "LuckyWhy": "Advantage: a Luck Point from {feature}, spent when you roll.",
+      "TidesWhy": "Advantage: {feature}, its use spent when you roll."
     },
     "AuraMarker": {
       "ProtectionName": "In {feature} ({paladin}) {bonus}",
@@ -2174,6 +2210,45 @@
         "Used": "{name} ({actor}): Necrotic damage rolled at {attacker}."
       },
       "Refused": "{name} couldn't be rolled for this attack."
+    },
+    "AddOns": {
+      "NoUses": "{name}: no uses left.",
+      "Luck": {
+        "Use": "Use {name}: add 1d10 to this roll ({uses} left).",
+        "Used": "{name}: 1d10 rolled {result}."
+      },
+      "Knack": {
+        "Name": "Psi-Bolstered Knack",
+        "UseDC": "Use {name}: add a Psionic Energy Die. The die ({uses} left) is only spent if the check now succeeds.",
+        "UseNoDC": "Use {name}: add a Psionic Energy Die and spend it ({uses} left). This roll has no DC, so you can get the die back if the check still fails.",
+        "Prompt": "Psionic Energy Die",
+        "Spent": "{name}: {formula} rolled {result}. A Psionic Energy Die was spent.",
+        "NotSpent": "{name}: {formula} rolled {result}. The check still failed, so no die was spent.",
+        "Refunded": "{name}: {formula} rolled {result}. The check still failed, so the die was given back.",
+        "Refund": "{name}: {formula} rolled {result}. A Psionic Energy Die was spent. Click to get it back if the check still failed."
+      },
+      "Foot": {
+        "Use": "Use {name}: reroll the 1. The new roll stands, and the foot is used up.",
+        "Used": "{name}: rerolled the {previous} into a {result}. The foot is used up."
+      }
+    },
+    "GuidedStrike": {
+      "UseOwn": "Use {name}: +10 on this attack. Spends a Channel Divinity use ({uses} left).",
+      "UseOther": "{actor} uses {name}: +10 on this attack. Takes {actor}'s Reaction and a Channel Divinity use ({uses} left).",
+      "Used": "{name} ({actor}): +10 on this attack.",
+      "Refused": "{name} couldn't be used on this attack."
+    },
+    "RestoreBalance": {
+      "Use": "{actor} uses {name}: this roll loses its Advantage or Disadvantage and keeps its first d20. Takes {actor}'s Reaction and a use ({uses} left).",
+      "Used": "{name} ({actor}): no Advantage or Disadvantage. The first d20, a {kept}, stands.",
+      "Refused": "{name} couldn't be used on this roll."
+    },
+    "RepulsionShield": {
+      "Use": "{actor} uses {name}: push {attacker} up to 15 feet away. Takes {actor}'s Reaction and a charge ({uses} left).",
+      "Used": "{name} ({actor}) pushed {target} {distance} feet.",
+      "Undone": "{name} ({actor}): the push on {target} was undone and the charge given back.",
+      "Undo": "{name} pushed {target}. Click to move {target} back and get the charge back.",
+      "Refused": "{name} couldn't push the attacker. Check the attacker is Large or smaller, within 5 feet, has room to move and the GM is viewing the scene."
     }
   }
 }

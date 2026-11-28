@@ -11,12 +11,14 @@ import { metamagicSaveReasons, distantCovers } from "./modifiers/metamagic.js";
 import { sculptSaveReasons } from "./modifiers/sculpt-spells.js";
 import { strikeSaveReasons } from "./smite-spells.js";
 import { damageDiceReasons } from "./damage-dice.js";
-import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, CHIP_MARK_RULES, PULSE_RULES, addMarkReasons, useUpMarks, initMarks, aimedAt, sourceItem } from "./marks.js";
+import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, CHIP_MARK_RULES, PULSE_RULES, DUEL_RULES, addMarkReasons, useUpMarks, initMarks, aimedAt, sourceItem } from "./marks.js";
 import { eldritchStrikeReasons, onEldritchStrikeRoll } from "./modifiers/feature-marks.js";
 import { sharesTurn } from "./initiative-groups.js";
 import { declaredOffers, spendOffers } from "./modifiers/declared-reactions.js";
 import { recklessReasons, asksReckless, onRecklessRoll } from "./modifiers/reckless-attack.js";
 import { luckyReasons, luckyOffers } from "./modifiers/lucky.js";
+import { tidesReasons } from "./modifiers/d20-add-ons.js";
+import { restoreOffers } from "./modifiers/restore-balance.js";
 import { onStudiedRoll } from "./modifiers/aimed-attacks.js";
 import { brutalReasons, asksBrutal, linkBrutal } from "./modifiers/brutal-strike.js";
 
@@ -41,7 +43,7 @@ export const CONDITION_RULES = [
   "dodging", "hiding", "proneDistance", "autoCrit", "longRange", "nearbyFoe",
   "sharpshooter", "packTactics",
   ...MARK_RULES, ...DECLARED_RULES, ...AIMED_RULES, ...BRUTAL_RULES, ...STUNNING_RULES, ...CRITICAL_RULES, ...MANEUVER_RULES, ...MOCKERY_RULES,
-  ...CHIP_MARK_RULES, ...FEATURE_RULES, ...TAG_RULES, ...SAVE_TAG_RULES, ...PULSE_RULES
+  ...CHIP_MARK_RULES, ...FEATURE_RULES, ...TAG_RULES, ...SAVE_TAG_RULES, ...PULSE_RULES, ...DUEL_RULES
 ];
 
 // Rules added after 0.6.0. settings.js ticks each batch once in worlds with an older saved list.
@@ -682,8 +684,10 @@ function applyReasons(options) {
   if (data.damage) return;
   // Brutal Strike gives up every Advantage on the roll
   const forgo = active.some(reason => reason.forgo);
-  options.advantage = !forgo && (!!data.base?.advantage || active.some(reason => reason.mode > 0));
-  options.disadvantage = !!data.base?.disadvantage || active.some(reason => reason.mode < 0);
+  // Restore Balance takes both away
+  const even = active.some(reason => reason.even);
+  options.advantage = !even && !forgo && (!!data.base?.advantage || active.some(reason => reason.mode > 0));
+  options.disadvantage = !even && (!!data.base?.disadvantage || active.some(reason => reason.mode < 0));
 }
 
 /** Bonus formulas of the reasons that are on. data.parts tracks ours, so this can run again. */
@@ -731,14 +735,16 @@ function onPreRoll(config, dialog, message) {
     const breaker = concentration ? breakerReasons(actor) : [];
     const own = [
       ...auraReasons(actor), ...courageImmuneReasons(actor, message), ...breaker, ...metamagicSaveReasons(actor, message, { concentration }), ...sculptSaveReasons(actor, message),
-      ...conditionSaveReasons(actor, message), ...eldritchStrikeReasons(actor, message), ...strikeSaveReasons(actor, message), ...ac5eReasons("save", actor), ...luckyReasons(actor)
+      ...conditionSaveReasons(actor, message), ...eldritchStrikeReasons(actor, message), ...strikeSaveReasons(actor, message), ...ac5eReasons("save", actor), ...luckyReasons(actor), ...tidesReasons(actor)
     ];
     reasons = addMarkReasons(own, actor, null, "save");
   } else if (names.has("abilitycheck")) {
     actor = config.subject;
     if (actor?.documentName !== "Actor") return;
-    reasons = [...checkReasons(actor), ...ac5eReasons("check", actor), ...luckyReasons(actor)];
+    reasons = [...checkReasons(actor), ...ac5eReasons("check", actor), ...luckyReasons(actor), ...tidesReasons(actor)];
   } else return;
+  const moded = !!config.advantage || !!config.disadvantage || (config.rolls ?? []).some(roll => roll.options?.advantage || roll.options?.disadvantage);
+  reasons.push(...restoreOffers(actor, attackerToken(actor), reasons, moded));
 
   // Attacks always keep the mode the reasons were worked out for (see onPostBuildAttack)
   if (!reasons.length && !autoFail && mode === undefined) return;
@@ -805,7 +811,7 @@ function reasonsForAttack(activity, ability, mode) {
   const reasons = attackReasons(activity.actor, target, ability, { activity, mode });
   reasons.push(...recklessReasons(activity.actor, activity, ability, mode));
   reasons.push(...brutalReasons(activity.actor, activity, ability, mode, reasons));
-  reasons.push(...luckyReasons(activity.actor));
+  reasons.push(...luckyReasons(activity.actor), ...tidesReasons(activity.actor));
   // Grey tags for the GM when a creature could react
   return [...reasons, ...declaredOffers(activity.actor, target, attackerToken(activity.actor)), ...luckyOffers(activity.actor, target)];
 }
@@ -829,6 +835,10 @@ function sameReason(a, b) {
 /** The dialog's highlighted button reads advantageMode, which dnd5e set before the dialog opened. */
 function setAdvantageMode(options, config) {
   const { ADV_MODE } = CONFIG.Dice.D20Roll;
+  if (options[MODULE_ID]?.reasons?.some(reason => reason.even && !reason.off)) {
+    options.advantageMode = ADV_MODE.NORMAL;
+    return;
+  }
   const advantage = options.advantage || config?.advantage;
   const disadvantage = options.disadvantage || config?.disadvantage;
   options.advantageMode = advantage && !disadvantage ? ADV_MODE.ADVANTAGE
@@ -847,10 +857,10 @@ function onPostBuildAttack(process, config, index, { app } = {}) {
   const sameAbility = !("ability" in data) || data.ability === ability;
   if (data.mode === mode && sameAbility) return;
 
-  // AC5E reasons don't depend on the mode and their parts are already in the roll
+  // AC5E reasons don't depend on the mode and their parts are already in the roll. Restore Balance stays as it was.
   const reasons = [
     ...reasonsForAttack(process.subject, ability, mode),
-    ...(data.reasons ?? []).filter(reason => reason.who === "ac5e")
+    ...(data.reasons ?? []).filter(reason => reason.who === "ac5e" || reason.key === "restoreBalance")
   ];
   for (const reason of reasons) {
     const old = data.reasons?.find(each => sameReason(each, reason));
@@ -1067,6 +1077,7 @@ function chipText(reason, { card = false } = {}) {
     case "offer": return text(card ? "OfferUsed" : "Offer", { feature, by: reason.by ?? "" });
     case "reckless": return feature;
     case "lucky": return feature;
+    case "tides": return feature;
     case "brutal": return text(card ? "BrutalUsed" : "Brutal", { feature });
     case "breaker": return text("Breaker", { feature, by: reason.by ?? "" });
     case "metamagic": return feature;
@@ -1097,6 +1108,7 @@ function chipTooltip(reason) {
     case "offer": return text(`OfferWhy.${reason.key}`, { feature, by: reason.by ?? "", target: reason.offer?.target ?? "" });
     case "reckless": return text(reason.ask ? "RecklessAsk" : "RecklessWhy", { feature });
     case "lucky": return text("LuckyWhy", { feature });
+    case "tides": return text("TidesWhy", { feature });
     case "brutal": return text("BrutalWhy", { feature });
     case "breaker": return text("BreakerWhy", { feature, by: reason.by ?? "" });
     case "metamagic": return metamagicTooltip(reason);
@@ -1127,7 +1139,7 @@ function markTooltip(reason) {
   if (reason.part) return text("MarkBonusWhy", { ...values, bonus: signed(reason.part) });
   const named = {
     stunningStrike: "MarkStunning", crusher: "MarkCrusher", slasher: "MarkSlasher", reckless: "MarkReckless", steadyAim: "MarkSteady",
-    distractingStrike: "MarkDistracting", goadingAttack: "MarkGoading", viciousMockery: "MarkMocked",
+    distractingStrike: "MarkDistracting", goadingAttack: "MarkGoading", viciousMockery: "MarkMocked", compelledDuel: "MarkCompelled",
     vowOfEnmity: "MarkVow", feintingAttack: "MarkFeinting", multiattackDefense: "MarkMultiattack", eldritchStrike: "MarkEldritch",
     clairvoyantCombatant: reason.selfSide ? "MarkClairvoyantSelf" : "MarkClairvoyant"
   };
@@ -1169,7 +1181,7 @@ function chipKind(reason) {
   if (reason.who === "courage" || reason.who === "immune" || reason.who === "feat" || reason.who === "brutal") return "ward";
   if (reason.part || reason.who === "dice") return "bonus";
   if (reason.who === "mark" && !reason.mode) return "ward";
-  if (reason.distant || reason.succeed) return "ward";
+  if (reason.distant || reason.succeed || reason.even) return "ward";
   if (reason.out) return "warn";
   return reason.mode > 0 ? "adv" : "dis";
 }
