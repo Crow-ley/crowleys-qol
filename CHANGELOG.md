@@ -2,6 +2,16 @@
 
 I make and test this module alone. I test it a lot, but one person misses things, so please send bug reports on [Discord](https://discord.gg/HXHdzXR6mC).
 
+## 1.3.2 (unreleased)
+
+New features:
+
+- 0 HP prompts for Relentless Endurance, Gift of the Protectors, Dark One's Blessing and Bloodthirst (when an enemy becomes Bloodied). Gift of the Protectors is offered for any ally that drops, so press it only when the name is on the page.
+- Knock out instead (2024): a melee drop whispers the attacker's player and the GM a button that leaves the creature at 1 HP and Unconscious until a Short Rest ends or it regains hit points.
+- When a creature with Hunter's Mark or Hex drops to 0 HP, the caster's player gets a button that posts the spell's Move Mark or Curse New Creature card.
+- Death Ward works on its own: damage that would take the creature to 0 HP leaves it at 1 and ends the spell. It has its own setting.
+- The new prompts are in the *Prompts at 0 Hit Points and Bloodied* setting. Each can be turned off there.
+
 ## 1.3.1 (unreleased)
 
 New features:

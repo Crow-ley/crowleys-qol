@@ -255,7 +255,7 @@ check(`GM queries registered (${queries.length})`, queries.length >= 20 && queri
   const applied = Object.fromEntries(result.apply);
   const skippedKeys = result.skipped.map(s => `${s.key}:${s.reason}`).sort();
   check("import takes valid values", applied.bardicEnabled === false && applied.bardicEffectNames === "Inspired"
-    && applied.dropPrompts.join() === "deathBurst,strengthOfTheGrave,unholyResuscitation", JSON.stringify(applied.dropPrompts));
+    && applied.dropPrompts.join() === "deathBurst,strengthOfTheGrave,unholyResuscitation,relentlessEndurance,giftOfTheProtectors,darkOnesBlessing,knockOut,moveMark,bloodthirst", JSON.stringify(applied.dropPrompts));
   check("import skips and reports unknown keys and bad values",
     ["__proto__:Unknown", "distanceRulesAdded:Unknown", "madeUpFlag:Unknown", "masteries: explode:BadChoice", "notASetting:Unknown", "recklessAsk:Unknown", "sneakAttackEnabled:BadValue"]
       .every(k => skippedKeys.includes(k)) && !("sneakAttackEnabled" in applied) && !("recklessAsk" in applied) && !({}).polluted,
@@ -1270,7 +1270,7 @@ druid.concentration = { effects: new Set() };
 /* ---------- 11. prompts at 0 hit points (0.10.3) ---------- */
 await load("scripts/roll-mods/damage-prompts.js");
 check("dropPrompt and dropReport GM queries registered", queries.includes("dropPrompt") && queries.includes("dropReport"));
-check("dropPrompts default ticks every feature", registry.get(`${MODULE_ID}.dropPrompts`)?.default.length === 5);
+check("dropPrompts default ticks every feature", registry.get(`${MODULE_ID}.dropPrompts`)?.default.length === 11);
 const dropCount = () => created.filter(data => data.flags?.[MODULE_ID]?.dropPrompt).length;
 const dropMessage = key => [...messages.values()].reverse().find(m => m.flags?.[MODULE_ID]?.dropPrompt?.key === key);
 function hurtable(actor, value, max = value) {
@@ -7920,6 +7920,358 @@ canvas.scene = null;
   knight.identifiedItems.delete("evasion");
   check("the button is back without it", offerFor(knight, 18)?.name === "shield-master");
   check("no button for a creature without Shield Master", offerFor(plain, 18) === null);
+}
+
+/* ---------- 1.3.2: Relentless Endurance, Gift, Dark One's Blessing, knock-out, mark move, Death Ward, Bloodthirst ---------- */
+{
+  const all = ["undeadFortitude", "deathBurst", "relentlessRage", "strengthOfTheGrave", "unholyResuscitation",
+    "relentlessEndurance", "giftOfTheProtectors", "darkOnesBlessing", "knockOut", "moveMark", "bloodthirst"];
+  await game.settings.set(MODULE_ID, "dropPrompts", all);
+  const setAttrs = (actor, extra = {}) => Object.assign(actor.system.attributes.hp, { effectiveMax: actor.system.attributes.hp.max, ...extra });
+  const track = item => { item.documentName = "Item"; item.update = async data => { for (const [k, v] of Object.entries(data)) setProperty(item, k, v); }; docs.set(item.uuid, item); return item; };
+
+  const { FEATURE_DROP_PROMPTS } = await load("scripts/roll-mods/damage-prompts.js");
+  const { ADDED_CHOICES } = await load("scripts/settings.js");
+  check("the 1.3.2 rows are one batch ticked once in older worlds",
+    ADDED_CHOICES.some(b => b.flag === "featureDropPromptsAdded" && b.setting === "dropPrompts" && b.keys.join() === FEATURE_DROP_PROMPTS.join()) && FEATURE_DROP_PROMPTS.length === 6);
+  const missingText = FEATURE_DROP_PROMPTS.filter(key => !game.i18n.has(`CROWLEYS_QOL.Settings.DropPrompts.${key.capitalize()}`)
+    || !game.i18n.has(`CROWLEYS_QOL.DropPrompts.Text.${key.capitalize()}`));
+  check("every new row has a setting label and a prompt text", missingText.length === 0, missingText.join(", "));
+  check("Death Ward has its own setting, on by default", registry.get(`${MODULE_ID}.deathWardEnabled`)?.default === true);
+
+  // Relentless Endurance (Orc)
+  const orc = hurtable(makeActor("re-orc", "Orc"), 5, 30);
+  orc.token = sceneToken("tre", orc, 50000, 0, 1);
+  const endure = track(makeItem(orc, "relentless-endurance", { uses: { max: 1, spent: 0 } }));
+  let before = dropCount();
+  await applyDamage(orc, 80);
+  check("Relentless Endurance: damage that kills outright prompts nothing", dropCount() === before);
+  hurtable(orc, 5, 30);
+  await applyDamage(orc, 8);
+  const enduring = dropMessage("relentlessEndurance");
+  check("Relentless Endurance: dropping to 0 whispers the Orc's player and the GM",
+    !!enduring && enduring.whisper.includes("p1") && enduring.whisper.includes("gm") && enduring.flags[MODULE_ID].dropPrompt.dc === null, enduring?.content);
+  check("a prompt a player wrote is refused", (await ask("dropPrompt", { messageId: makeMessage({ id: "re-forged", author: player, whisper: ["gm"], flags: { [MODULE_ID]: { dropPrompt: { ...enduring.flags[MODULE_ID].dropPrompt } } } }).id })) === false);
+  check("Relentless Endurance: the press leaves 1 hit point and spends the use",
+    (await ask("dropPrompt", { messageId: enduring.id }, gm)) === true && orc.system.attributes.hp.value === 1 && endure.system.uses.spent === 1);
+  check("a used prompt refuses a second press", (await ask("dropPrompt", { messageId: enduring.id }, gm)) === false);
+  before = dropCount();
+  hurtable(orc, 5, 30);
+  await applyDamage(orc, 8);
+  check("Relentless Endurance: nothing is offered once the use is spent", dropCount() === before);
+
+  // Gift of the Protectors: the PHB item spends the Protect activity's own use
+  const lock = hurtable(makeActor("gp-lock", "Tome Warlock"), 10, 10);
+  const lockToken = sceneToken("tgp", lock, 51000, 0, 1);
+  const protect = { id: "protect", type: "utility", uses: { max: 1, spent: 0, value: 1 }, consumption: { targets: [{ type: "activityUses" }] },
+    async update(data) { this.uses.spent = data["uses.spent"]; this.uses.value = this.uses.max - this.uses.spent; } };
+  const gift = track(makeItem(lock, "gift-of-the-protectors", { activities: [protect], uses: { max: 3, spent: 1 } }));
+  const fighter = hurtable(makeActor("gp-fighter", "Fighter"), 4, 40);
+  const fighterToken = sceneToken("tgpf", fighter, 51500, 0, 1);
+  fighter.token = fighterToken;
+  const ogre = hurtable(makeActor("gp-ogre", "Ogre"), 4, 40);
+  ogre.token = sceneToken("tgpo", ogre, 51800, 0, -1);
+  before = dropCount();
+  await applyDamage(ogre, 9);
+  check("Gift of the Protectors: a creature on the other side gets no prompt", dropMessage("giftOfTheProtectors") === undefined && dropCount() === before);
+  await applyDamage(fighter, 9);
+  const giftPrompt = dropMessage("giftOfTheProtectors");
+  const giftData = giftPrompt?.flags[MODULE_ID].dropPrompt;
+  check("Gift of the Protectors: an ally's drop whispers the warlock's players, naming the warlock and the ally",
+    giftData?.actor === lock.uuid && giftData.victim === fighter.uuid && giftPrompt.whisper.includes("gm")
+    && giftData.text.includes("Tome Warlock") && giftData.text.includes("Fighter"), giftData?.text);
+  lock.testUserPermission = user => user.isGM;
+  fighter.testUserPermission = () => true;
+  check("a player who owns the ally but not the warlock can't press it", (await ask("dropPrompt", { messageId: giftPrompt.id })) === false);
+  lock.testUserPermission = () => true;
+  const standing = makeMessage({ id: "gp-up", author: gm, whisper: ["gm"], flags: { [MODULE_ID]: { dropPrompt: { ...giftData } } } });
+  fighter.system.attributes.hp.value = 3;
+  check("the ally above 0 hit points refuses the press", (await ask("dropPrompt", { messageId: standing.id }, gm)) === false && protect.uses.spent === 0);
+  fighter.system.attributes.hp.value = 0;
+  check("Gift of the Protectors: the warlock's press leaves the ally at 1 hit point and spends the Protect use, not a name",
+    (await ask("dropPrompt", { messageId: giftPrompt.id }, gm)) === true && fighter.system.attributes.hp.value === 1
+    && protect.uses.spent === 1 && gift.system.uses.spent === 1);
+  before = dropCount();
+  hurtable(fighter, 4, 40);
+  await applyDamage(fighter, 9);
+  check("Gift of the Protectors: nothing is offered once the Protect use is spent", dropCount() === before);
+  const spentOld = makeMessage({ id: "gp-old", author: gm, whisper: ["gm"], flags: { [MODULE_ID]: { dropPrompt: { ...giftData } } } });
+  fighter.system.attributes.hp.value = 0;
+  check("a prompt pressed after the use was spent elsewhere is refused", (await ask("dropPrompt", { messageId: spentOld.id }, gm)) === false);
+
+  // The Tasha's item keeps its single use on the item
+  const old = hurtable(makeActor("gp-old", "Old Warlock"), 10, 10);
+  sceneToken("tgpt", old, 53000, 0, 1);
+  const oldGift = track(makeItem(old, "gift-of-the-protectors", { activities: [{ id: "use", type: "utility", consumption: { targets: [{ type: "itemUses" }] } }], uses: { max: 1, spent: 0 } }));
+  const squire = hurtable(makeActor("gp-squire", "Squire"), 4, 20);
+  squire.token = sceneToken("tgps", squire, 53200, 0, 1);
+  await applyDamage(squire, 9);
+  const oldPrompt = [...messages.values()].reverse().find(m => m.flags?.[MODULE_ID]?.dropPrompt?.actor === old.uuid);
+  check("the Tasha's Gift is offered by its item use", !!oldPrompt);
+  await ask("dropPrompt", { messageId: oldPrompt?.id }, gm);
+  check("and spends the item's use", oldGift.system.uses.spent === 1 && squire.system.attributes.hp.value === 1);
+
+  // Dark One's Blessing
+  const fiend = hurtable(makeActor("do-fiend", "Fiend Warlock"), 20, 20);
+  fiend.system.abilities = { cha: { mod: 3 } };
+  fiend.classes = { warlock: { system: { levels: 5 } } };
+  const fiendToken = sceneToken("tdo", fiend, 55000, 0, 1);
+  track(makeItem(fiend, "dark-ones-blessing"));
+  const temps = [];
+  fiend.applyTempHP = async amount => { temps.push(amount); };
+  const near = hurtable(makeActor("do-near", "Goblin Near"), 4, 10);
+  near.token = sceneToken("tdon", near, 55300, 0, -1);
+  const far = hurtable(makeActor("do-far", "Goblin Far"), 4, 10);
+  far.token = sceneToken("tdof", far, 56500, 0, -1);
+  await applyDamage(far, 9);
+  check("Dark One's Blessing: an enemy beyond 10 feet struck by someone else prompts nothing", dropMessage("darkOnesBlessing") === undefined);
+  await applyDamage(near, 9);
+  const blessing = dropMessage("darkOnesBlessing");
+  check("Dark One's Blessing: an enemy within 10 feet whispers the warlock's player", blessing?.flags[MODULE_ID].dropPrompt.actor === fiend.uuid && blessing.whisper.includes("p1"), blessing?.content);
+  check("the press gives Charisma modifier plus Warlock level temporary hit points",
+    (await ask("dropPrompt", { messageId: blessing.id }, gm)) === true && temps.join() === "8", temps.join());
+  const savedScenes = game.scenes;
+  game.scenes = Object.assign([], { some: () => false, get: id => (id === "s" ? { tokens: { get: tid => scene.tokens.find(token => token.id === tid) } } : undefined) });
+  const blow = makeMessage({ id: "do-blow", type: "damage", speaker: { scene: "s", token: "tdo" } });
+  hurtable(far, 4, 10);
+  await applyDamage(far, 9, ["slashing"], { origin: blow });
+  check("Dark One's Blessing: an enemy the warlock dropped counts at any distance", dropMessage("darkOnesBlessing") !== blessing);
+  const ally2 = hurtable(makeActor("do-ally", "Friendly Guard"), 4, 10);
+  ally2.token = sceneToken("tdoa", ally2, 55100, 0, 1);
+  const prompts = dropCount();
+  await applyDamage(ally2, 9);
+  check("Dark One's Blessing: an ally's drop prompts nothing for it", dropMessage("darkOnesBlessing")?.flags[MODULE_ID].dropPrompt.victim !== ally2.uuid && dropCount() >= prompts);
+
+  // Knock out (2024): a melee drop
+  const brute = hurtable(makeActor("ko-brute", "Brute"), 30, 30);
+  const bruteToken = sceneToken("tko", brute, 57000, 0, 1);
+  const goblinKo = hurtable(makeActor("ko-gob", "Goblin"), 4, 10);
+  goblinKo.token = sceneToken("tkog", goblinKo, 57100, 0, -1);
+  const koEffects = [];
+  ActiveEffect.implementation.fromStatusEffect = async status => ({ id: "dnd5eunconscious", status, data: null, updateSource(data) { this.data = data; } });
+  const realCreate = ActiveEffect.implementation.create;
+  ActiveEffect.implementation.create = async (effect, options) => { koEffects.push({ effect, options }); return { id: "ko" }; };
+  const melee = { system: { mode: "oneHand" }, rolls: [new D20Roll("1d20")], getAssociatedActivity: () => ({ getActionType: () => "mwak" }) };
+  const strike = (id, attack, tokenId = "tko") => {
+    const hit = makeMessage({ id, type: "damage", speaker: { scene: "s", token: tokenId } });
+    hit.getOriginatingMessage = () => ({ getAssociatedRolls: () => [attack] });
+    return hit;
+  };
+  await applyDamage(goblinKo, 9, ["slashing"], { origin: strike("ko-hit", melee) });
+  const knock = dropMessage("knockOut");
+  check("Knock out: a melee drop whispers the attacker's player and the GM, the holder being the attacker",
+    knock?.flags[MODULE_ID].dropPrompt.actor === brute.uuid && knock.flags[MODULE_ID].dropPrompt.victim === goblinKo.uuid && knock.whisper.includes("p1") && knock.whisper.includes("gm"), knock?.content);
+  check("Knock out: it needs no item", knock?.flags[MODULE_ID].dropPrompt.item === null);
+  check("Knock out: a player who owns neither can't press it", await (async () => { brute.testUserPermission = user => user.isGM; const r = await ask("dropPrompt", { messageId: knock.id }); brute.testUserPermission = () => true; return r === false; })());
+  check("Knock out: the press leaves 1 hit point and adds Unconscious for a Short Rest",
+    (await ask("dropPrompt", { messageId: knock.id })) === true && goblinKo.system.attributes.hp.value === 1
+    && koEffects[0]?.effect.status === "unconscious" && koEffects[0].effect.data.duration.value === 3600 && koEffects[0].effect.data.flags[MODULE_ID].knockOut === true
+    && koEffects[0].options.parent === goblinKo, JSON.stringify(koEffects[0]?.effect));
+  check("Knock out: the effect keeps dnd5e's fixed id so the token HUD can turn it off", koEffects[0]?.options.keepId === true);
+  check("Knock out: a second press is refused", (await ask("dropPrompt", { messageId: knock.id })) === false);
+  // A creature dnd5e already marked Unconscious keeps that effect, minus the flag that makes dnd5e delete it
+  hurtable(goblinKo, 4, 10);
+  await applyDamage(goblinKo, 9, ["slashing"], { origin: strike("ko-hit2", melee) });
+  const converted = [];
+  goblinKo.effects = [{ id: "dnd5eunconscious", async update(data) { converted.push(data); } }];
+  const knock2 = [...messages.values()].reverse().find(m => m.flags?.[MODULE_ID]?.dropPrompt?.key === "knockOut" && m !== knock);
+  const created = koEffects.length;
+  await ask("dropPrompt", { messageId: knock2?.id });
+  check("Knock out: an existing Unconscious effect is changed, not doubled, and loses dnd5e's autoDowned flag",
+    koEffects.length === created && converted[0]?.["flags.dnd5e.-=autoDowned"] === null && converted[0].flags[MODULE_ID].knockOut === true && goblinKo.system.attributes.hp.value === 1, JSON.stringify(converted));
+  goblinKo.effects = [];
+  const ranged = { ...melee, system: { mode: "ranged" }, getAssociatedActivity: () => ({ getActionType: () => "rwak" }) };
+  const knocks = dropCount();
+  hurtable(goblinKo, 4, 10);
+  await applyDamage(goblinKo, 9, ["piercing"], { origin: strike("ko-arrow", ranged) });
+  check("Knock out: a ranged attack's drop offers none", dropCount() === knocks);
+  await applyDamage(goblinKo, 9, ["fire"], {});
+  hurtable(goblinKo, 4, 10);
+  await applyDamage(goblinKo, 9, ["fire"], { origin: makeMessage({ id: "ko-spell", type: "damage" }) });
+  check("Knock out: damage with no attack roll behind it offers none", dropCount() === knocks);
+  store.set("dnd5e.rulesVersion", "legacy");
+  Hooks.callAll("updateSetting", { key: "dnd5e.rulesVersion" });
+  hurtable(goblinKo, 4, 10);
+  await applyDamage(goblinKo, 9, ["slashing"], { origin: strike("ko-legacy", melee) });
+  check("Knock out: 2024 rules only", dropCount() === knocks);
+  store.set("dnd5e.rulesVersion", "modern");
+  Hooks.callAll("updateSetting", { key: "dnd5e.rulesVersion" });
+  // Waking when hit points come back
+  const sleeper = { id: "z", getFlag: (scope, key) => (scope === MODULE_ID && key === "knockOut" ? true : undefined) };
+  const woke = [];
+  goblinKo.effects = [sleeper];
+  goblinKo.deleteEmbeddedDocuments = async (type, ids) => { woke.push(...ids); };
+  Hooks.callAll("updateActor", goblinKo, { system: { attributes: { hp: { value: 1 } } } }, { dnd5e: { hp: { value: 1 } } }, "gm");
+  check("a knocked-out creature that is hit again doesn't wake", woke.length === 0);
+  Hooks.callAll("updateActor", goblinKo, { system: { attributes: { hp: { value: 1 } } } }, { dnd5e: { hp: { value: 0 } }, [MODULE_ID]: { knockOut: true } }, "gm");
+  check("the knock-out's own update from 0 doesn't wake it", woke.length === 0);
+  Hooks.callAll("updateActor", goblinKo, { system: { attributes: { hp: { value: 6 } } } }, { dnd5e: { hp: { value: 1 } } }, "gm");
+  check("Knock out: regaining hit points ends it", woke.join() === "z");
+  goblinKo.effects = [];
+  ActiveEffect.implementation.create = realCreate;
+  game.scenes = savedScenes;
+
+  // Hunter's Mark: the mark moves when its target drops
+  const ranger = hurtable(makeActor("hm-ranger", "Ranger"), 20, 20);
+  sceneToken("thm", ranger, 58000, 0, 1);
+  const markCalls = [];
+  const markCard = makeMessage({ id: "hm-card", type: "usage" });
+  const moveActivity = { id: "NQtVK0T5uwfMPGQL", type: "utility", name: "Move Mark", async use(usage, dialog, message) { markCalls.push({ usage, dialog, message }); return { message: markCard }; } };
+  const markSpell = spell(ranger, "hunters-mark", [moveActivity], 1);
+  const concentration = flagged({ uuid: "Actor.hm-ranger.ActiveEffect.conc", documentName: "ActiveEffect", parent: ranger });
+  docs.set(concentration.uuid, concentration);
+  ranger.concentration = { items: new Set([markSpell]), effects: new Set([concentration]) };
+  const quarry = hurtable(makeActor("hm-quarry", "Quarry"), 4, 10);
+  quarry.token = sceneToken("thmq", quarry, 58300, 0, -1);
+  quarry.effects = [{ statuses: new Set(["marked"]), getFlag: (scope, key) => (scope === "dnd5e" && key === "dependentOn" ? concentration.uuid : undefined) }];
+  await applyDamage(quarry, 9);
+  const moveNote = dropMessage("moveMark");
+  check("Hunter's Mark: the marked creature dropping whispers the ranger's player",
+    moveNote?.flags[MODULE_ID].dropPrompt.actor === ranger.uuid && moveNote.flags[MODULE_ID].dropPrompt.item === markSpell.uuid && moveNote.whisper.includes("p1"), moveNote?.content);
+  check("the press posts the spell's own Move Mark card and spends nothing",
+    (await ask("dropPrompt", { messageId: moveNote.id })) === true && markCalls.length === 1 && markCalls[0].usage.consume === false && markCalls[0].usage.concentration.begin === false);
+  check("a second press is refused", (await ask("dropPrompt", { messageId: moveNote.id })) === false && markCalls.length === 1);
+  const lapsed = hurtable(makeActor("hm-lapsed", "Lapsed"), 4, 10);
+  lapsed.token = sceneToken("thml", lapsed, 58600, 0, -1);
+  lapsed.effects = quarry.effects;
+  ranger.concentration = { items: new Set(), effects: new Set() };
+  const moves = dropCount();
+  await applyDamage(lapsed, 9);
+  check("Hunter's Mark: nothing is offered once the ranger stops concentrating", dropCount() === moves);
+  ranger.concentration = { items: new Set([markSpell]), effects: new Set([concentration]) };
+  hurtable(lapsed, 4, 10);
+  await applyDamage(lapsed, 9);
+  const staleNote = dropMessage("moveMark");
+  ranger.concentration = { items: new Set(), effects: new Set() };
+  check("a Move Mark prompt pressed after concentration ended is refused", (await ask("dropPrompt", { messageId: staleNote.id })) === false && markCalls.length === 1);
+
+  // Death Ward
+  const warded = hurtable(makeActor("dw", "Warded"), 6, 20);
+  warded.token = sceneToken("tdw", warded, 60000, 0, 1);
+  const wardSpell = Object.assign(makeItem(warded, "death-ward"), { documentName: "Item" });
+  docs.set(wardSpell.uuid, wardSpell);
+  let wardDeleted = 0;
+  const wardEffect = { uuid: "Actor.dw.ActiveEffect.w", parent: warded, origin: wardSpell.uuid, disabled: false, duration: { expired: false }, async delete() { wardDeleted++; warded.effects = []; } };
+  warded.effects = [wardEffect];
+  const wardHit = async (amount, hp = warded.system.attributes.hp) => {
+    const updates = { "system.attributes.hp.value": Math.max(0, hp.value - amount) };
+    const options = {};
+    Hooks.call("dnd5e.calculateDamage", warded, [{ value: amount, type: "slashing" }], options);
+    Hooks.call("dnd5e.preApplyDamage", warded, amount, updates, options);
+    hp.value = updates["system.attributes.hp.value"];
+    Hooks.callAll("dnd5e.applyDamage", warded, amount, options);
+    await tick();
+    return updates["system.attributes.hp.value"];
+  };
+  let lines = [...messages.values()].length;
+  check("Death Ward: damage that leaves hit points changes nothing", (await wardHit(3)) === 3 && wardDeleted === 0);
+  warded.system.attributes.hp.value = 6;
+  const held = await wardHit(20);
+  check("Death Ward: damage that would reach 0 leaves 1 hit point and ends the effect", held === 1 && warded.system.attributes.hp.value === 1 && wardDeleted === 1);
+  const wardLine = [...messages.values()].slice(lines).find(m => m.content.includes("Death Ward"));
+  check("Death Ward: a whisper says so and no 0 hit point prompt follows", !!wardLine && wardLine.whisper.includes("gm"), wardLine?.content);
+  warded.effects = [wardEffect];
+  wardEffect.disabled = true;
+  warded.system.attributes.hp.value = 6;
+  check("Death Ward: a disabled effect does nothing", (await wardHit(20)) === 0);
+  wardEffect.disabled = false;
+  wardEffect.duration.expired = true;
+  warded.system.attributes.hp.value = 6;
+  check("Death Ward: an expired effect does nothing", (await wardHit(20)) === 0);
+  wardEffect.duration.expired = false;
+  await game.settings.set(MODULE_ID, "deathWardEnabled", false);
+  warded.system.attributes.hp.value = 6;
+  check("Death Ward: off with its setting", (await wardHit(20)) === 0);
+  await game.settings.set(MODULE_ID, "deathWardEnabled", true);
+  warded.effects = [];
+  warded.system.attributes.hp.value = 6;
+  check("Death Ward: a creature without it drops as usual", (await wardHit(20)) === 0);
+
+  // A drop made on a player's own browser reaches the warlock through the GM's browser
+  protect.uses.spent = 0;
+  protect.uses.value = 1;
+  const pupil = hurtable(makeActor("gp-pupil", "Pupil"), 6, 20);
+  pupil.token = sceneToken("tgpp", pupil, 51700, 0, 1);
+  const giftsBefore = [...messages.values()].filter(m => m.flags?.[MODULE_ID]?.dropPrompt?.key === "giftOfTheProtectors").length;
+  game.users.get = id => [gm, player].find(user => user.id === id);
+  game.user = player;
+  await applyDamage(pupil, 9);
+  Hooks.callAll("updateActor", pupil, { system: { attributes: { hp: { value: 0 } } } }, { dnd5e: { hp: { value: 6, temp: 0 } } }, "p1");
+  await tick();
+  game.user = gm;
+  delete game.users.get;
+  const giftsAfter = [...messages.values()].filter(m => m.flags?.[MODULE_ID]?.dropPrompt?.key === "giftOfTheProtectors");
+  check("Gift of the Protectors: a drop applied on the player's browser prompts the warlock once, from the GM's browser",
+    giftsAfter.length === giftsBefore + 1 && giftsAfter.at(-1).flags[MODULE_ID].dropPrompt.victim === pupil.uuid && giftsAfter.at(-1).whisper.includes("gm"));
+
+  // Bloodthirst
+  const rogue = hurtable(makeActor("bt-rogue", "Scion"), 12, 12);
+  const rogueToken = sceneToken("tbt", rogue, 62000, 0, 1);
+  const thirst = track(makeItem(rogue, "bloodthirst", { uses: { max: 2, spent: 0 } }));
+  const victim = hurtable(makeActor("bt-ogre", "Ogre"), 30, 30);
+  victim.token = sceneToken("tbto", victim, 62300, 0, -1);
+  setAttrs(victim);
+  const bloody = (actor, from, to) => {
+    actor.system.attributes.hp.value = to;
+    Hooks.callAll("updateActor", actor, { system: { attributes: { hp: { value: to } } } }, { dnd5e: { hp: { value: from, temp: 0 } } }, "gm");
+    return tick();
+  };
+  before = dropCount();
+  await bloody(victim, 30, 20);
+  check("Bloodthirst: damage that leaves the enemy above half prompts nothing", dropCount() === before);
+  await bloody(victim, 20, 12);
+  const thirsty = dropMessage("bloodthirst");
+  check("Bloodthirst: the hit that makes an enemy Bloodied whispers the rogue's player and the GM",
+    thirsty?.flags[MODULE_ID].dropPrompt.actor === rogue.uuid && thirsty.flags[MODULE_ID].dropPrompt.victim === victim.uuid && thirsty.whisper.includes("p1"), thirsty?.content);
+  before = dropCount();
+  await bloody(victim, 12, 8);
+  check("Bloodthirst: an enemy that was already Bloodied prompts nothing", dropCount() === before);
+  await bloody(victim, 8, 0);
+  check("Bloodthirst: an enemy dropped to 0 isn't Bloodied but killed", dropCount() === before);
+  await bloody(victim, 12, 14);
+  check("Bloodthirst: healing prompts nothing", dropCount() === before);
+  check("Bloodthirst: the press spends a use",
+    (await ask("dropPrompt", { messageId: thirsty.id }, gm)) === true && thirst.system.uses.spent === 1);
+  victim.system.attributes.hp.value = 30;
+  await bloody(victim, 30, 12);
+  check("Bloodthirst: a second Bloodied crossing prompts again while uses remain", dropMessage("bloodthirst") !== thirsty);
+  thirst.system.uses.spent = 2;
+  before = dropCount();
+  await bloody(victim, 30, 12);
+  check("Bloodthirst: no prompt once the uses are spent", dropCount() === before);
+  thirst.system.uses.spent = 0;
+  rogueToken.x = 70000;
+  rogueToken._source.x = 70000;
+  await bloody(victim, 30, 12);
+  check("Bloodthirst: no prompt for a rogue more than 30 feet away", dropCount() === before);
+  rogueToken.x = 62000;
+  rogueToken._source.x = 62000;
+  rogue.statuses.add("incapacitated");
+  await bloody(victim, 30, 12);
+  check("Bloodthirst: no prompt for an Incapacitated rogue", dropCount() === before);
+  rogue.statuses.delete("incapacitated");
+  const friend = hurtable(makeActor("bt-friend", "Friendly"), 30, 30);
+  friend.token = sceneToken("tbtf", friend, 62200, 0, 1);
+  setAttrs(friend);
+  await bloody(friend, 30, 12);
+  check("Bloodthirst: only enemies of the rogue count", dropCount() === before);
+  game.users.activeGM = { isSelf: false };
+  await bloody(victim, 30, 12);
+  game.users.activeGM = gm;
+  check("Bloodthirst: only the active GM's browser prompts", dropCount() === before);
+  await game.settings.set(MODULE_ID, "dropPrompts", all.filter(key => key !== "bloodthirst"));
+  await bloody(victim, 30, 12);
+  check("Bloodthirst: off when unticked", dropCount() === before);
+  await game.settings.set(MODULE_ID, "dropPrompts", all.filter(key => key !== "giftOfTheProtectors" && key !== "darkOnesBlessing" && key !== "knockOut"));
+  protect.uses.spent = 0;
+  protect.uses.value = 1;
+  hurtable(fighter, 4, 40);
+  hurtable(goblinKo, 4, 10);
+  hurtable(near, 4, 10);
+  await applyDamage(fighter, 9);
+  await applyDamage(near, 9);
+  check("Gift, Dark One's Blessing and knock out are off when unticked", dropCount() === before);
+  await game.settings.set(MODULE_ID, "dropPrompts", all);
 }
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));

@@ -3,7 +3,7 @@ import { forgetSettings } from "./util.js";
 import { CONDITION_RULES, DISTANCE_RULES, FEAT_RULES, FEATURE_RULES, TAG_RULES, SAVE_TAG_RULES } from "./roll-mods/advantage.js";
 import { MARK_RULES, DECLARED_RULES, AIMED_RULES, BRUTAL_RULES, STUNNING_RULES, CRITICAL_RULES, MANEUVER_RULES, MOCKERY_RULES, CHIP_MARK_RULES, PULSE_RULES } from "./roll-mods/marks.js";
 import { TURN_PROMPTS, ADDED_TURN_PROMPTS, SMITE_TURN_PROMPTS, MOVE_TURN_PROMPTS, BOOK_TURN_PROMPTS, GUST_TURN_PROMPTS } from "./roll-mods/turn-prompts.js";
-import { DROP_PROMPTS, BOOK_DROP_PROMPTS } from "./roll-mods/damage-prompts.js";
+import { DROP_PROMPTS, BOOK_DROP_PROMPTS, FEATURE_DROP_PROMPTS } from "./roll-mods/damage-prompts.js";
 import { METAMAGIC } from "./roll-mods/modifiers/metamagic.js";
 import { registerSettingsMenu } from "./settings-menu.js";
 
@@ -30,7 +30,7 @@ export const GROUPS = [
   { id: "wizard", keys: ["arcaneRecoveryEnabled", "sculptSpellsEnabled", "empoweredEvocationEnabled", "overwhelmingNecrosisEnabled"] },
   { id: "warlock", keys: ["hexEnabled", "eldritchSmiteEnabled", "repellingBlastEnabled", "geniesWrathEnabled", "arcaneNecrosisEnabled"] },
   { id: "spells", keys: ["multiRayEnabled", "chromaticOrbEnabled", "shieldEnabled", "heatMetalAutoSaves", "heatMetalOnDamage", "spiritShroudEnabled", "thunderwaveEnabled", "gustOfWindEnabled", "lightningLureEnabled", "thornWhipEnabled",
-    "mirrorImageEnabled", "armorOfAgathysEnabled", "armorOfAgathysAutomatic", "fireShieldEnabled", "fireShieldAutomatic", "deathArmorEnabled", "deathArmorAutomatic"] },
+    "mirrorImageEnabled", "armorOfAgathysEnabled", "armorOfAgathysAutomatic", "fireShieldEnabled", "fireShieldAutomatic", "deathArmorEnabled", "deathArmorAutomatic", "deathWardEnabled"] },
   {
     id: "feats",
     keys: [
@@ -116,7 +116,7 @@ export function registerSettings() {
     "thornWhipEnabled", "telekineticShoveEnabled", "shieldBashEnabled", "coldCasterEnabled", "thunderPulseEnabled"
   ]);
   toggles(["arcaneShotAutoSaves", "coldCasterAutomatic", "thunderPulseAutomatic"], false);
-  toggles(["luckyEnabled", "mirrorImageEnabled", "armorOfAgathysEnabled", "fireShieldEnabled", "deathArmorEnabled"]);
+  toggles(["luckyEnabled", "mirrorImageEnabled", "armorOfAgathysEnabled", "fireShieldEnabled", "deathArmorEnabled", "deathWardEnabled"]);
   toggles(["armorOfAgathysAutomatic", "fireShieldAutomatic", "deathArmorAutomatic"], false);
   toggles(["evasionEnabled", "avoidanceEnabled", "interposeShieldEnabled"]);
 
@@ -177,7 +177,8 @@ export const ADDED_CHOICES = [
   { flag: "movePromptsAdded", setting: "turnPrompts", keys: MOVE_TURN_PROMPTS },
   { flag: "bookPromptsAdded", setting: "turnPrompts", keys: BOOK_TURN_PROMPTS },
   { flag: "gustPromptAdded", setting: "turnPrompts", keys: GUST_TURN_PROMPTS },
-  { flag: "bookDropPromptsAdded", setting: "dropPrompts", keys: BOOK_DROP_PROMPTS }
+  { flag: "bookDropPromptsAdded", setting: "dropPrompts", keys: BOOK_DROP_PROMPTS },
+  { flag: "featureDropPromptsAdded", setting: "dropPrompts", keys: FEATURE_DROP_PROMPTS }
 ];
 
 /** The keys a multi-select setting accepts, or null when they can't be read. */

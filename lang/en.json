@@ -524,13 +524,19 @@
         "Hint": "Adds Mark, Create Group and Add to Group buttons to the combat tracker. A group rolls initiative once, averages rolls it already has, and takes one turn together. Turn prompts cover the whole group."
       },
       "DropPrompts": {
-        "Name": "Prompts at 0 Hit Points",
-        "Hint": "When damage drops a creature to 0 hit points, whispers the GM (and the barbarian's player for Relentless Rage) a button for its feature. Needs a GM.",
+        "Name": "Prompts at 0 Hit Points and Bloodied",
+        "Hint": "When damage drops a creature to 0 hit points, or Bloodies one, whispers the GM (and the feature's player) a button for the feature. Needs a GM.",
         "UndeadFortitude": "Undead Fortitude (monsters)",
         "DeathBurst": "Death Burst (monsters)",
         "RelentlessRage": "Relentless Rage (barbarian)",
         "StrengthOfTheGrave": "Strength of the Grave (Shadow Sorcery)",
-        "UnholyResuscitation": "Unholy Resuscitation (Undead Patron)"
+        "UnholyResuscitation": "Unholy Resuscitation (Undead Patron)",
+        "RelentlessEndurance": "Relentless Endurance (Orc)",
+        "GiftOfTheProtectors": "Gift of the Protectors (Warlock invocation, any creature on the warlock's side)",
+        "DarkOnesBlessing": "Dark One's Blessing (Fiend Warlock)",
+        "KnockOut": "Knock out instead (2024, melee attacks)",
+        "MoveMark": "Move Hunter's Mark or Hex to a new creature",
+        "Bloodthirst": "Bloodthirst (Scion of the Three, when an enemy becomes Bloodied)"
       },
       "LateAdvantage": {
         "Name": "Allow Advantage and Disadvantage After the Roll",
@@ -710,6 +716,10 @@
       "DeathArmorAutomatic": {
         "Name": "Death Armor: Without a Click",
         "Hint": "The GM's browser rolls the Necrotic damage as soon as the melee hit is rolled. A Shield or Mirror Image used after that doesn't take the roll back."
+      },
+      "DeathWardEnabled": {
+        "Name": "Death Ward",
+        "Hint": "While the Protection from Death effect is on a creature, damage that would take it to 0 hit points leaves it at 1 and ends the spell. Happens on its own when the damage is applied."
       },
       "EvasionEnabled": {
         "Name": "Evasion",
@@ -1764,15 +1774,32 @@
         "DeathBurst": "{name} dropped to 0 hit points. {feature} goes off around it.",
         "StrengthOfTheGrave": "{name} dropped to 0 hit points. {feature}: Charisma save, DC {dc}. On a success its hit points become its Charisma modifier plus its Sorcerer level.",
         "UnholyResuscitation": "{name} dropped to 0 hit points. {feature} erupts around it: the save card goes up and the activity sets its hit points and adds an Exhaustion level.",
-        "RelentlessRage": "{name} dropped to 0 hit points while raging. {feature}: Constitution save, DC {dc}, to stay up."
+        "RelentlessRage": "{name} dropped to 0 hit points while raging. {feature}: Constitution save, DC {dc}, to stay up.",
+        "RelentlessEndurance": "{name} dropped to 0 hit points. {feature}: it can drop to 1 hit point instead, once until a Long Rest.",
+        "GiftOfTheProtectors": "{name} dropped to 0 hit points. If its name is on {holder}'s page, {feature} leaves it at 1 hit point, once until {holder} finishes a Long Rest.",
+        "DarkOnesBlessing": "{name} dropped to 0 hit points. {holder} gains temporary hit points from {feature}.",
+        "KnockOut": "{name} dropped to 0 hit points from {holder}'s melee attack. {holder} can knock it out instead: 1 hit point and Unconscious until a Short Rest ends.",
+        "MoveMark": "{name} dropped to 0 hit points while carrying {holder}'s {feature}. {holder} can use a Bonus Action to move it to a new creature.",
+        "Bloodthirst": "{name} became Bloodied within 30 feet of {holder}. {feature}: take a Reaction to teleport next to it and make one melee attack."
       },
       "Button": {
         "Save": "Roll the save",
-        "Card": "Post the save"
+        "Card": "Post the save",
+        "Endure": "Drop to 1 instead",
+        "Protect": "Drop to 1 instead",
+        "Gain": "Gain the hit points",
+        "KnockOut": "Knock it out",
+        "Move": "Post the card",
+        "Spend": "Use Bloodthirst"
       },
       "Saved": "{name} succeeds and has {hp} hit points.",
       "Failed": "{name} fails and stays at 0 hit points.",
-      "Refused": "That prompt was already used, its setting is off, the creature is no longer at 0 hit points, or you can't run it."
+      "Refused": "That prompt was already used, its setting is off, the feature has no uses left, the creature is no longer at 0 hit points, or you can't run it.",
+      "Stays": "{name} is at {hp} hit point instead of 0.",
+      "Temporary": "{holder} gains {amount} temporary hit points from {feature}.",
+      "KnockedOut": "{name} is knocked out: 1 hit point and Unconscious until a Short Rest ends or it regains hit points.",
+      "Reacts": "{holder} spends a use of {feature}. Teleport next to {name} and attack.",
+      "WardHolds": "{name} would have dropped to 0 hit points. Death Ward holds: it stays at 1 hit point and the spell ends."
     },
     "Metamagic": {
       "Title": "Metamagic",

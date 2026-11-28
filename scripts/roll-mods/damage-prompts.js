@@ -1,21 +1,32 @@
 import { MODULE_ID, I18N } from "../constants.js";
-import { ticked, escape, guard, onPageClick } from "../util.js";
+import { ticked, escape, guard, onPageClick, setting } from "../util.js";
 import { askGM, registerSocketHandler } from "../socket.js";
 import { rulesVersion, getRolls, isDamage } from "./rolls.js";
-import { withinFeet, describeTargets } from "./distance.js";
-import { featureItem } from "./items.js";
+import { withinFeet, describeTargets, speakerToken } from "./distance.js";
+import { featureItem, changeSpent } from "./items.js";
 import { sourceItem } from "./marks.js";
 import { useQuietly, freeUse } from "./card-rolls.js";
+import { attackFor, concentratingOn } from "./damage-bonus.js";
+import { isHostile } from "./reactions.js";
+import { isMelee } from "./modifiers/parry.js";
 import { promptActivity, recipients, pressPrompt, openPrompt, mayPress, runOnce } from "./turn-prompts.js";
 
-// Prompts at 0 hit points (How and Why 7zj): when damage drops a creature to 0, a GM-written whisper offers its feature.
+// Prompts at 0 hit points (How and Why 7zj, 7zzv): when damage drops a creature to 0, a GM-written whisper offers its feature.
 
 const BUTTON = "crowleys-qol-drop-prompt";
 
 // 1.2.2's rows from the Ravenloft book, ticked once in older worlds by migrateSettings()
 export const BOOK_DROP_PROMPTS = ["strengthOfTheGrave", "unholyResuscitation"];
 
-export const DROP_PROMPTS = ["undeadFortitude", "deathBurst", "relentlessRage", ...BOOK_DROP_PROMPTS];
+// 1.3.2's rows, ticked once in older worlds by migrateSettings(). Bloodthirst watches Bloodied, not 0 hit points
+export const FEATURE_DROP_PROMPTS = ["relentlessEndurance", "giftOfTheProtectors", "darkOnesBlessing", "knockOut", "moveMark", "bloodthirst"];
+
+export const DROP_PROMPTS = ["undeadFortitude", "deathBurst", "relentlessRage", ...BOOK_DROP_PROMPTS, ...FEATURE_DROP_PROMPTS];
+
+const HP = "system.attributes.hp.value";
+const KNOCKED_OUT = "knockOut";
+// A Short Rest, as game seconds
+const SHORT_REST = 3600;
 
 const ROWS = [
   { key: "undeadFortitude", identifier: "undead-fortitude", use: "fortitude", text: "UndeadFortitude", button: "Save" },
@@ -24,14 +35,30 @@ const ROWS = [
   // Power of Shadow (Shadow Sorcery): Charisma save, then Charisma modifier plus Sorcerer level
   { key: "strengthOfTheGrave", identifier: "power-of-shadow", use: "grave", text: "StrengthOfTheGrave", button: "Save" },
   // Necrotic Husk (Undead Patron): the activity spends the use, the Exhaustion and the hit points itself
-  { key: "unholyResuscitation", identifier: "necrotic-husk", use: "husk", text: "UnholyResuscitation", button: "Card" }
+  { key: "unholyResuscitation", identifier: "necrotic-husk", use: "husk", text: "UnholyResuscitation", button: "Card" },
+  // Orc: 1 hit point instead, a use until a Long Rest
+  { key: "relentlessEndurance", identifier: "relentless-endurance", use: "endure", text: "RelentlessEndurance", button: "Endure" }
 ];
+
+// Rows whose holder isn't the creature that dropped (or the creature that became Bloodied)
+const OTHER_ROWS = [
+  { key: "giftOfTheProtectors", identifier: "gift-of-the-protectors", use: "gift", text: "GiftOfTheProtectors", button: "Protect" },
+  { key: "darkOnesBlessing", identifier: "dark-ones-blessing", use: "blessing", text: "DarkOnesBlessing", button: "Gain" },
+  { key: "knockOut", use: "knockout", text: "KnockOut", button: "KnockOut" },
+  { key: "moveMark", use: "mark", text: "MoveMark", button: "Move" },
+  { key: "bloodthirst", identifier: "bloodthirst", use: "bloodthirst", text: "Bloodthirst", button: "Spend" }
+];
+
+const rowFor = key => OTHER_ROWS.find(row => row.key === key);
 
 export function initDropPrompts() {
   Hooks.on("dnd5e.calculateDamage", guard("drop prompts", noteDamage));
   Hooks.on("dnd5e.preApplyDamage", guard("drop prompts", noteHitPoints));
+  Hooks.on("dnd5e.preApplyDamage", guard("Death Ward", holdWithWard));
   Hooks.on("dnd5e.applyDamage", guard("drop prompts", onApplyDamage));
   Hooks.on("updateActor", guard("drop prompts", noteDrop));
+  Hooks.on("updateActor", guard("Bloodthirst", onBloodied));
+  Hooks.on("updateActor", guard("knocked out", endKnockOut));
   onPageClick(`.${BUTTON}`, guard("drop prompt click", pressPrompt("dropPrompt", `${I18N}.DropPrompts.Refused`)));
 }
 
@@ -64,6 +91,7 @@ function fromCritical(options) {
 async function onApplyDamage(actor, amount, options) {
   const noted = options?.[MODULE_ID];
   const hp = actor.system?.attributes?.hp;
+  if (noted?.ward) await endWard(actor, noted.ward);
   if (!noted || !(noted.before > 0) || !(amount > 0) || !hp || hp.value > 0) return;
   const report = {
     actorUuid: actor.uuid, amount,
@@ -73,9 +101,13 @@ async function onApplyDamage(actor, amount, options) {
     overflow: amount - noted.before - noted.temp,
     messageId: (options.origin ?? options.originatingMessage)?.id ?? null
   };
-  if (game.user.isGM) await postDropPrompts(actor, report);
-  // No feature to prompt for: nothing to report, and no "no GM" warning
-  else if (dropFeatures(actor, report).length) await askGM("dropReport", report);
+  if (game.user.isGM) {
+    await postDropPrompts(actor, report);
+    await postOtherPrompts(actor, report);
+  } else if (dropFeatures(actor, report).length) {
+    // No feature to prompt for: nothing to report, and no "no GM" warning
+    await askGM("dropReport", report);
+  }
 }
 
 /** Drops the active GM saw a player make, by actor uuid. Each one can be reported once. */
@@ -92,7 +124,10 @@ function noteDrop(actor, changed, options, userId) {
   if (!by || by.isGM || !(before?.value > 0)) return;
   if (drops.size > 100) drops.clear();
   const total = before.value + (before.temp ?? 0);
-  drops.set(actor.uuid, { before: total, lost: Math.max(0, total - hp.value - (hp.temp ?? 0)) });
+  const lost = Math.max(0, total - hp.value - (hp.temp ?? 0));
+  drops.set(actor.uuid, { before: total, lost });
+  // The features of other creatures need nothing the player's browser knows
+  return postOtherPrompts(actor, { messageId: null });
 }
 
 /** The update can land a moment after the report, so it is looked for twice. */
@@ -141,8 +176,7 @@ function relentlessDC(item) {
 
 /** True unless the item tracks uses and none are left. */
 function hasUse(item) {
-  const uses = item.system?.uses;
-  return !uses?.max || (uses.value ?? uses.max - (uses.spent ?? 0)) > 0;
+  return usesLeft({ uses: item.system?.uses });
 }
 
 /** Each feature that applies to this drop, as { row, item, dc }. */
@@ -166,6 +200,10 @@ function dropFeatures(actor, { amount, radiant, critical, overflow }) {
       const max = actor.system?.attributes?.hp?.max ?? Infinity;
       if (!raging(actor) || overflow >= max) continue;
       found.push({ row, item, dc: relentlessDC(item) });
+    } else if (row.use === "endure") {
+      // "Not killed outright", and the use left
+      if (overflow >= (actor.system?.attributes?.hp?.max ?? Infinity) || !usesLeft(triggerUse(item))) continue;
+      found.push({ row, item, dc: null });
     }
   }
   return found;
@@ -175,30 +213,191 @@ function dropFeatures(actor, { amount, radiant, critical, overflow }) {
 /*  The prompt                                  */
 /* -------------------------------------------- */
 
+function tokenOf(actor) {
+  return actor.token ?? actor.getActiveTokens?.(false, true)?.[0] ?? null;
+}
+
 async function postDropPrompts(actor, report) {
-  const token = actor.token ?? actor.getActiveTokens?.(false, true)?.[0] ?? null;
+  const token = tokenOf(actor);
   for (const { row, item, dc } of dropFeatures(actor, report)) {
-    const data = { key: row.key, use: row.use, actor: actor.uuid, token: token?.uuid ?? null, item: item.uuid, dc };
-    data.text = game.i18n.format(`${I18N}.DropPrompts.Text.${row.text}`, { name: token?.name ?? actor.name, feature: item.name, dc });
-    const label = game.i18n.localize(`${I18N}.DropPrompts.Button.${row.button}`);
-    await ChatMessage.implementation.create({
-      speaker: ChatMessage.getSpeaker({ actor, token }),
-      whisper: recipients(actor, [token]),
-      content: `<p>${escape(data.text)}</p><button type="button" class="${BUTTON}"><i class="fa-solid fa-skull"></i> ${escape(label)}</button>`,
-      flags: { [MODULE_ID]: { dropPrompt: data } }
-    });
+    await postPrompt({ row, item, dc, holder: actor, holderToken: token, victim: actor, victimToken: token });
   }
+}
+
+/** One whisper to the GM and the holder's players. `holder` owns the feature, `victim` is the creature it is about. */
+async function postPrompt({ row, holder, holderToken, victim, victimToken, item = null, dc = null }) {
+  const data = {
+    key: row.key, use: row.use, actor: holder.uuid, victim: victim.uuid, token: victimToken?.uuid ?? null,
+    holderToken: holderToken?.uuid ?? null, item: item?.uuid ?? null, dc
+  };
+  data.text = game.i18n.format(`${I18N}.DropPrompts.Text.${row.text}`, {
+    name: victimToken?.name ?? victim.name, holder: holderToken?.name ?? holder.name, feature: item?.name ?? "", dc
+  });
+  const label = game.i18n.localize(`${I18N}.DropPrompts.Button.${row.button}`);
+  await ChatMessage.implementation.create({
+    speaker: ChatMessage.getSpeaker({ actor: holder, token: holderToken }),
+    whisper: recipients(holder, [holderToken]),
+    content: `<p>${escape(data.text)}</p><button type="button" class="${BUTTON}"><i class="fa-solid fa-skull"></i> ${escape(label)}</button>`,
+    flags: { [MODULE_ID]: { dropPrompt: data } }
+  });
+}
+
+/* -------------------------------------------- */
+/*  Features of other creatures (1.3.2)         */
+/* -------------------------------------------- */
+
+/** Who made the attack on this damage card: its token and actor, or null. */
+function attackerOf(messageId) {
+  const message = typeof messageId === "string" ? game.messages.get(messageId) : null;
+  if (!message) return null;
+  const token = speakerToken(message);
+  const actor = token?.actor ?? (message.speaker?.actor ? game.actors.get(message.speaker.actor) : null) ?? null;
+  return actor ? { actor, token, message } : null;
+}
+
+/** Gift of the Protectors, Dark One's Blessing, the knock-out and the mark move for a creature that dropped to 0. */
+async function postOtherPrompts(victim, { messageId }) {
+  const victimToken = tokenOf(victim);
+  const scene = victimToken?.parent;
+  if (!scene) return;
+  const attacker = attackerOf(messageId);
+  const seen = new Set();
+  for (const token of scene.tokens) {
+    const holder = token.actor;
+    if (!holder || seen.has(holder.uuid)) continue;
+    seen.add(holder.uuid);
+    const base = { holder, holderToken: token, victim, victimToken };
+    const gift = ticked("dropPrompts", "giftOfTheProtectors") ? featureItem(holder, "gift-of-the-protectors") : null;
+    // The page's names aren't recorded, so any creature on the warlock's side is offered
+    if (gift && !isHostile(token, victimToken) && usesLeft(triggerUse(gift))) {
+      await postPrompt({ ...base, row: rowFor("giftOfTheProtectors"), item: gift });
+    }
+    const blessing = ticked("dropPrompts", "darkOnesBlessing") && holder !== victim ? featureItem(holder, "dark-ones-blessing") : null;
+    if (blessing && holder.system?.attributes?.hp?.value > 0 && isHostile(victimToken, token)
+      && (attacker?.actor?.uuid === holder.uuid || withinFeet(token, victimToken, 10))) {
+      await postPrompt({ ...base, row: rowFor("darkOnesBlessing"), item: blessing });
+    }
+  }
+  if (attacker && ticked("dropPrompts", "knockOut") && canKnockOut(victim, attacker)) {
+    await postPrompt({ holder: attacker.actor, holderToken: attacker.token, victim, victimToken, row: rowFor("knockOut") });
+  }
+  if (ticked("dropPrompts", "moveMark")) {
+    for (const { caster, spell } of markMoves(victim)) {
+      await postPrompt({ holder: caster, holderToken: tokenOf(caster), victim, victimToken, row: rowFor("moveMark"), item: spell });
+    }
+  }
+}
+
+/** 2024 only: another creature's melee attack dropped it. */
+function canKnockOut(victim, { actor, message }) {
+  if (rulesVersion() !== "modern" || actor === victim) return false;
+  const attack = attackFor(message)?.message;
+  return !!attack && isMelee(attack);
+}
+
+const MOVE_ACTIVITY = { "hunters-mark": "NQtVK0T5uwfMPGQL", hex: "E3f3Y8ULb3t5mBQu" };
+
+/** The spell's own Move Mark or Curse New Creature activity: the PHB id, else a utility activity named for it. */
+function markActivity(item) {
+  const activities = [...(item.system?.activities ?? [])];
+  return activities.find(activity => activity.id === MOVE_ACTIVITY[item.system?.identifier])
+    ?? activities.find(activity => activity.type === "utility" && /move|new creature/i.test(activity.name ?? "")) ?? null;
+}
+
+/** Hunter's Mark and Hex on the dropped creature, from casters still concentrating on them. */
+function markMoves(victim) {
+  const found = [];
+  for (const effect of victim.effects ?? []) {
+    const status = ["marked", "cursed"].find(each => effect.statuses?.has?.(each));
+    if (!status) continue;
+    const concentration = fromUuidSync(effect.getFlag?.("dnd5e", "dependentOn") ?? "", { strict: false });
+    const caster = concentration?.parent;
+    const spell = caster?.documentName === "Actor" ? concentratingOn(caster, status === "marked" ? "hunters-mark" : "hex") : null;
+    if (spell && markActivity(spell) && !found.some(each => each.spell === spell)) found.push({ caster, spell });
+  }
+  return found;
+}
+
+/* -------------------------------------------- */
+/*  Death Ward and Bloodthirst                  */
+/* -------------------------------------------- */
+
+/** The Protection from Death effect of an active Death Ward, or null. */
+function wardOn(actor) {
+  return (actor.appliedEffects ?? []).find(effect => !effect.disabled && !effect.duration?.expired
+    && sourceItem(effect)?.system?.identifier === "death-ward") ?? null;
+}
+
+/** dnd5e.preApplyDamage: the hit points that would be 0 become 1. endWard() ends the spell once the update lands. */
+function holdWithWard(actor, amount, updates, options) {
+  const hp = actor.system?.attributes?.hp;
+  if (!options || !hp || !(hp.value > 0) || !(updates?.[HP] <= 0) || !setting("deathWardEnabled")) return;
+  const effect = wardOn(actor);
+  if (!effect) return;
+  updates[HP] = 1;
+  notes(options).ward = effect.uuid;
+}
+
+async function endWard(actor, uuid) {
+  await (actor.appliedEffects ?? []).find(effect => effect.uuid === uuid)?.delete();
+  const token = tokenOf(actor);
+  await ChatMessage.implementation.create({
+    speaker: ChatMessage.getSpeaker({ actor, token }),
+    whisper: recipients(actor, [token]),
+    content: `<p>${escape(game.i18n.format(`${I18N}.DropPrompts.WardHolds`, { name: token?.name ?? actor.name }))}</p>`
+  });
+}
+
+/** At or below dnd5e's Bloodied threshold with this many hit points. */
+function bloodiedAt(hp, value) {
+  return !!hp.effectiveMax && (value / hp.effectiveMax) * 100 <= (hp.bloodied ?? 50);
+}
+
+/** The active GM's browser: a creature newly Bloodied and still up prompts each Bloodthirst rogue within 30 ft. */
+async function onBloodied(actor, changed, options) {
+  if (!game.users.activeGM?.isSelf || !ticked("dropPrompts", "bloodthirst")) return;
+  const hp = actor.system?.attributes?.hp;
+  const before = options?.dnd5e?.hp;
+  if (!hp || changed?.system?.attributes?.hp?.value === undefined || !(before?.value > hp.value) || !(hp.value > 0)) return;
+  if (bloodiedAt(hp, before.value) || !bloodiedAt(hp, hp.value)) return;
+  const victimToken = tokenOf(actor);
+  const seen = new Set();
+  for (const token of victimToken?.parent?.tokens ?? []) {
+    const holder = token.actor;
+    const item = holder && !seen.has(holder.uuid) ? featureItem(holder, "bloodthirst") : null;
+    if (!item) continue;
+    seen.add(holder.uuid);
+    if (!isHostile(token, victimToken) || holder.statuses?.has("incapacitated") || !(holder.system?.attributes?.hp?.value > 0)
+      || !withinFeet(token, victimToken, 30) || !usesLeft(triggerUse(item))) continue;
+    await postPrompt({ row: rowFor("bloodthirst"), holder, holderToken: token, victim: actor, victimToken, item });
+  }
+}
+
+/** The active GM's browser: a knocked-out creature that regains hit points wakes. */
+function endKnockOut(actor, changed, options) {
+  if (!game.users.activeGM?.isSelf) return;
+  const now = changed?.system?.attributes?.hp?.value;
+  // The knock-out's own update raises the hit points from 0
+  if (options?.[MODULE_ID]?.[KNOCKED_OUT] || !(now > (options?.dnd5e?.hp?.value ?? Infinity))) return;
+  const ids = actor.effects.filter(effect => effect.getFlag?.(MODULE_ID, KNOCKED_OUT)).map(effect => effect.id);
+  if (ids.length) return actor.deleteEmbeddedDocuments("ActiveEffect", ids);
 }
 
 registerSocketHandler("dropPrompt", async ({ messageId }, user) => {
   const { note, data } = openPrompt(messageId, "dropPrompt") ?? {};
   if (!note || !ticked("dropPrompts", data.key)) return false;
-  const actor = typeof data.actor === "string" ? await fromUuid(data.actor) : null;
+  // `actor` holds the feature. Older prompts have no `victim`: it was the same creature
+  const holder = typeof data.actor === "string" ? await fromUuid(data.actor) : null;
+  const victim = data.victim && data.victim !== data.actor ? await fromUuid(data.victim) : holder;
   const item = typeof data.item === "string" ? await fromUuid(data.item) : null;
-  if (!actor || !item || item.actor?.uuid !== actor.uuid || !mayPress(user, actor, note)) return false;
+  if (!holder || !victim || (data.use !== "knockout" && (!item || item.actor?.uuid !== holder.uuid)) || !mayPress(user, holder, note)) return false;
+  const names = {
+    name: (data.token ? (await fromUuid(data.token))?.name : null) ?? victim.name,
+    holderName: (data.holderToken ? (await fromUuid(data.holderToken))?.name : null) ?? holder.name
+  };
 
   return runOnce(note, async () => {
-    const result = data.use === "card" || data.use === "husk" ? await postBurst(item, data, data.use === "husk") : await rollAndApply(actor, item, data);
+    const result = await run(data, { holder, victim, item, ...names });
     if (result === false) return false;
     const by = game.i18n.format(`${I18N}.TurnPrompts.Done`, { user: user.name });
     const lines = [data.text, result, by].filter(line => typeof line === "string");
@@ -209,6 +408,99 @@ registerSocketHandler("dropPrompt", async ({ messageId }, user) => {
     return true;
   });
 });
+
+/** Does what the pressed prompt offers. A line of text, null for nothing to add, or false when it can't be done. */
+function run(data, ctx) {
+  switch (data.use) {
+    case "card": case "husk": return postBurst(ctx.item, data, data.use === "husk");
+    case "fortitude": case "relentless": case "grave": return rollAndApply(ctx.holder, ctx.item, data);
+    case "endure": case "gift": return stayUp(ctx);
+    case "blessing": return gainTemporary(ctx);
+    case "knockout": return knockOut(ctx);
+    case "mark": return moveMark(ctx);
+    case "bloodthirst": return spendBloodthirst(ctx);
+  }
+  return false;
+}
+
+/* -------------------------------------------- */
+/*  Uses                                        */
+/* -------------------------------------------- */
+
+/** Where a feature's trigger use is kept: the activity that spends its own uses (the PHB Gift of the Protectors), else the item. */
+function triggerUse(item) {
+  const activity = [...(item.system?.activities ?? [])]
+    .find(each => each.uses?.max && each.consumption?.targets?.some(target => target.type === "activityUses"));
+  return activity ? { holder: activity, uses: activity.uses } : { holder: item, uses: item.system?.uses };
+}
+
+function usesLeft({ uses }) {
+  return !uses?.max || (uses.value ?? uses.max - (uses.spent ?? 0)) > 0;
+}
+
+async function spendUse({ holder, uses }) {
+  if (!uses?.max) return;
+  if (holder.documentName === "Item") await changeSpent(holder, 1);
+  else await holder.update({ "uses.spent": (uses.spent ?? 0) + 1 });
+}
+
+/* -------------------------------------------- */
+/*  What the new rows do                        */
+/* -------------------------------------------- */
+
+/** Relentless Endurance and Gift of the Protectors: 1 hit point instead of 0, then the use. */
+async function stayUp({ victim, item, name }) {
+  const hp = victim.system?.attributes?.hp;
+  const slot = triggerUse(item);
+  if (!hp || hp.value > 0 || !usesLeft(slot)) return false;
+  await victim.update({ [HP]: 1 });
+  await spendUse(slot);
+  return game.i18n.format(`${I18N}.DropPrompts.Stays`, { name, hp: 1 });
+}
+
+/** Dark One's Blessing: Charisma modifier plus Warlock level, at least 1. dnd5e keeps the larger of the old and new temporary hit points. */
+async function gainTemporary({ holder, holderName, item }) {
+  const amount = Math.max(1, (holder.system?.abilities?.cha?.mod ?? 0) + (holder.classes?.warlock?.system?.levels ?? 0));
+  await holder.applyTempHP(amount);
+  return game.i18n.format(`${I18N}.DropPrompts.Temporary`, { holder: holderName, amount, feature: item.name });
+}
+
+/**
+ * 2024 knock-out: the creature is left at 1 hit point and Unconscious for a Short Rest. endKnockOut() wakes it when it regains hit points.
+ * The effect keeps dnd5e's fixed id so the token HUD can turn it off. It is made while the creature is still at 0, because
+ * dnd5e deletes its own "autoDowned" Unconscious as soon as the hit points rise, and ours must not carry that flag.
+ */
+async function knockOut({ victim, name }) {
+  const hp = victim.system?.attributes?.hp;
+  if (!hp || hp.value > 0) return false;
+  const effect = await ActiveEffect.implementation.fromStatusEffect("unconscious");
+  const knocked = { duration: { value: SHORT_REST, units: "seconds" }, flags: { [MODULE_ID]: { [KNOCKED_OUT]: true } } };
+  const existing = victim.effects.find(each => each.id === effect.id);
+  if (existing) {
+    await existing.update({ ...knocked, "flags.dnd5e.-=autoDowned": null });
+  } else {
+    effect.updateSource(knocked);
+    await ActiveEffect.implementation.create(effect, { parent: victim, keepId: true });
+  }
+  await victim.update({ [HP]: 1 }, { [MODULE_ID]: { [KNOCKED_OUT]: true } });
+  return game.i18n.format(`${I18N}.DropPrompts.KnockedOut`, { name });
+}
+
+/** Hunter's Mark and Hex: the spell's own activity card, nothing spent. The caster still has to be concentrating on it. */
+async function moveMark({ holder, item }) {
+  const activity = markActivity(item);
+  if (!activity || !concentratingOn(holder, item.system?.identifier)) return false;
+  const results = await useQuietly(activity, freeUse());
+  return results?.message ? null : false;
+}
+
+/** Bloodthirst: the Reaction's use. The teleport and the attack stay with the player. */
+async function spendBloodthirst({ item, name, holderName }) {
+  const slot = triggerUse(item);
+  if (!usesLeft(slot)) return false;
+  await spendUse(slot);
+  return game.i18n.format(`${I18N}.DropPrompts.Reacts`, { holder: holderName, name, feature: item.name });
+}
 
 /** Death Burst: the save card with nothing spent, aimed at the creatures in its emanation. Unholy Resuscitation spends its own costs. */
 async function postBurst(item, data, spends = false) {
