@@ -7,6 +7,7 @@ import { featureItem, profileEffect } from "../items.js";
 import { markOf, aimedAt, usedBy } from "../marks.js";
 import { targetActor, nearestToken, inReach } from "../reactions.js";
 import { registerFeatureOption } from "../feature-options.js";
+import { noAutoRolls } from "../card-rolls.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 
 // Marks that class features place (1.1.1, How and Why 7zzd). marks.js reads them at roll time.
@@ -130,10 +131,7 @@ function checkUse(activity) {
 /** Stops Feinting Attack's activity rolling its own die. The Maneuver button adds it to the hit. */
 export function quietFeint(activity, usageConfig, dialogConfig, messageConfig) {
   if (keyFor(activity?.item) !== "feintingAttack" || !ruleOn("feintingAttack")) return;
-  if (usageConfig) usageConfig.subsequentActions = false;
-  // RSR's quick roll reads its own card flag after the use, whatever subsequentActions says
-  const rsr = messageConfig?.data?.flags?.rsreforged;
-  if (rsr?.quickRoll) rsr.quickRoll = false;
+  noAutoRolls(usageConfig, messageConfig);
 }
 
 /** dnd5e.postUseActivity: the feature was used with one creature targeted. */

@@ -1060,7 +1060,30 @@ turnFight.combatant = turnFight.turns[0];
 game.combats.push(turnFight);
 check("a group mate is on its own turn, a creature outside the group is not",
   ownTurn(turnFight.turns[1].actor) === true && ownTurn(turnFight.turns[2].actor) === false);
+// N4: the same creature left in a second started combat, where it is acting
+const outsider = turnFight.turns[2];
+game.combats.push({ id: "n4", started: true, round: 3, turn: 0, combatants: [outsider], combatant: outsider });
+check("N4: a creature in two started combats is on its turn when either one says so", ownTurn(outsider.actor) === true);
+{
+  const { currentTurnKey } = await load("scripts/roll-mods/damage-bonus.js");
+  check("N4: its once-per-turn key comes from the combat where it acts", currentTurnKey(outsider.actor)?.startsWith("n4.3."), currentTurnKey(outsider.actor));
+}
 game.combats.length = 0;
+
+// N3: a move core refuses outright leaves no push flags behind
+{
+  const { pushBack } = await load("scripts/roll-mods/modifiers/weapon-masteries.js");
+  const stuck = flagged({ uuid: "Scene.n3.Token.stuck", documentName: "Token", name: "Goblin", x: 600, y: 0, flags: {}, writes: [],
+    async move(waypoint) { await this.update(Object.fromEntries(Object.entries(waypoint).filter(([k]) => k.startsWith("flags.")))); return false; },
+    async update(data) { this.writes.push(data); for (const [k, v] of Object.entries(data)) setProperty(this, k, v); this._source = { x: this.x, y: this.y, flags: this.flags }; } });
+  stuck.flags[MODULE_ID] = { pushedFrom: { x: 500, y: 0 }, pushedTo: { x: 600, y: 0 } };
+  stuck._source = { x: 600, y: 0, flags: stuck.flags };
+  docs.set(stuck.uuid, stuck);
+  const back = await pushBack(stuck.uuid, { x: 500, y: 0 });
+  check("N3: a refused move puts the push flags back as they were", back === false && stuck.x === 600
+    && stuck.flags[MODULE_ID].pushedFrom?.x === 500 && stuck.flags[MODULE_ID].pushedTo?.x === 600, JSON.stringify(stuck.writes));
+  docs.delete(stuck.uuid);
+}
 
 // Ties: dnd5e sorts by name, which would split a mixed group
 CONFIG.Combat = { documentClass: class { _sortCombatants(a, b) { return (b.initiative - a.initiative) || a.name.localeCompare(b.name); } } };
@@ -7895,6 +7918,10 @@ canvas.scene = null;
   knight.testUserPermission = () => true;
   await interposeShield.refund({ message: passed, entryIndex: 0, entry, actor: knight });
   check("undo puts the damage back", getProperty(passed.flags, `${MODULE_ID}.used`)[0].refunded === true && multiplierFor(knight, 0.5) === 0.5);
+  check("N1: after an undo the button comes back", interposeShield.oncePerRoll && interposeShield.againAfterRefund === true);
+  await interposeShield.use({ message: passed, rollIndex: 0, actor: knight, source: { name: "Shield Master", img: "" } });
+  check("N1: pressing it again takes the damage away again", multiplierFor(knight, 0.5) === 0);
+  await interposeShield.refund({ message: passed, entryIndex: 1, entry: getProperty(passed.flags, `${MODULE_ID}.used`)[1], actor: knight });
   await game.settings.set(MODULE_ID, "interposeShieldEnabled", false);
   check("Interpose Shield is off with its setting", !interposeShield.enabled());
   await game.settings.set(MODULE_ID, "interposeShieldEnabled", true);
@@ -9231,6 +9258,23 @@ canvas.scene = null;
   orc.effects.length = 0;
   check("Booming Blade: a note whose effect ended is closed, not rolled", !!lateNote && (await ask("turnPrompt", { messageId: lateNote.id })) === false
     && boomRolls.length === 1 && lateNote.flags[MODULE_ID].turnPrompt.done === true);
+
+  // N2: casting posts the move damage activity, which mustn't roll until the creature moves
+  const { quietBoom } = await load("scripts/roll-mods/move-damage.js");
+  const boomUse = () => ({ usage: { subsequentActions: true }, message: { data: { flags: { rsreforged: { quickRoll: true } } } } });
+  for (const activity of [boomHit, boomMove]) activity.item = boom;
+  const quietCast = boomUse();
+  quietBoom(boomMove, quietCast.usage, {}, quietCast.message);
+  check("N2: Booming Blade's cast doesn't roll its move damage", quietCast.usage.subsequentActions === false && quietCast.message.data.flags.rsreforged.quickRoll === false);
+  const hitCast = boomUse();
+  quietBoom(boomHit, hitCast.usage, {}, hitCast.message);
+  check("N2: its other damage activity still rolls", hitCast.usage.subsequentActions === true && hitCast.message.data.flags.rsreforged.quickRoll === true);
+  const ticks = game.settings.get(MODULE_ID, "turnPrompts");
+  await game.settings.set(MODULE_ID, "turnPrompts", ticks.filter(k => k !== "boomingBlade"));
+  const offCast = boomUse();
+  quietBoom(boomMove, offCast.usage, {}, offCast.message);
+  check("N2: with its turn prompt off the cast rolls as before", offCast.usage.subsequentActions === true);
+  await game.settings.set(MODULE_ID, "turnPrompts", ticks);
 
   /* Guardian of Faith */
   const cleric = makeActor("s136-cl", "Cleric");

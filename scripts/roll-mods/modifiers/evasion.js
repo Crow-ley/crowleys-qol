@@ -91,6 +91,7 @@ export const interposeShield = {
   id: INTERPOSE,
   rules: ["modern"],
   oncePerRoll: true,
+  againAfterRefund: true,
   enabled: () => setting("interposeShieldEnabled"),
 
   findSource(actor, { message, roll }) {

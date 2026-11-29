@@ -711,8 +711,12 @@ export async function moveToken(target, way, wanted, { short = null } = {}) {
 /** Forced movement. v14 takes the action from the waypoint, so a plain update would record a walk. False when refused. */
 async function displace(token, to, changes) {
   if (typeof token.move !== "function") return (await token.update({ x: to.x, y: to.y, ...changes })) !== false;
+  const before = Object.fromEntries(Object.keys(changes).map(key => [key, foundry.utils.getProperty(token._source, key) ?? null]));
   // "displace" is a teleport and never slides; "fall" slides and costs no movement
-  return (await token.move({ x: to.x, y: to.y, action: "fall", ...changes }, { animation: { speedMultiplier: 1 } })) !== false;
+  const moved = (await token.move({ x: to.x, y: to.y, action: "fall", ...changes }, { animation: { speedMultiplier: 1 } })) !== false;
+  // A move core stops before it starts still saves the other fields (test pass 1.4.0, N3)
+  if (!moved && Object.keys(before).length) await token.update(before);
+  return moved;
 }
 
 /** Does another token (not a dead one) stand where `target` would land at `to`? */

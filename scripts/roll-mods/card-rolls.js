@@ -23,9 +23,13 @@ export function quickRolled(card) {
 export function keepQuiet(activity, usage, dialog, message) {
   const quiet = usage?.[MODULE_ID];
   if (quiet?.quiet && dialog) dialog.configure = false;
-  // noRolls: a save card whose damage already went into the hit. RSR reads its own card flag, not subsequentActions
-  if (!quiet?.noRolls) return;
-  usage.subsequentActions = false;
+  // noRolls: a save card whose damage already went into the hit
+  if (quiet?.noRolls) noAutoRolls(usage, message);
+}
+
+/** In dnd5e.preUseActivity, after RSR's: the card rolls nothing by itself. RSR reads its own card flag, not subsequentActions. */
+export function noAutoRolls(usage, message) {
+  if (usage) usage.subsequentActions = false;
   const rsr = message?.data?.flags?.rsreforged;
   if (rsr?.quickRoll) rsr.quickRoll = false;
 }

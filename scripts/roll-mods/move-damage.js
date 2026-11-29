@@ -3,6 +3,7 @@ import { ticked, escape, guard, chatLog } from "../util.js";
 import { registerMoveWatcher, registerUndoWatcher, recordedPath, isTeleport, isForced, moveStamp } from "./movement.js";
 import { spellRegions, insideRegion, recipients, postNote, noteHtml } from "./turn-prompts.js";
 import { sourceItem } from "./marks.js";
+import { noAutoRolls } from "./card-rolls.js";
 
 // Damage for moving (1.3.6, How and Why 7zzz): Spike Growth and Booming Blade, on the turnPrompt note and handler.
 
@@ -13,6 +14,19 @@ const BOOM = { key: "boomingBlade", identifier: "booming-blade" };
 export function initMoveDamage() {
   registerMoveWatcher(guard("move damage", onMove));
   registerUndoWatcher(guard("move damage: an undo", ({ token, combat }) => spikeGrowth(token, combat, null)));
+  // After RSR's own hook, which sets its quick roll flag
+  Hooks.once("ready", () => Hooks.on("dnd5e.preUseActivity", guard("Booming Blade's cast", quietBoom)));
+}
+
+/** The cast posts the move damage activity, so its dice wait for the creature to move (test pass 1.4.0, N2). */
+export function quietBoom(activity, usage, dialog, message) {
+  if (!ticked("turnPrompts", BOOM.key) || identifierOf(activity?.item) !== BOOM.identifier) return;
+  if (activity === boomActivity(activity.item)) noAutoRolls(usage, message);
+}
+
+/** The damage activity that places the Booming Energy effect. */
+function boomActivity(item) {
+  return firstDamage(item, each => [...(each.effects ?? [])].length > 0);
 }
 
 async function onMove({ token, movement, path, combat }) {
@@ -145,8 +159,7 @@ async function boomingBlade(token, combat, movement, path) {
     const item = sourceItem(effect);
     const caster = item?.actor;
     if (!caster || caster === token.actor) continue;
-    // The move damage activity is the one that places the effect
-    const activity = firstDamage(item, each => [...(each.effects ?? [])].length > 0);
+    const activity = boomActivity(item);
     if (!activity || alreadyBoomed(effect)) continue;
     const data = {
       key: BOOM.key, use: "damage", activity: activity.uuid, scaling: 0, target: token.uuid, targets: [token.uuid],

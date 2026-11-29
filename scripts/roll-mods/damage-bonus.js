@@ -144,17 +144,25 @@ export function hasEffectFrom(target, status, actor, item) {
 /*  Turns                                       */
 /* -------------------------------------------- */
 
-/** The started combat this actor fights in, or undefined. One left running for others doesn't count. */
+/**
+ * The started combat this actor fights in, or undefined. One left running for others doesn't count.
+ * In two of them, the one where it is acting, then the active one (test pass 1.4.0, N4).
+ */
 function combatOf(actor) {
-  return game.combats?.find(c => c.started && c.combatants?.some(combatant =>
-    combatant.actor === actor || combatant.actor?.uuid === actor.uuid || (!actor.isToken && combatant.actorId === actor.id)));
+  const combats = game.combats?.filter(c => c.started && c.combatants?.some(combatant =>
+    combatant.actor === actor || combatant.actor?.uuid === actor.uuid || (!actor.isToken && combatant.actorId === actor.id))) ?? [];
+  return combats.find(c => acting(c, actor)) ?? combats.find(c => c.active) ?? combats[0];
+}
+
+function acting(combat, actor) {
+  const current = combat.combatant?.actor;
+  return current === actor || current?.uuid === actor.uuid || sharesTurn(combat, actor);
 }
 
 /** Outside combat always. In combat, only on the actor's own turn, or its initiative group's (0.11.0). */
 export function ownTurn(actor) {
   const combat = combatOf(actor);
-  const current = combat?.combatant?.actor;
-  return !combat || current === actor || current?.uuid === actor.uuid || sharesTurn(combat, actor);
+  return !combat || acting(combat, actor);
 }
 
 export function inFirstRound(actor) {
