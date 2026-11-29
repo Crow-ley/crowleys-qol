@@ -5,6 +5,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 ## Change log
 
 | Version | Change | Why |
+| 1.4.0 | Wild Magic Surge, Arcane Ward and Initiative Swap (How and Why 8a). New `modifiers/wild-magic.js` (usage modifier `wildMagicSurge`, `slotSpent()`, `drawTable()`, Tides of Chaos's forced roll and recharge, `surgeOnRage()` for Tasha's Wild Surge), `modifiers/arcane-ward.js` (the ward on `dnd5e.preApplyDamage` with `rewriteUpdates()`, paid on `dnd5e.applyDamage`, made and restored on Abjuration slot casts, the token icon, reaction `projectedWard`, GM query `projectedWardSpend`) and `initiative-swap.js` (tracker icon, GM query `initiativeSwap`). `rage-upkeep.js`: `rageStarted()` takes `fresh`. `damage-prompts.js` and `guardian-of-faith.js` take the absorbed damage off. Six settings. 56 new smoke checks, 1663 of 1663. `module.json` stays 1.3.0. | Wild Magic Surge, Arcane Ward's absorbing and the Initiative Swap are text only or manual activities, and CPR's Arcane Ward is its 2014 Midi macro. Owner's choices (2026-11-28): the surge d20 is a card button with a setting to roll without the click, the ward shows as a token icon plus a whispered line, the ward is made and restored on its own, Projected Ward and Tasha's Wild Surge joined, the swap is open until round 1 starts. |
 | 1.3.6 | Movement (How and Why 7zzz). `movement.js`: `registerUndoWatcher()` (called after `takeBack()` on an undo), `recordedPath()`, `isTeleport()`, `isForced()` and `straightRun()`, the reads of core's internal `_movementHistory`. New `move-damage.js` (Spike Growth and Booming Blade notes on the `turnPrompt` flag with timing `move`), `guardian-of-faith.js` (the 60 damage pool and its Dismiss note) and `modifiers/charger.js` (damage modifier `charger`, GM queries `charger` and `chargerUndo`). `turn-prompts.js`: rows `guardianOfFaith` (find `guardian`) and `tramplingCharge` (find `trample`, row field `enterText`), `postNote()` and `noteHtml()` exported, the handler lets the mover's player press a move prompt and reads `steps` and `ends`, `spellRegions()` and `insideRegion()` exported, batch `STEP_TURN_PROMPTS` (flag `stepPromptsAdded`). `canCrush()` exported from `damage-type-feats.js`. Two settings. 58 new smoke checks, 1607 of 1607. `module.json` stays 1.3.0. | Spike Growth, Booming Blade and Charger only roll their dice on their own card, Guardian of Faith's save activity has no trigger, and Trampling Charge's save card names nobody. Owner's choices (2026-11-28): Spike Growth and Booming Blade roll once, after the creature has decided how far it moves; Guardian of Faith whispers the GM a Dismiss button at 60 damage and leaves the token. |
 | 1.3.5 | d20 add-ons and marks (How and Why 7zzy). New `modifiers/d20-add-ons.js` (modifiers `darkOnesOwnLuck`, `psiBolsteredKnack`, `luckyFoot`; `tidesReasons()` and `initAddOns()` for the Tides of Chaos tag), `modifiers/guided-strike.js` (reaction `guidedStrike`, own miss and a non-hostile creature's within 30 ft), `modifiers/restore-balance.js` (`restoreOffers()`, the grey GM tag with `even: true`, spent on `dnd5e.postD20TestRollConfiguration`; reaction `restoreBalanceLate` behind `lateAdvantage`), `modifiers/repulsion-shield.js` (reaction `repulsionShield` with `pushToken()` and an undo, `initRepulsionShield()` for the automatic setting). `advantage.js`: `applyReasons()` and `setAdvantageMode()` read `even`, `chipKind()` draws it as a ward, `who: "tides"` texts, Restore Balance offers on attacks, checks and saves, kept by `onPostBuildAttack()`. `marks.js`: row `compelledDuel` (`notVs`), batch `DUEL_RULES` (flag `duelRulesAdded`). Eight settings. 87 new smoke checks, 1549 of 1549. `module.json` stays 1.3.0. | Every item is a utility activity that only spends a use or rolls a die on its own card. Nothing touches the d20, and Compelled's effect is empty. Owner's choices (2026-11-27): Restore Balance as a GM tag plus a late button, Repulsion Shield a button plus a setting to push without the click, Lucky Foot spends its one use (the item stays), Guided Strike only for creatures not hostile to the cleric. |
 | 1.3.4 | Strike dice (How and Why 7zzx). `strike-dice.js` gets four rows: Divine Fury (1d6 plus half the Barbarian level while raging), Hand of Harm (a Martial Arts die plus Wisdom, spends a Focus Point, Unarmed Strike hits), Psionic Strike (an Energy Die plus Intelligence, 30 ft, spends an Energy Die) and Celestial Revelation (`@prof` while a 1 minute marker is on). New row fields `build`, `match`, `typeOf`, and `spends` as a function; `findFeature()` replaces `featureItem()` there. `initCelestialRevelation()` places the marker on `dnd5e.postUseActivity`. `damage-dice.js` gets Radiant Soul (Charisma on the first Radiant or Fire spell roll, once per turn) through `castBonusReasons()`, and `spendUses()` also sets a turn flag (`mark`, `markActor`). Six settings. Elemental Affinity is a tag in `damage-dice.js` that gives way to the type sub-items, asked through `registerFeatureOption()`. 52 new smoke checks, 1462 of 1462. `module.json` stays 1.3.0. | The PHB items for these features have a manual Extra Damage activity (Divine Fury, Hand of Harm, Psionic Strike, Radiant Soul) or none at all (Celestial Revelation), so each rolled as its own card or by hand. Elemental Affinity needed no code, because its five sub-items already carry a damage bonus effect for their type. The owner chose to ask Elemental Affinity's type like Hunter's Prey (2026-11-27). PHB 3.0.0's type sub-items already add the modifier, so the tag is only a fallback for a sheet without one. |
@@ -100,6 +101,87 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a tag in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 8a. Wild Magic Surge, Arcane Ward and Initiative Swap (1.4.0)
+
+Built on 2026-11-28. Ships as part of the next release (`module.json` stays 1.3.0). Not checked in Foundry yet.
+
+### What the items hold
+
+Each item was read in its pack (LevelDB copy, classic-level).
+
+- **Wild Magic Surge** (PHB `wild-magic-surge`, Wild Magic Sorcery 3): text only. Once per turn, right after casting a Sorcerer spell with a spell slot, the sorcerer *may* roll a d20, and **a 20** rolls the Wild Magic Surge table (`Compendium.dnd-players-handbook.tables.RollTable.phbWildMagicSurg`, d100, 25 rows). The 2014 rule was a 1. The roadmap row said "a 1" too, which was wrong.
+- **Tides of Chaos** (PHB `tides-of-chaos`): one use. After it is spent, the next Sorcerer spell cast with a slot rolls the table on its own and the use comes back. The item's "Recharge from Spell" activity only gives the use back by hand.
+- **Controlled Chaos** (level 14, roll the table twice and pick) is past the levels 1 to 10 rule, so it is left out.
+- **Arcane Ward** (PHB `arcane-ward`, Abjurer 3): the ward's hit points are the item's uses (max `2 × Wizard level + Int`, lost on a Long Rest). Its activities are all manual: Create Ward (one use per Long Rest, fills the uses), Damage Ward, Restore Ward HP After Casting Spell and Expend Spell Slot for Ward.
+- **Projected Ward** (PHB `projected-ward`, Abjurer 6): a reaction activity that only spends the ward's uses by hand.
+- **Alert** (PHB feat `alert`): a transfer effect sets `flags.dnd5e.initiativeAlert`, so dnd5e already adds the Proficiency Bonus. Nothing does the swap.
+- **Wild Surge** (Tasha's Path of Wild Magic barbarian, 2014 only and no 2024 twin, so it joins by the books rule): text only, no identifier (dnd5e derives `wild-surge` from the name). Entering Rage rolls the d8 Wild Magic Eruption table (`Compendium.dnd-tashas-cauldron.tcoe-tables.RollTable.tcoeWildMagicEru`).
+
+Chris's Premades 2.0.2 has an Arcane Ward, but it is its 2014 macro and runs on Midi QoL's damage workflow. dnd5e 6, RSR and Midi have none of these.
+
+### Wild Magic Surge
+
+`modifiers/wild-magic.js`. On `dnd5e.postUseActivity` on the caster's browser, `slotSpent()` reads whether dnd5e spent a slot: the activity needs one, its consumption uses one, and the use config's `consume` is `true` or has `spellSlot`. The level comes from the slot key (`spell3`, `pact`). Our `freeUse()` cards, ray buttons and turn prompt cards set `consume: false`, so they never count. A cantrip or a spell cast through another item (`cachedFor`) doesn't count either. The spell must have `system.classIdentifier` "sorcerer".
+
+Then:
+
+1. A spent Tides of Chaos: the table is drawn and Tides gets its use back, even when no table is found, since the cast is what brings it back. No d20 is rolled for that cast, and the card's entry says Tides did it.
+2. Setting `wildMagicSurgeAutomatic` on: the d20 rolls at once, unless one was rolled this turn.
+3. Otherwise the card gets flag `surge` (`{ level, turn, at }`) and the usage modifier `wildMagicSurge` draws a button on it. The rule says the sorcerer *can* roll, so the button is the default (owner's choice, 2026-11-28). The roll comes right after the cast, so the button lasts for that turn in combat (`currentTurnKey()`) and for a minute outside one.
+
+The d20 is a plain chat roll as the sorcerer. On a 20 the table is drawn with `table.roll()` and `table.toMessage()` (public API; `draw()` can't set the speaker). A world table named "Wild Magic Surge" is used first, so a GM can swap in their own, then the PHB's. Once per turn uses the actor flag `wildMagicSurgeTurn` and `usedThisTurn()`, so outside combat there is no limit.
+
+### Tasha's Wild Surge
+
+`surgeOnRage()` in the same file, called by `rage-upkeep.js` when a Rage starts on the active GM's browser. `rageStarted()` now gets `fresh`: true only when no other Rage effect was on, so the item's own effect and its applied copy don't roll twice. A two second guard per actor covers a create and an update landing together. The GM's browser draws it, so it is posted public: the table needs to see what erupts. Registered for both rules, with the item as the gate.
+
+### Arcane Ward
+
+`modifiers/arcane-ward.js`.
+
+**Taking damage.** `dnd5e.preApplyDamage` runs on whichever browser applies the damage (dnd5e's tray, RSR's buttons, the token HUD), which owns the actor. `amount` there is already after resistances and vulnerabilities, which is what the rule asks for. The ward takes up to its hit points, then `rewriteUpdates()` redoes dnd5e's own split of the rest into temporary hit points and hit points, keeping any temporary hit points the damage granted. So the order is ward, then temporary hit points, then hit points (CPR's homebrew option for the other order isn't copied). The absorbed amount goes on `options[MODULE_ID].wards[actor uuid]`. dnd5e passes one options object to all three damage hooks, and RSR's apply buttons pass one shared object to every target at once (all their `preApplyDamage` calls run before any `applyDamage`), so each actor's share and pending spends are kept under its own uuid. `damage-prompts.js` takes it off the damage for Undead Fortitude's DC and Relentless Rage's "killed outright", and `guardian-of-faith.js` counts only what the creature took, as its RSR path already did. Registered before `initDropPrompts()`, so Death Ward reads the hit points the ward left.
+
+The item update can't wait inside a sync hook, so the hit points are held in memory (`reserve()`) and paid on `dnd5e.applyDamage`, once the actor update is saved. RSR applies to several targets at once, and a projected ward can cover someone else, so each hold is its own object, released once (a five second timer releases it if another hook cancelled the update).
+
+**Only once made.** A fresh PHB item has `spent: 0`, so its uses read full before the ward exists. The ward counts only once made: Create Ward's own use is spent (it comes back on a Long Rest), or our item flag `wardCreated` when the item has no such activity.
+
+**Making and restoring** (owner's choice: automatic). On `dnd5e.postUseActivity`, an Abjuration spell (`system.school` "abj") cast with a slot makes the ward at full and spends Create Ward, the first time after a Long Rest. Later casts restore twice the slot level. A whispered line tells the wizard's players and the GM each time, and each time the ward takes damage. `dnd5e.restCompleted` clears our flags on a Long Rest. dnd5e already empties the uses.
+
+**The token icon** (owner's choice). An effect named "Arcane Ward (12/14)" on the wizard while the ward has hit points, so the number shows on hover. It is drawn by the browser that changed the item (`createItem`, `updateItem` and `deleteItem` with `userId === game.userId`), which owns it, so sheet edits and the PHB activities keep it right. One sync at a time per actor.
+
+### Projected Ward
+
+A reaction under a damage roll for a wizard whose ward has hit points, when a creature the damage is for (the damage card's saved targets, else the attack's or the cast card's) is within 30 ft and isn't the wizard. With several in range the player picks one. The GM side checks range again and puts the projection on the wizard's ward item (flag `projectedWard`: target actor, card id, time), where the warded creature's player can't forge it. The card gets an entry with an undo.
+
+When damage is next applied to that creature, `projectionsOn()` finds the wizards on its scenes whose item names it. The ward goes first, then the creature's own ward if it has one. With the damage card known (dnd5e's tray) only a projection made on that card counts. RSR passes no card, so any open projection does. The browser applying the damage pays from the ward when it owns the wizard, else it sends GM query `projectedWardSpend`, which checks the sender owns the warded creature, the item names that creature, and the amount is no more than the ward has. Paying clears the flag and marks the entry with what it took, which removes its undo. A projection runs out after ten minutes.
+
+### Initiative Swap
+
+`initiative-swap.js`, separate from initiative groups so it works with them off. On `renderCombatTracker` a swap icon goes on each row whose actor has `alert` and is owned by the viewer. The owner chose "until round 1 starts": before combat starts, or in round 1 while neither creature's turn has come (`early()`: its place in `combat.turns` is after `combat.turn`). Core keeps the turn index when initiative changes, and both creatures sit after the current one, so the current turn stays put.
+
+The click picks a willing ally: same token disposition, rolled, not hidden, not defeated, not Incapacitated, not in any combatant group (a group shares one value and dnd5e would copy it across). The GM's browser does the swap through GM query `initiativeSwap`, since a player owns at most one of the two combatants. It checks all of that again, plus that the sender owns the holder, then swaps the two values and posts a line. The holder goes in the Combat's flag `initiativeSwaps`, once per combat. That flag is on the Combat because a player can edit their own combatant. 2024 only.
+
+### Known limits
+
+- A spent Tides of Chaos rolls the table even on a turn whose d20 was already rolled.
+- Arcane Ward counts damage applied through dnd5e's `applyDamage()`. Typing a new hit point value on the sheet skips it.
+- Projected Ward with RSR's buttons can't tell which card the damage came from, so it takes the next damage applied to that creature.
+- Projected Ward doesn't track the wizard's Reaction, like every reaction here.
+- The Initiative Swap trusts the player that the ally is willing.
+
+### First things to check in Foundry
+
+1. A Wild Magic sorcerer casts Magic Missile with a slot: the card has the d20 button, and a second slot spell the same turn has none. Turn on the automatic setting and the d20 rolls at once.
+2. Spend Tides of Chaos, then cast a slot spell: the table rolls and Tides is back.
+3. An Abjurer casts Shield: the ward is full and the token shows "Arcane Ward (x/x)". An orc hits for 10: the ward drops by 10 and the wizard's hit points stay. Cast Mage Armor at 2nd level: the ward regains 4.
+4. The Abjurer at level 6 uses Projected Ward on a fighter's damage card, then the GM applies it with dnd5e's tray and with RSR's button.
+5. An Alert rogue in a new encounter swaps with the cleric before starting combat. The icon is gone afterwards and in round 2.
+6. A Wild Magic barbarian rages: the Eruption table rolls once in public.
+
+### Tests
+
+`tools/smoke.mjs` has 56 new checks (1663 of 1663): settings, tabs, queries and texts; `slotSpent()` for slot keys, pact slots and casts that spend none; the surge button on a Sorcerer card and not a Wizard one, the d20, a 20 drawing the table, no second roll on a card, an old card outside combat and one from another turn, the automatic setting, Tides of Chaos with and without a table; Wild Surge with no table and once per Rage; the ward before and after it is made, damage to the ward, temporary hit points after it, a ward at 0, two wards and a bystander sharing one options object as RSR sends it, `rewriteUpdates()`, restoring and the cases that don't, the token icon and its removal, the flag fallback and the Long Rest; Projected Ward's range, the wizard's own damage, a forged target, one per card, `projectedWardSpend`'s forged requests (no projection, too much, a player who doesn't own the creature), the damage going to the wizard's ward, the entry losing its undo, the undo and a player's spend; the Initiative Swap's partners, its forged requests (not the owner, a foe, no Alert), the swap, once per combat and the round 1 and round 2 timing.
 
 ## 7zzz. Movement (1.3.6)
 

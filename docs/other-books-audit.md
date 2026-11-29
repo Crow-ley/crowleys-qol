@@ -296,3 +296,12 @@ What is left has no 2024 version in any installed book: sixteen subclasses (Astr
 - Left out, the item does the work: every beast and monster rider that reads "moved 20+ feet straight toward it immediately before the hit" (Boar, Elk, Warhorse, Giant Goat, Gorgon, Peryton, Primeval Owlbear, Animated Boulder, Wereboar, the PHB Beast of the Land's Beast's Strike, Arcana Unleashed's Spirit Trice) has its own "Moving Attack" or "Charging Attack" activity with the extra dice and Prone. The GM picks that activity.
 - Skipped as 2014 twins: Tasha's Guardian of Faith, the Tasha's Primal Beast of the Land's Charge, the Unicorn's Charge and the Galeb Duhr's Rolling Charge.
 - Seen and not built: the DMG hazards (Brown Mold, Poisonous Gas, Webs, Vicious Vine, the Fire-Casting Statue) are not spells or features. The Fire Elemental's Water Susceptibility needs water on the map.
+
+## 1.4.0 bigger pieces (checked 2026-11-28)
+
+- Built: Wild Magic Surge and Tides of Chaos's forced roll (PHB, Wild Magic Sorcery), Arcane Ward and Projected Ward (PHB, Abjurer), Alert's Initiative Swap (PHB feat).
+- Built from Tasha's, no 2024 twin: the Path of Wild Magic barbarian's Wild Surge, which rolls the Wild Magic Eruption table (`tcoe-tables`) when Rage starts. Its Bolstering Magic and Magic Awareness already work from their activities.
+- Skipped as a 2014 twin: Tasha's Wild Magic Surge table (`tcoeWildMagicSur`, 50 rows), the 2014 sorcerer table.
+- Left out by the levels 1 to 10 rule: Controlled Chaos (Wild Magic 14) and Spell Resistance (Abjurer 14).
+- Abjuration Adept (Arcana Unleashed feat) gives temporary hit points on an Abjuration slot cast through its own heal activity, so it needs nothing.
+- No other installed book has an Arcane Ward, a Wild Magic Surge or an Initiative Swap.

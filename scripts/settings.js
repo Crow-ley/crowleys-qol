@@ -12,7 +12,7 @@ const MASTERIES = ["graze", "topple", "cleave", "slow", "push", "sap", "vex", "n
 /** The settings menu's tabs, in order. Every world setting from register() sits in exactly one. */
 export const GROUPS = [
   { id: "artificer", keys: ["repulsionShieldEnabled", "repulsionShieldAutomatic", "arcaneJoltEnabled", "lightningLauncherEnabled", "alchemicalSavantEnabled", "guidedPrecisionEnabled", "arcaneFirearmEnabled", "flashOfGeniusEnabled", "thunderPulseEnabled", "thunderPulseAutomatic"] },
-  { id: "barbarian", keys: ["brutalStrikeEnabled", "vitalityOfTheTreeEnabled", "mindlessRageEnabled", "divineFuryEnabled"] },
+  { id: "barbarian", keys: ["brutalStrikeEnabled", "vitalityOfTheTreeEnabled", "mindlessRageEnabled", "divineFuryEnabled", "wildSurgeEnabled"] },
   { id: "bard", keys: ["bardicEnabled", "bardicEffectNames", "peerlessSkillEnabled", "cuttingWordsEnabled", "countercharmEnabled", "combatInspirationEnabled", "unfailingInspirationEnabled"] },
   { id: "clericDruid", keys: ["divineStrikeEnabled", "primalStrikeEnabled", "pullOfDeathEnabled", "potentSpellcastingEnabled", "naturalRecoveryEnabled", "sentinelAtDeathsDoorEnabled", "guidedStrikeEnabled"] },
   { id: "fighter", keys: ["tacticalMindEnabled", "indomitableEnabled", "precisionAttackEnabled", "maneuversEnabled", "maneuverAutoSaves", "maneuverChecksEnabled", "giantsMightEnabled", "runicShieldEnabled", "arcaneShotEnabled", "arcaneShotAutoSaves", "curvingShotEnabled", "psionicStrikeEnabled"] },
@@ -26,8 +26,8 @@ export const GROUPS = [
   },
   { id: "ranger", keys: ["huntersMarkEnabled", "colossusSlayerEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled", "polarStrikesEnabled", "bitingColdEnabled", "strikeSpellsEnabled", "strikeAutoSaves", "gatheredSwarmEnabled"] },
   { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic", "strokeOfLuckEnabled", "surprisingStrikesEnabled", "strikeFearEnabled", "wailsFromTheGraveEnabled", "psiBolsteredKnackEnabled"] },
-  { id: "sorcerer", keys: ["metamagic", "elementalAffinityEnabled", "tidesOfChaosEnabled", "restoreBalanceEnabled"] },
-  { id: "wizard", keys: ["arcaneRecoveryEnabled", "sculptSpellsEnabled", "empoweredEvocationEnabled", "overwhelmingNecrosisEnabled"] },
+  { id: "sorcerer", keys: ["metamagic", "elementalAffinityEnabled", "tidesOfChaosEnabled", "restoreBalanceEnabled", "wildMagicSurgeEnabled", "wildMagicSurgeAutomatic"] },
+  { id: "wizard", keys: ["arcaneRecoveryEnabled", "sculptSpellsEnabled", "empoweredEvocationEnabled", "overwhelmingNecrosisEnabled", "arcaneWardEnabled", "projectedWardEnabled"] },
   { id: "warlock", keys: ["hexEnabled", "eldritchSmiteEnabled", "repellingBlastEnabled", "geniesWrathEnabled", "arcaneNecrosisEnabled", "radiantSoulEnabled", "darkOnesOwnLuckEnabled"] },
   { id: "spells", keys: ["multiRayEnabled", "chromaticOrbEnabled", "shieldEnabled", "heatMetalAutoSaves", "heatMetalOnDamage", "spiritShroudEnabled", "thunderwaveEnabled", "gustOfWindEnabled", "lightningLureEnabled", "thornWhipEnabled",
     "mirrorImageEnabled", "armorOfAgathysEnabled", "armorOfAgathysAutomatic", "fireShieldEnabled", "fireShieldAutomatic", "deathArmorEnabled", "deathArmorAutomatic", "deathWardEnabled", "guardianOfFaithPool"] },
@@ -39,7 +39,7 @@ export const GROUPS = [
       "damageFeatsAutoCritical", "slasherAllSpeeds", "greatWeaponMasterEnabled", "defensiveDuelistEnabled", "mageSlayerEnabled",
       "twoWeaponFightingEnabled", "crossbowExpertEnabled", "arcaneOverloadEnabled", "searingSpellfireEnabled", "deathTouchEnabled", "flusteringStrikeEnabled",
       "arcaneOmensEnabled", "spellResistantEnabled", "sustainedSymbiosisEnabled", "fueledSpellfireEnabled", "gatheredWhispersEnabled",
-      "divinationAdeptEnabled", "steelYourselfEnabled", "shieldBashEnabled", "telekineticShoveEnabled", "coldCasterEnabled", "coldCasterAutomatic", "luckyEnabled", "luckyFootEnabled", "interposeShieldEnabled", "celestialRevelationEnabled", "chargerEnabled"
+      "divinationAdeptEnabled", "steelYourselfEnabled", "shieldBashEnabled", "telekineticShoveEnabled", "coldCasterEnabled", "coldCasterAutomatic", "luckyEnabled", "luckyFootEnabled", "interposeShieldEnabled", "celestialRevelationEnabled", "chargerEnabled", "initiativeSwapEnabled"
     ]
   },
   { id: "weapons", keys: ["masteries", "masteryAutoSaves", "npcMasteries", "firearmReloadEnabled", "reloadWithoutAmmo"] },
@@ -125,6 +125,8 @@ export function registerSettings() {
   ]);
   toggles(["repulsionShieldAutomatic"], false);
   toggles(["chargerEnabled", "guardianOfFaithPool"]);
+  toggles(["wildMagicSurgeEnabled", "wildSurgeEnabled", "arcaneWardEnabled", "projectedWardEnabled", "initiativeSwapEnabled"]);
+  toggles(["wildMagicSurgeAutomatic"], false);
 
   // Hidden: has migrateSettings() added each batch of new choices in this world?
   for (const { flag } of ADDED_CHOICES) {

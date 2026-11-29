@@ -3,6 +3,7 @@ import { setting, escape, guard, dropStatuses, chatLog } from "../../util.js";
 import { getRolls } from "../rolls.js";
 import { featureItem } from "../items.js";
 import { sourceItem } from "../marks.js";
+import { surgeOnRage } from "./wild-magic.js";
 
 // Rage upkeep (1.1.4, How and Why 7zzg): what two Barbarian features do when Rage starts and ends.
 // Mindless Rage: Charmed and Frightened immunity while raging, and both conditions end when Rage starts.
@@ -153,9 +154,11 @@ async function vanishTemporary(barbarian) {
 /*  Hooks                                       */
 /* -------------------------------------------- */
 
-async function rageStarted(actor) {
+/** `fresh`: no other Rage effect was on, so the barbarian just entered Rage. */
+async function rageStarted(actor, fresh) {
   const feature = setting("mindlessRageEnabled") ? featureItem(actor, MINDLESS) : null;
   if (feature) await startMindlessRage(actor, feature);
+  if (fresh) await surgeOnRage(actor);
 }
 
 /** Cleans up whatever the settings say, so turning one off mid-Rage still ends it with the Rage. */
@@ -168,13 +171,13 @@ async function rageEnded(actor, except) {
 
 function onCreate(effect) {
   const actor = isGM() ? rageActor(effect) : null;
-  if (actor && rageOn(effect)) return rageStarted(actor);
+  if (actor && rageOn(effect)) return rageStarted(actor, !isRaging(actor, effect));
 }
 
 function onUpdate(effect, changes) {
   const actor = isGM() ? rageActor(effect) : null;
   if (!actor || !(foundry.utils.hasProperty(changes, "disabled") || foundry.utils.hasProperty(changes, "duration.expired"))) return;
-  return rageOn(effect) ? rageStarted(actor) : rageEnded(actor, effect);
+  return rageOn(effect) ? rageStarted(actor, !isRaging(actor, effect)) : rageEnded(actor, effect);
 }
 
 function onDelete(effect) {

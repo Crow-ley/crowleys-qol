@@ -92,6 +92,9 @@ import { repulsionShield, initRepulsionShield } from "./roll-mods/modifiers/repu
 import { charger } from "./roll-mods/modifiers/charger.js";
 import { initMoveDamage } from "./roll-mods/move-damage.js";
 import { initGuardianOfFaith } from "./roll-mods/guardian-of-faith.js";
+import { wildMagicSurge, initWildMagic } from "./roll-mods/modifiers/wild-magic.js";
+import { projectedWard, initArcaneWard } from "./roll-mods/modifiers/arcane-ward.js";
+import { initInitiativeSwap } from "./roll-mods/initiative-swap.js";
 
 /** Roll modifiers. Buttons appear in this order. */
 const MODIFIERS = [
@@ -105,13 +108,13 @@ const MODIFIERS = [
   sneakAttack, cunningStrike, wailsFromTheGrave, brutalStrike, stunningStrike, flusteringStrike, openHand, maneuver, arcaneShot, gatheredSwarm, shieldBash, coldCaster, thunderPulse, divineSmite, strikeSpell, eldritchSmite, huntersMark, hex,
   colossusSlayer, divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath, divineFury, handOfHarm, psionicStrike, celestialRevelation, spiritShroud, fueledSpellfire,
   heavyWeaponMastery, hew, combatOffense, charger,
-  chromaticOrb, multiRay, flurryStrike, heatMetal, firearmReload, firearmReloadCard, metamagicCast, sculptSpells, instantArea, interposeShield
+  chromaticOrb, multiRay, flurryStrike, heatMetal, firearmReload, firearmReloadCard, metamagicCast, wildMagicSurge, sculptSpells, instantArea, interposeShield
 ];
 
 /** Reactions on someone else's roll, drawn after the roller's own buttons. */
 const REACTIONS = [
   cuttingWords, guidedStrike, countercharm, flashOfGenius, arcaneOmens, spellResistant, steelYourself, sustainedSymbiosis,
-  shield, mirrorImage, parry, defensiveDuelist, unearthlyScream, runicShield, combatDefense, sentinelAtDeathsDoor, lateDeclared, luckyAgainst, prescientIntervention, restoreBalanceLate,
+  shield, mirrorImage, parry, defensiveDuelist, unearthlyScream, runicShield, combatDefense, sentinelAtDeathsDoor, projectedWard, lateDeclared, luckyAgainst, prescientIntervention, restoreBalanceLate,
   armorOfAgathys, fireShield, deathArmor, repulsionShield
 ];
 
@@ -164,6 +167,9 @@ Hooks.once("init", () => {
   initConcentrationRegions();
   initInstantAreas();
   initInitiativeGroups();
+  initInitiativeSwap();
+  // Before initDropPrompts(): Death Ward reads the hit points the ward leaves
+  initArcaneWard();
   initDropPrompts();
   initAuraMarker();
   initLayOnHands();
@@ -174,6 +180,7 @@ Hooks.once("init", () => {
   initAddOns();
   initRestoreBalance();
   initRepulsionShield();
+  initWildMagic();
   // Last, since initAdvantage registers the final GM handler
   initSocket();
 

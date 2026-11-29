@@ -93,6 +93,8 @@ async function onApplyDamage(actor, amount, options) {
   const hp = actor.system?.attributes?.hp;
   if (noted?.ward) await endWard(actor, noted.ward);
   if (!noted || !(noted.before > 0) || !(amount > 0) || !hp || hp.value > 0) return;
+  // An Arcane Ward took part of it (arcane-ward.js keeps each actor's share apart)
+  amount -= noted.wards?.[actor.uuid]?.absorbed ?? 0;
   const report = {
     actorUuid: actor.uuid, amount,
     radiant: noted.types?.includes("radiant") ?? false,

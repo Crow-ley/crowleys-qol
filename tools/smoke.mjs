@@ -9348,6 +9348,335 @@ canvas.scene = null;
   delete CONFIG.Canvas;
 }
 
+/* ---------- 1.4.0: Wild Magic Surge, Arcane Ward, Projected Ward, Initiative Swap ---------- */
+{
+  const { GROUPS } = await load("scripts/settings.js");
+  const { getReaction } = await load("scripts/roll-mods/reactions.js");
+  const { wildMagicSurge, slotSpent, surgeOnRage } = await load("scripts/roll-mods/modifiers/wild-magic.js");
+  const { projectedWard, wardCreated, rewriteUpdates } = await load("scripts/roll-mods/modifiers/arcane-ward.js");
+  const { canSwapNow, swapPartners, early } = await load("scripts/roll-mods/initiative-swap.js");
+  const tab = key => GROUPS.filter(group => group.keys.includes(key)).map(group => group.id).join();
+  const ask = (action, data, user = player) => CONFIG.queries[`${MODULE_ID}.${action}`](data, { user });
+
+  check("the six 1.4.0 settings sit in their tabs, the automatic surge off",
+    tab("wildMagicSurgeEnabled") === "sorcerer" && tab("wildMagicSurgeAutomatic") === "sorcerer" && tab("wildSurgeEnabled") === "barbarian"
+    && tab("arcaneWardEnabled") === "wizard" && tab("projectedWardEnabled") === "wizard" && tab("initiativeSwapEnabled") === "feats"
+    && registry.get(`${MODULE_ID}.wildMagicSurgeAutomatic`)?.default === false && registry.get(`${MODULE_ID}.arcaneWardEnabled`)?.default === true);
+  check("projectedWardSpend and initiativeSwap GM queries and the Projected Ward reaction are registered",
+    !!CONFIG.queries[`${MODULE_ID}.projectedWardSpend`] && !!CONFIG.queries[`${MODULE_ID}.initiativeSwap`] && !!getReaction("projectedWard"));
+  const missing = [
+    ...["Use", "ThisTurn", "Flavor", "Surged", "Calm", "TidesFlavor", "TidesUsed", "RageFlavor", "NoTable"].map(k => `WildMagic.${k}`),
+    ...["Absorbed", "ProjectedAbsorbed", "Created", "Restored", "Marker", "MarkerText", "ProjectUse", "NoneInRange", "ProjectPick", "ProjectConfirm",
+      "ProjectWaiting", "ProjectTook", "ProjectUndo", "ProjectUndone"].map(k => `ArcaneWard.${k}`),
+    ...["Button", "Title", "Pick", "Confirm", "NoAllies", "Refused", "Done"].map(k => `InitiativeSwap.${k}`)
+  ].filter(key => getProperty(lang, `CROWLEYS_QOL.${key}`) === undefined);
+  check("every 1.4.0 text exists", !missing.length, missing.join());
+
+  const feature = (actor, identifier, extra = {}) => {
+    const item = makeItem(actor, identifier, extra);
+    Object.assign(item, { documentName: "Item", type: "feat", isOwner: true });
+    item.update = async data => {
+      if ("system.uses.spent" in data) { item.system.uses.spent = data["system.uses.spent"]; item.system.uses.value = item.system.uses.max - item.system.uses.spent; }
+    };
+    item.unsetFlag = async (scope, key) => { delete item.flags[scope]?.[key]; };
+    docs.set(item.uuid, item);
+    return item;
+  };
+  const uses = (value, max = value) => ({ value, max, spent: max - value });
+  const sent = () => created.length;
+
+  /* Wild Magic Surge */
+  const realToMessage = Roll.prototype.toMessage;
+  const realEvaluate = Roll.prototype.evaluate;
+  const d20s = [];
+  Roll.prototype.toMessage = async function(data) { d20s.push({ total: this.total, ...data }); };
+  const drawn = [];
+  const surgeTable = { name: "Wild Magic Surge", roll: async () => ({ roll: { total: 50 }, results: [{ id: "r1" }] }), toMessage: async (results, options) => { drawn.push(options); } };
+  game.tables = { getName: name => (name === surgeTable.name ? surgeTable : null) };
+
+  const sorcerer = makeActor("w140-sorc", "Sorcerer");
+  sorcerer.system.spells = { spell1: { level: 1, value: 2 }, spell2: { level: 2, value: 1 }, pact: { level: 3, value: 1 } };
+  const surge = feature(sorcerer, "wild-magic-surge");
+  const castOf = (actor, { level = 1, cls = "sorcerer", school = "evo", requires = true } = {}) => {
+    const item = makeItem(actor, `spell-${++itemCount}`);
+    Object.assign(item, { type: "spell", documentName: "Item" });
+    Object.assign(item.system, { level, classIdentifier: cls, school });
+    actor.identifiedItems.delete(item.system.identifier);
+    return { item, requiresSpellSlot: requires, consumption: { spellSlot: true } };
+  };
+  const usage = id => makeMessage({ id, type: "usage", speaker: { actor: sorcerer.id } });
+  const cast = async (activity, config, card) => { Hooks.callAll("dnd5e.postUseActivity", activity, config, { message: card }); await tick(); };
+
+  const bolt = castOf(sorcerer);
+  check("slotSpent reads the slot dnd5e spent", slotSpent(bolt, { consume: { spellSlot: true }, spell: { slot: "spell2" } }) === 2
+    && slotSpent(bolt, { consume: { spellSlot: true }, spell: { slot: "pact" } }) === 3 && slotSpent(bolt, { consume: true }) === 1);
+  check("a cast that spends no slot doesn't count (freeUse(), a cantrip, a linked cast)",
+    slotSpent(bolt, { consume: false }) === 0 && slotSpent(castOf(sorcerer, { level: 0 }), { consume: true }) === 0
+    && slotSpent(castOf(sorcerer, { requires: false }), { consume: true }) === 0);
+
+  const c1 = usage("w140-c1");
+  await cast(bolt, { consume: { spellSlot: true }, spell: { slot: "spell1" } }, c1);
+  check("a Sorcerer slot spell marks its card and offers the d20", c1.flags[MODULE_ID]?.surge?.level === 1 && !!wildMagicSurge.findSource(sorcerer, { message: c1 }));
+  const c2 = usage("w140-c2");
+  await cast(castOf(sorcerer, { cls: "wizard" }), { consume: { spellSlot: true }, spell: { slot: "spell1" } }, c2);
+  check("a Wizard spell offers nothing", !c2.flags[MODULE_ID]?.surge && !wildMagicSurge.findSource(sorcerer, { message: c2 }));
+  await wildMagicSurge.use({ message: c1, actor: sorcerer });
+  const calm = c1.flags[MODULE_ID]?.used?.at(-1);
+  check("the button rolls the d20 in chat, and a 4 is no surge", d20s.length === 1 && calm?.result === 4 && calm.surged === false && !drawn.length,
+    JSON.stringify(calm));
+  check("once rolled, the card offers no second d20", !wildMagicSurge.findSource(sorcerer, { message: c1 }));
+  const stale = usage("w140-stale");
+  await cast(bolt, { consume: { spellSlot: true }, spell: { slot: "spell1" } }, stale);
+  stale.flags[MODULE_ID].surge.at -= 2 * 60 * 1000;
+  check("outside combat an old card's chance has passed", !wildMagicSurge.findSource(sorcerer, { message: stale }));
+  stale.flags[MODULE_ID].surge = { level: 1, turn: "an-old-turn", at: Date.now() };
+  check("in combat a card from another turn offers nothing", !wildMagicSurge.findSource(sorcerer, { message: stale }));
+
+  Roll.prototype.evaluate = async function() { this._total = 20; this._evaluated = true; return this; };
+  const c3 = usage("w140-c3");
+  await cast(bolt, { consume: { spellSlot: true }, spell: { slot: "spell1" } }, c3);
+  await wildMagicSurge.use({ message: c3, actor: sorcerer });
+  check("a 20 rolls the Wild Magic Surge table as the sorcerer", c3.flags[MODULE_ID].used.at(-1)?.surged === true && drawn.length === 1);
+  Roll.prototype.evaluate = realEvaluate;
+
+  await game.settings.set(MODULE_ID, "wildMagicSurgeAutomatic", true);
+  const c4 = usage("w140-c4");
+  await cast(bolt, { consume: { spellSlot: true }, spell: { slot: "spell1" } }, c4);
+  check("with the setting on, the d20 rolls on the cast and the card needs no button",
+    c4.flags[MODULE_ID]?.used?.[0]?.id === "wildMagicSurge" && !c4.flags[MODULE_ID]?.surge && d20s.length === 3);
+  await game.settings.set(MODULE_ID, "wildMagicSurgeAutomatic", false);
+
+  const tides = feature(sorcerer, "tides-of-chaos", { uses: uses(0, 1) });
+  const c5 = usage("w140-c5");
+  const drawnBefore = drawn.length;
+  await cast(bolt, { consume: { spellSlot: true }, spell: { slot: "spell1" } }, c5);
+  check("a spent Tides of Chaos rolls the table and comes back, with no d20",
+    drawn.length === drawnBefore + 1 && tides.system.uses.spent === 0 && c5.flags[MODULE_ID]?.used?.[0]?.tides === true && !c5.flags[MODULE_ID]?.surge && d20s.length === 3);
+
+  game.tables = { getName: () => null };
+  tides.system.uses = uses(0, 1);
+  await cast(bolt, { consume: { spellSlot: true }, spell: { slot: "spell1" } }, usage("w140-c6"));
+  check("Tides of Chaos comes back on the cast even when no table is found", tides.system.uses.spent === 0 && notes.at(-1)?.[1]?.includes("Wild Magic Surge"));
+  const notesBefore = notes.length;
+  const barbarian = makeActor("w140-barb", "Wild Barbarian");
+  feature(barbarian, "wild-surge");
+  await surgeOnRage(barbarian);
+  check("Wild Surge with no table found warns once and posts nothing", notes.length === notesBefore + 1 && notes.at(-1)[1].includes("Wild Magic Eruption"));
+  const eruption = { name: "Wild Magic Eruption", roll: async () => ({ roll: { total: 3 }, results: [{ id: "e3" }] }), toMessage: async (r, o) => { drawn.push(o); } };
+  game.tables = { getName: name => (name === eruption.name ? eruption : null) };
+  const barbarian2 = makeActor("w140-barb2", "Second Barbarian");
+  feature(barbarian2, "wild-surge");
+  const before = drawn.length;
+  await surgeOnRage(barbarian2);
+  await surgeOnRage(barbarian2);
+  check("Wild Surge rolls the Eruption table once when Rage starts, in public", drawn.length === before + 1 && drawn.at(-1).messageOptions?.messageMode === "public");
+  Roll.prototype.toMessage = realToMessage;
+  delete game.tables;
+
+  /* Arcane Ward */
+  const wizard = makeActor("w140-wiz", "Abjurer");
+  wizard.system.attributes.hp = { value: 20, max: 20, temp: 0, damage: 0 };
+  wizard.system._source = { attributes: { hp: { tempmax: 0 } } };
+  wizard.system.spells = { spell1: { level: 1, value: 2 }, spell2: { level: 2, value: 2 } };
+  const markerEffects = [];
+  wizard.effects = markerEffects;
+  wizard.createEmbeddedDocuments = async (type, list) => { for (const data of list) markerEffects.push(flagged({ ...data, id: `m${markerEffects.length}`, async update(d) { Object.assign(this, d); } })); };
+  wizard.deleteEmbeddedDocuments = async (type, ids) => { for (const id of ids) markerEffects.splice(markerEffects.findIndex(e => e.id === id), 1); };
+  const createWard = { id: "Hha69hPMTYWhDE4A", name: "Create Ward", uses: { max: 1, spent: 0 }, async update(data) { this.uses.spent = data["uses.spent"]; } };
+  const ward = feature(wizard, "arcane-ward", { activities: [createWard], uses: { max: 14, spent: 0, value: 14 } });
+  const hpUpdates = (actor, amount) => {
+    const hp = actor.system.attributes.hp;
+    const deltaTemp = Math.min(hp.temp, amount);
+    return { "system.attributes.hp.temp": hp.temp - deltaTemp, "system.attributes.hp.tempmax": 0, "system.attributes.hp.value": hp.value - (amount - deltaTemp) };
+  };
+  const hurt = async (actor, amount, options = {}) => {
+    const updates = hpUpdates(actor, amount);
+    Hooks.call("dnd5e.preApplyDamage", actor, amount, updates, options);
+    actor.system.attributes.hp.value = updates["system.attributes.hp.value"];
+    actor.system.attributes.hp.temp = updates["system.attributes.hp.temp"];
+    Hooks.callAll("dnd5e.applyDamage", actor, amount, options);
+    await tick();
+    return updates;
+  };
+  check("a fresh PHB item with full uses is no ward until it is made", !wardCreated(ward));
+  await hurt(wizard, 5);
+  check("before the ward is made, the wizard takes the damage", wizard.system.attributes.hp.value === 15 && ward.system.uses.spent === 0);
+  wizard.system.attributes.hp.value = 20;
+
+  const shieldSpell = castOf(wizard, { cls: "wizard", school: "abj" });
+  ward.system.uses = uses(0, 14);
+  await cast(shieldSpell, { consume: { spellSlot: true }, spell: { slot: "spell1" } }, null);
+  check("the first Abjuration slot spell makes the ward at full and spends Create Ward", ward.system.uses.value === 14 && createWard.uses.spent === 1 && wardCreated(ward));
+  const options = {};
+  const first = await hurt(wizard, 10, options);
+  check("the ward takes 10 damage first", first["system.attributes.hp.value"] === 20 && ward.system.uses.value === 4 && options[MODULE_ID]?.wards?.[wizard.uuid]?.absorbed === 10,
+    JSON.stringify({ first, uses: ward.system.uses }));
+  check("the wizard and the GM are told how much the ward has left", created.at(-1)?.content?.includes("4 of 14"), created.at(-1)?.content);
+  wizard.system.attributes.hp.temp = 3;
+  await hurt(wizard, 10);
+  check("past the ward, temporary hit points go before hit points", ward.system.uses.value === 0 && wizard.system.attributes.hp.temp === 0 && wizard.system.attributes.hp.value === 17);
+  await hurt(wizard, 2);
+  check("a ward at 0 takes nothing", wizard.system.attributes.hp.value === 15);
+  // RSR applies to every target with one options object, each preApplyDamage before any applyDamage
+  const twin = makeActor("w140-twin", "Second Abjurer");
+  twin.system.attributes.hp = { value: 20, max: 20, temp: 0, damage: 0 };
+  twin.system._source = { attributes: { hp: { tempmax: 0 } } };
+  const twinWard = feature(twin, "arcane-ward", { activities: [{ id: "Hha69hPMTYWhDE4A", name: "Create Ward", uses: { max: 1, spent: 1 } }], uses: uses(6, 10) });
+  const bystander = makeActor("w140-by", "Bystander");
+  bystander.system.attributes.hp = { value: 20, max: 20, temp: 0, damage: 0 };
+  bystander.system._source = { attributes: { hp: { tempmax: 0 } } };
+  ward.system.uses = uses(5, 14);
+  wizard.system.attributes.hp.value = 20;
+  const shared = {};
+  const sets = [wizard, twin, bystander].map(actor => { const u = hpUpdates(actor, 8); Hooks.call("dnd5e.preApplyDamage", actor, 8, u, shared); return u; });
+  for (const [n, actor] of [wizard, twin, bystander].entries()) actor.system.attributes.hp.value = sets[n]["system.attributes.hp.value"];
+  for (const actor of [wizard, twin, bystander]) Hooks.callAll("dnd5e.applyDamage", actor, 8, shared);
+  await tick();
+  check("one shared options object: each ward pays its own share and the bystander's damage is untouched",
+    ward.system.uses.value === 0 && twinWard.system.uses.value === 0 && wizard.system.attributes.hp.value === 17 && twin.system.attributes.hp.value === 18
+    && bystander.system.attributes.hp.value === 12 && !shared[MODULE_ID]?.wards?.[bystander.uuid],
+    JSON.stringify({ w: ward.system.uses, t: twinWard.system.uses, hp: [wizard, twin, bystander].map(a => a.system.attributes.hp.value) }));
+  wizard.system.attributes.hp.value = 15;
+  const twice = { "system.attributes.hp.temp": 0, "system.attributes.hp.tempmax": 0, "system.attributes.hp.value": 5 };
+  rewriteUpdates({ system: { attributes: { hp: { value: 10, temp: 0, damage: 0 } }, _source: { attributes: { hp: { tempmax: 0 } } } } }, 5, 3, twice);
+  check("rewriteUpdates leaves what the ward didn't take", twice["system.attributes.hp.value"] === 8);
+
+  await cast(castOf(wizard, { cls: "wizard", school: "abj" }), { consume: { spellSlot: true }, spell: { slot: "spell2" } }, null);
+  check("a later Abjuration slot spell restores twice the slot level", ward.system.uses.value === 4 && created.at(-1)?.content?.includes("regains 4"));
+  await cast(castOf(wizard, { cls: "wizard", school: "evo" }), { consume: { spellSlot: true }, spell: { slot: "spell2" } }, null);
+  await cast(castOf(wizard, { cls: "wizard", school: "abj" }), { consume: false }, null);
+  check("an Evocation spell or a cast with no slot restores nothing", ward.system.uses.value === 4);
+
+  Hooks.callAll("updateItem", ward, { system: { uses: { spent: 10 } } }, {}, game.userId);
+  await tick();
+  check("the wizard's token shows the ward's hit points", markerEffects.length === 1 && markerEffects[0].name.endsWith("(4/14)") && markerEffects[0].showIcon === 2,
+    JSON.stringify(markerEffects.map(e => e.name)));
+  Hooks.callAll("updateItem", ward, { system: { uses: { spent: 10 } } }, {}, "someone-else");
+  await tick();
+  check("another browser's update draws no second icon", markerEffects.length === 1);
+  ward.system.uses = uses(0, 14);
+  Hooks.callAll("updateItem", ward, { system: { uses: { spent: 14 } } }, {}, game.userId);
+  await tick();
+  check("at 0 the icon goes", markerEffects.length === 0);
+
+  const flagWizard = makeActor("w140-wiz2", "Old Abjurer");
+  const flagWard = feature(flagWizard, "arcane-ward", { uses: uses(0, 10) });
+  await cast(castOf(flagWizard, { cls: "wizard", school: "abj" }), { consume: { spellSlot: true }, spell: { slot: "spell1" } }, null);
+  check("an item with no Create Ward activity is made through our flag", wardCreated(flagWard) && flagWard.system.uses.value === 10);
+  Hooks.callAll("dnd5e.restCompleted", flagWizard, { longRest: true }, {});
+  await tick();
+  check("a Long Rest clears the flag", !wardCreated(flagWard));
+
+  /* Projected Ward */
+  const scn = { grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [] };
+  scn.tokens = Object.assign([], { get: id => scn.tokens.find(t => t.id === id) });
+  const place = (id, actor, x, disposition = 1) => {
+    const t = flagged({ uuid: `Scene.w140.Token.${id}`, id, documentName: "Token", name: actor.name, actor, parent: scn, x, y: 0, width: 1, height: 1, disposition, hidden: false, flags: {} });
+    t._source = { x, y: 0, width: 1, height: 1 };
+    scn.tokens.push(t);
+    docs.set(t.uuid, t);
+    actor.getActiveTokens = () => [t];
+    return t;
+  };
+  const realScenes = game.scenes.get;
+  game.scenes.get = id => (id === "w140" ? scn : realScenes(id));
+  const projector = feature(wizard, "projected-ward");
+  const wizToken = place("wiz", wizard, 0);
+  const fighter = makeActor("w140-ftr", "Fighter");
+  fighter.system.attributes.hp = { value: 30, max: 30, temp: 0, damage: 0 };
+  fighter.system._source = { attributes: { hp: { tempmax: 0 } } };
+  const fighterToken = place("ftr", fighter, 400);
+  const scout = makeActor("w140-sct", "Scout");
+  const scoutToken = place("sct", scout, 1000);
+  const orc = makeActor("w140-orc", "Orc");
+  const orcToken = place("orc", orc, 600, -1);
+  const hit = (victim, token) => {
+    const r = new DamageRoll("1d12", {}, { type: "slashing" });
+    r._total = 9;
+    return makeMessage({ id: `w140d${++itemCount}`, type: "damage", rolls: [r], speaker: { actor: orc.id, scene: "w140", token: orcToken.id },
+      system: { targets: [{ token: token.uuid, actor: victim.uuid, ac: 15 }] } });
+  };
+  const offers = message => projectedWard.findSources({ message, roll: message.rolls[0], rollIndex: 0, rollType: "damage", user: player, used: [] });
+  const send = (message, data, user = player) => ask("reaction", { id: "projectedWard", messageId: message.id, rollIndex: 0, actorUuid: wizard.uuid, sourceUuid: projector.uuid, data }, user);
+
+  ward.system.uses = uses(0, 14);
+  check("with the ward at 0, Projected Ward isn't offered", offers(hit(fighter, fighterToken)).length === 0);
+  ward.system.uses = uses(12, 14);
+  const onFighter = hit(fighter, fighterToken);
+  check("a creature 20 ft away can be warded", offers(onFighter).some(s => s.actor === wizard));
+  check("a creature 50 ft away can't", offers(hit(scout, scoutToken)).length === 0);
+  check("the wizard's own damage needs no projection", offers(hit(wizard, wizToken)).length === 0);
+  check("a forged target beyond 30 ft is refused", (await send(onFighter, { target: scoutToken.uuid })) === false && !ward.flags[MODULE_ID]?.projectedWard);
+  check("the GM side puts the projection on the wizard's item", (await send(onFighter, { target: fighterToken.uuid })) === true
+    && ward.flags[MODULE_ID]?.projectedWard?.target === fighter.uuid && onFighter.flags[MODULE_ID]?.used?.at(-1)?.target === fighter.uuid);
+  check("one projection per damage card", (await send(onFighter, { target: fighterToken.uuid })) === false);
+
+  check("projectedWardSpend refuses a creature with no projection", (await ask("projectedWardSpend", { wizardUuid: wizard.uuid, targetUuid: scout.uuid, amount: 5 })) === false);
+  check("projectedWardSpend refuses more than the ward has", (await ask("projectedWardSpend", { wizardUuid: wizard.uuid, targetUuid: fighter.uuid, amount: 40 })) === false);
+  fighter.testUserPermission = user => user.isGM;
+  check("projectedWardSpend refuses a player who doesn't own the warded creature", (await ask("projectedWardSpend", { wizardUuid: wizard.uuid, targetUuid: fighter.uuid, amount: 5 })) === false
+    && ward.system.uses.value === 12);
+  fighter.testUserPermission = () => true;
+
+  await hurt(fighter, 9, { originatingMessage: onFighter });
+  check("the warded creature's damage goes to the wizard's ward", fighter.system.attributes.hp.value === 30 && ward.system.uses.value === 3 && !ward.flags[MODULE_ID]?.projectedWard,
+    JSON.stringify({ hp: fighter.system.attributes.hp, uses: ward.system.uses }));
+  const took = onFighter.flags[MODULE_ID].used.at(-1);
+  check("its card entry says what it took and has no undo", took.absorbed === 9 && took.refundable === false);
+  await hurt(fighter, 9, { originatingMessage: onFighter });
+  check("the next damage isn't warded again", fighter.system.attributes.hp.value === 21);
+
+  ward.system.uses = uses(12, 14);
+  const second = hit(fighter, fighterToken);
+  await send(second, { target: fighterToken.uuid });
+  const waiting = second.flags[MODULE_ID].used.at(-1);
+  check("an undo before any damage takes the projection back", (await projectedWard.undo({ message: second, entryIndex: 0, entry: waiting, actor: wizard })) === true
+    && !ward.flags[MODULE_ID]?.projectedWard && second.flags[MODULE_ID].used[0].refunded === true);
+  const third = hit(fighter, fighterToken);
+  await send(third, { target: fighterToken.uuid });
+  check("projectedWardSpend from the warded creature's owner spends the wizard's ward", (await ask("projectedWardSpend", { wizardUuid: wizard.uuid, targetUuid: fighter.uuid, amount: 5 })) === true
+    && ward.system.uses.value === 7 && !ward.flags[MODULE_ID]?.projectedWard);
+  game.scenes.get = realScenes;
+
+  /* Initiative Swap */
+  const swapper = makeActor("w140-alert", "Alert Rogue");
+  feature(swapper, "alert");
+  const row = (id, actor, initiative, disposition = 1, extra = {}) => {
+    const c = { id, actor, name: actor.name, initiative, token: { disposition }, hidden: false, isDefeated: false, group: null, ...extra };
+    fightSwap.combatants.set(id, c);
+    return c;
+  };
+  const fightSwap = flagged({ id: "w140cb", started: false, round: 0, turn: null, flags: {}, combatants: new Map(), turns: [], updatesSeen: [],
+    async updateEmbeddedDocuments(type, list) { this.updatesSeen.push(list); for (const { _id, initiative } of list) this.combatants.get(_id).initiative = initiative; } });
+  Object.defineProperty(fightSwap.combatants, "contents", { get() { return [...this.values()]; } });
+  game.combats.push(fightSwap);
+  game.combats.get = id => game.combats.find(c => c.id === id);
+  const holder = row("h", swapper, 5);
+  const friend = row("f", makeActor("w140-friend", "Friend"), 18);
+  row("e", makeActor("w140-foe", "Foe"), 12, -1);
+  row("g", makeActor("w140-mob", "Grouped"), 14, 1, { group: { id: "grp" } });
+  const dazed = makeActor("w140-dazed", "Dazed");
+  dazed.statuses = new Set(["incapacitated"]);
+  row("d", dazed, 9);
+  check("Initiative Swap is offered with willing allies only: no foe, no group member, nobody Incapacitated",
+    canSwapNow(fightSwap, holder) && swapPartners(fightSwap, holder).map(c => c.id).join() === "f");
+  swapper.testUserPermission = user => user.isGM;
+  check("initiativeSwap refuses a player who doesn't own the holder", (await ask("initiativeSwap", { combatId: fightSwap.id, holderId: "h", allyId: "f" })) === false);
+  swapper.testUserPermission = () => true;
+  check("initiativeSwap refuses a foe", (await ask("initiativeSwap", { combatId: fightSwap.id, holderId: "h", allyId: "e" })) === false && holder.initiative === 5);
+  check("initiativeSwap refuses a holder without Alert", (await ask("initiativeSwap", { combatId: fightSwap.id, holderId: "f", allyId: "h" })) === false);
+  check("the GM's browser swaps the two values and posts a line", (await ask("initiativeSwap", { combatId: fightSwap.id, holderId: "h", allyId: "f" })) === true
+    && holder.initiative === 18 && friend.initiative === 5 && fightSwap.flags[MODULE_ID]?.initiativeSwaps?.includes("h"));
+  check("the swap is once per combat", (await ask("initiativeSwap", { combatId: fightSwap.id, holderId: "h", allyId: "f" })) === false && !canSwapNow(fightSwap, holder));
+  fightSwap.flags = {};
+  Object.assign(fightSwap, { started: true, round: 1, turn: 0, turns: [holder, friend] });
+  check("in round 1 a creature whose turn has come can't swap", !early(fightSwap, holder) && early(fightSwap, friend));
+  fightSwap.turns = [friend, holder];
+  fightSwap.round = 2;
+  check("after round 1 nobody can swap", !canSwapNow(fightSwap, holder));
+  game.combats.splice(game.combats.indexOf(fightSwap), 1);
+}
+
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
 console.error = realError;
 let failed = 0;

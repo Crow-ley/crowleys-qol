@@ -2,6 +2,18 @@
 
 I make and test this module alone. I test it a lot, but one person misses things, so please send bug reports on [Discord](https://discord.gg/HXHdzXR6mC).
 
+## 1.4.0 (unreleased)
+
+New features:
+
+- Wild Magic Surge (Wild Magic): after you cast a Sorcerer spell with a spell slot, a button on its card rolls the d20, once per turn. On a 20 the Wild Magic Surge table is rolled as you. A setting rolls the d20 without the click.
+- Tides of Chaos: once you have used it, your next Sorcerer spell cast with a slot rolls on the Wild Magic Surge table and Tides of Chaos comes back.
+- Arcane Ward (Abjurer): the ward takes damage before you do, after your resistances. Your first Abjuration spell cast with a slot after a Long Rest makes the ward, and later ones restore twice the slot level. Your token shows the ward's hit points, and you get a short whisper each time it changes.
+- Projected Ward (Abjurer): a button under damage for a creature within 30 feet of you. Your ward takes that creature's damage when it is applied.
+- Wild Surge (Path of Wild Magic): starting a Rage rolls the Wild Magic Eruption table in chat.
+- Alert: a button on your combat tracker row swaps your Initiative with a willing ally, before combat starts or in round 1 before either of you has had a turn. Once per combat.
+- Each has its own setting.
+
 ## 1.3.6 (unreleased)
 
 New features:

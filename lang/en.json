@@ -786,7 +786,7 @@
       },
       "TidesOfChaosEnabled": {
         "Name": "Tides of Chaos (Wild Magic)",
-        "Hint": "A Tides of Chaos tag in the sorcerer's own roll dialogs gives Advantage and spends the feature's use. Getting the use back after a Sorcerer spell is left to the sheet."
+        "Hint": "A Tides of Chaos tag in the sorcerer's own roll dialogs gives Advantage and spends the feature's use. With Wild Magic Surge on, the next Sorcerer spell cast with a slot rolls the Wild Magic Surge table and gives the use back."
       },
       "RestoreBalanceEnabled": {
         "Name": "Restore Balance (Clockwork Soul)",
@@ -811,6 +811,30 @@
       "GuardianOfFaithPool": {
         "Name": "Guardian of Faith: 60 damage",
         "Hint": "Counts the damage the guardian's saves deal and whispers the GM a Dismiss button once it reaches 60."
+      },
+      "WildMagicSurgeEnabled": {
+        "Name": "Wild Magic Surge (Wild Magic)",
+        "Hint": "After the sorcerer casts a Sorcerer spell with a spell slot, a button on its card rolls the d20 once per turn, and the Wild Magic Surge table on a 20. A spent Tides of Chaos makes that spell roll on the table and gives Tides back. A world table named Wild Magic Surge is used before the Player's Handbook one."
+      },
+      "WildMagicSurgeAutomatic": {
+        "Name": "Wild Magic Surge without the click",
+        "Hint": "The d20 is rolled as soon as the spell is cast, once per turn, with no button."
+      },
+      "WildSurgeEnabled": {
+        "Name": "Wild Surge (Path of Wild Magic)",
+        "Hint": "Rolls Tasha's Wild Magic Eruption table in chat when the barbarian's Rage starts. A world table named Wild Magic Eruption is used first."
+      },
+      "ArcaneWardEnabled": {
+        "Name": "Arcane Ward (Abjurer)",
+        "Hint": "The ward on the Arcane Ward item takes damage before the wizard does, after resistances. The first Abjuration spell cast with a slot after a Long Rest makes the ward, and later ones restore twice the slot level. A token icon shows its hit points."
+      },
+      "ProjectedWardEnabled": {
+        "Name": "Projected Ward (Abjurer)",
+        "Hint": "A reaction button under damage for a creature within 30 ft of the wizard. The ward takes that creature's damage when it is applied."
+      },
+      "InitiativeSwapEnabled": {
+        "Name": "Initiative Swap (Alert)",
+        "Hint": "A button on the Alert holder's tracker row swaps Initiative with a willing ally, before combat starts or in round 1 before either has had a turn. Once per combat."
       }
     },
     "SettingsMenu": {
@@ -2285,6 +2309,43 @@
       "Spent": "{caster}'s {spell} has dealt {pool} damage and vanishes.",
       "Dismiss": "Dismiss the guardian",
       "Dismissed": "The guardian was dismissed."
+    },
+    "WildMagic": {
+      "Use": "{name}: roll a d20 for a Wild Magic Surge. On a 20 the Wild Magic Surge table is rolled.",
+      "ThisTurn": "{name}: already rolled this turn.",
+      "Flavor": "{name}: magic surges on a 20",
+      "Surged": "{name}: rolled {result}. Magic surged and the table was rolled.",
+      "Calm": "{name}: rolled {result}. No surge.",
+      "TidesFlavor": "{name} was spent, so this spell rolls on the Wild Magic Surge table",
+      "TidesUsed": "{name} had been used, so this spell rolled on the Wild Magic Surge table and the use came back.",
+      "RageFlavor": "{name}: the Rage starts and wild magic erupts",
+      "NoTable": "No {name} table was found. Make a world table with that name, or turn on the book that has it.",
+      "TooLate": "{name}: the roll comes right after the spell, so this card's chance has passed."
+    },
+    "ArcaneWard": {
+      "Absorbed": "{name} takes {damage} damage ({left} of {max} left).",
+      "ProjectedAbsorbed": "{name} takes {damage} damage for {target} ({left} of {max} left).",
+      "Created": "{name} is up with {max} hit points.",
+      "Restored": "{name} regains {gained} hit points ({left} of {max}).",
+      "Marker": "{name} ({value}/{max})",
+      "MarkerText": "<p>{name} takes damage before you do. The numbers in this effect's name are its hit points.</p>",
+      "ProjectUse": "{name} ({actor}): as a reaction, your Arcane Ward takes this damage for a creature within 30 ft ({left} hit points). Use it before the damage is applied.",
+      "NoneInRange": "{name}: no creature this damage is for is within 30 ft.",
+      "ProjectPick": "Which creature does the ward protect?",
+      "ProjectConfirm": "Protect",
+      "ProjectWaiting": "{name}: the ward takes the next damage applied to {target}.",
+      "ProjectTook": "{name}: the ward took {damage} damage for {target}.",
+      "ProjectUndo": "{name}: the ward is waiting for {target}'s damage. Click to take it back.",
+      "ProjectUndone": "{name}: taken back."
+    },
+    "InitiativeSwap": {
+      "Button": "Initiative Swap (Alert)",
+      "Title": "Initiative Swap: {name}",
+      "Pick": "Swap your Initiative ({initiative}) with a willing ally. Neither of you can be Incapacitated.",
+      "Confirm": "Swap",
+      "NoAllies": "No ally can swap right now.",
+      "Refused": "The GM's browser refused the swap.",
+      "Done": "{name} swaps Initiative with {ally} ({mine} and {theirs})."
     }
   }
 }

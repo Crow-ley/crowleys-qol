@@ -48,7 +48,9 @@ async function onApplyDamage(actor, amount, options) {
   const origin = options?.originatingMessage;
   const message = typeof origin === "string" ? game.messages.get(origin) : origin;
   const item = guardianSpell(message);
-  if (item) await count(message, item, actor, amount);
+  // Damage an Arcane Ward took doesn't count, as with RSR's buttons below
+  const taken = amount - (options?.[MODULE_ID]?.wards?.[actor.uuid]?.absorbed ?? 0);
+  if (item && taken > 0) await count(message, item, actor, taken);
 }
 
 /** RSR's apply buttons name no message: the drop counts for the newest guardian damage that saved this creature as a target. */
