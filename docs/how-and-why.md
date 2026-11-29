@@ -5,6 +5,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 ## Change log
 
 | Version | Change | Why |
+| 1.4.0 (token HUD) | Token HUD status panel and AC badges (How and Why 8b). New `token-hud.js` on `renderTokenHUD`: `drawPanel()` wraps core's status icons in named rows in two columns, with a search box, Clear all (`clearable()`: enabled effects on the actor with a listed status, none with Concentrating or Bloodied, one delete) and End concentration; `drawStats()` puts AC and passive Perception above the token, or below when hit points are the top bar, for owners only. `PALETTE_MODULES` (Monk's Little Details `alter-hud`, Nik's DnD5e Tweaks `enableConditionHud` / `clientConditionHud`) turns the panel off, with a notice to the GM on `ready`. World settings `statusPanelEnabled`, `hudStatsEnabled` (new Token HUD tab), client settings `statusPanelShown`, `hudStatsShown` in Foundry's own list. 1689 of 1689 smoke checks. | The owner wanted named, searchable statuses on the HUD like another HUD module has, and AC and passive Perception at a glance. Owner's choices (2026-11-29): badges at the top, flipping to the bottom when HP is the top bar; a world setting plus a personal off switch; Clear all keeps Concentrating, with its own End concentration button; the look follows core's token HUD. |
 | 1.4.0 (Foundry run) | Fixes from the Foundry run of 1.3.1 to 1.4.0 (2026-11-28, `docs/test-pass-1.4.0.md`). F1: `damage-prompts.js` `postOtherPrompts()` takes the drop's `overflow` and offers Gift of the Protectors only when the creature wasn't killed outright; a drop a player applied still prompts, since `noteDrop()` can't read the damage. F2: `charger.js` `use()` reads the value `pickOption()` returns, not `.value`. F3: `guardian-of-faith.js` counts tray damage on `dnd5e.applyDamage` only on the active GM's browser; another GM's apply reaches it as a hit point drop. F5: `arcane-ward.js` `spendProjected()` sends the payment through `projectedWardSpend` when this browser can't edit the damage card, so the GM marks the entry. Four smoke checks, 1668 of 1668. F4: `arcane-ward.js` `quietDdbWard()` turns DDB Importer's own Arcane Ward enhancer off while ours is on (owner's choice: ours takes priority), with a new `ArcaneWard.DdbOff` notice; 1672 of 1672. | In Foundry, Gift prompted for a Barbarian taking 200 at 60 hit points; the Charger picker returned a string and `use()` stopped; a second GM's tray apply counted 20 Guardian damage as 40; and a player paying for a GM's card left its undo, which would have marked a paid projection as taken back. |
 | 1.4.0 (follow-up) | Drop prompt notes keyed by actor. `damage-prompts.js` kept `types`, `before`, `temp` and Death Ward's `ward` on one shared `options[MODULE_ID]`, now `options[MODULE_ID].drops[actor.uuid]`. `wards` stays where it was. Mage Slayer (`PENDING` map by uuid) and Rage upkeep (writes `updates` only) needed no change. One smoke case runs two creatures through one options object. | RSR's apply buttons build one options object and run every `preApplyDamage` before any `applyDamage`, so the last target's notes won: wrong drop prompts, and a Death Ward could be deleted from the wrong creature. |
 | 1.4.0 | Wild Magic Surge, Arcane Ward and Initiative Swap (How and Why 8a). New `modifiers/wild-magic.js` (usage modifier `wildMagicSurge`, `slotSpent()`, `drawTable()`, Tides of Chaos's forced roll and recharge, `surgeOnRage()` for Tasha's Wild Surge), `modifiers/arcane-ward.js` (the ward on `dnd5e.preApplyDamage` with `rewriteUpdates()`, paid on `dnd5e.applyDamage`, made and restored on Abjuration slot casts, the token icon, reaction `projectedWard`, GM query `projectedWardSpend`) and `initiative-swap.js` (tracker icon, GM query `initiativeSwap`). `rage-upkeep.js`: `rageStarted()` takes `fresh`. `damage-prompts.js` and `guardian-of-faith.js` take the absorbed damage off. Six settings. 56 new smoke checks, 1663 of 1663. `module.json` stays 1.3.0. | Wild Magic Surge, Arcane Ward's absorbing and the Initiative Swap are text only or manual activities, and CPR's Arcane Ward is its 2014 Midi macro. Owner's choices (2026-11-28): the surge d20 is a card button with a setting to roll without the click, the ward shows as a token icon plus a whispered line, the ward is made and restored on its own, Projected Ward and Tasha's Wild Surge joined, the swap is open until round 1 starts. |
@@ -103,6 +104,51 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a tag in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 8b. Token HUD status panel, AC and passive Perception (1.4.0)
+
+Built on 2026-11-29. Ships with the next release (`module.json` stays 1.3.0). Not checked in Foundry yet.
+
+### What core and dnd5e do
+
+Foundry v14's `TokenHUD` (`client/applications/hud/token-hud.mjs`, template `templates/hud/token-hud.hbs`) draws the status palette as `<div class="palette status-effects" data-palette="effects">` full of `<img class="effect-control" data-action="effect" data-status-id>` icons. The names only show as hover tooltips (`data-tooltip-text`). A click runs the HUD's `effect` action for left and right buttons (`buttons: [0, 2]`). `ApplicationV2` finds the action through `event.target.closest("[data-action]")`.
+
+dnd5e 6 replaces the HUD class with `TokenHUD5e`. Its `effect` handler ends concentration (`_manageConcentration`), deletes a condition (with a dialog when several effects carry it), steps Exhaustion up on a left click and down on a right click, and otherwise calls `toggleStatusEffect()` with `overlay` on a right click. Its `_onRender` gives Exhaustion its level icon as the img's inline background.
+
+### The panel
+
+`token-hud.js`, `drawPanel()`, on `renderTokenHUD`. That hook runs after `_onRender`, so dnd5e's level icons are already on the imgs. Each core img moves into a row that takes over `data-action="effect"` and `data-status-id` and copies the `active` and `overlay` classes. The img loses its own action. So a click anywhere on the row reaches dnd5e's own handler, and the panel writes no toggle of its own. Anything else in the palette (Perceptive's stealth icon, Side Effects' temporary effects) is kept in a wrapping row at the end.
+
+The panel is still core's palette element, so core still opens and closes it. Every toggle redraws the HUD, which would lose the search. The text, the scroll position and whether the box had focus are kept in memory for the same token and put back on each draw. Closing the HUD (`closeTokenHUD`) forgets them. The search box has no `name`. Its `change` event stops before the HUD's form, and Enter is ignored, since the HUD submits its form on change.
+
+**Clear all** (`clearable()`, `clearAll()`) deletes, in one call, every enabled effect on the actor itself that carries a status the panel lists, unless it also carries Concentrating or Bloodied. Ending concentration ends its spell and the effects that depend on it, and dnd5e puts Bloodied back from hit points. This matches what clicking each lit row would do: dnd5e's handler deletes any effect with that status, spell effects included. Item effects are left alone. Deleting dnd5e's Exhaustion effect sets the actor's exhaustion to 0 (`_onDeleteDescendantDocuments`).
+
+**End concentration** shows only while the actor concentrates. With one concentration it calls `actor.endConcentration(effect)`. With several it opens dnd5e's own `endConcentrationDialog()`.
+
+The look uses core's HUD variables (`--control-bg-color`, `--control-border-color`, `--control-active-border-color`) and the same row style as core's movement palette, as the owner asked.
+
+### Other modules
+
+Two installed modules rebuild this palette. They were found by searching every module in `Data/modules` for `status-effects`, `effect-control` and `_getStatusEffectChoices`, then reading each hit:
+
+- Monk's Little Details, while its world setting `alter-hud` is on.
+- Nik's DnD5e Tweaks' Condition HUD: world setting `enableConditionHud`, with a personal override `clientConditionHud` ("world", "on" or "off").
+
+`PALETTE_MODULES` lists them with those settings. While one is active with its setting on, the panel isn't drawn, and the GM gets a notice and a console line on `ready`. Perceptive and Side Effects only add icons, which go in a wrapping row under the list. Token Variants adds a click listener to each img, which moves with it. Crux, Stylish Action HUD, Token Action HUD and Feather & Frame draw their own windows or palettes. DFreds Status Effects only edits `CONFIG.statusEffects`, which the panel lists like core does. Visual Active Effects, DFreds Effects Panel and DDB Importer don't touch the palette. Status Icon Counters wasn't installed, so it isn't listed: its id and behaviour couldn't be checked.
+
+### AC and passive Perception
+
+`drawStats()` adds two badges to the HUD's middle column: `system.attributes.ac.value` and `system.skills.prc.passive`, each skipped when it isn't a number (a vehicle has no Perception, a group has neither). They go at the top, above the top bar when one is shown. When the top bar (`bar2`) is hit points (`getBarAttribute("bar2").attribute === "attributes.hp"`), they go to the bottom instead. Only owners see them (`actor.isOwner`, which is true for the GM), since a monster's AC is hidden information.
+
+### Settings
+
+`statusPanelEnabled` and `hudStatsEnabled`, world, on, in a new Token HUD tab. `statusPanelShown` and `hudStatsShown`, client, on, in Foundry's own settings list, so a player can keep core's palette or hide the badges on their own screen. Both have to be on.
+
+### Limits
+
+- Status names can be cut off with an ellipsis in a two-column row of 300 px.
+- A module that adds icons after our hook ran puts them below the list, outside the extra row.
+- `settings.js` now also empties the settings cache on `clientSettingChanged`, so a change to Nik's personal override counts at once.
 
 ## 8a. Wild Magic Surge, Arcane Ward and Initiative Swap (1.4.0)
 

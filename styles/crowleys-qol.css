@@ -308,3 +308,170 @@ button.crowleys-qol-chip:focus-visible {
   width: auto;
   min-width: 0;
 }
+
+/* Token HUD status panel: core's palette, its icons wrapped in named rows (token-hud.js) */
+#token-hud .palette.status-effects.crowleys-qol-status-panel {
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  max-height: 360px;
+  padding: 0 4px 4px;
+  gap: 0;
+  overflow: hidden auto;
+  text-align: left;
+  font-size: var(--font-size-13);
+  color: var(--control-icon-color);
+}
+/* Icons other modules put in the palette */
+#token-hud .crowleys-qol-status-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding-top: 4px;
+}
+#token-hud .crowleys-qol-status-panel > :not(.crowleys-qol-status-top, .crowleys-qol-status-list, .crowleys-qol-status-extra) {
+  align-self: flex-start;
+}
+#token-hud .crowleys-qol-status-top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0;
+  background: var(--control-bg-color);
+}
+#token-hud .crowleys-qol-status-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#token-hud .crowleys-qol-status-title {
+  flex: 1;
+  font-size: var(--font-size-11);
+  font-weight: bold;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+#token-hud .crowleys-qol-status-buttons {
+  display: flex;
+  gap: 4px;
+}
+#token-hud .crowleys-qol-status-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--control-border-color);
+  border-radius: 4px;
+  background: var(--control-bg-color);
+  color: var(--control-icon-color);
+  font-size: var(--font-size-12);
+  white-space: nowrap;
+}
+#token-hud .crowleys-qol-status-button:hover:not(:disabled) {
+  color: var(--control-hover-icon-color);
+  border-color: var(--control-hover-border-color);
+}
+#token-hud .crowleys-qol-status-button img {
+  width: 16px;
+  height: 16px;
+  border: none;
+  filter: var(--control-icon-filter);
+}
+#token-hud .crowleys-qol-status-concentration {
+  border-color: var(--control-active-border-color);
+  color: var(--control-active-icon-color);
+}
+#token-hud .crowleys-qol-status-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--control-border-color);
+  border-radius: 4px;
+}
+#token-hud .crowleys-qol-status-search input {
+  flex: 1;
+  height: 26px;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--control-hover-icon-color);
+  font-size: var(--font-size-13);
+  font-weight: normal;
+  text-align: left;
+}
+#token-hud .crowleys-qol-status-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+}
+#token-hud .crowleys-qol-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: var(--cursor-pointer);
+}
+#token-hud .crowleys-qol-status[hidden] {
+  display: none;
+}
+#token-hud .crowleys-qol-status:hover {
+  color: var(--control-hover-icon-color);
+  border-color: var(--control-hover-border-color);
+}
+#token-hud .crowleys-qol-status.active {
+  color: var(--control-active-icon-color);
+  border-color: var(--control-active-border-color);
+}
+#token-hud .crowleys-qol-status .effect-control {
+  flex: none;
+}
+/* The row shows the active border, so dnd5e's green one on the icon goes */
+#token-hud .crowleys-qol-status .effect-control.active:not(.overlay) {
+  border: none;
+}
+#token-hud .crowleys-qol-status-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Token HUD: AC and passive Perception, beside the bar that isn't hit points */
+#token-hud .crowleys-qol-hud-stats {
+  position: absolute;
+  left: 50%;
+  display: flex;
+  gap: 6px;
+  height: 28px;
+  transform: translateX(-50%);
+  pointer-events: all;
+}
+#token-hud .crowleys-qol-hud-stats.top { top: 4px; }
+#token-hud .crowleys-qol-hud-stats.top.past-bar { top: calc(-1 * var(--control-size) + 4px); }
+#token-hud .crowleys-qol-hud-stats.bottom { bottom: 4px; }
+#token-hud .crowleys-qol-hud-stats.bottom.past-bar { bottom: calc(-1 * var(--control-size) + 4px); }
+#token-hud .crowleys-qol-hud-stat {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 1px solid var(--control-border-color);
+  border-radius: 8px;
+  background: var(--control-bg-color);
+  box-shadow: 0 0 10px var(--color-shadow-dark);
+  color: var(--control-icon-color);
+  font-size: var(--font-size-16);
+  font-weight: bold;
+}
+#token-hud .crowleys-qol-hud-stat i {
+  font-size: var(--font-size-13);
+}

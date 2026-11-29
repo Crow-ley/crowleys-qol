@@ -13,6 +13,9 @@ New features:
 - Wild Surge (Path of Wild Magic): starting a Rage rolls the Wild Magic Eruption table in chat.
 - Alert: a button on your combat tracker row swaps your Initiative with a willing ally, before combat starts or in round 1 before either of you has had a turn. Once per combat.
 - Each has its own setting.
+- Status effects on the token HUD: the status icons become a list of names in two columns, with a search box, a Clear all button that leaves Concentrating alone, and an End concentration button while the creature concentrates. It stays off while Monk's Little Details or Nik's DnD5e Tweaks changes the same icons.
+- The token HUD shows the creature's AC and passive Perception above the token, or below it when hit points are the top bar. Only its owners and the GM see them.
+- Both have a world setting and a setting each player can turn off for their own screen.
 
 ## 1.3.6 (unreleased)
 

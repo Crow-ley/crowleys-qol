@@ -45,7 +45,8 @@ export const GROUPS = [
   { id: "weapons", keys: ["masteries", "masteryAutoSaves", "npcMasteries", "firearmReloadEnabled", "reloadWithoutAmmo"] },
   { id: "advantage", keys: ["conditionRules", "lateAdvantage", "autoFailSaves", "autoThrown", "advantageCardChips", "ac5eFlags"] },
   { id: "areas", keys: ["turnPrompts", "turnPromptsOnEnter", "turnPromptsAutoSaves", "turnPromptsEndOnSave", "selfEmanationsEnabled", "areaTargetsEnabled", "concentrationRegions", "instantAreasEnabled", "instantAreasButton"] },
-  { id: "combat", keys: ["initiativeGroupsEnabled", "dropPrompts", "parryEnabled", "evasionEnabled", "avoidanceEnabled"] }
+  { id: "combat", keys: ["initiativeGroupsEnabled", "dropPrompts", "parryEnabled", "evasionEnabled", "avoidanceEnabled"] },
+  { id: "tokenHud", keys: ["statusPanelEnabled", "hudStatsEnabled"] }
 ];
 
 /** Register every setting. Called from "init". */
@@ -127,13 +128,17 @@ export function registerSettings() {
   toggles(["chargerEnabled", "guardianOfFaithPool"]);
   toggles(["wildMagicSurgeEnabled", "wildSurgeEnabled", "arcaneWardEnabled", "projectedWardEnabled", "initiativeSwapEnabled"]);
   toggles(["wildMagicSurgeAutomatic"], false);
+  toggles(["statusPanelEnabled", "hudStatsEnabled"]);
+  // Each player can keep core's palette or hide the badges on their own screen
+  register("statusPanelShown", { scope: "client", config: true, type: Boolean, default: true });
+  register("hudStatsShown", { scope: "client", config: true, type: Boolean, default: true });
 
   // Hidden: has migrateSettings() added each batch of new choices in this world?
   for (const { flag } of ADDED_CHOICES) {
     game.settings.register(MODULE_ID, flag, { scope: "world", config: false, type: Boolean, default: false });
   }
-  // dnd5e's settings are cached too (util.js), and those have no onChange of ours
-  for (const hook of ["createSetting", "updateSetting", "deleteSetting"]) Hooks.on(hook, forgetSettings);
+  // dnd5e's and other modules' settings are cached too (util.js), and those have no onChange of ours
+  for (const hook of ["createSetting", "updateSetting", "deleteSetting", "clientSettingChanged"]) Hooks.on(hook, forgetSettings);
   registerSettingsMenu();
 }
 

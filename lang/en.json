@@ -561,6 +561,22 @@
         "Name": "Ask About Reckless Attack",
         "Hint": "This computer only. Opens the attack dialog with a Reckless tag on a barbarian's first Strength attack each turn."
       },
+      "StatusPanelEnabled": {
+        "Name": "Status Effects Panel",
+        "Hint": "Replaces the token HUD's grid of status icons with a list that names each status, with a search box, a Clear all button and, while the creature concentrates, an End concentration button. Steps aside while Monk's Little Details or Nik's DnD5e Tweaks changes the same palette."
+      },
+      "HudStatsEnabled": {
+        "Name": "AC and Passive Perception on the Token HUD",
+        "Hint": "Shows the creature's Armor Class and passive Perception above the token while its HUD is open, or below it when hit points are the top bar. Only the creature's owners and the GM see them."
+      },
+      "StatusPanelShown": {
+        "Name": "Haversack Status Effects Panel",
+        "Hint": "This computer only. Turn off to keep Foundry's own grid of status icons. The GM's world setting has to be on as well."
+      },
+      "HudStatsShown": {
+        "Name": "Haversack AC and Passive Perception Badges",
+        "Hint": "This computer only. Turn off to hide the AC and passive Perception badges on the token HUD."
+      },
       "StudiedAutomatic": {
         "Name": "Studied Attacks: Automatic When Hidden",
         "Hint": "When hit or miss is hidden from players, Studied Attacks misses are marked automatically instead of waiting for a button click."
@@ -837,6 +853,16 @@
         "Hint": "A button on the Alert holder's tracker row swaps Initiative with a willing ally, before combat starts or in round 1 before either has had a turn. Once per combat."
       }
     },
+    "TokenHud": {
+      "StatusEffects": "Status Effects",
+      "Search": "Search conditions...",
+      "ClearAll": "Clear all",
+      "ClearAllHint": "Removes every status except Concentrating.",
+      "EndConcentration": "End concentration",
+      "ArmorClass": "Armor Class",
+      "PassivePerception": "Passive Perception",
+      "SteppedAside": "Handy Haversack's status effects panel is off because {module} already changes the token HUD's status icons. Turn that part of {module} off to use ours."
+    },
     "SettingsMenu": {
       "Name": "Handy Haversack Settings",
       "Label": "Open Settings",
@@ -872,7 +898,8 @@
         "combat": "Combat",
         "sorcerer": "Sorcerer",
         "wizard": "Wizard",
-        "artificer": "Artificer"
+        "artificer": "Artificer",
+        "tokenHud": "Token HUD"
       }
     },
     "RollMods": {

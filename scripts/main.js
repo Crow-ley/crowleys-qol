@@ -1,5 +1,6 @@
 import { MODULE_ID } from "./constants.js";
 import { registerSettings, migrateSettings } from "./settings.js";
+import { initTokenHud } from "./token-hud.js";
 import { registerRollModifier, registerRowExtra, initRollModifiers } from "./roll-mods/engine.js";
 import { initAdvantage, cardChips } from "./roll-mods/advantage.js";
 import { initAuraMarker } from "./roll-mods/aura-marker.js";
@@ -172,6 +173,7 @@ Hooks.once("init", () => {
   initArcaneWard();
   initDropPrompts();
   initAuraMarker();
+  initTokenHud();
   initLayOnHands();
   initRageUpkeep();
   initSlotRecovery();

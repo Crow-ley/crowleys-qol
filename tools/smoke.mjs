@@ -225,7 +225,8 @@ check(`GM queries registered (${queries.length})`, queries.length >= 20 && queri
   const unlabelled = GROUPS.filter(group => !game.i18n.has(`CROWLEYS_QOL.SettingsMenu.Groups.${group.id}`));
   check("every menu group has a label", unlabelled.length === 0, unlabelled.map(g => g.id).join(", "));
   const listed = [...registry].filter(([id, data]) => id.startsWith(MODULE_ID) && data.config).map(([id]) => id);
-  check("only recklessAsk stays in Foundry's own list", listed.join() === `${MODULE_ID}.recklessAsk`, listed.join());
+  check("only the three client settings stay in Foundry's own list",
+    listed.sort().join() === ["hudStatsShown", "recklessAsk", "statusPanelShown"].map(k => `${MODULE_ID}.${k}`).join(), listed.join());
   check("settings menu registered, GM only", menus.get(`${MODULE_ID}.settingsMenu`)?.restricted === true);
 
   const saved = new Map(store);
@@ -9747,6 +9748,91 @@ canvas.scene = null;
   fightSwap.round = 2;
   check("after round 1 nobody can swap", !canSwapNow(fightSwap, holder));
   game.combats.splice(game.combats.indexOf(fightSwap), 1);
+}
+
+/* ---------- Token HUD: status panel and AC badges ---------- */
+{
+  const { drawPanel, drawStats, clearable, paletteTakenBy, panelOn } = await load("scripts/token-hud.js");
+  const hudRoot = () => {
+    const root = document.createElement("form");
+    root.innerHTML = `<div class="col middle"><div class="attribute bar2"></div><div class="attribute bar1"><input type="text" name="bar1" value="20"></div></div>
+      <div class="col right"><div class="palette status-effects" data-palette="effects">
+        <img class="effect-control active" src="b.svg" data-action="effect" data-tooltip-text="Blinded" data-status-id="blinded">
+        <img class="effect-control" src="c.svg" data-action="effect" data-tooltip-text="Charmed" data-status-id="charmed">
+        <img class="effect-control active" src="k.svg" data-action="effect" data-tooltip-text="Concentrating" data-status-id="concentrating">
+        <i class="fa-solid fa-mask" data-action="other-module"></i></div></div>`;
+    return root;
+  };
+  const hero = makeActor("hud-hero", "Hero");
+  hero.system.attributes.ac = { value: 17 };
+  hero.system.skills = { prc: { passive: 14 } };
+  const effect = (id, statuses, extra = {}) => ({ id, statuses: new Set(statuses), disabled: false, ...extra });
+  hero.effects = [effect("e1", ["blinded"]), effect("e2", ["concentrating"]), effect("e3", ["charmed"], { disabled: true }), effect("e4", []), effect("e5", ["blinded", "concentrating"])];
+  hero.concentration = { effects: new Set([hero.effects[1]]) };
+  const hud = { actor: hero, document: { id: "tok-hud", getBarAttribute: bar => (bar === "bar1" ? { attribute: "attributes.hp" } : null) } };
+
+  check("the status panel is on by default", panelOn());
+  const root = hudRoot();
+  drawPanel(hud, root);
+  const rows = [...root.querySelectorAll(".crowleys-qol-status")];
+  check("each core icon becomes a named row that keeps core's effect action",
+    rows.length === 3 && rows.every(r => r.dataset.action === "effect") && rows[0].dataset.statusId === "blinded"
+    && rows[0].classList.contains("active") && rows[0].textContent.includes("Blinded") && !root.querySelector("img[data-action]"));
+  check("another module's icon in the palette is kept", !!root.querySelector('.crowleys-qol-status-extra > [data-action="other-module"]'));
+  check("the panel has a search box, Clear all and End concentration",
+    !!root.querySelector(".crowleys-qol-status-search input:not([name])") && !!root.querySelector(".crowleys-qol-status-clear:not(:disabled)")
+    && !!root.querySelector(".crowleys-qol-status-concentration"));
+  const search = root.querySelector(".crowleys-qol-status-search input");
+  search.value = "char";
+  search.dispatchEvent(new window.Event("input"));
+  check("search hides rows whose name doesn't match", rows.map(r => r.hidden).join() === "true,false,true");
+  const again = hudRoot();
+  drawPanel(hud, again);
+  check("the search survives the HUD's redraw for the same token",
+    again.querySelector(".crowleys-qol-status-search input").value === "char" && again.querySelectorAll(".crowleys-qol-status:not([hidden])").length === 1);
+  drawPanel(hud, again);
+  check("drawing twice adds nothing", again.querySelectorAll(".crowleys-qol-status").length === 3);
+  Hooks.callAll("closeTokenHUD");
+  const reopened = hudRoot();
+  drawPanel(hud, reopened);
+  check("closing the HUD clears the search", reopened.querySelector(".crowleys-qol-status-search input").value === "");
+  const ids = new Set(["blinded", "charmed", "concentrating"]);
+  check("Clear all takes enabled status effects and leaves anything with Concentrating", clearable(hero, ids).map(e => e.id).join() === "e1");
+
+  game.modules.set("monks-little-details", { id: "monks-little-details", title: "Monk's Little Details", active: true });
+  registry.set("monks-little-details.alter-hud", { default: false });
+  check("Monk's Little Details with its HUD change off leaves the panel on", !paletteTakenBy() && panelOn());
+  store.set("monks-little-details.alter-hud", true);
+  Hooks.callAll("updateSetting", { key: "monks-little-details.alter-hud" });
+  check("Monk's Little Details changing the palette turns the panel off", paletteTakenBy()?.id === "monks-little-details" && !panelOn());
+  game.modules.delete("monks-little-details");
+  game.modules.set("niks-dnd5e-tweaks", { id: "niks-dnd5e-tweaks", active: true });
+  check("a module whose setting isn't registered doesn't count", !paletteTakenBy());
+  registry.set("niks-dnd5e-tweaks.enableConditionHud", { default: false });
+  registry.set("niks-dnd5e-tweaks.clientConditionHud", { default: "on" });
+  Hooks.callAll("updateSetting", { key: "niks-dnd5e-tweaks.clientConditionHud" });
+  check("Nik's personal On overrides its world setting", paletteTakenBy()?.id === "niks-dnd5e-tweaks");
+  game.modules.delete("niks-dnd5e-tweaks");
+  Hooks.callAll("updateSetting", { key: "niks-dnd5e-tweaks.clientConditionHud" });
+
+  const statsRoot = hudRoot();
+  drawStats(hud, statsRoot);
+  const stats = statsRoot.querySelector(".crowleys-qol-hud-stats");
+  check("an owner sees AC and passive Perception at the top while HP is the bottom bar",
+    stats?.classList.contains("top") && !stats.classList.contains("past-bar") && stats.textContent.includes("17") && stats.textContent.includes("14"));
+  hud.document.getBarAttribute = bar => (bar === "bar2" ? { attribute: "attributes.hp" } : null);
+  const flipped = hudRoot();
+  drawStats(hud, flipped);
+  check("with HP as the top bar the badges go below the bottom bar", flipped.querySelector(".crowleys-qol-hud-stats")?.className.includes("bottom past-bar"));
+  hero.isOwner = false;
+  const hidden = hudRoot();
+  drawStats(hud, hidden);
+  check("someone who doesn't own the creature sees no AC", !hidden.querySelector(".crowleys-qol-hud-stats"));
+  hero.isOwner = true;
+  const cart = makeActor("hud-cart", "Cart");
+  const none = hudRoot();
+  drawStats({ actor: cart, document: hud.document }, none);
+  check("a creature with no AC or Perception gets no badges", !none.querySelector(".crowleys-qol-hud-stats"));
 }
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));
