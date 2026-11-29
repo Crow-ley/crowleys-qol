@@ -259,8 +259,10 @@ function attackerOf(messageId) {
 }
 
 /** Gift of the Protectors, Dark One's Blessing, the knock-out and the mark move for a creature that dropped to 0. */
-async function postOtherPrompts(victim, { messageId }) {
+async function postOtherPrompts(victim, { messageId, overflow = 0 }) {
   const victimToken = tokenOf(victim);
+  // "Not killed outright"; a drop a player applied has no overflow to read
+  const outright = overflow >= (victim.system?.attributes?.hp?.max ?? Infinity);
   const scene = victimToken?.parent;
   if (!scene) return;
   const attacker = attackerOf(messageId);
@@ -270,7 +272,7 @@ async function postOtherPrompts(victim, { messageId }) {
     if (!holder || seen.has(holder.uuid)) continue;
     seen.add(holder.uuid);
     const base = { holder, holderToken: token, victim, victimToken };
-    const gift = ticked("dropPrompts", "giftOfTheProtectors") ? featureItem(holder, "gift-of-the-protectors") : null;
+    const gift = ticked("dropPrompts", "giftOfTheProtectors") && !outright ? featureItem(holder, "gift-of-the-protectors") : null;
     // The page's names aren't recorded, so any creature on the warlock's side is offered
     if (gift && !isHostile(token, victimToken) && usesLeft(triggerUse(gift))) {
       await postPrompt({ ...base, row: rowFor("giftOfTheProtectors"), item: gift });

@@ -180,7 +180,10 @@ async function spendProjected({ itemUuid, wizardUuid, amount }, target) {
   const wizard = fromUuidSync(wizardUuid, { strict: false });
   const item = wizard ? wardItem(wizard) : null;
   if (!item || item.uuid !== itemUuid) return;
-  if (item.isOwner) return payProjection(wizard, item, target, amount);
+  // The GM pays when this browser can't mark the card's entry (a player and a GM's damage card)
+  const flag = item.getFlag(MODULE_ID, PROJECTED_FLAG);
+  const card = flag?.message ? game.messages.get(flag.message) : null;
+  if (item.isOwner && (!card || card.canUserModify(game.user, "update"))) return payProjection(wizard, item, target, amount);
   await askGM("projectedWardSpend", { wizardUuid, targetUuid: target.uuid, amount });
 }
 

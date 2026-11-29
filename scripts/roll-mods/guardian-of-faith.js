@@ -41,10 +41,10 @@ function onPreApplyDamage(actor, amount, updates, options) {
   setTimeout(() => trayApplying.delete(actor.uuid), 5000);
 }
 
-/** dnd5e's tray names the damage message, on whichever GM's browser applied it. */
+/** dnd5e's tray names the damage message. Only the active GM counts here; another GM's apply reaches it as a drop. */
 async function onApplyDamage(actor, amount, options) {
   if (actor) trayApplying.delete(actor.uuid);
-  if (!game.user.isGM || !actor || !(amount > 0)) return;
+  if (!game.users.activeGM?.isSelf || !actor || !(amount > 0)) return;
   const origin = options?.originatingMessage;
   const message = typeof origin === "string" ? game.messages.get(origin) : origin;
   const item = guardianSpell(message);

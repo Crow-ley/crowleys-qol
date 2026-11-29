@@ -64,9 +64,9 @@ export const charger = {
       ],
       confirm: text("Confirm")
     });
-    if (!picked?.value || !chargeFeat(actor, message)) return;
+    if (!picked || !chargeFeat(actor, message)) return;
 
-    if (picked.value === "bonus") {
+    if (picked === "bonus") {
       const roll = await rollExtraDamage(actor, message, rollIndex, "1d8", { flavor: item.name });
       await addRollToMessage(message, roll, rolledEntry(this.id, item, roll));
       await markUsedThisTurn(actor, TURN);

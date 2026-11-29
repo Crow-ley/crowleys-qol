@@ -5,6 +5,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 ## Change log
 
 | Version | Change | Why |
+| 1.4.0 (Foundry run) | Fixes from the Foundry run of 1.3.1 to 1.4.0 (2026-11-28, `docs/test-pass-1.4.0.md`). F1: `damage-prompts.js` `postOtherPrompts()` takes the drop's `overflow` and offers Gift of the Protectors only when the creature wasn't killed outright; a drop a player applied still prompts, since `noteDrop()` can't read the damage. F2: `charger.js` `use()` reads the value `pickOption()` returns, not `.value`. F3: `guardian-of-faith.js` counts tray damage on `dnd5e.applyDamage` only on the active GM's browser; another GM's apply reaches it as a hit point drop. F5: `arcane-ward.js` `spendProjected()` sends the payment through `projectedWardSpend` when this browser can't edit the damage card, so the GM marks the entry. Four smoke checks, 1668 of 1668. F4 (DDB Importer's own Arcane Ward enhancer) is left for the owner. | In Foundry, Gift prompted for a Barbarian taking 200 at 60 hit points; the Charger picker returned a string and `use()` stopped; a second GM's tray apply counted 20 Guardian damage as 40; and a player paying for a GM's card left its undo, which would have marked a paid projection as taken back. |
 | 1.4.0 (follow-up) | Drop prompt notes keyed by actor. `damage-prompts.js` kept `types`, `before`, `temp` and Death Ward's `ward` on one shared `options[MODULE_ID]`, now `options[MODULE_ID].drops[actor.uuid]`. `wards` stays where it was. Mage Slayer (`PENDING` map by uuid) and Rage upkeep (writes `updates` only) needed no change. One smoke case runs two creatures through one options object. | RSR's apply buttons build one options object and run every `preApplyDamage` before any `applyDamage`, so the last target's notes won: wrong drop prompts, and a Death Ward could be deleted from the wrong creature. |
 | 1.4.0 | Wild Magic Surge, Arcane Ward and Initiative Swap (How and Why 8a). New `modifiers/wild-magic.js` (usage modifier `wildMagicSurge`, `slotSpent()`, `drawTable()`, Tides of Chaos's forced roll and recharge, `surgeOnRage()` for Tasha's Wild Surge), `modifiers/arcane-ward.js` (the ward on `dnd5e.preApplyDamage` with `rewriteUpdates()`, paid on `dnd5e.applyDamage`, made and restored on Abjuration slot casts, the token icon, reaction `projectedWard`, GM query `projectedWardSpend`) and `initiative-swap.js` (tracker icon, GM query `initiativeSwap`). `rage-upkeep.js`: `rageStarted()` takes `fresh`. `damage-prompts.js` and `guardian-of-faith.js` take the absorbed damage off. Six settings. 56 new smoke checks, 1663 of 1663. `module.json` stays 1.3.0. | Wild Magic Surge, Arcane Ward's absorbing and the Initiative Swap are text only or manual activities, and CPR's Arcane Ward is its 2014 Midi macro. Owner's choices (2026-11-28): the surge d20 is a card button with a setting to roll without the click, the ward shows as a token icon plus a whispered line, the ward is made and restored on its own, Projected Ward and Tasha's Wild Surge joined, the swap is open until round 1 starts. |
 | 1.3.6 | Movement (How and Why 7zzz). `movement.js`: `registerUndoWatcher()` (called after `takeBack()` on an undo), `recordedPath()`, `isTeleport()`, `isForced()` and `straightRun()`, the reads of core's internal `_movementHistory`. New `move-damage.js` (Spike Growth and Booming Blade notes on the `turnPrompt` flag with timing `move`), `guardian-of-faith.js` (the 60 damage pool and its Dismiss note) and `modifiers/charger.js` (damage modifier `charger`, GM queries `charger` and `chargerUndo`). `turn-prompts.js`: rows `guardianOfFaith` (find `guardian`) and `tramplingCharge` (find `trample`, row field `enterText`), `postNote()` and `noteHtml()` exported, the handler lets the mover's player press a move prompt and reads `steps` and `ends`, `spellRegions()` and `insideRegion()` exported, batch `STEP_TURN_PROMPTS` (flag `stepPromptsAdded`). `canCrush()` exported from `damage-type-feats.js`. Two settings. 58 new smoke checks, 1607 of 1607. `module.json` stays 1.3.0. | Spike Growth, Booming Blade and Charger only roll their dice on their own card, Guardian of Faith's save activity has no trigger, and Trampling Charge's save card names nobody. Owner's choices (2026-11-28): Spike Growth and Booming Blade roll once, after the creature has decided how far it moves; Guardian of Faith whispers the GM a Dismiss button at 60 damage and leaves the token. |
@@ -105,7 +106,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 
 ## 8a. Wild Magic Surge, Arcane Ward and Initiative Swap (1.4.0)
 
-Built on 2026-11-28. Ships as part of the next release (`module.json` stays 1.3.0). Not checked in Foundry yet.
+Built on 2026-11-28. Ships as part of the next release (`module.json` stays 1.3.0). Checked in Foundry on 2026-11-28 (`docs/test-pass-1.4.0.md`).
 
 ### What the items hold
 
@@ -155,7 +156,7 @@ The item update can't wait inside a sync hook, so the hit points are held in mem
 
 A reaction under a damage roll for a wizard whose ward has hit points, when a creature the damage is for (the damage card's saved targets, else the attack's or the cast card's) is within 30 ft and isn't the wizard. With several in range the player picks one. The GM side checks range again and puts the projection on the wizard's ward item (flag `projectedWard`: target actor, card id, time), where the warded creature's player can't forge it. The card gets an entry with an undo.
 
-When damage is next applied to that creature, `projectionsOn()` finds the wizards on its scenes whose item names it. The ward goes first, then the creature's own ward if it has one. With the damage card known (dnd5e's tray) only a projection made on that card counts. RSR passes no card, so any open projection does. The browser applying the damage pays from the ward when it owns the wizard, else it sends GM query `projectedWardSpend`, which checks the sender owns the warded creature, the item names that creature, and the amount is no more than the ward has. Paying clears the flag and marks the entry with what it took, which removes its undo. A projection runs out after ten minutes.
+When damage is next applied to that creature, `projectionsOn()` finds the wizards on its scenes whose item names it. The ward goes first, then the creature's own ward if it has one. With the damage card known (dnd5e's tray) only a projection made on that card counts. RSR passes no card, so any open projection does. The browser applying the damage pays from the ward when it owns the wizard and can edit the damage card, else it sends GM query `projectedWardSpend` (since the Foundry run, so the GM marks a card a player can't edit), which checks the sender owns the warded creature, the item names that creature, and the amount is no more than the ward has. Paying clears the flag and marks the entry with what it took, which removes its undo. A projection runs out after ten minutes.
 
 ### Initiative Swap
 
@@ -170,6 +171,7 @@ The click picks a willing ally: same token disposition, rolled, not hidden, not 
 - Projected Ward with RSR's buttons can't tell which card the damage came from, so it takes the next damage applied to that creature.
 - Projected Ward doesn't track the wizard's Reaction, like every reaction here.
 - The Initiative Swap trusts the player that the ally is willing.
+- DDB Importer's *allow-arcane-ward-enhancer* runs its own Arcane Ward on the same PHB item. With both on, the ward takes the damage twice and overflow is lost (Foundry run F4). Turn one of them off.
 
 ### First things to check in Foundry
 
@@ -186,7 +188,7 @@ The click picks a willing ally: same token disposition, rolled, not hidden, not 
 
 ## 7zzz. Movement (1.3.6)
 
-Built on 2026-11-28. Ships as part of the next release (`module.json` stays 1.3.0). Not checked in Foundry yet.
+Built on 2026-11-28. Ships as part of the next release (`module.json` stays 1.3.0). Checked in Foundry on 2026-11-28 (`docs/test-pass-1.4.0.md`).
 
 ### What the items hold
 
@@ -219,7 +221,7 @@ A damage modifier under a melee weapon hit on the knight's own turn, once per tu
 
 A `turnPrompts` row with a new find, `guardian`: tokens whose actor has `flags.dnd5e.summon.origin` set to the spell. No concentration is needed, and only enemies count (a disposition other than the guardian's). It prompts at the start of an enemy's turn within 10 ft and, once per turn, when one moves within 10 ft. No 2014 row: the 2014 text has no turn-start save, and entering prompts are 2024 only.
 
-The pool lives in `guardian-of-faith.js`. Damage from the spell, or from the guardian's own Guarded Area save, is counted on the guardian's Guarded Area uses (a token flag when that item is missing). dnd5e's tray passes the damage message to `dnd5e.applyDamage`. RSR's apply buttons pass none, so for those the active GM's `updateActor` hook matches the hit point drop to the newest Guardian damage card that saved the creature as a target, as Banishing Smite does. Each card counts once per creature (flag `guardianCounted`, written first). At 60 the GMs get a whispered note with a Dismiss button (the owner's choice). Only a GM's click on a GM-written note deletes the token.
+The pool lives in `guardian-of-faith.js`. Damage from the spell, or from the guardian's own Guarded Area save, is counted on the guardian's Guarded Area uses (a token flag when that item is missing). dnd5e's tray passes the damage message to `dnd5e.applyDamage`, counted on the active GM's browser only (since the Foundry run; another GM's apply arrives as a drop). RSR's apply buttons pass none, so for those the active GM's `updateActor` hook matches the hit point drop to the newest Guardian damage card that saved the creature as a target, as Banishing Smite does. Each card counts once per creature (flag `guardianCounted`, written first). At 60 the GMs get a whispered note with a Dismiss button (the owner's choice). Only a GM's click on a GM-written note deletes the token.
 
 ### Trampling Charge
 
@@ -249,7 +251,7 @@ A `turnPrompts` row with find `trample` and no turn timing. `dnd5e.preCreateUsag
 
 ## 7zzy. d20 add-ons and marks (1.3.5)
 
-Built on 2026-11-27. Ships as part of the next release (`module.json` stays 1.3.0). Not checked in Foundry yet.
+Built on 2026-11-27. Ships as part of the next release (`module.json` stays 1.3.0). Checked in Foundry on 2026-11-28 (`docs/test-pass-1.4.0.md`).
 
 ### What the items hold
 
@@ -315,7 +317,7 @@ A reaction under a melee hit (`isMelee()` from `parry.js`) on the holder, by a L
 
 ## 7zzx. Strike dice (1.3.4)
 
-Built on 2026-11-27. Ships as part of the next release (`module.json` stays 1.3.0). Not checked in Foundry yet.
+Built on 2026-11-27. Ships as part of the next release (`module.json` stays 1.3.0). Checked in Foundry on 2026-11-28 (`docs/test-pass-1.4.0.md`).
 
 ### What the items hold
 
@@ -372,7 +374,7 @@ The owner chose to ask the type like Hunter's Prey, so `initDamageDice()` calls 
 
 ## 7zzw. Repeat saves and Heroism (1.3.3)
 
-Built on 2026-11-27. Ships as part of the next release (`module.json` stays 1.3.0). Not checked in Foundry yet.
+Built on 2026-11-27. Ships as part of the next release (`module.json` stays 1.3.0). Checked in Foundry on 2026-11-28 (`docs/test-pass-1.4.0.md`).
 
 ### What the items hold
 
@@ -418,7 +420,7 @@ The ten rows join the `turnPrompts` multi-select. They are batch `REPEAT_TURN_PR
 
 ## 7zzv. The 0 hit point rows and Bloodthirst (1.3.2)
 
-Built on 2026-11-27. Ships as part of the next release (`module.json` stays 1.3.0). Not checked in Foundry yet.
+Built on 2026-11-27. Ships as part of the next release (`module.json` stays 1.3.0). Checked in Foundry on 2026-11-28 (`docs/test-pass-1.4.0.md`).
 
 ### What the items hold
 
@@ -461,6 +463,7 @@ The six prompt rows join the existing multi-select `dropPrompts` (renamed "Promp
 
 - The knock-out prompt appears on every melee drop, for the GM and the attacker's players. A table that doesn't use the rule unticks it.
 - Gift of the Protectors prompts for every ally that drops while a warlock with the invocation has the use left. Players ignore the ones whose name isn't on the page.
+- Since the 1.4.0 Foundry run, Gift of the Protectors skips a creature killed outright. A drop a player applied reaches the GM as a hit point change with no damage amount, so that path can't tell and still prompts.
 - `tokenOf()` finds a linked creature's token on the viewed scene only (the old rows had the same limit). A GM looking at another scene gets no prompt for features that need the scene.
 - Bloodthirst only runs from the active GM's browser and needs the dropped creature to have a token on the scene being viewed.
 - RSR's apply buttons call `applyDamage()` with no damage card (see 7zzu). Through them the knock-out never prompts, and Dark One's Blessing falls back to the 10 ft test.
@@ -481,7 +484,7 @@ The six prompt rows join the existing multi-select `dropPrompts` (renamed "Promp
 
 ## 7zzu. Evasion, Avoidance and Interpose Shield (1.3.1)
 
-Built on 2026-11-27. Ships as part of the next release (`module.json` stays 1.3.0). Not checked in Foundry yet.
+Built on 2026-11-27. Ships as part of the next release (`module.json` stays 1.3.0). Checked in Foundry on 2026-11-28 (`docs/test-pass-1.4.0.md`).
 
 ### What the items hold
 

@@ -7974,6 +7974,10 @@ canvas.scene = null;
   before = dropCount();
   await applyDamage(ogre, 9);
   check("Gift of the Protectors: a creature on the other side gets no prompt", dropMessage("giftOfTheProtectors") === undefined && dropCount() === before);
+  before = dropCount();
+  await applyDamage(fighter, 50);
+  check("Gift of the Protectors: an ally killed outright gets no prompt (Foundry run F1)", dropMessage("giftOfTheProtectors") === undefined && dropCount() === before);
+  hurtable(fighter, 4, 40);
   await applyDamage(fighter, 9);
   const giftPrompt = dropMessage("giftOfTheProtectors");
   const giftData = giftPrompt?.flags[MODULE_ID].dropPrompt;
@@ -9112,6 +9116,12 @@ canvas.scene = null;
   await forged.setFlag(MODULE_ID, "used", [{ ...used(charge)[0] }]);
   check("an undo entry copied onto a hit by a creature the player doesn't own is refused", (await ask("chargerUndo", { messageId: forged.id, index: 0 })) === false && oTok._source.x === 500);
   check("the undo moves the target back", (await ask("chargerUndo", { messageId: charge.id, index: 0 })) !== false && oTok._source.x === 300 && used(charge)[0]?.refunded === true);
+  // The button's picker returns the value itself (Foundry run 2026-11-28, F2)
+  api.DialogV2.wait = answer("push");
+  await charger.use({ message: charge, rollIndex: 0, actor: knight, source: feat });
+  api.DialogV2.wait = realWait;
+  check("picking Push on the button pushes the target", oTok._source.x === 500 && used(charge).at(-1)?.pushed?.spaces === 2, JSON.stringify({ x: oTok._source.x, used: used(charge) }));
+  await ask("chargerUndo", { messageId: charge.id, index: used(charge).length - 1 });
   await knight.setFlag(MODULE_ID, "chargerTurn", currentTurnKey(knight));
   check("once per turn", charger.findSource(knight, { message: hit() }) === null);
   await knight.setFlag(MODULE_ID, "chargerTurn", null);
@@ -9259,6 +9269,15 @@ canvas.scene = null;
   Hooks.callAll("dnd5e.applyDamage", bandit, 20, { originatingMessage: gDamage });
   await tick();
   check("the same hit isn't counted twice", pool.system.uses.spent === 20);
+  // A second GM's tray: the active GM counts the drop instead, so the hit isn't counted on both (Foundry run F3)
+  const gDamageX = makeMessage({ id: "s136gdmx", type: "damage", system: { targets: [{ token: bTok.uuid, actor: bandit.uuid }] } });
+  gDamageX.getAssociatedItem = () => gof;
+  game.users.activeGM = { isSelf: false };
+  Hooks.callAll("dnd5e.applyDamage", bandit, 20, { originatingMessage: gDamageX });
+  await tick();
+  game.users.activeGM = gm;
+  check("a GM browser that isn't the active GM counts no tray damage itself", pool.system.uses.spent === 20 && !gDamageX.flags?.[MODULE_ID]?.guardianCounted);
+  messages.delete?.(gDamageX.id);
   const gDamage2 = makeMessage({ id: "s136gdm2", type: "damage", system: { targets: [{ token: far.uuid, actor: far.actor.uuid }] } });
   gDamage2.getAssociatedItem = () => gof;
   messages.contents = [...messages.values()];
@@ -9658,6 +9677,17 @@ canvas.scene = null;
   await send(third, { target: fighterToken.uuid });
   check("projectedWardSpend from the warded creature's owner spends the wizard's ward", (await ask("projectedWardSpend", { wizardUuid: wizard.uuid, targetUuid: fighter.uuid, amount: 5 })) === true
     && ward.system.uses.value === 7 && !ward.flags[MODULE_ID]?.projectedWard);
+  // A player paying for a GM's damage card can't mark its entry, so the GM pays (Foundry run 2026-11-28, F5)
+  ward.system.uses = uses(14, 14);
+  const fourth = hit(fighter, fighterToken);
+  await send(fourth, { target: fighterToken.uuid });
+  let firstAsk = true;
+  fourth.canUserModify = () => { const ok = !firstAsk; firstAsk = false; return ok; };
+  fighter.system.attributes.hp.value = 30;
+  await hurt(fighter, 6, { originatingMessage: fourth });
+  const paid = fourth.flags[MODULE_ID].used.at(-1);
+  check("a payment the browser can't mark on the card goes through the GM, which marks it", paid.absorbed === 6 && paid.refundable === false && ward.system.uses.value === 8 && fighter.system.attributes.hp.value === 30,
+    JSON.stringify({ paid, uses: ward.system.uses }));
   game.scenes.get = realScenes;
 
   /* Initiative Swap */
