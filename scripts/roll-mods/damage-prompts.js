@@ -66,20 +66,21 @@ export function initDropPrompts() {
 /*  Spotting the drop                           */
 /* -------------------------------------------- */
 
-// applyDamage passes one options object to all three hooks, so notes ride along on it
-function notes(options) {
-  return (options[MODULE_ID] ??= {});
+// applyDamage passes one options object to its hooks, and RSR shares it across targets, so notes sit under the actor's uuid
+function notes(options, actor) {
+  const root = (options[MODULE_ID] ??= {});
+  return ((root.drops ??= {})[actor.uuid] ??= {});
 }
 
 function noteDamage(actor, damages, options) {
   if (!options) return;
-  notes(options).types = [...damages].filter(d => d.value > 0).map(d => d.type);
+  notes(options, actor).types = [...damages].filter(d => d.value > 0).map(d => d.type);
 }
 
 function noteHitPoints(actor, amount, updates, options) {
   const hp = actor.system?.attributes?.hp;
   if (!options || !hp) return;
-  Object.assign(notes(options), { before: hp.value, temp: hp.temp ?? 0 });
+  Object.assign(notes(options, actor), { before: hp.value, temp: hp.temp ?? 0 });
 }
 
 function fromCritical(options) {
@@ -89,12 +90,12 @@ function fromCritical(options) {
 
 /** Runs on the browser that applied the damage, which owns the actor. */
 async function onApplyDamage(actor, amount, options) {
-  const noted = options?.[MODULE_ID];
+  const noted = options?.[MODULE_ID]?.drops?.[actor.uuid];
   const hp = actor.system?.attributes?.hp;
   if (noted?.ward) await endWard(actor, noted.ward);
   if (!noted || !(noted.before > 0) || !(amount > 0) || !hp || hp.value > 0) return;
   // An Arcane Ward took part of it (arcane-ward.js keeps each actor's share apart)
-  amount -= noted.wards?.[actor.uuid]?.absorbed ?? 0;
+  amount -= options[MODULE_ID].wards?.[actor.uuid]?.absorbed ?? 0;
   const report = {
     actorUuid: actor.uuid, amount,
     radiant: noted.types?.includes("radiant") ?? false,
@@ -337,7 +338,7 @@ function holdWithWard(actor, amount, updates, options) {
   const effect = wardOn(actor);
   if (!effect) return;
   updates[HP] = 1;
-  notes(options).ward = effect.uuid;
+  notes(options, actor).ward = effect.uuid;
 }
 
 async function endWard(actor, uuid) {

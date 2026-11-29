@@ -4301,11 +4301,11 @@ canvas.scene = null;
   game.user = player;
   game.users.activeGM = null;
   const before29 = notes.length;
-  Hooks.callAll("dnd5e.applyDamage", dropper, 5, { "crowleys-qol": { before: 5, temp: 0, types: [] } });
+  Hooks.callAll("dnd5e.applyDamage", dropper, 5, { "crowleys-qol": { drops: { [dropper.uuid]: { before: 5, temp: 0, types: [] } } } });
   await tick();
   check("a drop to 0 with no feature to prompt sends nothing and shows no 'no GM' warning (N29)", notes.length === before29, JSON.stringify(notes.slice(before29)));
   makeItem(dropper, "undead-fortitude");
-  Hooks.callAll("dnd5e.applyDamage", dropper, 5, { "crowleys-qol": { before: 5, temp: 0, types: [] } });
+  Hooks.callAll("dnd5e.applyDamage", dropper, 5, { "crowleys-qol": { drops: { [dropper.uuid]: { before: 5, temp: 0, types: [] } } } });
   await tick();
   check("with Undead Fortitude it tries to report (N29)", notes.length === before29 + 1, JSON.stringify(notes.slice(before29)));
   game.users.activeGM = savedGM;
@@ -8186,6 +8186,28 @@ canvas.scene = null;
   warded.effects = [];
   warded.system.attributes.hp.value = 6;
   check("Death Ward: a creature without it drops as usual", (await wardHit(20)) === 0);
+  // RSR's apply buttons: one options object, every preApplyDamage before any applyDamage
+  warded.effects = [wardEffect];
+  const plain = hurtable(makeActor("dw2", "Plain"), 9, 20);
+  warded.system.attributes.hp.value = 6;
+  const sharedHit = {};
+  const wardUpdates = { "system.attributes.hp.value": 0 };
+  const plainUpdates = { "system.attributes.hp.value": 0 };
+  Hooks.call("dnd5e.calculateDamage", warded, [{ value: 20, type: "slashing" }], sharedHit);
+  Hooks.call("dnd5e.calculateDamage", plain, [{ value: 20, type: "radiant" }], sharedHit);
+  Hooks.call("dnd5e.preApplyDamage", warded, 20, wardUpdates, sharedHit);
+  Hooks.call("dnd5e.preApplyDamage", plain, 20, plainUpdates, sharedHit);
+  const wardDeletedBefore = wardDeleted;
+  warded.system.attributes.hp.value = wardUpdates["system.attributes.hp.value"];
+  plain.system.attributes.hp.value = 0;
+  Hooks.callAll("dnd5e.applyDamage", warded, 20, sharedHit);
+  Hooks.callAll("dnd5e.applyDamage", plain, 20, sharedHit);
+  await tick();
+  const drops = sharedHit[MODULE_ID]?.drops ?? {};
+  check("shared options: each creature keeps its own hit points, damage types and ward",
+    drops[warded.uuid]?.before === 6 && drops[plain.uuid]?.before === 9 && drops[warded.uuid]?.types?.[0] === "slashing"
+    && drops[plain.uuid]?.types?.[0] === "radiant" && !!drops[warded.uuid]?.ward && !drops[plain.uuid]?.ward
+    && warded.system.attributes.hp.value === 1 && wardDeleted === wardDeletedBefore + 1, JSON.stringify(drops));
 
   // A drop made on a player's own browser reaches the warlock through the GM's browser
   protect.uses.spent = 0;
