@@ -2323,6 +2323,7 @@
       "TooLate": "{name}: the roll comes right after the spell, so this card's chance has passed."
     },
     "ArcaneWard": {
+      "DdbOff": "Handy Haversack turned off DDB Importer's Arcane Ward automation, since both would take the same damage. Reload every open Foundry window (F5) once so DDB Importer stops tracking the ward.",
       "Absorbed": "{name} takes {damage} damage ({left} of {max} left).",
       "ProjectedAbsorbed": "{name} takes {damage} damage for {target} ({left} of {max} left).",
       "Created": "{name} is up with {max} hit points.",

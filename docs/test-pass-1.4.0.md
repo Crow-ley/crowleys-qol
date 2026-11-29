@@ -2,7 +2,7 @@
 
 Run on 2026-11-28 by Claude in the app's browser, in the owner's `dfv` world.
 
-**Status:** every feature from 1.3.1 to 1.4.0 ran in Foundry except where "Not run" says otherwise. Four bugs were found and fixed (F1 Gift of the Protectors, F2 Charger, F3 Guardian of Faith, F5 Projected Ward), each rechecked in Foundry, with a smoke check each (1668 of 1668). F4, a clash with DDB Importer's own Arcane Ward, waits for the owner's choice. `module.json` stays 1.3.0.
+**Status:** every feature from 1.3.1 to 1.4.0 ran in Foundry except where "Not run" says otherwise. Four bugs were found and fixed (F1 Gift of the Protectors, F2 Charger, F3 Guardian of Faith, F5 Projected Ward), each rechecked in Foundry, with a smoke check each (1668 of 1668). F4, a clash with DDB Importer's own Arcane Ward, is fixed too: the Haversack's ward now takes priority (owner's choice). `module.json` stays 1.3.0.
 
 ## Setup
 
@@ -226,9 +226,10 @@ Fix: `use()` reads `picked`. Smoke check through `use()` with the picker's answe
 `guardian-of-faith.js`. A GM browser that isn't the active GM counted the tray's damage on `dnd5e.applyDamage`, and the active GM's `updateActor` fallback counted the same drop before the card's `guardianCounted` flag arrived. One 20-damage hit was counted as 40 dealt. Seen with Player4 (a second GM) applying; with one GM the tray runs on the active GM's browser.
 Fix: only the active GM counts on `dnd5e.applyDamage`; another browser's apply reaches it as a drop. Smoke check added. Checked in Foundry: pass.
 
-**F4. Arcane Ward and DDB Importer's Arcane Ward enhancer both take the damage** (conflict, owner's choice)
+**F4. Arcane Ward and DDB Importer's Arcane Ward enhancer both take the damage** (conflict, fixed)
 DDB Importer's setting *allow-arcane-ward-enhancer* is on in this world. Its `preUpdateActor` hook runs on the browser that applies the damage and moves hit point loss into the same PHB Arcane Ward item, after our `dnd5e.preApplyDamage` already did. With both on, overflow past the ward vanished: 10 damage on a 6-point ward left the wizard untouched instead of 4 lower, and a later hit gave hit points back. Its `dnd5e.activityConsumption` hook also restores the ward on Abjuration casts, beside ours (read in its source, not seen: the one restore I saw added 4, not 8). DDB reads the setting when the page loads, so changing it needs every window reloaded.
-I switched DDB's setting off for the run and back on at cleanup. With it off, our ward worked (A1). Options for the owner: turn DDB's enhancer off in this world; have the module stand aside (log once and skip) while DDB Importer is active with that setting on; or keep both and say so in the README.
+I switched DDB's setting off for the run and back on at cleanup. With it off, our ward worked (A1).
+Fix (owner's choice, 2026-11-28: the Haversack takes priority): `quietDdbWard()` in `arcane-ward.js` turns DDB's setting off on the active GM's browser while our Arcane Ward is on (2024 rules), and shows the GM a lasting notice to reload every window once. It runs at `ready`, again five seconds later and on `userConnected`, since a window that just loaded may not count itself as the active GM yet, and again when someone turns either setting back on. Smoke checks added (1672 of 1672). Checked in Foundry: after a reload the owner's window turned DDB's setting off 13 seconds in; after one more reload DDB's ward hooks were gone in my tab.
 
 **F5. A player's Projected Ward payment leaves the card's undo** (bug, fixed)
 `arcane-ward.js` `spendProjected()`. A player who owns the wizard paid on their own browser but can't edit the GM's damage card, so the entry kept `refundable: true` and its "waiting" hover. Its undo would then have marked the projection taken back after the ward had paid.

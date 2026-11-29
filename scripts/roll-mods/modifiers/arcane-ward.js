@@ -405,7 +405,29 @@ export const projectedWard = {
 };
 
 /** Called from main.js during "init", before initDropPrompts(), so Death Ward sees the hit points the ward left. */
+/* -------------------------------------------- */
+/*  DDB Importer's own Arcane Ward              */
+/* -------------------------------------------- */
+
+const DDB = "ddb-importer";
+const DDB_WARD = "allow-arcane-ward-enhancer";
+const WATCHED = new Set([`${MODULE_ID}.arcaneWardEnabled`, `${DDB}.${DDB_WARD}`, "dnd5e.rulesVersion"]);
+
+/** Ours takes priority: DDB Importer's enhancer would take the same damage again (Foundry run F4). DDB reads it on load. */
+export async function quietDdbWard() {
+  if (!game.users.activeGM?.isSelf || !on() || !game.modules.get(DDB)?.active) return false;
+  if (!game.settings.settings.has(`${DDB}.${DDB_WARD}`) || !game.settings.get(DDB, DDB_WARD)) return false;
+  await game.settings.set(DDB, DDB_WARD, false);
+  ui.notifications.warn(text("DdbOff"), { permanent: true });
+  return true;
+}
+
 export function initArcaneWard() {
+  // At "ready" a window may not count itself as active yet, so the active GM checks again a moment later
+  const quiet = guard("Arcane Ward: DDB Importer", quietDdbWard);
+  Hooks.once("ready", () => { quiet(); setTimeout(quiet, 5000); });
+  Hooks.on("userConnected", quiet);
+  Hooks.on("updateSetting", guard("Arcane Ward: DDB Importer", setting => (WATCHED.has(setting.key) ? quietDdbWard() : null)));
   Hooks.on("dnd5e.preApplyDamage", guard("Arcane Ward", onPreApplyDamage));
   Hooks.on("dnd5e.applyDamage", guard("Arcane Ward", onApplyDamage));
   Hooks.on("dnd5e.postUseActivity", guard("Arcane Ward: Abjuration spell", onCast));

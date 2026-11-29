@@ -9394,7 +9394,7 @@ canvas.scene = null;
   const { GROUPS } = await load("scripts/settings.js");
   const { getReaction } = await load("scripts/roll-mods/reactions.js");
   const { wildMagicSurge, slotSpent, surgeOnRage } = await load("scripts/roll-mods/modifiers/wild-magic.js");
-  const { projectedWard, wardCreated, rewriteUpdates } = await load("scripts/roll-mods/modifiers/arcane-ward.js");
+  const { projectedWard, wardCreated, rewriteUpdates, quietDdbWard } = await load("scripts/roll-mods/modifiers/arcane-ward.js");
   const { canSwapNow, swapPartners, early } = await load("scripts/roll-mods/initiative-swap.js");
   const tab = key => GROUPS.filter(group => group.keys.includes(key)).map(group => group.id).join();
   const ask = (action, data, user = player) => CONFIG.queries[`${MODULE_ID}.${action}`](data, { user });
@@ -9607,6 +9607,26 @@ canvas.scene = null;
   Hooks.callAll("dnd5e.restCompleted", flagWizard, { longRest: true }, {});
   await tick();
   check("a Long Rest clears the flag", !wardCreated(flagWard));
+
+  // DDB Importer's own Arcane Ward would take the damage again, so ours turns it off (Foundry run F4)
+  registry.set("ddb-importer.allow-arcane-ward-enhancer", { default: true, namespace: "ddb-importer", key: "allow-arcane-ward-enhancer" });
+  game.modules.set("ddb-importer", { active: true });
+  check("with DDB Importer's enhancer on, the active GM turns it off", (await quietDdbWard()) === true && game.settings.get("ddb-importer", "allow-arcane-ward-enhancer") === false);
+  await game.settings.set("ddb-importer", "allow-arcane-ward-enhancer", true);
+  await tick();
+  check("turned on again mid-session, it goes off again", game.settings.get("ddb-importer", "allow-arcane-ward-enhancer") === false);
+  await game.settings.set(MODULE_ID, "arcaneWardEnabled", false);
+  await game.settings.set("ddb-importer", "allow-arcane-ward-enhancer", true);
+  await tick();
+  check("with our Arcane Ward off, DDB Importer's stays on", game.settings.get("ddb-importer", "allow-arcane-ward-enhancer") === true);
+  await game.settings.set(MODULE_ID, "arcaneWardEnabled", true);
+  await tick();
+  game.users.activeGM = { isSelf: false };
+  await game.settings.set("ddb-importer", "allow-arcane-ward-enhancer", true);
+  check("only the active GM changes it", (await quietDdbWard()) === false && game.settings.get("ddb-importer", "allow-arcane-ward-enhancer") === true);
+  game.users.activeGM = gm;
+  await quietDdbWard();
+  game.modules.delete("ddb-importer");
 
   /* Projected Ward */
   const scn = { grid: { isGridless: true, size: 100, distance: 5, units: "ft" }, tokens: [] };
