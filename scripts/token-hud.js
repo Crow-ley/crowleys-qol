@@ -95,10 +95,15 @@ async function endConcentration(actor) {
   return ask ? ask.call(CONFIG.ActiveEffect.documentClass, actor, effects) : actor.endConcentration();
 }
 
-function button(className, icon, label, onClick) {
+/** With `iconOnly` the label is the tooltip, so the header stays on one line. */
+function button(className, icon, label, onClick, iconOnly = false) {
   const node = element("button", `crowleys-qol-status-button ${className}`);
   node.type = "button";
-  node.append(icon, element("span", "", label));
+  node.append(icon);
+  if (iconOnly) {
+    node.dataset.tooltipText = label;
+    node.setAttribute("aria-label", label);
+  } else node.append(element("span", "", label));
   node.addEventListener("click", event => {
     event.preventDefault();
     guard(label, onClick)();
@@ -125,7 +130,7 @@ export function drawPanel(hud, root) {
   if (actor?.concentration?.effects?.size) {
     const source = list.querySelector('[data-status-id="concentrating"] img')?.getAttribute("src") ?? CONFIG.statusEffects?.concentrating?.img;
     const icon = source ? Object.assign(document.createElement("img"), { src: source, alt: "" }) : element("i", "fa-solid fa-brain");
-    buttons.append(button("crowleys-qol-status-concentration", icon, text("EndConcentration"), () => endConcentration(actor)));
+    buttons.append(button("crowleys-qol-status-concentration", icon, text("EndConcentration"), () => endConcentration(actor), true));
   }
   const clear = button("crowleys-qol-status-clear", element("i", "fa-solid fa-circle-xmark"), text("ClearAll"), () => clearAll(actor, statusIds));
   clear.disabled = !actor || !clearable(actor, statusIds).length;
@@ -160,8 +165,8 @@ export function drawPanel(hud, root) {
     palette.append(extra);
   }
   filter(list, memory.text);
-  palette.addEventListener("scroll", () => { memory.scroll = palette.scrollTop; }, { passive: true });
-  palette.scrollTop = memory.scroll;
+  list.addEventListener("scroll", () => { memory.scroll = list.scrollTop; }, { passive: true });
+  list.scrollTop = memory.scroll;
   // Core shows the palette after the render hooks, and a hidden input can't take focus
   if (memory.focused) requestAnimationFrame(() => input.focus({ preventScroll: true }));
 }

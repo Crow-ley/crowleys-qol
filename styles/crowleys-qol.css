@@ -317,13 +317,14 @@ button.crowleys-qol-chip:focus-visible {
   max-height: 360px;
   padding: 0 4px 4px;
   gap: 0;
-  overflow: hidden auto;
+  overflow: hidden;
   text-align: left;
   font-size: var(--font-size-13);
   color: var(--control-icon-color);
 }
 /* Icons other modules put in the palette */
 #token-hud .crowleys-qol-status-extra {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
@@ -332,15 +333,13 @@ button.crowleys-qol-chip:focus-visible {
 #token-hud .crowleys-qol-status-panel > :not(.crowleys-qol-status-top, .crowleys-qol-status-list, .crowleys-qol-status-extra) {
   align-self: flex-start;
 }
+/* Only the list scrolls, so rows never pass under the header */
 #token-hud .crowleys-qol-status-top {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 4px 0;
-  background: var(--control-bg-color);
 }
 #token-hud .crowleys-qol-status-head {
   display: flex;
@@ -353,6 +352,7 @@ button.crowleys-qol-chip:focus-visible {
   font-weight: bold;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 #token-hud .crowleys-qol-status-buttons {
   display: flex;
@@ -407,7 +407,11 @@ button.crowleys-qol-chip:focus-visible {
   text-align: left;
 }
 #token-hud .crowleys-qol-status-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
   display: grid;
+  align-content: start;
   grid-template-columns: 1fr 1fr;
   gap: 2px;
 }
