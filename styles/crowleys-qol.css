@@ -175,6 +175,186 @@
   cursor: wait;
 }
 
+/* ---------- Large button panel (setting rollButtonPanel) ---------- */
+
+/* One panel at the bottom of the card, a section per roll, wide buttons in each. */
+.crowleys-qol-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 2px;
+  padding: 6px 2px 2px;
+  border-top: 1px dotted var(--dnd5e-color-gold, #9f7248);
+  font-family: var(--font-primary);
+  position: relative;
+  z-index: 3;
+  pointer-events: auto !important;
+}
+
+.crowleys-qol-panel-header {
+  font-size: var(--font-size-11, 11px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary, #666);
+}
+
+.crowleys-qol-panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Attack or check first, then damage, then the card's own buttons, whatever order they were drawn in. */
+.crowleys-qol-panel-section[data-roll-type="d20"] { order: 1; }
+.crowleys-qol-panel-section[data-roll-type="damage"] { order: 2; }
+.crowleys-qol-panel-section[data-roll-type="usage"] { order: 3; }
+
+.crowleys-qol-panel-divider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-11, 11px);
+  font-weight: bold;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary, #666);
+}
+
+.crowleys-qol-panel-divider::before,
+.crowleys-qol-panel-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--color-border-light-primary, #b5b3a4);
+}
+
+.crowleys-qol-panel-divider i {
+  color: var(--dnd5e-color-gold, #9f7248);
+}
+
+.crowleys-qol-panel-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Every wide row: button, used marker, undo or reminder. Long selectors beat the chat card's own button styles. */
+.crowleys-qol-panel .crowleys-qol-wide,
+.chat-message .crowleys-qol-panel button.crowleys-qol-wide {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  min-height: 38px;
+  margin: 0;
+  padding: 5px 8px;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: var(--font-size-13, 13px);
+  line-height: 1.2;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  justify-content: flex-start;
+  overflow: visible;
+  /* See-through, so the text follows the chat card in light and dark themes */
+  color: inherit;
+  background: color-mix(in srgb, var(--dnd5e-color-gold, #9f7248) 8%, transparent);
+  border: 1px solid var(--dnd5e-color-gold, #9f7248);
+  border-radius: 4px;
+  box-shadow: none;
+  transform: none;
+  opacity: 1;
+}
+
+.chat-message .crowleys-qol-panel button.crowleys-qol-wide:hover,
+.chat-message .crowleys-qol-panel button.crowleys-qol-wide:focus-visible {
+  background: color-mix(in srgb, var(--dnd5e-color-gold, #9f7248) 22%, transparent);
+  box-shadow: none;
+  transform: none;
+}
+
+.chat-message .crowleys-qol-panel button.crowleys-qol-wide:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.crowleys-qol-panel .crowleys-qol-wide img {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  object-fit: cover;
+  border: 1px solid var(--dnd5e-color-gold, #9f7248);
+  border-radius: 3px;
+  outline: none;
+}
+
+.crowleys-qol-wide-copy {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 1px;
+}
+
+.crowleys-qol-wide-title {
+  font-weight: bold;
+}
+
+/* Two lines at most; the full text is still on hover. */
+.crowleys-qol-wide-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--font-size-11, 11px);
+  opacity: 0.8;
+}
+
+/* Uses left sits at the right end instead of the icon's corner. */
+.crowleys-qol-panel .crowleys-qol-wide .crowleys-qol-badge {
+  position: static;
+  flex: none;
+}
+
+/* Used rows are faded and grey, undo rows dashed, reminders dotted. */
+.crowleys-qol-panel .crowleys-qol-wide.crowleys-qol-mod-used {
+  background: transparent;
+  border-style: dashed;
+  opacity: 0.75;
+}
+
+.crowleys-qol-panel .crowleys-qol-wide.crowleys-qol-mod-used img {
+  filter: grayscale(1);
+}
+
+.chat-message .crowleys-qol-panel button.crowleys-qol-wide.crowleys-qol-mod-refund {
+  background: transparent;
+  border-style: dashed;
+  opacity: 0.9;
+  cursor: pointer;
+}
+
+.chat-message .crowleys-qol-panel button.crowleys-qol-wide.crowleys-qol-mod-refund:hover,
+.chat-message .crowleys-qol-panel button.crowleys-qol-wide.crowleys-qol-mod-refund:focus-visible {
+  background: color-mix(in srgb, var(--dnd5e-color-gold, #9f7248) 18%, transparent);
+}
+
+.crowleys-qol-panel .crowleys-qol-wide.crowleys-qol-mod-refund i {
+  flex: none;
+  font-size: var(--font-size-12, 12px);
+}
+
+.crowleys-qol-panel .crowleys-qol-wide.crowleys-qol-mod-reminder {
+  border-style: dotted;
+  cursor: help;
+}
+
+.crowleys-qol-panel .crowleys-qol-wide.crowleys-qol-mod-reminder img {
+  filter: none;
+}
+
 /* ---------- Advantage reasons ---------- */
 
 /* A tag says why a roll had Advantage (green), Disadvantage (red) or failed automatically (grey). */

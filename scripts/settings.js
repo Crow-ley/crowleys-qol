@@ -6,6 +6,7 @@ import { TURN_PROMPTS, ADDED_TURN_PROMPTS, SMITE_TURN_PROMPTS, MOVE_TURN_PROMPTS
 import { DROP_PROMPTS, BOOK_DROP_PROMPTS, FEATURE_DROP_PROMPTS } from "./roll-mods/damage-prompts.js";
 import { METAMAGIC } from "./roll-mods/modifiers/metamagic.js";
 import { registerSettingsMenu } from "./settings-menu.js";
+import { redrawCards } from "./roll-mods/engine.js";
 
 const MASTERIES = ["graze", "topple", "cleave", "slow", "push", "sap", "vex", "nick"];
 
@@ -46,7 +47,8 @@ export const GROUPS = [
   { id: "advantage", keys: ["conditionRules", "lateAdvantage", "autoFailSaves", "autoThrown", "advantageCardChips", "ac5eFlags"] },
   { id: "areas", keys: ["turnPrompts", "turnPromptsOnEnter", "turnPromptsAutoSaves", "turnPromptsEndOnSave", "selfEmanationsEnabled", "areaTargetsEnabled", "concentrationRegions", "instantAreasEnabled", "instantAreasButton"] },
   { id: "combat", keys: ["initiativeGroupsEnabled", "dropPrompts", "parryEnabled", "evasionEnabled", "avoidanceEnabled"] },
-  { id: "tokenHud", keys: ["statusPanelEnabled", "hudStatsEnabled"] }
+  { id: "tokenHud", keys: ["statusPanelEnabled", "hudStatsEnabled"] },
+  { id: "chatCards", keys: ["rollButtonPanel"] }
 ];
 
 /** Register every setting. Called from "init". */
@@ -129,6 +131,8 @@ export function registerSettings() {
   toggles(["wildMagicSurgeEnabled", "wildSurgeEnabled", "arcaneWardEnabled", "projectedWardEnabled", "initiativeSwapEnabled"]);
   toggles(["wildMagicSurgeAutomatic"], false);
   toggles(["statusPanelEnabled", "hudStatsEnabled"]);
+  // Cards already in chat are drawn again in the new layout
+  register("rollButtonPanel", { type: Boolean, default: false, onChange: () => { forgetSettings(); redrawCards(); } });
   // Each player can keep core's palette or hide the badges on their own screen
   register("statusPanelShown", { scope: "client", config: true, type: Boolean, default: true });
   register("hudStatsShown", { scope: "client", config: true, type: Boolean, default: true });

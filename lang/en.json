@@ -179,6 +179,10 @@
         "Name": "Pick Thrown by Distance",
         "Hint": "Weapons that can be thrown switch to a throw when the one target is out of reach, and back to melee when in reach."
       },
+      "RollButtonPanel": {
+        "Name": "Large Button Panel",
+        "Hint": "Draws the roll buttons as wide buttons with a name and a short explanation, in a panel at the bottom of the chat card, in place of the small icons under each roll. Used markers and undo buttons move there too. Advantage tags stay next to their roll. Applies to everyone at the table."
+      },
       "AdvantageCardChips": {
         "Name": "Show Advantage Reasons on Chat Cards",
         "Hint": "Tags under a roll in chat say why it had Advantage or Disadvantage. Everyone who can see the roll sees them."
@@ -899,13 +903,27 @@
         "sorcerer": "Sorcerer",
         "wizard": "Wizard",
         "artificer": "Artificer",
-        "tokenHud": "Token HUD"
+        "tokenHud": "Token HUD",
+        "chatCards": "Chat Cards"
       }
     },
     "RollMods": {
       "Error": "Handy Haversack could not apply {name}. Check the console (F12) for details.",
       "PromptDie": "Which die should be rolled?",
-      "PromptDieConfirm": "Roll"
+      "PromptDieConfirm": "Roll",
+      "Panel": {
+        "Header": "Handy Haversack",
+        "Attack": "Attack roll",
+        "Save": "Saving throw",
+        "Check": "Ability check",
+        "Roll": "d20 roll",
+        "Damage": "Damage",
+        "Healing": "Healing",
+        "Card": "This card",
+        "ReactionTitle": "{name} ({actor})",
+        "Used": "Used",
+        "UsedText": "Used: {text}"
+      }
     },
     "Picker": {
       "Cancel": "Cancel"

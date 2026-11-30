@@ -5,6 +5,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 ## Change log
 
 | Version | Change | Why |
+| 1.4.0 (button panel) | World setting `rollButtonPanel` (off, new Chat Cards tab) draws the roll buttons as wide buttons in a panel at the bottom of the card (How and Why 8c). `engine.js`: `placeInPanel()`, `makeSection()`, `sectionsOf()`, `widen()`, `panelSubtitle()`, `redrawCards()`; `decorateRsrRoll()` exported for the smoke test. Tags stay by the roll. Used markers and undo buttons move into the panel. 23 smoke checks, 1723 of 1723. | Players who find the small icons too small asked for a larger option. The owner chose a world setting, the trimmed hover text as each button's second line, used and undo rows in the panel and a divider per roll. |
 | 1.4.0 (maneuver cards) | A save maneuver's PHB card (Disarming, Trip, Pushing, Menacing, Goading) is posted through `useQuietly(..., { noRolls: true })` in `startSave()` (`maneuvers.js`). One smoke check, 1700 of 1700. | The owner saw an extra Acid die on every Disarming Attack. The PHB save activity also holds the Superiority Die as damage with no type set, so RSR's quick roll rolled it on the card (shown as Acid, the first type) after the module had already added the die to the hit. |
 | 1.4.0 (Nick) | Nick's extra attack posts the weapon's card through `useQuietly(..., { noRolls: true })`, so RSR doesn't quick-roll it and `rollFromCard()` rolls the attack and damage with `attackMode: "offhand"`. One new smoke check for the card and one for the damage config, 1699 of 1699. | The owner saw the modifier added to the extra attack's damage. With RSR's activity quick roll on, RSR rolled the posted card itself in the weapon's remembered mode, and our off-hand roll then returned early because the card already had one. dnd5e only leaves a positive `@mod` off weapon damage when the roll's `attackMode` ends in `offhand`. |
 | 1.4.0 (nits) | The four nits from the 1.4.0 Foundry run. N1: Interpose Shield has `againAfterRefund`, so its button comes back after an undo. N2: `quietBoom()` in `move-damage.js` on `dnd5e.preUseActivity` (registered on `ready`, after RSR's hook) stops the cast card of Booming Blade's move damage activity rolling by itself while its turn prompt is ticked; the shared `noAutoRolls()` in `card-rolls.js` now does this for `keepQuiet()` and `quietFeint()` too. N3: `displace()` in `weapon-masteries.js` puts back the flags it sent when core refuses the move. N4: `combatOf()` in `damage-bonus.js` picks, among the started combats that hold the creature, the one where it is acting, then the active one, then the first; `ownTurn()` reads the same `acting()` test. 10 new smoke checks, 1697 of 1697. | N2: RSR quick-rolled the move damage when the spell was cast, before anything moved. N3: core's private `TokenDocument#preUpdateMovement` drops only the movement fields when the path is blocked from the start, and still saves the rest of the update, so `pushedFrom` and `pushedTo` stayed on a token that never moved. N4: a creature left in a forgotten started encounter lost every own-turn button. |
@@ -107,6 +108,41 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 | 0.8.3 | Aura of Protection: a paladin's Charisma modifier (at least +1) is added to the saves of same-disposition creatures within 10 ft (30 ft from Paladin level 18), as a bonus part with a tag in the roll dialog and on the card. New `auraReasons()`, `withinFeet()` and helpers in `advantage.js`, setting `auraOfProtection`, keys `Settings.AuraOfProtection` and `Advantage.Aura*`. See section 7m. | dnd5e's PHB item only gives the paladin their own bonus. Its own Foundry note tells allies to add the paladin's modifier by hand. |
 | 0.8.2 | The Chromatic Orb leap button's tooltip reads "(leaps left: {left})" instead of "({left} leaps left)" (`lang/en.json`, `CROWLEYS_QOL.ChromaticOrb.Leap`). The count no longer depends on singular or plural wording. | With one leap left the old text read "1 leaps left". Putting the number after a label avoids a second key chosen by count, and nothing else in the sentence changes. |
 | unreleased (after 0.5.0) | `targetUuids()` in `cunning-strike.js` reads `target.token` from `message.system.targets` and resolves it with `tokenDocument()`. | dnd5e 6 saves targets as `{ token, actor, name, ac }` descriptors with no `uuid` field, so the fallback to the damage message's saved targets always returned nothing. `attackTargets()` in `weapon-masteries.js` already did it this way. |
+
+## 8c. Large button panel (1.4.0)
+
+Built on 2026-11-29. Ships with the next release (`module.json` stays 1.3.0). Not checked in Foundry yet.
+
+### Why
+
+Some players find the 28 px round icons under a roll too small to read or hit. The owner liked how Weapon Mastery Manager draws a panel at the bottom of the card, with wide buttons that have a title and a line of text. That module was used as a layout reference only. None of its code was copied.
+
+### The setting
+
+`rollButtonPanel`, world, off, in a new Chat Cards tab. The owner chose a world setting over a per-player one, so the GM picks the layout for the whole table. Its `onChange` empties the settings cache and calls `redrawCards()` in `engine.js`, which runs `ui.chat.updateMessage()` for every card on screen.
+
+### How it draws
+
+The engine builds the same lists in both layouts: tags from `registerRowExtra()`, used markers, the user's buttons from `findButtons()` and reaction buttons from `reactionSources()`. Permissions, `oncePerRoll`, `viaGM`, the autoFail gate and reactions therefore behave the same. Only the placement step differs.
+
+With the panel on, `decorateRoll()` finds the `.chat-message` around the roll and puts its markers and buttons in a section of one panel at the end of that card's `.message-content` (`placeInPanel()`). Tags describe the roll, so they stay in the small row after it. The usage card's own buttons (`decorateCard()`) get a section too. A roll shown as a `.card-summary` row lands in the outer card's panel, since the summary sits inside it. With no `.chat-message` around the roll the icon row is drawn as before.
+
+Each section carries `data-roll-message-id` and `data-roll-type`, like the icon row. `sectionsOf()` finds rows and sections for a roll, so the RSR replace logic from 0.5.0 covers both: a dnd5e draw followed by RSR's `.rsr-multiroll` leaves one section. A panel left with no section is removed. RSR adds its sections after render, so each draw moves the panel back to the end of the card. CSS `order` keeps the d20 section first, then damage, then the card's own buttons.
+
+The divider names the roll from its message: Attack roll, Saving throw, Ability check, Damage or Healing. A usage section is named after its item.
+
+### The wide buttons
+
+They keep `crowleys-qol-mod-button` and `crowleys-qol-mod-refund` and the same `data-` attributes, so the click path is unchanged: the capture listener on `window`, `DRAWN`, `clickAction()` and the position fallback. `autoUseOnDamage()`, `instant-areas.js` and `firearm-reload.js` find buttons by those classes and still work. `widen()` adds the icon, the bold title and the second line.
+
+The title is the source's name. A reaction's title adds the reacting creature (`RollMods.Panel.ReactionTitle`). The second line comes from the hover text (`panelSubtitle()`, owner's choice): its lead-in such as "Use Sneak Attack:" or "Cutting Words (Mira):" is cut, matching the name first since some names hold a colon, and the line is clamped to two lines in CSS. The hover still shows the whole text. The text is set with `textContent` from the tooltip's plain text, so no HTML from a label reaches the button.
+
+Used markers become faded wide rows with "Used: +4". An undo is a dashed wide button whose second line is the trimmed undo hover text. A reminder (Nick, Graze at +0) is a dotted row with nothing to click. The uses badge sits at the right end.
+
+### Limits
+
+- A module that adds to the card after our draw puts its content below the panel.
+- The rows use a light gold tint and inherit the card's text colour, so they follow Foundry's light and dark themes. dnd5e's parchment colour stays light in the dark theme, which is why it isn't used.
 
 ## 8b. Token HUD status panel, AC and passive Perception (1.4.0)
 

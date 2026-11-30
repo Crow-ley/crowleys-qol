@@ -345,6 +345,171 @@ check("a dnd5e setting change is seen through the hook", rulesVersion() === "leg
 store.delete("dnd5e.rulesVersion");
 Hooks.callAll("updateSetting", { key: "dnd5e.rulesVersion" });
 
+/* ---------- 3b. the large button panel ---------- */
+{
+  const engine = await load("scripts/roll-mods/engine.js");
+  const panelSetting = registry.get(`${MODULE_ID}.rollButtonPanel`);
+  check("the panel layout is a world setting, off by default", panelSetting?.scope === "world" && panelSetting.default === false && !panelSetting.config);
+  await game.settings.set(MODULE_ID, "bardicEnabled", true);
+  await game.settings.set(MODULE_ID, "rollButtonPanel", true);
+  effect.deleted = false;
+
+  // A plain dnd5e check card, with an Advantage tag on the roll
+  const tagged = new D20Roll("1d20", {}, { target: 20, [MODULE_ID]: { reasons: [{ key: "poisoned", mode: -1, who: "self", status: "poisoned" }], base: {} } });
+  tagged._total = 17;
+  const pMsg = makeMessage({ id: "pm1", type: "check", rolls: [tagged], speaker: { actor: "a1" }, system: { type: "skill" } });
+  const pCard = card("pm1");
+  Hooks.callAll("dnd5e.renderChatMessage", pMsg, pCard);
+  const content = pCard.querySelector(".message-content");
+  const panel = content.lastElementChild;
+  const wide = panel?.querySelector('.crowleys-qol-panel-section[data-roll-type="d20"] .crowleys-qol-mod-button.crowleys-qol-wide[data-modifier="bardicInspiration"]');
+  check("panel: the button is a wide row in a panel at the bottom of the card", panel?.classList.contains("crowleys-qol-panel") && !!wide, pCard.innerHTML);
+  check("panel: the wide button shows the name and the hover text without its lead-in",
+    wide?.querySelector(".crowleys-qol-wide-title")?.textContent === "Bardic Inspiration"
+      && wide.querySelector(".crowleys-qol-wide-text")?.textContent === "Roll the die and add it to this total"
+      && wide.dataset.tooltip.startsWith("Use Bardic Inspiration"), wide?.outerHTML);
+  check("panel: the divider names the roll", panel?.querySelector(".crowleys-qol-panel-divider")?.textContent === "Ability check");
+  const inline = pCard.querySelector(".icon-row + .crowleys-qol-mods");
+  check("panel: tags stay next to the roll, buttons don't", !!inline?.querySelector(".crowleys-qol-chip") && !inline.querySelector(".crowleys-qol-mod-button"), pCard.innerHTML);
+  Hooks.callAll("dnd5e.renderChatMessage", pMsg, pCard);
+  check("panel: drawing twice leaves one section and one tag row",
+    pCard.querySelectorAll(".crowleys-qol-panel-section").length === 1 && pCard.querySelectorAll(".crowleys-qol-mods").length === 1);
+
+  click(wide.querySelector(".crowleys-qol-wide-title"));
+  await tick();
+  const pUsed = pMsg.updates[0]?.[`flags.${MODULE_ID}.used`] ?? [];
+  check("panel: a click on the wide button uses it", pUsed[0]?.id === "bardicInspiration" && effect.deleted === true, JSON.stringify(pMsg.updates));
+
+  const usedCard = card("pm1");
+  Hooks.callAll("dnd5e.renderChatMessage", pMsg, usedCard);
+  const usedRow = usedCard.querySelector(".crowleys-qol-panel .crowleys-qol-mod-used.crowleys-qol-wide");
+  check("panel: the used marker is a wide row in the panel", usedRow?.querySelector(".crowleys-qol-wide-text")?.textContent === "Used: +4"
+    && !usedCard.querySelector('.crowleys-qol-panel [data-modifier="bardicInspiration"].crowleys-qol-mod-button'), usedCard.innerHTML);
+
+  // A refundable entry: the undo is a wide button, and a click runs the modifier's refund
+  const refunds = [];
+  engine.registerRollModifier({
+    id: "panelTest", rollType: "d20",
+    findSource: () => ({ uuid: bard.uuid, name: "Panel Test", img: "pt.webp", label: "Use Panel Test: do a thing", uses: 2 }),
+    use: async () => {},
+    refund: async ({ entryIndex }) => { refunds.push(entryIndex); },
+    refundTooltip: () => "Undo Panel Test: put it back"
+  });
+  const rMsg = makeMessage({ id: "pm2", type: "save", rolls: [d20], speaker: { actor: "a1" },
+    flags: { [MODULE_ID]: { used: [{ id: "panelTest", name: "Panel Test", img: "pt.webp", text: "+1", refundable: true }] } } });
+  const rCard = card("pm2");
+  Hooks.callAll("dnd5e.renderChatMessage", rMsg, rCard);
+  const undo = rCard.querySelector('.crowleys-qol-panel .crowleys-qol-mod-refund.crowleys-qol-wide[data-modifier="panelTest"]');
+  const offer = rCard.querySelector('.crowleys-qol-panel .crowleys-qol-mod-button.crowleys-qol-wide[data-modifier="panelTest"]');
+  check("panel: an undo is a wide button with the trimmed undo text", undo?.querySelector(".crowleys-qol-wide-text")?.textContent === "Put it back", rCard.innerHTML);
+  check("panel: uses left show on the wide button", offer?.querySelector(".crowleys-qol-badge")?.textContent === "2");
+  check("panel: a save is named as one", rCard.querySelector(".crowleys-qol-panel-divider")?.textContent === "Saving throw");
+  click(undo);
+  await tick();
+  check("panel: a click on the undo runs the refund", refunds.join() === "0");
+
+  // An attack shown as a summary row on its activity's card: the section goes in the outer card's panel
+  const child = makeMessage({ id: "pm3", type: "attack", rolls: [d20], speaker: { actor: "a1" } });
+  const usage = makeMessage({ id: "pm4", type: "usage", speaker: { actor: "a1" } });
+  const uCard = document.createElement("li");
+  uCard.className = "chat-message";
+  uCard.dataset.messageId = "pm4";
+  uCard.innerHTML = `<div class="message-content"><div class="card-summary" data-message-id="pm3"><section class="icon-row"><button class="dice-roll">17</button></section></div><div class="tray"></div></div>`;
+  document.body.append(uCard);
+  Hooks.callAll("dnd5e.renderChatMessage", usage, uCard);
+  const uPanel = uCard.querySelector(".message-content > .crowleys-qol-panel");
+  check("panel: a summary row's buttons go in the outer card's panel, at its end",
+    !!uPanel?.querySelector('.crowleys-qol-panel-section[data-roll-message-id="pm3"] [data-modifier="panelTest"]')
+      && uCard.querySelector(".message-content").lastElementChild === uPanel && !uCard.querySelector(".card-summary .crowleys-qol-panel"), uCard.innerHTML);
+  check("panel: an attack is named as one", uPanel?.querySelector(".crowleys-qol-panel-divider")?.textContent === "Attack roll");
+
+  // RSR swaps dnd5e's roll for its own section after render: still one section, and the panel moves back to the end
+  const rsrMsg = makeMessage({ id: "pm5", type: "check", rolls: [d20], speaker: { actor: "a1" }, system: { type: "skill" } });
+  const rsrCard = card("pm5");
+  Hooks.callAll("dnd5e.renderChatMessage", rsrMsg, rsrCard);
+  const rsrContent = rsrCard.querySelector(".message-content");
+  rsrContent.querySelector(".icon-row").remove();
+  const rsrSection = document.createElement("div");
+  rsrSection.dataset.rsrMessageId = "pm5";
+  rsrSection.innerHTML = `<div class="rsr-multiroll"></div>`;
+  rsrContent.append(rsrSection);
+  engine.decorateRsrRoll(rsrSection.querySelector(".rsr-multiroll"));
+  engine.decorateRsrRoll(rsrSection.querySelector(".rsr-multiroll"));
+  check("panel on an RSR card: one section for the roll, panel last",
+    rsrCard.querySelectorAll(".crowleys-qol-panel").length === 1 && rsrCard.querySelectorAll('.crowleys-qol-panel-section[data-roll-message-id="pm5"]').length === 1
+      && rsrContent.lastElementChild.classList.contains("crowleys-qol-panel"), rsrCard.innerHTML);
+
+  // The card's own buttons get a section too, named "This card" when no item is found
+  const usageUses = [];
+  engine.registerRollModifier({
+    id: "panelUsage", rollType: "usage",
+    findSource: () => ({ uuid: bard.uuid, name: "Next Ray", img: "ray.webp", label: "Use Next Ray: roll the next ray" }),
+    use: async ({ rollIndex }) => { usageUses.push(rollIndex); }
+  });
+  const usageMsg = makeMessage({ id: "pm6", type: "usage", speaker: { actor: "a1" } });
+  const usageCard = card("pm6");
+  Hooks.callAll("dnd5e.renderChatMessage", usageMsg, usageCard);
+  Hooks.callAll("dnd5e.renderChatMessage", usageMsg, usageCard);
+  const usageSections = usageCard.querySelectorAll('.crowleys-qol-panel-section[data-roll-type="usage"]');
+  check("panel: a usage card's buttons get one section, named This card",
+    usageSections.length === 1 && usageSections[0].querySelector(".crowleys-qol-panel-divider")?.textContent === "This card"
+      && !usageCard.querySelector(".crowleys-qol-card-row"), usageCard.innerHTML);
+  click(usageSections[0].querySelector('.crowleys-qol-wide[data-modifier="panelUsage"]'));
+  await tick();
+  check("panel: a click on a usage button runs it", usageUses.join() === "-1");
+
+  // A reminder is a wide row with nothing to click
+  engine.registerRollModifier({
+    id: "panelHint", rollType: "d20",
+    findSource: () => ({ uuid: bard.uuid, name: "Nick", img: "nick.webp", label: "Nick: no other Light weapon is equipped", passive: true }),
+    use: async () => {}
+  });
+  const hintCard = card("pm2");
+  Hooks.callAll("dnd5e.renderChatMessage", rMsg, hintCard);
+  const hint = hintCard.querySelector(".crowleys-qol-panel .crowleys-qol-mod-reminder.crowleys-qol-wide");
+  check("panel: a reminder is a wide row that isn't a button", hint?.tagName === "SPAN" && hint.querySelector(".crowleys-qol-wide-text")?.textContent === "No other Light weapon is equipped", hintCard.innerHTML);
+
+  // A reaction for a viewer who doesn't own the roller: a wide button naming the reacting creature
+  const { registerReaction } = await load("scripts/roll-mods/reactions.js");
+  const prepared = [];
+  registerReaction({
+    id: "panelReaction", rollTypes: ["d20"], enabled: () => true,
+    appliesTo: () => true,
+    findSources: () => [{ actor: bard, source: { uuid: effect.uuid, name: "Panel Ward", img: "ward.webp", label: "Panel Ward (Mira): ward the roll" } }],
+    prepare: async () => { prepared.push(1); return null; },
+    apply: async () => false
+  });
+  const foe = makeActor("g9", "Ogre");
+  foe.isOwner = false;
+  const foeMsg = makeMessage({ id: "pm7", type: "attack", rolls: [d20], speaker: { actor: "g9" } });
+  const foeCard = card("pm7");
+  Hooks.callAll("dnd5e.renderChatMessage", foeMsg, foeCard);
+  const ward = foeCard.querySelector('.crowleys-qol-panel .crowleys-qol-mod-button.crowleys-qol-wide[data-reaction="panelReaction"]');
+  check("panel: a reaction on someone else's roll is a wide button titled with the creature",
+    ward?.querySelector(".crowleys-qol-wide-title")?.textContent === "Panel Ward (Mira)" && ward.querySelector(".crowleys-qol-wide-text")?.textContent === "Ward the roll"
+      && !foeCard.querySelector('[data-modifier="panelTest"]'), foeCard.innerHTML);
+  click(ward);
+  await tick();
+  check("panel: a click on the reaction reaches it", prepared.length === 1);
+  registerReaction({ id: "panelReaction", rollTypes: ["d20"], enabled: () => false, appliesTo: () => false, findSources: () => [], apply: async () => false });
+  for (const id of ["panelUsage", "panelHint"]) engine.registerRollModifier({ id, rollType: id === "panelUsage" ? "usage" : "d20", enabled: () => false, findSource: () => null, use: async () => {} });
+
+  // Turning it off draws the cards on screen again
+  const redrawn = [];
+  ui.chat.updateMessage = message => redrawn.push(message.id);
+  await game.settings.set(MODULE_ID, "rollButtonPanel", false);
+  delete ui.chat.updateMessage;
+  check("changing the layout redraws the cards on screen", ["pm1", "pm2", "pm4", "pm5"].every(id => redrawn.includes(id)), redrawn.join());
+  const backCard = card("pm2");
+  Hooks.callAll("dnd5e.renderChatMessage", rMsg, backCard);
+  check("with the panel off, the icon row is back", !backCard.querySelector(".crowleys-qol-panel") && !!backCard.querySelector('.icon-row + .crowleys-qol-mods [data-modifier="panelTest"]'));
+  engine.registerRollModifier({ id: "panelTest", rollType: "d20", enabled: () => false, findSource: () => null, use: async () => {} });
+  check("panel: no console errors", errors.length === 0, errors.join(" | "));
+  // Back to how section 3 left things
+  await game.settings.set(MODULE_ID, "bardicEnabled", false);
+  effect.deleted = false;
+}
+
 /* ---------- 4. GM handlers refuse what a player could forge ---------- */
 const ask = (action, data, user = player) => CONFIG.queries[`${MODULE_ID}.${action}`](data, { user });
 const token = flagged({ uuid: "Scene.s.Token.t1", documentName: "Token", name: "Goblin", x: 500, y: 500, flags: {}, moves: [], actor: makeActor("g1", "Goblin"),

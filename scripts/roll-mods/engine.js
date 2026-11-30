@@ -1,6 +1,8 @@
 import { MODULE_ID, I18N } from "../constants.js";
-import { escape } from "../util.js";
-import { RSR_ID, isD20, isDamage, usesRsrFlagRolls, getRolls, getUsedEntries, rulesVersion } from "./rolls.js";
+import { escape, setting } from "../util.js";
+import {
+  RSR_ID, isD20, isDamage, isHealing, usesRsrFlagRolls, getRolls, getUsedEntries, rulesVersion, isAttackMessage, isAbilityCheck, isSavingThrow
+} from "./rolls.js";
 import { reactionSources, useReaction, undoReaction, canUndo, getReaction } from "./reactions.js";
 
 // Roll modifier engine: buttons under chat card rolls. The fields are in CLAUDE.md.
@@ -17,6 +19,11 @@ const REFUND = "crowleys-qol-mod-refund";
 const CLICKABLE = `.${BUTTON}, .${REFUND}`;
 const BOX = "crowleys-qol-mods";
 const RSR_ROLLS = ".rsr-multiroll, .rsr-damage";
+// The large layout (setting rollButtonPanel): one panel at the bottom of the card, a section per roll
+const PANEL = "crowleys-qol-panel";
+const SECTION = "crowleys-qol-panel-section";
+const WIDE = "crowleys-qol-wide";
+const SECTION_ICONS = { d20: "fa-dice-d20", damage: "fa-burst", healing: "fa-heart", usage: "fa-wand-sparkles" };
 
 /** Buttons this browser drew. Only those are honoured on a click, since a chat message can fake the HTML. */
 const DRAWN = new Set();
@@ -70,14 +77,16 @@ function onRenderChatMessage(message, element) {
 /** A row of "usage" buttons at the bottom of an activity's own card, under its newest roll. */
 function decorateCard(element, message) {
   const content = element.querySelector(".message-content") ?? element;
-  if (content.querySelector(`:scope > .${BOX}`)) return;
+  const wide = panelOn();
+  if (wide ? sectionsOf(content, message, "usage").length : content.querySelector(`:scope > .${BOX}`)) return;
   if (!message.isContentVisible) return;
 
   const actor = ownedActor(message);
   if (!actor) return;
   const viaGM = !message.canUserModify(game.user, "update");
-  const buttons = findButtons(message, null, -1, "usage", getUsedEntries(message), actor, viaGM);
+  const buttons = findButtons(message, null, -1, "usage", getUsedEntries(message), actor, viaGM, wide);
   if (!buttons.length) return;
+  if (wide) return placeInPanel(content, message, "usage", buttons);
 
   const row = document.createElement("div");
   row.classList.add(BOX, "crowleys-qol-card-row");
@@ -122,8 +131,8 @@ function watchForRsrCards() {
   scan(document.body);
 }
 
-/** Decorate RSR's ".rsr-multiroll" (d20) or ".rsr-damage" element. */
-function decorateRsrRoll(found) {
+/** Decorate RSR's ".rsr-multiroll" (d20) or ".rsr-damage" element. Exported for the smoke test. */
+export function decorateRsrRoll(found) {
   const rollType = found.matches(".rsr-multiroll") ? "d20" : "damage";
   const anchor = rollType === "d20" ? found : found.closest(".dice-roll") ?? found;
   // RSR sections carry the id of the message that owns the roll
@@ -139,21 +148,27 @@ function decorateRsrRoll(found) {
 /*  Drawing the buttons                         */
 /* -------------------------------------------- */
 
-/** Tags, used markers, then this user's buttons after `anchor`. `replace` drops another row for the roll. */
+/** Tags, used markers, then this user's buttons after `anchor`, or in the card's panel. `replace` drops another row for the roll. */
 function decorateRoll(anchor, message, rollIndex, rollType, { replace = false } = {}) {
   if (anchor.nextElementSibling?.classList.contains(BOX)) return;
 
-  // RSR swaps dnd5e's row on checks and saves after we drew, so keep one row per roll
-  const card = anchor.closest(".chat-message") ?? anchor.parentElement;
-  const others = [...(card?.querySelectorAll(`.${BOX}[data-roll-type="${rollType}"]`) ?? [])]
-    .filter(row => row.dataset.rollMessageId === message.id);
+  // RSR swaps dnd5e's row on checks and saves after we drew, so keep one row and one panel section per roll
+  const chat = anchor.closest(".chat-message");
+  const card = chat ?? anchor.parentElement;
+  const others = card ? sectionsOf(card, message, rollType, `.${BOX}, .${SECTION}`) : [];
+  // Without a card around the roll the panel has nowhere to go, so the icon row stays
+  const content = panelOn() ? chat?.querySelector(".message-content") : null;
   if (others.length) {
     if (!replace) return;
-    others.forEach(row => row.remove());
+    others.forEach(part => part.remove());
   }
 
   // Hidden rolls show "???" to players
-  if (!message.isContentVisible) return;
+  if (!message.isContentVisible) {
+    if (content) placeInPanel(content, message, rollType, []);
+    return;
+  }
+  const wide = !!content;
 
   const roll = getRolls(message)[rollIndex];
   const used = getUsedEntries(message);
@@ -162,26 +177,146 @@ function decorateRoll(anchor, message, rollIndex, rollType, { replace = false } 
   const actor = canEdit ? owned : null;
   // Each marker keeps its entry's place in the full list, which refund buttons store
   const markers = used.flatMap((entry, index) =>
-    entryRollType(entry) === rollType ? [makeUsedMarker(entry, index, message, actor)] : []);
+    entryRollType(entry) === rollType ? [makeUsedMarker(entry, index, message, actor, wide)] : []);
   const buttons = [];
   // A save that failed automatically can't be rescued by a bonus or a reroll
   if (!roll?.options?.[MODULE_ID]?.autoFail?.forced) {
     // Without the right to edit, only modifiers the GM's browser carries out
-    if (owned) buttons.push(...findButtons(message, roll, rollIndex, rollType, used, owned, !canEdit));
+    if (owned) buttons.push(...findButtons(message, roll, rollIndex, rollType, used, owned, !canEdit, wide));
     // Reactions need neither the roller's owner nor the right to edit the message
     for (const { reaction, actor: reactor, source } of reactionSources(message, roll, rollIndex, rollType, used)) {
-      buttons.push(makeButton(reaction, message, rollIndex, source, { reaction: reaction.id, actorUuid: reactor.uuid }));
+      const title = wide && game.i18n.format(`${I18N}.RollMods.Panel.ReactionTitle`, { name: source.name, actor: reactor.name });
+      buttons.push(makeButton(reaction, message, rollIndex, source, { reaction: reaction.id, actorUuid: reactor.uuid }, title));
     }
   }
+  // Tags describe the roll, so they stay next to it in both layouts
   const extras = rowExtras(message, roll, rollIndex, rollType);
+  if (content) {
+    if (extras.length) anchor.after(makeRow(message, rollType, extras));
+    placeInPanel(content, message, rollType, [...markers, ...buttons]);
+    return;
+  }
   if (!markers.length && !buttons.length && !extras.length) return;
+  anchor.after(makeRow(message, rollType, [...extras, ...markers, ...buttons]));
+}
 
+function makeRow(message, rollType, elements) {
   const row = document.createElement("div");
   row.classList.add(BOX);
   row.dataset.rollMessageId = message.id;
   row.dataset.rollType = rollType;
-  row.append(...extras, ...markers, ...buttons);
-  anchor.after(row);
+  row.append(...elements);
+  return row;
+}
+
+/* -------------------------------------------- */
+/*  The large panel                             */
+/* -------------------------------------------- */
+
+function panelOn() {
+  return !!setting("rollButtonPanel");
+}
+
+/** Rows or panel sections already drawn inside `container` for this message's roll type. */
+function sectionsOf(container, message, rollType, selector = `.${SECTION}`) {
+  return [...container.querySelectorAll(selector)]
+    .filter(part => part.dataset.rollMessageId === message.id && part.dataset.rollType === rollType);
+}
+
+/** Add a section for this roll to the panel at the bottom of `content`. A panel left with no section goes. */
+function placeInPanel(content, message, rollType, elements) {
+  let panel = content.querySelector(`:scope > .${PANEL}`);
+  if (elements.length) {
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.classList.add(PANEL);
+      const header = document.createElement("div");
+      header.classList.add("crowleys-qol-panel-header");
+      header.textContent = game.i18n.localize(`${I18N}.RollMods.Panel.Header`);
+      panel.append(header);
+    }
+    panel.append(makeSection(message, rollType, elements));
+  }
+  if (!panel) return;
+  if (!panel.querySelector(`.${SECTION}`)) {
+    panel.remove();
+    return;
+  }
+  // RSR adds its sections after render, so the panel moves back to the end
+  if (content.lastElementChild !== panel) content.append(panel);
+}
+
+function makeSection(message, rollType, elements) {
+  const { key, icon } = sectionKind(message, rollType);
+  const section = document.createElement("section");
+  section.classList.add(SECTION);
+  section.dataset.rollMessageId = message.id;
+  section.dataset.rollType = rollType;
+
+  const divider = document.createElement("div");
+  divider.classList.add("crowleys-qol-panel-divider");
+  const symbol = document.createElement("i");
+  symbol.classList.add("fa-solid", icon);
+  const title = document.createElement("span");
+  // A usage card is named after its item
+  title.textContent = (key === "Card" && message.getAssociatedItem?.()?.name)
+    || game.i18n.localize(`${I18N}.RollMods.Panel.${key}`);
+  divider.append(symbol, title);
+
+  const list = document.createElement("div");
+  list.classList.add("crowleys-qol-panel-buttons");
+  list.append(...elements);
+  section.append(divider, list);
+  return section;
+}
+
+/** The divider's language key and icon. A d20 roll is named by its message type. */
+function sectionKind(message, rollType) {
+  if (rollType === "usage") return { key: "Card", icon: SECTION_ICONS.usage };
+  if (rollType === "damage") {
+    const healing = isHealing(getRolls(message).find(isDamage));
+    return healing ? { key: "Healing", icon: SECTION_ICONS.healing } : { key: "Damage", icon: SECTION_ICONS.damage };
+  }
+  let key = "Roll";
+  if (isAttackMessage(message)) key = "Attack";
+  else if (message.type === "save" || isSavingThrow(message)) key = "Save";
+  else if (message.type === "check" || isAbilityCheck(message)) key = "Check";
+  return { key, icon: SECTION_ICONS.d20 };
+}
+
+/** The hover text without its leading "Use <name>:" or "<name> (actor):", or "" when only the name is left. */
+export function panelSubtitle(label, name = "") {
+  const text = plain(label ?? "").trim();
+  let cut = -1;
+  // Match the name first, since some names hold a colon of their own
+  const at = name ? text.indexOf(name) : -1;
+  if (at !== -1 && at <= 4) cut = text.indexOf(": ", at + name.length);
+  if (cut === -1 || cut > at + name.length + 40) {
+    // Else a short lead-in such as "Smite:" or "Maneuver:"
+    cut = text.indexOf(": ");
+    if (cut > 40 || text.slice(0, cut).includes(". ")) cut = -1;
+  }
+  const rest = (cut === -1 ? text : text.slice(cut + 2)).trim();
+  if (!rest || rest === name) return "";
+  return rest[0].toUpperCase() + rest.slice(1);
+}
+
+/** Icon, bold title and a trimmed hover text, for the panel layout. */
+function widen(element, img, title, text) {
+  element.classList.add(WIDE);
+  const copy = document.createElement("span");
+  copy.classList.add("crowleys-qol-wide-copy");
+  const name = document.createElement("span");
+  name.classList.add("crowleys-qol-wide-title");
+  name.textContent = title ?? "";
+  copy.append(name);
+  if (text) {
+    const sub = document.createElement("span");
+    sub.classList.add("crowleys-qol-wide-text");
+    sub.textContent = text;
+    copy.append(sub);
+  }
+  element.append(makeImage(img), copy);
 }
 
 /** Everything the registered extras add to this roll's row. */
@@ -204,7 +339,7 @@ function ownedActor(message) {
 }
 
 /** A button for every modifier this user could use on this roll. `viaGM` keeps only modifiers with that field. */
-function findButtons(message, roll, rollIndex, rollType, used, actor, viaGM = false) {
+function findButtons(message, roll, rollIndex, rollType, used, actor, viaGM = false, wide = false) {
   const rules = rulesVersion();
   const context = { message, roll, rollIndex };
   const buttons = [];
@@ -223,7 +358,7 @@ function findButtons(message, roll, rollIndex, rollType, used, actor, viaGM = fa
       console.error(`${MODULE_ID} | ${modifier.id}: findSource failed`, err);
     }
     if (!source) continue;
-    buttons.push(source.passive ? makeReminder(source) : makeButton(modifier, message, rollIndex, source));
+    buttons.push(source.passive ? makeReminder(source, wide) : makeButton(modifier, message, rollIndex, source, {}, wide && source.name));
   }
   return buttons;
 }
@@ -248,18 +383,19 @@ function plain(html) {
 }
 
 /** A faded icon that only explains something on hover. */
-function makeReminder(source) {
+function makeReminder(source, wide = false) {
   const label = source.label ?? escape(source.name);
   const marker = document.createElement("span");
   marker.classList.add("crowleys-qol-mod-used", "crowleys-qol-mod-reminder");
   marker.dataset.tooltip = label;
   marker.setAttribute("aria-label", plain(label));
-  marker.append(makeImage(source.img));
+  if (wide) widen(marker, source.img, source.name, panelSubtitle(label, source.name));
+  else marker.append(makeImage(source.img));
   return marker;
 }
 
-/** One image button, with a uses badge when the ability has one. `extra` adds more data- attributes. */
-function makeButton(modifier, message, rollIndex, source, extra = {}) {
+/** One image button, with a uses badge when the ability has one. `extra` adds data- attributes, a `wide` title the panel form. */
+function makeButton(modifier, message, rollIndex, source, extra = {}, wide = "") {
   const label = source.label ?? escape(source.name);
   const button = document.createElement("button");
   button.type = "button";
@@ -272,7 +408,8 @@ function makeButton(modifier, message, rollIndex, source, extra = {}) {
     modifier: modifier.id, messageId: message.id, rollIndex: String(rollIndex), sourceUuid: source.uuid, ...extra
   });
   DRAWN.add(drawnKey(button.dataset));
-  button.append(makeImage(source.img));
+  if (wide) widen(button, source.img, wide, panelSubtitle(label, source.name));
+  else button.append(makeImage(source.img));
 
   if (Number.isFinite(source.uses)) {
     const badge = document.createElement("span");
@@ -284,7 +421,7 @@ function makeButton(modifier, message, rollIndex, source, extra = {}) {
 }
 
 /** A faded icon of what was used, and a refund button while this user can refund it. */
-function makeUsedMarker(entry, index, message, actor) {
+function makeUsedMarker(entry, index, message, actor, wide = false) {
   const reaction = getReaction(entry.id);
   const modifier = MODIFIERS.get(entry.id) ?? reaction;
   // A reaction's undo belongs to the owner of the creature that reacted
@@ -297,9 +434,16 @@ function makeUsedMarker(entry, index, message, actor) {
   marker.dataset.tooltip = (canRefund ? modifier.refundTooltip?.(entry) : modifier?.usedTooltip?.(entry))
     ?? escape(entry.name);
 
-  const text = document.createElement("span");
-  text.textContent = entry.text ?? "";
-  marker.append(makeImage(entry.img), text);
+  if (wide) {
+    const used = entry.text
+      ? game.i18n.format(`${I18N}.RollMods.Panel.UsedText`, { text: entry.text })
+      : game.i18n.localize(`${I18N}.RollMods.Panel.Used`);
+    widen(marker, entry.img, entry.name, canRefund ? panelSubtitle(marker.dataset.tooltip, entry.name) || used : used);
+  } else {
+    const text = document.createElement("span");
+    text.textContent = entry.text ?? "";
+    marker.append(makeImage(entry.img), text);
+  }
 
   if (canRefund) {
     marker.type = "button";
@@ -312,6 +456,15 @@ function makeUsedMarker(entry, index, message, actor) {
     marker.append(icon);
   }
   return marker;
+}
+
+/** Redraw every card on screen, after the layout setting changes. */
+export function redrawCards() {
+  const ids = new Set([...document.querySelectorAll(".chat-message[data-message-id]")].map(li => li.dataset.messageId));
+  for (const id of ids) {
+    const message = game.messages.get(id);
+    if (message) ui.chat?.updateMessage?.(message);
+  }
 }
 
 /* -------------------------------------------- */
