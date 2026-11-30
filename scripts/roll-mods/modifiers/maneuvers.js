@@ -15,6 +15,7 @@ import { userTargets, tokenDocument, describeTargets, speakerToken, withinFeet }
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken, tokenFrom } from "../../socket.js";
 import { untilYourNextTurn, pushToken, pushBack } from "./weapon-masteries.js";
 import { iconFor } from "./cunning-strike.js";
+import { useQuietly } from "../card-rolls.js";
 
 // Battle Master maneuvers (How and Why 7zq): the on-hit picker, the check dice and Relentless.
 
@@ -263,11 +264,12 @@ async function startSave(chosen, message, target) {
   const activity = saveActivity(chosen.item);
   if (!activity) return;
   const targets = describeTargets([target]);
-  // The save activity has no consumption, so nothing more is spent
-  await activity.use(
+  // The die is already in the hit, so the card's own damage must not roll again (RSR's quick roll)
+  await useQuietly(
+    activity,
     { consume: false },
-    { configure: false },
-    { data: { system: { targets }, flags: { [MODULE_ID]: { [CARD_FLAG]: message.id } } } }
+    { data: { system: { targets }, flags: { [MODULE_ID]: { [CARD_FLAG]: message.id } } } },
+    { noRolls: true }
   );
 }
 

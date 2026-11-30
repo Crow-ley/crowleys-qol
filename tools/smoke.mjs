@@ -1808,7 +1808,7 @@ canvas.scene = null;
   const dice = makeItem(fighter, "combat-superiority", { uses: { value: 2, spent: 2, max: 4 } });
   dice.update = async data => { spentCalls.push(data); };
   const save = (ability, dc) => ({ type: "save", save: { ability: new Set([ability]), dc: { value: dc } }, applicableEffects: [] });
-  makeItem(fighter, "trip-attack", { activities: [save("str", 15)] });
+  const tripItem = makeItem(fighter, "trip-attack", { activities: [save("str", 15)] });
   const distracting = makeItem(fighter, "distracting-strike", { activities: [{ type: "damage" }] });
   makeItem(fighter, "sweeping-attack", { activities: [{ type: "damage" }] });
   const goading = makeItem(fighter, "goading-attack", { activities: [save("wis", 15)] });
@@ -1994,6 +1994,18 @@ canvas.scene = null;
   game.user.targets = new Set();
   api.DialogV2.wait = realWait;
   delete globalThis.dnd5e;
+
+  // The die is already in the hit, so the posted save card must not roll its own damage (RSR's quick roll)
+  const tripSave = [...tripItem.system.activities].find(a => a.type === "save");
+  const tripUses = [];
+  tripSave.use = async (usage, dialog, message) => { tripUses.push({ usage, message }); return { message: makeMessage({ id: "mnvcard", type: "usage", author: player }) }; };
+  api.DialogV2.wait = answer("trip");
+  dice.system.uses.value = 2;
+  await maneuver.use({ message: hitMsg(), rollIndex: 0, actor: fighter, event: {} });
+  check("a maneuver's save card is posted with no quick roll, so its die isn't rolled twice",
+    tripUses[0]?.usage?.[MODULE_ID]?.noRolls === true && !!tripUses[0]?.message?.data?.flags?.[MODULE_ID]?.maneuverFrom, JSON.stringify(tripUses[0]?.usage));
+  api.DialogV2.wait = realWait;
+  delete tripSave.use;
 
   // Ambush and Tactical Assessment
   const checkMsg = (skill, type = "ability") => makeMessage({ id: `mnvchk${++itemCount}`, type: "check", rolls: [new D20Roll("1d20")], speaker: { actor: "bm" }, system: { skill, type } });
@@ -3732,6 +3744,8 @@ canvas.scene = null;
   /* R8: Nick puts back the attack mode dnd5e remembered */
   const nickFighter = makeActor("r111-nick", "Nick Fighter");
   const attackLog = [];
+  const damageLog = [];
+  const useLog = [];
   const lightWeapon = (id, before) => {
     const item = flagged({ id, name: id, type: "weapon", uuid: `Item.${id}`, isOwner: true, flags: before ? { dnd5e: { last: { act: { attackMode: before } } } } : {},
       system: { equipped: true, properties: new Set(["lgt"]), attackModes: [{ value: "oneHanded" }, { value: "offhand" }] } });
@@ -3739,8 +3753,8 @@ canvas.scene = null;
     const activity = { id: "act", type: "attack", item,
       // Like dnd5e: the roll's attack mode is saved on the weapon
       rollAttack: async (config, dialog, message) => { attackLog.push({ config, message }); await item.setFlag("dnd5e", "last.act.attackMode", config.attackMode); return [new D20Roll("1d20")]; },
-      rollDamage: async () => [new DamageRoll("1d6")],
-      use: async () => { const posted = makeMessage({ id: `r111-card-${id}`, type: "usage", author: player }); posted.getAssociatedActivity = () => activity; return { message: posted }; } };
+      rollDamage: async config => { damageLog.push(config); return [new DamageRoll("1d6")]; },
+      use: async usage => { useLog.push(usage); const posted = makeMessage({ id: `r111-card-${id}`, type: "usage", author: player }); posted.getAssociatedActivity = () => activity; return { message: posted }; } };
     item.system.activities = [activity];
     return item;
   };
@@ -3754,6 +3768,8 @@ canvas.scene = null;
   check("R8: Nick rolls the extra attack off-hand",
     attackLog.length === 1 && attackLog[0].config.attackMode === "offhand", JSON.stringify(attackLog.map(a => a.config)));
   check("R8: the weapon's remembered attack mode is put back after Nick's roll", dagger.getFlag("dnd5e", "last.act.attackMode") === "oneHanded", JSON.stringify(dagger.flags));
+  check("Nick's card is posted with no quick roll, so RSR can't roll it in the weapon's own mode", useLog[0]?.[MODULE_ID]?.noRolls === true, JSON.stringify(useLog[0]));
+  check("Nick's damage is rolled off-hand, so dnd5e leaves a positive modifier off", damageLog[0]?.attackMode === "offhand", JSON.stringify(damageLog));
   nickFighter.items = [dagger, scim];
   await nick.use({ message: makeMessage({ id: "r111-nickatk2", type: "attack", author: player, speaker: { actor: "r111-nick" }, system: { mastery: "nick" } }), actor: nickFighter, source: dagger, event: {} });
   check("R8: a weapon with no remembered mode is left with none", attackLog.length === 2 && scim.getFlag("dnd5e", "last.act.attackMode") === undefined, JSON.stringify(scim.flags));

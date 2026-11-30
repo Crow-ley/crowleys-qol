@@ -487,9 +487,9 @@ export const nick = {
       if (!chosen) return;
     }
 
-    // Posts the weapon's card with nothing spent. Our own roll follows, unless the card already has one.
+    // Posts the weapon's card with nothing spent and no quick roll: RSR's would use the weapon's own mode and add the modifier
     const activity = chosen.system.activities.find(each => each.type === "attack");
-    const posted = await useQuietly(activity, freeUse());
+    const posted = await useQuietly(activity, freeUse(), {}, { noRolls: true });
     const card = posted?.message;
     if (!card) return;
 
