@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting, escape } from "../../util.js";
+import { setting, escape, waitOnCard } from "../../util.js";
 import { addRollToMessage, getUsedEntries, updateUsedEntry, isDamageMessage, rulesVersion, sourceOf, rolledEntry } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { speakerToken } from "../distance.js";
@@ -182,7 +182,6 @@ function blowList(entry) {
 
 /** Ask which effects to use: one, or two different ones from level 17. Null if closed. */
 async function pickBlows(feature, blows, max, target, formula) {
-  const { DialogV2 } = foundry.applications.api;
   // Like Divine Smite's menu: the name, a short summary on the right, the full rule on hover
   const rows = blows.map(blow => `<label class="crowleys-qol-strike" data-tooltip="${escape(game.i18n.localize(`${I18N}.Brutal.Blows.${blow.key}.Text`))}">
       <input type="checkbox" name="blow" value="${blow.key}">
@@ -192,7 +191,7 @@ async function pickBlows(feature, blows, max, target, formula) {
   const content = `<p>${escape(game.i18n.format(`${I18N}.Brutal.Pick`, { max, target, formula }))}</p>
     <div class="crowleys-qol-strikes">${rows}</div>`;
 
-  const keys = await DialogV2.wait({
+  const keys = await waitOnCard({
     window: { title: feature.name, icon: "fa-solid fa-hammer" },
     content,
     rejectClose: false,

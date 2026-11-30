@@ -5,6 +5,7 @@ import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../
 import { weaponOf, knownMiss, struckToken, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
 import { featureItem, findLinkedItem, changeSpent, profileEffect } from "../items.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
+import { useQuietly } from "../card-rolls.js";
 
 // Stunning Strike (How and Why 7x), with the success half the PHB item leaves out.
 
@@ -82,10 +83,11 @@ export const stunningStrike = {
     if (auto && await askGM("stunningStrikeSave", { messageId: message.id, target: target.uuid })) return;
     // No GM, or the setting is off: the PHB card, which spends nothing more
     const targets = [...(message.system?.targets ?? [])].map(each => each.toObject?.() ?? { ...each });
-    await activity.use(
+    await useQuietly(
+      activity,
       { consume: false },
-      { configure: false },
-      { data: { system: targets.length ? { targets } : {}, flags: { [MODULE_ID]: { [CARD_FLAG]: message.id } } } }
+      { data: { system: targets.length ? { targets } : {}, flags: { [MODULE_ID]: { [CARD_FLAG]: message.id } } } },
+      { noRolls: true }
     );
   },
 

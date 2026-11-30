@@ -47,7 +47,7 @@ export const shieldBash = {
     if (!way) return;
     await useQuietly(bashActivity(item), freeUse(), {
       data: { system: { targets: describeTargets([target]) }, flags: { [MODULE_ID]: { [WAY_FLAG]: way, bashFrom: message.id } } }
-    });
+    }, { noRolls: true });
     await addUsedEntry(message, { id: this.id, name, img: item.img, way, target: target.name, text: wayLabel(way) });
     await markUsedThisTurn(actor, TURN_FLAG);
   },

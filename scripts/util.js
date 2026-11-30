@@ -50,12 +50,11 @@ export function escape(text) {
 /**
  * A single-choice menu in Divine Smite's layout. `intro` is escaped HTML. Returns the value or null.
  * With `checkbox` ({ label, checked, locked }) it returns { value, checked } instead.
+ * Opened from a chat card button, it's a list on the card under the button, and a click on a row picks it.
  */
 export async function pickOption({ title, icon, intro = "", options, confirm, initial = options[0]?.value, checkbox = null }) {
-  if (pickerAnchor?.isConnected && setting("inlinePickers")) {
-    const picked = await pickInline({ title, icon, intro, options, initial, checkbox }, pickerAnchor);
-    if (picked !== undefined) return picked;
-  }
+  const spot = inlineSpot();
+  if (spot) return pickInline({ title, icon, intro, options, initial, checkbox }, spot);
   const rows = options.map(option => `<label class="crowleys-qol-strike">
       <input type="radio" name="pick" value="${escape(option.value)}" ${option.value === initial ? "checked" : ""}>
       <span>${escape(option.label)}</span>
@@ -90,6 +89,55 @@ export async function pickOption({ title, icon, intro = "", options, confirm, in
   return value === null ? null : { value, checked: checkbox.locked ? !!checkbox.checked : picked.checked };
 }
 
+/**
+ * DialogV2.wait() with the same config and answers. Opened from a chat card button, the form sits on the card
+ * under the button with its buttons in a row below. `render` gets { element, form }, both the form.
+ */
+export function waitOnCard(config) {
+  const spot = inlineSpot();
+  if (!spot) return foundry.applications.api.DialogV2.wait(config);
+  return showOnCard(spot, config.window ?? {}, (box, finish) => {
+    const form = document.createElement("form");
+    form.classList.add("crowleys-qol-inline-form");
+    form.innerHTML = config.content ?? "";
+    const bar = document.createElement("div");
+    bar.classList.add("crowleys-qol-inline-buttons");
+    for (const data of config.buttons ?? []) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.choice = data.action;
+      button.classList.add("crowleys-qol-inline-option");
+      if (data.default) button.classList.add("crowleys-qol-inline-initial");
+      button.innerHTML = `${data.icon ? `<i class="${escape(fullIcon(data.icon))}"></i>` : ""}<span>${escape(data.label ?? data.action)}</span>`;
+      button.addEventListener("click", async event => {
+        event.preventDefault();
+        event.stopPropagation();
+        // The button sits inside the form, so button.form works as in the dialog
+        try {
+          finish(data.callback ? await data.callback(event, button) : data.action);
+        } catch (err) {
+          console.error(`${MODULE_ID} | picker failed`, err);
+          finish(null);
+        }
+      });
+      bar.append(button);
+    }
+    form.append(bar);
+    form.addEventListener("submit", event => event.preventDefault());
+    // Enter presses the main button, as in the dialog
+    form.addEventListener("keydown", event => {
+      if (event.key !== "Enter" || event.target?.tagName === "BUTTON") return;
+      const main = bar.querySelector(".crowleys-qol-inline-initial");
+      if (!main) return;
+      event.preventDefault();
+      main.click();
+    });
+    box.append(form);
+    config.render?.(new Event("render"), { element: form, form });
+    return form.querySelector("input:not([disabled]), select") ?? bar.querySelector(".crowleys-qol-inline-initial");
+  });
+}
+
 // The chat button being clicked, so a picker it opens can sit under it
 let pickerAnchor = null;
 let openInline = null;
@@ -103,31 +151,28 @@ export function clearPickerAnchor(element) {
   if (pickerAnchor === element) pickerAnchor = null;
 }
 
-/**
- * pickOption() as a small list on the chat card, under the clicked button. Picking a row or Cancel closes it.
- * Returns undefined when there's no place for it, so the dialog opens instead.
- */
-function pickInline({ title, icon, intro, options, initial, checkbox }, anchor) {
-  // Wide panel buttons get the list right under them, small icons under their row
-  const after = anchor.closest(".crowleys-qol-panel-buttons") ? anchor : anchor.closest(".crowleys-qol-mods");
-  if (!after?.parentElement) return undefined;
-  openInline?.(null);
+/** Where a picker goes on the card: after a wide panel button, or after a small icon's row. Null for the dialog. */
+function inlineSpot() {
+  if (!pickerAnchor?.isConnected || !setting("inlinePickers")) return null;
+  const after = pickerAnchor.closest(".crowleys-qol-panel-buttons") ? pickerAnchor : pickerAnchor.closest(".crowleys-qol-mods");
+  return after?.parentElement ? after : null;
+}
 
+function fullIcon(icon) {
+  return /\bfa-(solid|regular|brands)\b/.test(icon ?? "") ? icon : `fa-solid ${icon ?? ""}`;
+}
+
+/**
+ * A box on the card after `after`, with a title and an x. `fill(box, finish)` adds the body and returns what to focus.
+ * The x, Escape, a newer picker or a card redraw close it with null.
+ */
+function showOnCard(after, { title = "", icon = "" }, fill) {
+  openInline?.(null);
   const box = document.createElement("div");
   box.classList.add("crowleys-qol-inline-pick");
   box.innerHTML = `<div class="crowleys-qol-inline-head">
-      <i class="fa-solid ${escape(icon)}"></i><span>${escape(title)}</span>
+      <i class="${escape(fullIcon(icon))}"></i><span>${escape(title)}</span>
       <button type="button" class="crowleys-qol-inline-cancel" title="${escape(game.i18n.localize(`${I18N}.Picker.Cancel`))}"><i class="fa-solid fa-xmark"></i></button>
-    </div>
-    ${intro ? `<p class="crowleys-qol-inline-intro">${intro}</p>` : ""}
-    ${checkbox ? `<label class="crowleys-qol-inline-check">
-      <input type="checkbox" ${checkbox.checked ? "checked" : ""} ${checkbox.locked ? "disabled" : ""}><span>${escape(checkbox.label)}</span>
-    </label>` : ""}
-    <div class="crowleys-qol-inline-options">${options.map((option, index) => `
-      <button type="button" class="crowleys-qol-inline-option${option.value === initial ? " crowleys-qol-inline-initial" : ""}" data-index="${index}">
-        <span>${escape(option.label)}</span>
-        ${option.detail ? `<span class="crowleys-qol-inline-detail">${escape(option.detail)}</span>` : ""}
-      </button>`).join("")}
     </div>`;
 
   return new Promise(resolve => {
@@ -136,35 +181,78 @@ function pickInline({ title, icon, intro, options, initial, checkbox }, anchor) 
       if (openInline !== finish) return;
       openInline = null;
       clearInterval(watch);
-      box.removeEventListener("keydown", onKey);
       box.remove();
       resolve(value);
     };
-    const onKey = event => {
+    box.querySelector(".crowleys-qol-inline-cancel").addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      finish(null);
+    });
+    box.addEventListener("keydown", event => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
       finish(null);
-    };
-    box.addEventListener("click", event => {
-      const target = event.target instanceof Element ? event.target : null;
-      const row = target?.closest(".crowleys-qol-inline-option");
-      if (!row && !target?.closest(".crowleys-qol-inline-cancel")) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (!row) return finish(null);
-      const value = options[Number(row.dataset.index)]?.value ?? null;
-      if (!checkbox) return finish(value);
-      // A locked box keeps the state it was drawn with
-      const ticked = checkbox.locked ? !!checkbox.checked : !!box.querySelector(".crowleys-qol-inline-check input")?.checked;
-      finish(value === null ? null : { value, checked: ticked });
     });
-    box.addEventListener("keydown", onKey);
     openInline = finish;
+    const focus = fill(box, finish);
     after.after(box);
-    box.scrollIntoView?.({ block: "nearest" });
-    box.querySelector(".crowleys-qol-inline-initial, .crowleys-qol-inline-option")?.focus?.({ preventScroll: true });
-    // A card redrawn while the list is open takes the list with it: treat that as Cancel
+    focus?.focus?.({ preventScroll: true });
+    reveal(box);
+    // A card redrawn while the box is open takes it with it: treat that as Cancel
     watch = setInterval(() => { if (!box.isConnected) finish(null); }, 500);
+  });
+}
+
+/** Scroll the chat log so the whole box shows. Run after layout, and again once the entrance has played. */
+function reveal(box) {
+  const show = () => {
+    if (!box.isConnected) return;
+    for (let parent = box.parentElement; parent; parent = parent.parentElement) {
+      if (!/(auto|scroll)/.test(getComputedStyle(parent).overflowY) || parent.scrollHeight <= parent.clientHeight) continue;
+      const view = parent.getBoundingClientRect();
+      const rect = box.getBoundingClientRect();
+      // Foundry fades the bottom 5% of a chat log that isn't at its end, under its jump-to-bottom button
+      const room = parent.clientHeight * 0.05 + 40;
+      if (rect.bottom > view.bottom - room) {
+        // Its bottom clear of the fade, but never past its own top
+        let next = parent.scrollTop + Math.min(rect.bottom - view.bottom + room, rect.top - view.top);
+        // Near the end, go all the way, so the fade and the button go too
+        if (parent.scrollHeight - parent.clientHeight - next < room + 20) next = parent.scrollHeight;
+        parent.scrollTop = next;
+      } else if (rect.top < view.top) parent.scrollTop -= view.top - rect.top + 8;
+      return;
+    }
+  };
+  requestAnimationFrame(show);
+  setTimeout(show, 200);
+}
+
+/** pickOption()'s list on the card: a click on a row picks it. */
+function pickInline({ title, icon, intro, options, initial, checkbox }, spot) {
+  return showOnCard(spot, { title, icon }, (box, finish) => {
+    box.insertAdjacentHTML("beforeend", `${intro ? `<p class="crowleys-qol-inline-intro">${intro}</p>` : ""}
+    ${checkbox ? `<label class="crowleys-qol-inline-check">
+      <input type="checkbox" ${checkbox.checked ? "checked" : ""} ${checkbox.locked ? "disabled" : ""}><span>${escape(checkbox.label)}</span>
+    </label>` : ""}
+    <div class="crowleys-qol-inline-options">${options.map((option, index) => `
+      <button type="button" class="crowleys-qol-inline-option${option.value === initial ? " crowleys-qol-inline-initial" : ""}" data-index="${index}">
+        <span>${escape(option.label)}</span>
+        ${option.detail ? `<span class="crowleys-qol-inline-detail">${escape(option.detail)}</span>` : ""}
+      </button>`).join("")}
+    </div>`);
+    for (const row of box.querySelectorAll(".crowleys-qol-inline-options .crowleys-qol-inline-option")) {
+      row.addEventListener("click", event => {
+        event.preventDefault();
+        event.stopPropagation();
+        const value = options[Number(row.dataset.index)]?.value ?? null;
+        if (!checkbox) return finish(value);
+        // A locked box keeps the state it was drawn with
+        const ticked = checkbox.locked ? !!checkbox.checked : !!box.querySelector(".crowleys-qol-inline-check input")?.checked;
+        finish(value === null ? null : { value, checked: ticked });
+      });
+    }
+    return box.querySelector(".crowleys-qol-inline-initial, .crowleys-qol-inline-option");
   });
 }
 

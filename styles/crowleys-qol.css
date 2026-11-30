@@ -667,112 +667,252 @@ button.crowleys-qol-chip:focus-visible {
 
 /* ---------- Choices on the card (setting inlinePickers) ---------- */
 
-/* pickOption() as a list under the clicked button, in place of a dialog. */
+/* A menu under the clicked icon, in the icons' own look: 4px corners, 1px borders, gold for what's picked. */
 .crowleys-qol-inline-pick {
+  --qol-gold: var(--dnd5e-color-gold, #9f7248);
+  --qol-line: var(--color-border-light-primary, #b5b3a4);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   width: 100%;
-  margin: 4px 0;
-  padding: 6px;
+  margin: 6px 0 2px;
+  padding: 8px 0 0;
   box-sizing: border-box;
   font-family: var(--font-primary);
   font-size: var(--font-size-13, 13px);
-  border: 1px solid var(--dnd5e-color-gold, #9f7248);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--dnd5e-color-gold, #9f7248) 6%, transparent);
+  line-height: 1.25;
+  border-top: 1px solid color-mix(in srgb, var(--qol-gold) 60%, transparent);
   position: relative;
   z-index: 3;
   pointer-events: auto !important;
+  animation: crowleys-qol-menu-in 140ms ease-out;
 }
 
+@keyframes crowleys-qol-menu-in {
+  from { opacity: 0; transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crowleys-qol-inline-pick { animation: none; }
+}
+
+/* Title like the panel's dividers: small caps, gold icon, a close cross at the end */
 .crowleys-qol-inline-head {
   display: flex;
   align-items: center;
   gap: 6px;
+  font-size: var(--font-size-11, 11px);
   font-weight: bold;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary, #666);
 }
 
 .crowleys-qol-inline-head i {
-  color: var(--dnd5e-color-gold, #9f7248);
+  color: var(--qol-gold);
 }
 
 .crowleys-qol-inline-head span {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.crowleys-qol-inline-intro {
+.crowleys-qol-inline-intro,
+.crowleys-qol-inline-form p {
   margin: 0;
-  font-size: var(--font-size-11, 11px);
-  opacity: 0.85;
+  font-size: var(--font-size-12, 12px);
+  color: var(--color-text-secondary, #666);
 }
 
+.crowleys-qol-inline-options,
+.crowleys-qol-inline-form .crowleys-qol-strikes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.crowleys-qol-inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.crowleys-qol-inline-form .hint {
+  font-size: var(--font-size-11, 11px);
+  font-style: italic;
+}
+
+/* ---- Option tiles: pickOption()'s buttons and a dialog form's radio and checkbox rows look the same ---- */
+
+/* Long selectors beat the chat card's own button styles */
+.chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option,
+.crowleys-qol-inline-form .crowleys-qol-strike,
 .crowleys-qol-inline-check {
   display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: var(--font-size-12, 12px);
-}
-
-.crowleys-qol-inline-options {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-/* Long selectors beat the chat card's own button styles. */
-.chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 8px;
   width: 100%;
-  height: auto;
-  min-height: 28px;
+  min-height: 32px;
   margin: 0;
-  padding: 4px 8px;
+  padding: 6px 10px;
   box-sizing: border-box;
   font: inherit;
-  line-height: 1.2;
+  line-height: 1.25;
   text-align: left;
   text-transform: none;
+  letter-spacing: normal;
   white-space: normal;
   color: inherit;
-  background: transparent;
-  border: 1px solid var(--color-border-light-primary, #b5b3a4);
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  border: 1px solid var(--qol-line);
   border-radius: 4px;
   box-shadow: none;
   cursor: pointer;
-  pointer-events: auto;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
 }
 
-.chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option.crowleys-qol-inline-initial {
-  border-color: var(--dnd5e-color-gold, #9f7248);
+/* The option's name takes the room, its cost sits at the right */
+.chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option > span:first-of-type,
+.crowleys-qol-inline-form .crowleys-qol-strike > span:first-of-type {
+  flex: 1;
+  min-width: 0;
 }
 
-.chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option:hover,
-.chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option:focus-visible {
-  background: color-mix(in srgb, var(--dnd5e-color-gold, #9f7248) 22%, transparent);
-  border-color: var(--dnd5e-color-gold, #9f7248);
-}
-
-.crowleys-qol-inline-detail {
+.crowleys-qol-inline-detail,
+.crowleys-qol-inline-form .crowleys-qol-strike-cost {
   flex: none;
-  font-size: var(--font-size-11, 11px);
-  opacity: 0.75;
+  font-size: var(--font-size-12, 12px);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary, #666);
+}
+
+@media (hover: hover) {
+  .chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option:hover,
+  .crowleys-qol-inline-form .crowleys-qol-strike:hover,
+  .crowleys-qol-inline-check:hover {
+    border-color: var(--qol-gold);
+    background: color-mix(in srgb, var(--qol-gold) 10%, transparent);
+  }
+}
+
+.chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option:focus-visible,
+.crowleys-qol-inline-form .crowleys-qol-strike:focus-within,
+.crowleys-qol-inline-check:focus-within {
+  outline: 2px solid var(--qol-gold);
+  outline-offset: 1px;
+}
+
+/* The radio or box itself is hidden; the tile shows the state. It stays in the form for the keyboard and the answer. */
+.crowleys-qol-inline-form .crowleys-qol-strike input[type="radio"],
+.crowleys-qol-inline-form .crowleys-qol-strike input[type="checkbox"],
+.crowleys-qol-inline-check input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
+}
+
+/* A box row shows a small square that fills gold when ticked */
+.crowleys-qol-inline-form .crowleys-qol-strike:has(input[type="checkbox"])::before,
+.crowleys-qol-inline-check::before {
+  content: "";
+  flex: none;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--qol-line);
+  border-radius: 2px;
+}
+
+.crowleys-qol-inline-form .crowleys-qol-strike:has(input[type="checkbox"]:checked)::before,
+.crowleys-qol-inline-check:has(input:checked)::before {
+  border-color: var(--qol-gold);
+  background: var(--qol-gold);
+}
+
+/* Picked: gold border and a gold wash, like the suggested pickOption() row */
+.chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option.crowleys-qol-inline-initial,
+.crowleys-qol-inline-form .crowleys-qol-strike:has(input:checked) {
+  border-color: var(--qol-gold);
+  background: color-mix(in srgb, var(--qol-gold) 16%, transparent);
+}
+
+.crowleys-qol-inline-form .crowleys-qol-strike:has(input:checked) .crowleys-qol-strike-cost,
+.chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option.crowleys-qol-inline-initial .crowleys-qol-inline-detail {
+  color: inherit;
+  font-weight: bold;
+}
+
+.crowleys-qol-inline-form .crowleys-qol-strike:has(input:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.crowleys-qol-inline-form select {
+  flex: none;
+  max-width: 55%;
+  height: 24px;
+}
+
+/* ---- Action row: the main button filled gold, Cancel quiet ---- */
+
+.crowleys-qol-inline-buttons {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.chat-message .crowleys-qol-inline-pick .crowleys-qol-inline-buttons button.crowleys-qol-inline-option {
+  flex: 1;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  font-weight: bold;
+  text-align: center;
+  background: transparent;
+  border-color: var(--qol-line);
+}
+
+.chat-message .crowleys-qol-inline-pick .crowleys-qol-inline-buttons button.crowleys-qol-inline-option.crowleys-qol-inline-initial {
+  flex: 2;
+  color: #fff;
+  background: var(--qol-gold);
+  border-color: var(--qol-gold);
+}
+
+@media (hover: hover) {
+  .chat-message .crowleys-qol-inline-pick .crowleys-qol-inline-buttons button.crowleys-qol-inline-option.crowleys-qol-inline-initial:hover {
+    background: color-mix(in srgb, var(--qol-gold) 85%, #000);
+  }
 }
 
 .chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-cancel {
   flex: none;
+  display: grid;
+  place-items: center;
   width: 20px;
   height: 20px;
   min-height: 0;
   margin: 0;
   padding: 0;
+  font-size: var(--font-size-12, 12px);
   line-height: 1;
   color: inherit;
   background: transparent;
   border: none;
+  border-radius: 3px;
   box-shadow: none;
   cursor: pointer;
+}
+
+@media (hover: hover) {
+  .chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-cancel:hover {
+    color: var(--qol-gold);
+  }
 }

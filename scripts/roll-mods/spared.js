@@ -1,5 +1,5 @@
 import { I18N } from "../constants.js";
-import { escape, guard } from "../util.js";
+import { escape, guard, waitOnCard } from "../util.js";
 import { getUsedEntries } from "./rolls.js";
 import { userTargets, describeTargets } from "./distance.js";
 
@@ -34,7 +34,7 @@ export async function pickCreatures(title, creatures, max, { intro, confirm, too
       <input type="checkbox" name="pick" value="${index}"${checked.includes(index) ? " checked" : ""}>
       <span>${escape(each.name)}</span>
     </label>`).join("");
-  const picked = await foundry.applications.api.DialogV2.wait({
+  const picked = await waitOnCard({
     window: { title, icon: "fa-solid fa-shield-heart" },
     content: `<p>${escape(intro)}</p><div class="crowleys-qol-strikes">${rows}</div>`,
     rejectClose: false,

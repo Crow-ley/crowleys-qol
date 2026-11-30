@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../constants.js";
-import { setting, escape, guard, chatLog, onPageClick } from "../util.js";
+import { setting, escape, guard, chatLog, onPageClick, waitOnCard } from "../util.js";
 import {
   isDamageMessage, isSavingThrow, addRollToMessage, addUsedEntry, updateUsedEntry, getUsedEntries, rolledEntry, rulesVersion,
   rollsChanged, getRolls, rollTarget
@@ -300,7 +300,6 @@ function diceLabel(choice, option, unholy) {
 
 /** Ask which spell and slot. Every spell's slot rows are in the form, the others hidden. { choice, option, unholy, elemental } or null. */
 export async function pickCast({ title, icon, choices, unholy = false, elemental = [] }) {
-  const { DialogV2 } = foundry.applications.api;
   const spellRows = choices.map((choice, index) => `<label class="crowleys-qol-strike">
       <input type="radio" name="spell" value="${escape(choice.key)}" ${index === 0 ? "checked" : ""}>
       <span>${escape(choice.item.name)}</span>
@@ -322,7 +321,7 @@ export async function pickCast({ title, icon, choices, unholy = false, elemental
       <span>${escape(game.i18n.localize(`${I18N}.DivineSmite.Unholy`))}</span></label>` : ""}
     ${elementalRow}${ends}`;
 
-  const result = await DialogV2.wait({
+  const result = await waitOnCard({
     window: { title, icon },
     content,
     rejectClose: false,
@@ -433,7 +432,8 @@ async function startSave({ message, def, activity, tokens, level, concentration,
   if (!activity) return;
   const uuids = tokens.map(token => token.uuid);
   if (autoSaves(def.family) && await askGM("smiteSave", { messageId: message.id, targets: uuids })) return;
-  await postSaveCard(message, activity, level, tokens, concentration, index ?? openEntry(message, "save"), { auto: false });
+  // Its damage isn't due on the hit (Ensnaring Strike's comes at the start of a turn), so RSR mustn't roll it
+  await postSaveCard(message, activity, level, tokens, concentration, index ?? openEntry(message, "save"), { auto: false }, { noRolls: true });
 }
 
 /** Hail of Thorns: the target and each creature within 5 feet of it. */
@@ -453,14 +453,14 @@ function creaturesNear(target, feet) {
 }
 
 /** The save card at the cast level, spending nothing. Its id goes on the entry, so the card's saves find it. */
-async function postSaveCard(message, activity, level, tokens, concentration, index, changes) {
+async function postSaveCard(message, activity, level, tokens, concentration, index, changes, { noRolls = false } = {}) {
   const item = activity.item;
   const usage = freeUse();
   // dnd5e scales the card from the slot level; nothing is spent with consume off
   if (item.type === "spell" && level > (item.system.level || 0)) usage.spell = { slot: `spell${level}` };
   const system = { targets: describeTargets(tokens) };
   if (concentration) system.concentration = concentration.id;
-  const results = await useQuietly(activity, usage, { data: { system, flags: { [MODULE_ID]: { [CARD_FLAG]: message.id } } } });
+  const results = await useQuietly(activity, usage, { data: { system, flags: { [MODULE_ID]: { [CARD_FLAG]: message.id } } } }, { noRolls });
   const card = results?.message ?? null;
   if (card && index !== -1) await updateUsedEntry(message, index, { card: card.id, ...changes });
   return card;

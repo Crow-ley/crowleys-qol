@@ -61,7 +61,7 @@ export const gatheredSwarm = {
       if (!way) return;
       await useQuietly(save, freeUse(), {
         data: { system: { targets: describeTargets([target]) }, flags: { [MODULE_ID]: { [WAY_FLAG]: way, swarmFrom: message.id } } }
-      });
+      }, { noRolls: true });
       await addUsedEntry(message, { ...entry, way, text: wayLabel(way) });
     } else {
       const token = speakerToken(message) ?? actor.getActiveTokens?.(false, true)?.[0];

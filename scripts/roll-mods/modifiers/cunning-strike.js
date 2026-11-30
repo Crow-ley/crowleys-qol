@@ -1,11 +1,12 @@
 import { I18N } from "../../constants.js";
-import { setting, escape } from "../../util.js";
+import { setting, escape, waitOnCard } from "../../util.js";
 import { addRollToMessage, addUsedEntry, getUsedEntries, updateUsedEntry, isDamageMessage, rulesVersion, sourceOf } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { savedTargetUuids, userTargets } from "../distance.js";
 import { damageTypeLabel, sizeAbove } from "../damage-bonus.js";
 import { profileEffect } from "../items.js";
 import { sneakAttackFor, rollSneakDice, usedThisTurn, markSneakAttackUsed, surprisingStrikes, withSurprising } from "./sneak-attack.js";
+import { useQuietly } from "../card-rolls.js";
 
 // Cunning Strike (2024): trade Sneak Attack d6s for effects, each a PHB activity found by name.
 
@@ -109,7 +110,6 @@ function availableStrikes(actor) {
 
 /** Ask which effects to use. Boxes that cost too much or pass the limit grey out. Null if closed. */
 async function pickStrikes(feature, strikes, dice, max) {
-  const { DialogV2 } = foundry.applications.api;
   const rows = strikes.map(strike => {
     const label = game.i18n.localize(`${I18N}.CunningStrike.Effects.${strike.key}`);
     const reason = strike.usable ? "" : ` (${game.i18n.localize(`${I18N}.CunningStrike.NeedsKit`)})`;
@@ -123,7 +123,7 @@ async function pickStrikes(feature, strikes, dice, max) {
     <div class="crowleys-qol-strikes">${rows}</div>
     <p class="crowleys-qol-strike-left" data-dice="${dice}"></p>`;
 
-  const keys = await DialogV2.wait({
+  const keys = await waitOnCard({
     window: { title: feature.name, icon: "fa-solid fa-mask" },
     content,
     rejectClose: false,
@@ -175,8 +175,8 @@ async function startStrike(strike, actor, message) {
       ui.notifications.info(game.i18n.format(`${I18N}.CunningStrike.NoTarget`, { name: activity.name }));
     }
   }
-  // These activities have no uses or consumption, so nothing is spent
-  await activity.use({ consume: false }, { configure: false }, {});
+  // These activities have no uses or consumption, so nothing is spent, and the card rolls nothing by itself
+  await useQuietly(activity, { consume: false }, {}, { noRolls: true });
 }
 
 /** Who the strike hits: the targets saved on the damage roll, else the tokens this user targets now. */

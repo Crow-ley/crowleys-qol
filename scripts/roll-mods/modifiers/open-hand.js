@@ -10,6 +10,7 @@ import { featureItem, profileEffect } from "../items.js";
 import { speakerToken, describeTargets, tokenDocument } from "../distance.js";
 import { untilYourNextTurn, pushToken, pushBack, pickPushDistance, activeUse } from "./weapon-masteries.js";
 import { flurryCard } from "./flurry-of-blows.js";
+import { useQuietly } from "../card-rolls.js";
 
 // Open Hand Technique (How and Why 7zt): Addle, Push or Topple on a Flurry of Blows hit.
 
@@ -109,11 +110,12 @@ export const openHand = {
       const index = openEntry(game.messages.get(message.id) ?? message);
       if (index !== -1) await updateUsedEntry(message, index, { auto: false, text: game.i18n.localize(`${I18N}.OpenHand.Posted`) });
     }
-    // The save activity spends nothing
-    await chosen.activity.use(
+    // The save activity spends nothing, and its card rolls nothing by itself
+    await useQuietly(
+      chosen.activity,
       { consume: false },
-      { configure: false },
-      { data: { system: { targets: describeTargets([target]) }, flags: { [MODULE_ID]: { [CARD_FLAG]: message.id } } } }
+      { data: { system: { targets: describeTargets([target]) }, flags: { [MODULE_ID]: { [CARD_FLAG]: message.id } } } },
+      { noRolls: true }
     );
   },
 

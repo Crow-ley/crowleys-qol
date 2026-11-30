@@ -42,7 +42,7 @@ export const flusteringStrike = {
 
     await addUsedEntry(message, { id: this.id, name: item.name, img: item.img, text: game.i18n.localize(`${I18N}.Flustering.Posted`), target: target.name });
     const targets = [...(message.system?.targets ?? [])].map(each => each.toObject?.() ?? { ...each });
-    await useQuietly(activity, freeUse(), { data: { system: targets.length ? { targets } : {}, flags: { [MODULE_ID]: { flustering: message.id } } } });
+    await useQuietly(activity, freeUse(), { data: { system: targets.length ? { targets } : {}, flags: { [MODULE_ID]: { flustering: message.id } } } }, { noRolls: true });
     // Spent once the card is posted, so a failed card costs nothing
     await changeSpent(item, 1);
   },

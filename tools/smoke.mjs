@@ -16,6 +16,8 @@ const tick = (ms = 30) => new Promise(resolve => setTimeout(resolve, ms));
 
 /* ---------- DOM ---------- */
 const dom = new JSDOM("<!doctype html><body></body>", { pretendToBeVisual: true });
+globalThis.requestAnimationFrame = fn => dom.window.requestAnimationFrame(fn);
+globalThis.getComputedStyle = element => dom.window.getComputedStyle(element);
 for (const key of ["window", "document", "HTMLElement", "Element", "Node", "MutationObserver", "MouseEvent"]) globalThis[key] = dom.window[key];
 
 /* ---------- Foundry primitives ---------- */
@@ -462,6 +464,41 @@ Hooks.callAll("updateSetting", { key: "dnd5e.rulesVersion" });
   await tick();
   check("panel: a click on a usage button runs it", usageUses.join() === "-1");
 
+  // A real click through the engine: a picker the use opens sits under the clicked button, and the click lets go of it after
+  const { pickOption: clickPick, waitOnCard: clickWait } = await load("scripts/util.js");
+  await game.settings.set(MODULE_ID, "inlinePickers", true);
+  const answers = [];
+  engine.registerRollModifier({
+    id: "panelPick", rollType: "usage",
+    findSource: () => ({ uuid: bard.uuid, name: "Pick", img: "pick.webp", label: "Pick: choose one" }),
+    use: async () => {
+      answers.push(await clickPick({ title: "P", icon: "fa-x", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], confirm: "Go" }));
+      answers.push(await clickWait({ window: { title: "W" }, content: "<p>w</p>", buttons: [{ action: "ok", label: "OK", default: true }] }));
+    }
+  });
+  const pickCard = card("pm6");
+  Hooks.callAll("dnd5e.renderChatMessage", usageMsg, pickCard);
+  const pickButton = pickCard.querySelector('.crowleys-qol-wide[data-modifier="panelPick"]');
+  click(pickButton);
+  await tick();
+  const firstList = pickCard.querySelector(".crowleys-qol-inline-pick");
+  check("a real click: the picker opens on the card right under the clicked button", firstList?.previousElementSibling === pickButton, pickCard.innerHTML);
+  firstList?.querySelectorAll(".crowleys-qol-inline-option")[1]?.click();
+  await tick();
+  const secondList = pickCard.querySelector(".crowleys-qol-inline-pick");
+  check("a second picker in the same use opens there too", !!secondList?.querySelector("form") && secondList.previousElementSibling === pickButton);
+  secondList?.querySelector('[data-choice="ok"]')?.click();
+  await tick();
+  check("both answers reach the use", answers.join() === "b,ok", answers.join());
+  const clickWaitBefore = foundry.applications.api.DialogV2.wait;
+  let dialogsAfter = 0;
+  foundry.applications.api.DialogV2.wait = async () => { dialogsAfter++; return null; };
+  await clickPick({ title: "P", icon: "fa-x", options: [{ value: "a", label: "A" }], confirm: "Go" });
+  foundry.applications.api.DialogV2.wait = clickWaitBefore;
+  check("after the click the button lets go, so a later picker opens the dialog", dialogsAfter === 1 && !pickCard.querySelector(".crowleys-qol-inline-pick"));
+  engine.registerRollModifier({ id: "panelPick", rollType: "usage", enabled: () => false, findSource: () => null, use: async () => {} });
+  await game.settings.set(MODULE_ID, "inlinePickers", false);
+
   // A reminder is a wide row with nothing to click
   engine.registerRollModifier({
     id: "panelHint", rollType: "d20",
@@ -686,6 +723,126 @@ api.DialogV2.wait = answer("cancel");
 check("pickOption gives null on Cancel", (await pickOption(pushRows)) === null);
 api.DialogV2.wait = realWait;
 
+/* ---------- 5a. fake RSR: duplicate rolls ---------- */
+// RSR's activity quick roll on, as at the owner's table. RSR's init-time preUseActivity flags the card, our keepQuiet()
+// runs after it, then RSR rolls what its flag still allows and dnd5e what subsequentActions allows. Every roll, ours
+// from rollFromCard() included, lands on the card's `rolled` list, so a check counts what the card ended with.
+const { keepQuiet: rsrKeepQuiet, useQuietly: dupUseQuietly, freeUse: dupFreeUse, rollFromCard: dupRollFromCard, quickRolled: dupQuickRolled } = await load("scripts/roll-mods/card-rolls.js");
+function fakeRsr(activity, { prefix = `rsr-${activity.id ?? "act"}`, author = gm, makeCard = null, onUse = null } = {}) {
+  let count = 0;
+  const original = { use: activity.use, rollAttack: activity.rollAttack, rollDamage: activity.rollDamage };
+  const landOn = (message, entry) => messages.get(message?.data?.system?.origin)?.rolled?.push(entry);
+  activity.use = async (usage = {}, dialog = {}, message = {}) => {
+    message.data ??= {};
+    message.data.flags ??= {};
+    message.data.flags.rsreforged = { ...message.data.flags.rsreforged, quickRoll: true };
+    rsrKeepQuiet(activity, usage, dialog, message);
+    onUse?.(usage, dialog, message);
+    const card = makeCard?.(message) ?? makeMessage({ id: `${prefix}-card${++count}`, type: "usage", author, system: message.data.system ?? {} });
+    card.flags = foundry.utils.mergeObject(card.flags ?? {}, foundry.utils.deepClone(message.data.flags));
+    card.rolled = [];
+    card.getAssociatedActivity = () => activity;
+    card.getAssociatedRolls = type => card.rolled.filter(entry => entry.type === type);
+    const rsr = card.flags.rsreforged.quickRoll;
+    const dnd = usage.subsequentActions !== false;
+    // RSR rolls the attack and every damage part; dnd5e only opens the activity's own roll
+    if (activity.type === "attack" && (rsr || dnd)) card.rolled.push({ type: "attack", by: rsr ? "rsr" : "dnd5e", mode: activity.item?.getFlag?.("dnd5e", `last.${activity.id}.attackMode`) ?? null });
+    if (activity.damage?.parts?.length && (rsr || (dnd && activity.type === "damage"))) card.rolled.push({ type: "damage", by: rsr ? "rsr" : "dnd5e" });
+    return { message: card };
+  };
+  activity.rollAttack = async (config = {}, dialog, message) => {
+    landOn(message, { type: "attack", by: "module", mode: config.attackMode ?? null });
+    if (original.rollAttack) return original.rollAttack(config, dialog, message);
+    const roll = new D20Roll("1d20");
+    roll._total = 18;
+    return [roll];
+  };
+  activity.rollDamage = async (config = {}, dialog, message) => {
+    landOn(message, { type: "damage", by: "module", mode: config.attackMode ?? null });
+    return original.rollDamage ? original.rollDamage(config, dialog, message) : [new DamageRoll("1d6")];
+  };
+  return { restore: () => Object.assign(activity, original) };
+}
+const rollsOn = (card, type) => (card?.rolled ?? []).filter(entry => !type || entry.type === type);
+{
+  const saveCard = { id: "dupsave", type: "save", damage: { parts: [{ number: 1, denomination: 8 }] } };
+  fakeRsr(saveCard);
+  const loud = (await dupUseQuietly(saveCard, dupFreeUse())).message;
+  check("fake RSR: a quiet card with damage still gets RSR's damage roll", rollsOn(loud, "damage").length === 1 && rollsOn(loud)[0].by === "rsr");
+  const quiet = (await dupUseQuietly(saveCard, dupFreeUse(), {}, { noRolls: true })).message;
+  check("fake RSR: a noRolls card ends with no roll at all", rollsOn(quiet).length === 0 && !dupQuickRolled(quiet));
+  const swing = { id: "dupswing", type: "attack", damage: { parts: [{ number: 1, denomination: 6 }] } };
+  fakeRsr(swing);
+  const card = (await dupUseQuietly(swing, dupFreeUse())).message;
+  if (!dupQuickRolled(card)) await dupRollFromCard(card);
+  check("fake RSR: a card RSR rolled, checked with quickRolled(), ends with one attack and one damage",
+    rollsOn(card, "attack").length === 1 && rollsOn(card, "damage").length === 1, JSON.stringify(card.rolled));
+  const unchecked = (await dupUseQuietly(swing, dupFreeUse())).message;
+  await dupRollFromCard(unchecked);
+  check("fake RSR: rolling from a card without that check doubles it, so the checks below can fail",
+    rollsOn(unchecked, "attack").length === 2, JSON.stringify(unchecked.rolled));
+}
+
+// Every place that posts an activity's card, and what that card may roll. A new one fails here until it's listed.
+// noRolls: the card rolls nothing (a save card after a hit, or a card we roll from ourselves). A world's item can hold
+// damage the book's doesn't (the owner's maneuvers did), so every save card after a hit is noRolls.
+// quickRolled: we roll from the card only when RSR hasn't (quickRolled() or its flag, checked in the same function).
+// rolls: the card's own rolls are the point and we add none. nothing: a card with nothing to roll (a move, a reload, a spell).
+const CARD_POSTS = {
+  "roll-mods/card-rolls.js:useQuietly": "self",
+  "roll-mods/damage-prompts.js:moveMark": "nothing",            // Move Mark and Curse New Creature
+  "roll-mods/damage-prompts.js:postBurst": "rolls",             // Death Burst's save card deals the damage
+  "roll-mods/modifiers/arcane-shot.js:startSave": "noRolls",
+  "roll-mods/modifiers/cunning-strike.js:startStrike": "noRolls", // Cunning Strike and Devious Strikes saves
+  "roll-mods/modifiers/curving-shot.js:use": "quickRolled",
+  "roll-mods/modifiers/firearm-reload.js:use": "nothing",        // Reload
+  "roll-mods/modifiers/flurry-of-blows.js:onUseActivity": "quickRolled",
+  "roll-mods/modifiers/flustering-strike.js:use": "noRolls",     // Fairy Trickster's saves
+  "roll-mods/modifiers/gathered-swarm.js:use": "noRolls",        // Gathered Swarm's save
+  "roll-mods/modifiers/great-weapon-master.js:use": "quickRolled", // Hew
+  "roll-mods/modifiers/heat-metal.js:start": "noRolls",          // On Damage Save
+  "roll-mods/modifiers/maneuvers.js:startSave": "noRolls",
+  "roll-mods/modifiers/open-hand.js:use": "noRolls",             // Push and Topple saves
+  "roll-mods/modifiers/shield-bash.js:use": "noRolls",           // Shield Master's save
+  "roll-mods/modifiers/shield.js:prepare": "nothing",            // the Shield spell
+  "roll-mods/modifiers/stunning-strike.js:use": "noRolls",
+  "roll-mods/modifiers/wails-from-the-grave.js:use": "quickRolled",
+  "roll-mods/modifiers/weapon-masteries.js:use": "noRolls",      // Nick
+  "roll-mods/smite-spells.js:postSaveCard": "noRolls",           // on the hit; Hail of Thorns' card rolls once (checked with the strike spells)
+  "roll-mods/turn-prompts.js:postSave": "rolls"                  // automatic saves roll only when rsrRollsDamage() says RSR won't
+};
+{
+  const { readdirSync } = await import("node:fs");
+  const walk = dir => readdirSync(join(repo, dir), { withFileTypes: true }).flatMap(entry =>
+    entry.isDirectory() ? walk(`${dir}/${entry.name}`) : entry.name.endsWith(".js") ? [`${dir}/${entry.name}`] : []);
+  const found = [];
+  const broken = [];
+  for (const file of walk("scripts")) {
+    // Comments blanked out, so a mention of activity.use() in one isn't a call
+    const src = readFileSync(join(repo, file), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, text => text.replace(/[^\n]/g, " "))
+      .replace(/\/\/.*$/gm, text => " ".repeat(text.length));
+    const starts = [...src.matchAll(/^(?:export\s+)?(?:async\s+)?function\s+(\w+)|^\s+(?:async\s+)?(\w+)\s*\([^)]*\)\s*\{/gm)]
+      .filter(match => !["if", "for", "while", "switch", "catch"].includes(match[2]));
+    for (const call of src.matchAll(/\b(useQuietly|[\w.?]+\.use)\(/g)) {
+      if (/^(button|modifier)\.use$/.test(call[1])) continue;
+      if (src.slice(Math.max(0, call.index - 16), call.index).includes("function ")) continue;
+      const at = starts.filter(start => start.index < call.index).pop();
+      const key = `${file.slice("scripts/".length)}:${at ? at[1] || at[2] : "?"}`;
+      found.push(key);
+      const kind = CARD_POSTS[key];
+      const body = src.slice(at?.index ?? 0, starts.find(start => start.index > call.index)?.index ?? src.length);
+      const args = src.slice(call.index, src.indexOf(");", call.index));
+      if (!kind) broken.push(`${key} isn't listed`);
+      else if (kind === "noRolls" && !args.includes("noRolls")) broken.push(`${key} posts without noRolls`);
+      else if (kind === "quickRolled" && !/quickRolled\(|"rsreforged", "quickRoll"/.test(body)) broken.push(`${key} rolls without checking RSR's quick roll`);
+    }
+  }
+  const gone = Object.keys(CARD_POSTS).filter(key => !found.includes(key));
+  check("every card the module posts is listed with what it may roll, and keeps to it", !broken.length && !gone.length,
+    [...broken, ...gone.map(key => `${key} no longer posts a card`)].join("; "));
+}
+
 /* ---------- 5b. choices on the card ---------- */
 {
   const { setPickerAnchor, clearPickerAnchor } = await load("scripts/util.js");
@@ -753,8 +910,73 @@ api.DialogV2.wait = realWait;
   await new Promise(resolve => setTimeout(resolve, 600));
   check("a list removed by a card redraw counts as Cancel", (await pending) === null);
 
+  // waitOnCard(): a dialog's own form and buttons on the card
+  const { waitOnCard } = await load("scripts/util.js");
+  let rendered = null;
+  const formConfig = {
+    window: { title: "Smite", icon: "fa-solid fa-sun" },
+    content: `<label><input type="radio" name="slot" value="a" checked>A</label><label><input type="radio" name="slot" value="b">B</label>`,
+    render: (event, dialog) => { rendered = dialog.element; },
+    buttons: [
+      { action: "cast", label: "Cast", default: true, callback: (event, button) => button.form.querySelector('input[name="slot"]:checked')?.value },
+      { action: "cancel", label: "Cancel" }
+    ]
+  };
+  pending = waitOnCard(formConfig);
+  await tick();
+  check("a dialog from a card button opens on the card under the button, its render getting the form",
+    openBox()?.previousElementSibling === wide && rendered?.tagName === "FORM" && openBox().contains(rendered) && dialogs === 0);
+  rendered.querySelector('input[value="b"]').checked = true;
+  openBox().querySelector('[data-choice="cast"]').click();
+  check("its main button runs the callback with button.form, as in the dialog", (await pending) === "b" && !openBox());
+  pending = waitOnCard(formConfig);
+  await tick();
+  openBox().querySelector('[data-choice="cancel"]').click();
+  check("a button with no callback answers its action", (await pending) === "cancel");
+  pending = waitOnCard(formConfig);
+  await tick();
+  openBox().querySelector(".crowleys-qol-inline-cancel").click();
+  check("the x answers null, like closing the dialog", (await pending) === null);
+  pending = waitOnCard(formConfig);
+  await tick();
+  rendered.querySelector("input").dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  check("Enter presses the main button", (await pending) === "a");
+
+  // The chat log scrolls so the whole menu shows, even below the fold (owner, 2026-11-30)
+  const scrolledTo = async height => {
+    const log = doc.createElement("ol");
+    log.style.overflowY = "auto";
+    Object.defineProperty(log, "scrollHeight", { value: height });
+    Object.defineProperty(log, "clientHeight", { value: 400 });
+    // A browser stops scrolling at the end
+    let at = 0;
+    Object.defineProperty(log, "scrollTop", { get: () => at, set: value => { at = Math.max(0, Math.min(value, height - 400)); } });
+    log.getBoundingClientRect = () => ({ top: 0, bottom: 400 });
+    doc.body.append(log);
+    log.append(card);
+    const open = pickOption(pushRows);
+    await tick();
+    // Like a real box, it moves up as the log scrolls
+    openBox().getBoundingClientRect = () => ({ top: 350 - log.scrollTop, bottom: 520 - log.scrollTop });
+    await new Promise(resolve => setTimeout(resolve, 250));
+    const top = log.scrollTop;
+    openBox().querySelector(".crowleys-qol-inline-cancel").click();
+    await open;
+    doc.body.append(card);
+    log.remove();
+    return top;
+  };
+  // 400 px log: Foundry's fade is the bottom 20 px, plus 40 for its jump button
+  let scrolled = await scrolledTo(900);
+  check("a menu below the fold scrolls the log until its bottom clears Foundry's fade", scrolled === 180, String(scrolled));
+  scrolled = await scrolledTo(620);
+  check("near the end of the log it scrolls all the way down, so the fade goes", scrolled === 220, String(scrolled));
+
   // No button, or the setting off: the dialog as before
   clearPickerAnchor(wide);
+  await waitOnCard(formConfig);
+  check("waitOnCard with no clicked button opens the dialog", dialogs === 1 && !openBox());
+  dialogs = 0;
   check("clearPickerAnchor() only clears its own button", (setPickerAnchor(small), clearPickerAnchor(wide), (await (async () => { const p = pickOption(pushRows); await tick(); const b = openBox(); b?.querySelector(".crowleys-qol-inline-cancel").click(); await p; return !!b; })())));
   clearPickerAnchor(small);
   await pickOption(pushRows);
@@ -2254,14 +2476,19 @@ canvas.scene = null;
   // The die is already in the hit, so the posted save card must not roll its own damage (RSR's quick roll)
   const tripSave = [...tripItem.system.activities].find(a => a.type === "save");
   const tripUses = [];
-  tripSave.use = async (usage, dialog, message) => { tripUses.push({ usage, message }); return { message: makeMessage({ id: "mnvcard", type: "usage", author: player }) }; };
+  tripSave.damage = { parts: [{ number: 1, denomination: 8 }] };
+  const tripRsr = fakeRsr(tripSave, { prefix: "mnv", author: player, onUse: (usage, dialog, message) => tripUses.push({ usage, message }) });
   api.DialogV2.wait = answer("trip");
   dice.system.uses.value = 2;
   await maneuver.use({ message: hitMsg(), rollIndex: 0, actor: fighter, event: {} });
   check("a maneuver's save card is posted with no quick roll, so its die isn't rolled twice",
     tripUses[0]?.usage?.[MODULE_ID]?.noRolls === true && !!tripUses[0]?.message?.data?.flags?.[MODULE_ID]?.maneuverFrom, JSON.stringify(tripUses[0]?.usage));
+  check("duplicate rolls: with RSR's quick roll on, a maneuver's save card ends with no roll (its die is in the hit)",
+    !!messages.get("mnv-card1") && rollsOn(messages.get("mnv-card1")).length === 0, JSON.stringify(messages.get("mnv-card1")?.rolled));
   api.DialogV2.wait = realWait;
+  tripRsr.restore();
   delete tripSave.use;
+  delete tripSave.damage;
 
   // Ambush and Tactical Assessment
   const checkMsg = (skill, type = "ability") => makeMessage({ id: `mnvchk${++itemCount}`, type: "check", rolls: [new D20Roll("1d20")], speaker: { actor: "bm" }, system: { skill, type } });
@@ -2694,6 +2921,16 @@ canvas.scene = null;
   check("the Flurry card's button counts the strike left", flurryStrike.findSource(monk, { message: flurryMsg })?.uses === 1);
   await flurryStrike.use({ message: flurryMsg, actor: monk, event: { shiftKey: true } });
   check("a Shift-click rolls the rest and stops at the total", strikeRolls.length === 2 && flurryStrike.findSource(monk, { message: flurryMsg }) === null);
+  // With RSR's quick roll the card's own attack is the first strike
+  const flurryUse = unarmedAttack.use;
+  fakeRsr(unarmedAttack, { prefix: "flurry", makeCard: () => makeMessage({ id: "flurry-rsr", type: "usage", speaker: { actor: "ohm" } }) });
+  Hooks.callAll("dnd5e.postUseActivity", flurry);
+  await tick();
+  check("duplicate rolls: with RSR's quick roll on, a Flurry card ends with one attack, RSR's",
+    rollsOn(messages.get("flurry-rsr"), "attack").length === 1 && rollsOn(messages.get("flurry-rsr"))[0].by === "rsr", JSON.stringify(messages.get("flurry-rsr")?.rolled));
+  Object.assign(unarmedAttack, { use: flurryUse });
+  delete unarmedAttack.rollAttack;
+  delete unarmedAttack.rollDamage;
   gm.targets = new Set();
   const plainCard = makeMessage({ id: "plainunarmed", type: "usage", speaker: { actor: "ohm" } });
   plainCard.getAssociatedItem = () => unarmed;
@@ -4016,6 +4253,12 @@ canvas.scene = null;
   };
   const scim = lightWeapon("r111-scim");
   const dagger = lightWeapon("r111-dag", "oneHanded");
+  for (const weapon of [scim, dagger]) {
+    const activity = weapon.system.activities[0];
+    activity.damage = { parts: [{ number: 1, denomination: 6 }] };
+    const logUse = activity.use;
+    fakeRsr(activity, { prefix: `nick-${weapon.id}`, author: player, onUse: usage => logUse(usage) });
+  }
   nickFighter.items = [scim, dagger];
   const nickAttack = makeMessage({ id: "r111-nickatk", type: "attack", author: player, speaker: { actor: "r111-nick" }, system: { mastery: "nick" } });
   const nickTarget = place("nicktarget", makeActor("r111-orc", "Orc"), 100);
@@ -4026,6 +4269,10 @@ canvas.scene = null;
   check("R8: the weapon's remembered attack mode is put back after Nick's roll", dagger.getFlag("dnd5e", "last.act.attackMode") === "oneHanded", JSON.stringify(dagger.flags));
   check("Nick's card is posted with no quick roll, so RSR can't roll it in the weapon's own mode", useLog[0]?.[MODULE_ID]?.noRolls === true, JSON.stringify(useLog[0]));
   check("Nick's damage is rolled off-hand, so dnd5e leaves a positive modifier off", damageLog[0]?.attackMode === "offhand", JSON.stringify(damageLog));
+  const nickCard = messages.get("nick-r111-dag-card1"); // the extra attack is made with the other Light weapon
+  check("duplicate rolls: with RSR's quick roll on, Nick's card ends with one attack and one damage, both ours and off-hand",
+    rollsOn(nickCard, "attack").length === 1 && rollsOn(nickCard, "damage").length === 1 && rollsOn(nickCard).every(entry => entry.by === "module" && entry.mode === "offhand"),
+    JSON.stringify(nickCard?.rolled));
   nickFighter.items = [dagger, scim];
   await nick.use({ message: makeMessage({ id: "r111-nickatk2", type: "attack", author: player, speaker: { actor: "r111-nick" }, system: { mastery: "nick" } }), actor: nickFighter, source: dagger, event: {} });
   check("R8: a weapon with no remembered mode is left with none", attackLog.length === 2 && scim.getFlag("dnd5e", "last.act.attackMode") === undefined, JSON.stringify(scim.flags));
@@ -6186,6 +6433,13 @@ canvas.scene = null;
   };
   rItem("ensnaring-strike", "str", [effectDoc("ens", "Ensnared", ["restrained"])], true);
   rItem("hail-of-thorns", "dex");
+  // Like the PHB items: Ensnaring's save holds the start-of-turn 1d6, Hail's the 1d10 its card deals
+  for (const [identifier, faces] of [["ensnaring-strike", 6], ["hail-of-thorns", 10]]) {
+    const activity = ranger.identifiedItems.get(identifier).first().system.activities.find(a => a.type === "save");
+    activity.damage = { parts: [{ number: 1, denomination: faces }] };
+    fakeRsr(activity, { prefix: identifier, author: player, onUse: (usage, dialog, message) => cards.push({ usage, dialog, message, identifier }),
+      makeCard: message => castCard(identifier, message) });
+  }
   check("a ranger's melee hit offers Ensnaring Strike only", /ensnaring-strike/.test(strikeSpell.findSource(ranger, { message: hit(ranger) })?.label ?? "")
     && !strikeSpell.findSource(ranger, { message: hit(ranger) }).label.includes("hail-of-thorns"));
   check("a Ranged weapon hit offers Hail of Thorns too", strikeSpell.findSource(ranger, { message: hit(ranger, longbow) })?.label.includes("hail-of-thorns"));
@@ -6201,6 +6455,8 @@ canvas.scene = null;
   check("Ensnaring Strike adds no dice, spends the slot and posts its save card",
     enEntry?.id === "strikeSpell" && !enEntry.formula && ranger.system.spells.spell1.value === 1 && cards.at(-1)?.identifier === "ensnaring-strike" && enEntry.card, JSON.stringify(enEntry));
   const ensCard = messages.get(enEntry.card);
+  check("duplicate rolls: with RSR's quick roll on, Ensnaring Strike's card on the hit rolls no damage (it comes at the start of a turn)",
+    !!ensCard && rollsOn(ensCard).length === 0, JSON.stringify(ensCard?.rolled));
   const big = makeActor("smogre", "Ogre");
   big.system.traits.size = "lg";
   const config = { data: { system: { origin: ensCard.id } } };
@@ -6261,6 +6517,8 @@ canvas.scene = null;
   check("Hail of Thorns' card names the creature hit and the one within 5 feet, not the one further off",
     hailTargets.includes(hailTarget.uuid) && hailTargets.includes("Scene.h.Token.hnear") && !hailTargets.includes("Scene.h.Token.hfar"), JSON.stringify(hailTargets));
   const hailEntry = getProperty(hailHit.flags, `${MODULE_ID}.used`)?.[0];
+  check("duplicate rolls: with RSR's quick roll on, Hail of Thorns' card rolls its damage once",
+    rollsOn(messages.get(hailEntry?.card), "damage").length === 1, JSON.stringify(messages.get(hailEntry?.card)?.rolled));
   check("smiteAreaSaves refuses while its setting is off", (await ask("smiteAreaSaves", { messageId: hailHit.id, card: hailEntry.card })) === false);
   await game.settings.set(MODULE_ID, "strikeAutoSaves", true);
   check("smiteAreaSaves refuses a card that isn't the entry's", (await ask("smiteAreaSaves", { messageId: hailHit.id, card: thEntry.card })) === false);

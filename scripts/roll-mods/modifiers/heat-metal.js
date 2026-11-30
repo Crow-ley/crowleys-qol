@@ -62,7 +62,7 @@ async function start(message, { quiet = false } = {}) {
   // Nothing is spent: the activity has no uses, slot or concentration of its own to start
   if (!auto) {
     const targets = [...(message.system?.targets ?? [])].map(target => target.toObject?.() ?? { ...target });
-    const posted = await useQuietly(activity, freeUse(), targets.length ? { data: { system: { targets } } } : {});
+    const posted = await useQuietly(activity, freeUse(), targets.length ? { data: { system: { targets } } } : {}, { noRolls: true });
     if (!posted) return false;
   }
   await addUsedEntry(message, {
