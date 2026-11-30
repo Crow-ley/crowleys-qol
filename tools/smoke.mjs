@@ -210,6 +210,10 @@ for (const [id, data] of registry) {
 const shown = [...registry].filter(([id, data]) => id.startsWith(MODULE_ID) && data.name);
 check(`settings registered with language keys (${shown.length} named)`, missing.length === 0, missing.join(", "));
 check("recklessAsk is a client setting", registry.get(`${MODULE_ID}.recklessAsk`)?.scope === "client");
+const inlineSetting = registry.get(`${MODULE_ID}.inlinePickers`);
+check("choices on the card are a world setting, on by default", inlineSetting?.scope === "world" && inlineSetting.default === true && !inlineSetting.config);
+// The tests below answer pickers through the DialogV2 stub; section 5b turns this back on
+await game.settings.set(MODULE_ID, "inlinePickers", false);
 check("masteries default lists all eight", registry.get(`${MODULE_ID}.masteries`)?.default.length === 8);
 const queries = Object.keys(CONFIG.queries).map(k => k.slice(MODULE_ID.length + 1)).sort();
 check(`GM queries registered (${queries.length})`, queries.length >= 20 && queries.includes("masteryUndo") && queries.includes("reaction"), queries.join(","));
@@ -681,6 +685,93 @@ check("pickOption ticks the initial row and escapes labels", /value="10" checked
 api.DialogV2.wait = answer("cancel");
 check("pickOption gives null on Cancel", (await pickOption(pushRows)) === null);
 api.DialogV2.wait = realWait;
+
+/* ---------- 5b. choices on the card ---------- */
+{
+  const { setPickerAnchor, clearPickerAnchor } = await load("scripts/util.js");
+  const doc = dom.window.document;
+  await game.settings.set(MODULE_ID, "inlinePickers", true);
+  let dialogs = 0;
+  api.DialogV2.wait = async () => { dialogs++; return null; };
+
+  // A card with a row of small icons and one in the wide panel
+  const card = doc.createElement("div");
+  card.classList.add("chat-message");
+  card.innerHTML = `<div class="crowleys-qol-mods"><button class="crowleys-qol-mod-button" id="small"></button></div><p id="next">rest</p>
+    <div class="crowleys-qol-panel"><div class="crowleys-qol-panel-buttons"><button id="wide"></button><button id="wide2"></button></div></div>`;
+  doc.body.append(card);
+  const small = card.querySelector("#small");
+  const wide = card.querySelector("#wide");
+  const openBox = () => card.querySelector(".crowleys-qol-inline-pick");
+  const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+  setPickerAnchor(small);
+  let pending = pickOption(pushRows);
+  await tick();
+  const box = openBox();
+  check("a picker from a card button opens on the card, under the button's row, with no dialog",
+    !!box && box.previousElementSibling === small.closest(".crowleys-qol-mods") && dialogs === 0);
+  check("its rows are escaped and the suggested one is marked",
+    box?.innerHTML.includes("&lt;b&gt;10&lt;/b&gt; ft") && box.querySelector(".crowleys-qol-inline-initial")?.dataset.index === "1" && box.textContent.includes("2 spaces"));
+  box.querySelectorAll(".crowleys-qol-inline-option")[1].click();
+  check("picking a row gives its value with its own type and closes the list", (await pending) === 10 && !openBox());
+
+  pending = pickOption(pushRows);
+  await tick();
+  openBox().querySelector(".crowleys-qol-inline-cancel").click();
+  check("Cancel on the card gives null and closes the list", (await pending) === null && !openBox());
+
+  pending = pickOption(pushRows);
+  await tick();
+  openBox().dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  check("Escape closes the list as Cancel", (await pending) === null && !openBox());
+
+  // A second picker closes the first as cancelled
+  const first = pickOption(pushRows);
+  await tick();
+  const second = pickOption({ ...pushRows, title: "Again" });
+  await tick();
+  check("a new picker cancels the one still open", (await first) === null && card.querySelectorAll(".crowleys-qol-inline-pick").length === 1);
+  openBox().querySelector(".crowleys-qol-inline-option").click();
+  check("and the new one still answers", (await second) === 5);
+
+  // The wide panel: the list goes right under the clicked button, with the box read on pick
+  clearPickerAnchor(small);
+  setPickerAnchor(wide);
+  pending = pickOption({ title: "M", icon: "fa-x", options: [{ value: "trip", label: "Trip" }], confirm: "Go", checkbox: { label: "R", checked: false } });
+  await tick();
+  check("a wide panel button gets the list right under it", openBox()?.previousElementSibling === wide && openBox()?.nextElementSibling?.id === "wide2");
+  openBox().querySelector(".crowleys-qol-inline-check input").checked = true;
+  openBox().querySelector(".crowleys-qol-inline-option").click();
+  const boxed = await pending;
+  check("the list's box is read when a row is picked", boxed?.value === "trip" && boxed.checked === true, JSON.stringify(boxed));
+
+  // A card redrawn while the list is open cancels it
+  pending = pickOption(pushRows);
+  await tick();
+  openBox().remove();
+  await new Promise(resolve => setTimeout(resolve, 600));
+  check("a list removed by a card redraw counts as Cancel", (await pending) === null);
+
+  // No button, or the setting off: the dialog as before
+  clearPickerAnchor(wide);
+  check("clearPickerAnchor() only clears its own button", (setPickerAnchor(small), clearPickerAnchor(wide), (await (async () => { const p = pickOption(pushRows); await tick(); const b = openBox(); b?.querySelector(".crowleys-qol-inline-cancel").click(); await p; return !!b; })())));
+  clearPickerAnchor(small);
+  await pickOption(pushRows);
+  check("with no clicked button the dialog opens", dialogs === 1 && !openBox());
+  setPickerAnchor(small);
+  await game.settings.set(MODULE_ID, "inlinePickers", false);
+  await pickOption(pushRows);
+  check("with the setting off the dialog opens", dialogs === 2 && !openBox());
+  small.remove();
+  await game.settings.set(MODULE_ID, "inlinePickers", true);
+  await pickOption(pushRows);
+  check("a button no longer on the page falls back to the dialog", dialogs === 3 && !openBox());
+  clearPickerAnchor(small);
+  await game.settings.set(MODULE_ID, "inlinePickers", false);
+  card.remove();
+  api.DialogV2.wait = realWait;
+}
 
 /* ---------- 6. PHB 2.2.0 and 3.0.0 item data ---------- */
 const { activityAvailable, profileEffect } = await load("scripts/roll-mods/items.js");

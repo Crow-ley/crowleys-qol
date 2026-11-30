@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../constants.js";
-import { escape, setting } from "../util.js";
+import { clearPickerAnchor, escape, setPickerAnchor, setting } from "../util.js";
 import {
   RSR_ID, isD20, isDamage, isHealing, usesRsrFlagRolls, getRolls, getUsedEntries, rulesVersion, isAttackMessage, isAbilityCheck, isSavingThrow
 } from "./rolls.js";
@@ -550,6 +550,8 @@ async function onButtonClick(button, event) {
   }
 
   button.disabled = true;
+  // A picker this click opens goes under the button
+  setPickerAnchor(button);
   try {
     await action.run();
   } catch (err) {
@@ -558,5 +560,6 @@ async function onButtonClick(button, event) {
   } finally {
     // A use that stopped early with a warning leaves the button on screen, so make it clickable again
     button.disabled = false;
+    clearPickerAnchor(button);
   }
 }

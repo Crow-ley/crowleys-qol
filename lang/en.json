@@ -183,6 +183,10 @@
         "Name": "Large Button Panel",
         "Hint": "Draws the roll buttons as wide buttons with a name and a short explanation, in a panel at the bottom of the chat card, in place of the small icons under each roll. Used markers and undo buttons move there too. Advantage tags stay next to their roll. Applies to everyone at the table."
       },
+      "InlinePickers": {
+        "Name": "Choices on the Card",
+        "Hint": "When a chat card button needs a choice, such as a maneuver or a push distance, the options appear on the card under the button instead of in a pop-up window. Picking one, or Cancel, closes them."
+      },
       "AdvantageCardChips": {
         "Name": "Show Advantage Reasons on Chat Cards",
         "Hint": "Tags under a roll in chat say why it had Advantage or Disadvantage. Everyone who can see the roll sees them."

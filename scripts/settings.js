@@ -48,7 +48,7 @@ export const GROUPS = [
   { id: "areas", keys: ["turnPrompts", "turnPromptsOnEnter", "turnPromptsAutoSaves", "turnPromptsEndOnSave", "selfEmanationsEnabled", "areaTargetsEnabled", "concentrationRegions", "instantAreasEnabled", "instantAreasButton"] },
   { id: "combat", keys: ["initiativeGroupsEnabled", "dropPrompts", "parryEnabled", "evasionEnabled", "avoidanceEnabled"] },
   { id: "tokenHud", keys: ["statusPanelEnabled", "hudStatsEnabled"] },
-  { id: "chatCards", keys: ["rollButtonPanel"] }
+  { id: "chatCards", keys: ["rollButtonPanel", "inlinePickers"] }
 ];
 
 /** Register every setting. Called from "init". */
@@ -134,6 +134,7 @@ export function registerSettings() {
   // Cards already in chat are drawn again in the new layout
   register("rollButtonPanel", { type: Boolean, default: false, onChange: () => { forgetSettings(); redrawCards(); } });
   // Each player can keep core's palette or hide the badges on their own screen
+  register("inlinePickers", { type: Boolean, default: true });
   register("statusPanelShown", { scope: "client", config: true, type: Boolean, default: true });
   register("hudStatsShown", { scope: "client", config: true, type: Boolean, default: true });
 
