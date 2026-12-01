@@ -176,6 +176,14 @@ export async function rollBonus(formula, flavor) {
 }
 
 /**
+ * Set an evaluated save's total (auto-fail, Careful Spell, Sculpt Spells). Sets _total, a Foundry internal: dnd5e's damage
+ * tray reads pass or fail from the total, so a flag alone would not halve or zero the damage (REVIEW.md).
+ */
+export function forceTotal(roll, total) {
+  roll._total = total;
+}
+
+/**
  * Swap kept dice for new results (Piercer, Empowered Spell). Each old result is marked rerolled with the new one kept after it,
  * then the total is worked out again from the dice by core's Roll#_evaluateTotal(), the internal Roll#evaluate() uses
  * (Foundry v14). `swaps` is a list of { termIndex, resultIndex, value }. Changes `roll` and returns it.

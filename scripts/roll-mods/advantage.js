@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "../constants.js";
 import { setting, ticked, ruleOn, guard, escape } from "../util.js";
-import { rollTarget, rulesVersion } from "./rolls.js";
+import { forceTotal, rollTarget, rulesVersion } from "./rolls.js";
 import { gapIn, withinFeet, oneTarget } from "./distance.js";
 import { featureItem } from "./items.js";
 import { hasEffectFrom } from "./damage-bonus.js";
@@ -951,24 +951,24 @@ function onPreUpdateMessage(message, changes) {
   }
 }
 
-/** Lower an evaluated save's total to one below its DC. Sets _total, a Foundry internal. */
+/** Lower an evaluated save's total to one below its DC. */
 function forceFail(roll) {
   const fail = roll.options?.[MODULE_ID]?.autoFail;
   if (!fail) return;
   fail.rolled = roll.total;
   fail.forced = true;
   const dc = rollTarget(roll);
-  if (dc !== null && roll.total >= dc) roll._total = dc - 1;
+  if (dc !== null && roll.total >= dc) forceTotal(roll, dc - 1);
 }
 
-/** Raise a failed save's total to its DC (Careful Spell, Sculpt Spells). Sets _total, a Foundry internal. */
+/** Raise a failed save's total to its DC (Careful Spell, Sculpt Spells). */
 function forceSucceed(roll) {
   const reason = roll.options?.[MODULE_ID]?.reasons?.find(reason => reason.succeed && !reason.off);
   const dc = rollTarget(roll);
   if (!reason || dc === null || roll.total >= dc) return;
   reason.rolled = roll.total;
   reason.forced = true;
-  roll._total = dc;
+  forceTotal(roll, dc);
 }
 
 /** dnd5e.rollAttackV2: the attack was rolled, so what it used up comes off. */
