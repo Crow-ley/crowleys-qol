@@ -572,6 +572,9 @@ function ownUndo(message, entryIndex, entry) {
   return () => modifier.refund({ message, entryIndex, entry, actor });
 }
 
+/** Ids of the cards with a click still running on this browser. */
+const CLICKING = new Set();
+
 /** Handle a click on any modifier button or refund button. */
 async function onButtonClick(button, event) {
   if (button.disabled) return;
@@ -581,6 +584,10 @@ async function onButtonClick(button, event) {
     return;
   }
 
+  // A second click on the same card waits out the first: both would record their undo against one card
+  const cardId = action.message?.id;
+  if (cardId && CLICKING.has(cardId)) return;
+  if (cardId) CLICKING.add(cardId);
   button.disabled = true;
   // A picker this click opens goes under the button
   setPickerAnchor(button);
@@ -596,5 +603,6 @@ async function onButtonClick(button, event) {
     // A use that stopped early with a warning leaves the button on screen, so make it clickable again
     button.disabled = false;
     clearPickerAnchor(button);
+    if (cardId) CLICKING.delete(cardId);
   }
 }

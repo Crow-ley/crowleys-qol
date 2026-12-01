@@ -4,9 +4,15 @@ I make and test this module alone. I test it a lot, but one person misses things
 
 ## 1.4.1 (unreleased)
 
+New features:
+
+- Wild Magic Surge Table and Wild Magic Eruption Table settings: name your own roll table (or paste its uuid) and it is used for the surge, Tides of Chaos and Wild Surge. Left empty, a world table with the book name is used, then the book's own.
+
 Fixes:
 
 - Aura markers now follow the scene you are viewing. Before, a map that was never activated got no new Aura of Protection, Courage, Devotion, Warding or Alacrity markers when tokens moved.
+- Clicking a second button on a card while the first is still working is ignored. Before, the second click could leave a used marker with no damage behind it.
+- Undo now puts back every document it can, even when one of them cannot be written, and logs which one failed.
 
 ## 1.4.0 (2026-12-01)
 

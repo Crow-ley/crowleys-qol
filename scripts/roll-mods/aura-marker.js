@@ -226,10 +226,20 @@ async function syncAuraMarkers(actor, wanted) {
     }
     const data = markerData(kind, aura);
     if (!keep) create.push(data);
-    else if (keep.getFlag(MODULE_ID, "auraKey") !== data.flags[MODULE_ID].auraKey) await keep.update(data);
+    else if (keep.getFlag(MODULE_ID, "auraKey") !== data.flags[MODULE_ID].auraKey) await updateMarker(keep, data);
   }
   await deleteMarkers(actor, remove);
   if (create.length) await actor.createEmbeddedDocuments("ActiveEffect", create);
+}
+
+/** Rewrite a marker, unless a refresh or another module deleted it meanwhile. */
+async function updateMarker(effect, data) {
+  if (effect.parent?.effects?.has && !effect.parent.effects.has(effect.id)) return;
+  try {
+    await effect.update(data);
+  } catch (err) {
+    if (!/does not exist/i.test(err?.message ?? "")) throw err;
+  }
 }
 
 /** Delete markers by id, skipping any someone else already deleted. */

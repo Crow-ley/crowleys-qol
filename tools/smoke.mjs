@@ -10093,7 +10093,7 @@ canvas.scene = null;
 {
   const { GROUPS } = await load("scripts/settings.js");
   const { getReaction } = await load("scripts/roll-mods/reactions.js");
-  const { wildMagicSurge, slotSpent, surgeOnRage } = await load("scripts/roll-mods/modifiers/wild-magic.js");
+  const { wildMagicSurge, slotSpent, surgeOnRage, drawTable } = await load("scripts/roll-mods/modifiers/wild-magic.js");
   const { projectedWard, wardCreated, rewriteUpdates, quietDdbWard } = await load("scripts/roll-mods/modifiers/arcane-ward.js");
   const { canSwapNow, swapPartners, early } = await load("scripts/roll-mods/initiative-swap.js");
   const tab = key => GROUPS.filter(group => group.keys.includes(key)).map(group => group.id).join();
@@ -10179,6 +10179,18 @@ canvas.scene = null;
   await wildMagicSurge.use({ message: c3, actor: sorcerer });
   check("a 20 rolls the Wild Magic Surge table as the sorcerer", c3.flags[MODULE_ID].used.at(-1)?.surged === true && drawn.length === 1);
   Roll.prototype.evaluate = realEvaluate;
+
+  // A GM's own table, named in the setting
+  const chaosTable = { name: "Chaos Table", roll: surgeTable.roll, toMessage: async (results, options) => { drawn.push({ ...options, chaos: true }); } };
+  game.tables = { getName: name => ({ [surgeTable.name]: surgeTable, [chaosTable.name]: chaosTable })[name] ?? null };
+  await game.settings.set(MODULE_ID, "wildMagicSurgeTable", "Chaos Table");
+  await drawTable(sorcerer);
+  check("the table named in the setting is the one drawn", drawn.at(-1)?.chaos === true);
+  await game.settings.set(MODULE_ID, "wildMagicSurgeTable", "No Such Table");
+  await drawTable(sorcerer);
+  check("a setting that names no table falls back to the Wild Magic Surge table", drawn.at(-1)?.chaos !== true);
+  await game.settings.set(MODULE_ID, "wildMagicSurgeTable", "");
+  game.tables = { getName: name => (name === surgeTable.name ? surgeTable : null) };
 
   await game.settings.set(MODULE_ID, "wildMagicSurgeAutomatic", true);
   const c4 = usage("w140-c4");

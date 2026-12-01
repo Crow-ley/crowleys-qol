@@ -13,7 +13,7 @@ const MASTERIES = ["graze", "topple", "cleave", "slow", "push", "sap", "vex", "n
 /** The settings menu's tabs, in order. Every world setting from register() sits in exactly one. */
 export const GROUPS = [
   { id: "artificer", keys: ["repulsionShieldEnabled", "repulsionShieldAutomatic", "arcaneJoltEnabled", "lightningLauncherEnabled", "alchemicalSavantEnabled", "guidedPrecisionEnabled", "arcaneFirearmEnabled", "flashOfGeniusEnabled", "thunderPulseEnabled", "thunderPulseAutomatic"] },
-  { id: "barbarian", keys: ["brutalStrikeEnabled", "vitalityOfTheTreeEnabled", "mindlessRageEnabled", "divineFuryEnabled", "wildSurgeEnabled"] },
+  { id: "barbarian", keys: ["brutalStrikeEnabled", "vitalityOfTheTreeEnabled", "mindlessRageEnabled", "divineFuryEnabled", "wildSurgeEnabled", "wildMagicEruptionTable"] },
   { id: "bard", keys: ["bardicEnabled", "bardicEffectNames", "peerlessSkillEnabled", "cuttingWordsEnabled", "countercharmEnabled", "combatInspirationEnabled", "unfailingInspirationEnabled"] },
   { id: "clericDruid", keys: ["divineStrikeEnabled", "primalStrikeEnabled", "pullOfDeathEnabled", "potentSpellcastingEnabled", "naturalRecoveryEnabled", "sentinelAtDeathsDoorEnabled", "guidedStrikeEnabled"] },
   { id: "fighter", keys: ["tacticalMindEnabled", "indomitableEnabled", "precisionAttackEnabled", "maneuversEnabled", "maneuverAutoSaves", "maneuverChecksEnabled", "giantsMightEnabled", "runicShieldEnabled", "arcaneShotEnabled", "arcaneShotAutoSaves", "curvingShotEnabled", "psionicStrikeEnabled"] },
@@ -27,7 +27,7 @@ export const GROUPS = [
   },
   { id: "ranger", keys: ["huntersMarkEnabled", "colossusSlayerEnabled", "dreadfulStrikesEnabled", "dreadAmbusherEnabled", "polarStrikesEnabled", "bitingColdEnabled", "strikeSpellsEnabled", "strikeAutoSaves", "gatheredSwarmEnabled"] },
   { id: "rogue", keys: ["sneakAttackEnabled", "cunningStrikeEnabled", "cunningStrikeAutoSaves", "studiedAutomatic", "strokeOfLuckEnabled", "surprisingStrikesEnabled", "strikeFearEnabled", "wailsFromTheGraveEnabled", "psiBolsteredKnackEnabled"] },
-  { id: "sorcerer", keys: ["metamagic", "elementalAffinityEnabled", "tidesOfChaosEnabled", "restoreBalanceEnabled", "wildMagicSurgeEnabled", "wildMagicSurgeAutomatic"] },
+  { id: "sorcerer", keys: ["metamagic", "elementalAffinityEnabled", "tidesOfChaosEnabled", "restoreBalanceEnabled", "wildMagicSurgeEnabled", "wildMagicSurgeAutomatic", "wildMagicSurgeTable"] },
   { id: "wizard", keys: ["arcaneRecoveryEnabled", "sculptSpellsEnabled", "empoweredEvocationEnabled", "overwhelmingNecrosisEnabled", "arcaneWardEnabled", "projectedWardEnabled"] },
   { id: "warlock", keys: ["hexEnabled", "eldritchSmiteEnabled", "repellingBlastEnabled", "geniesWrathEnabled", "arcaneNecrosisEnabled", "radiantSoulEnabled", "darkOnesOwnLuckEnabled"] },
   { id: "spells", keys: ["multiRayEnabled", "chromaticOrbEnabled", "shieldEnabled", "heatMetalAutoSaves", "heatMetalOnDamage", "spiritShroudEnabled", "thunderwaveEnabled", "gustOfWindEnabled", "lightningLureEnabled", "thornWhipEnabled",
@@ -55,6 +55,8 @@ export const GROUPS = [
 export function registerSettings() {
   toggles(["bardicEnabled"]);
   register("bardicEffectNames", { type: String, default: "Bardic Inspiration, Inspired" });
+  register("wildMagicSurgeTable", { type: String, default: "" });
+  register("wildMagicEruptionTable", { type: String, default: "" });
   toggles([
     "tacticalMindEnabled", "indomitableEnabled", "peerlessSkillEnabled", "heroicInspirationEnabled",
     "precisionAttackEnabled", "sneakAttackEnabled", "cunningStrikeEnabled", "cuttingWordsEnabled",

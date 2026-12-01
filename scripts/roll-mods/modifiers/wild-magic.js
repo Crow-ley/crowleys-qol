@@ -12,8 +12,8 @@ const TURN_FLAG = "wildMagicSurgeTurn";
 const SURGE_FLAG = "surge";
 // Outside combat the button lasts this long after the cast
 const OPEN_FOR = 60 * 1000;
-const SURGE_TABLE = { name: "Wild Magic Surge", uuid: "Compendium.dnd-players-handbook.tables.RollTable.phbWildMagicSurg" };
-const ERUPTION_TABLE = { name: "Wild Magic Eruption", uuid: "Compendium.dnd-tashas-cauldron.tcoe-tables.RollTable.tcoeWildMagicEru" };
+const SURGE_TABLE = { name: "Wild Magic Surge", own: "wildMagicSurgeTable", uuid: "Compendium.dnd-players-handbook.tables.RollTable.phbWildMagicSurg" };
+const ERUPTION_TABLE = { name: "Wild Magic Eruption", own: "wildMagicEruptionTable", uuid: "Compendium.dnd-tashas-cauldron.tcoe-tables.RollTable.tcoeWildMagicEru" };
 
 const text = (key, data = {}) => game.i18n.format(`${I18N}.WildMagic.${key}`, data);
 
@@ -28,10 +28,18 @@ export function slotSpent(activity, config) {
   return Number(level ?? item.system.level + (Number(config.scaling) || 0)) || 0;
 }
 
-/** A world table with the name wins, so a GM can use their own. Then the book's. */
-async function findTable({ name, uuid }) {
-  const own = game.tables?.getName?.(name);
-  if (own) return own;
+/** The table the GM named in the setting (a world table's name or a uuid), else a world table with the default name, else the book's. */
+async function findTable({ name, uuid, own }) {
+  const custom = String(setting(own) ?? "").trim();
+  if (custom) {
+    const byName = game.tables?.getName?.(custom);
+    if (byName) return byName;
+    const byUuid = custom.includes(".") ? await fromUuid(custom).catch(() => null) : null;
+    if (byUuid?.documentName === "RollTable") return byUuid;
+    ui.notifications.warn(text("NoOwnTable", { name: custom }));
+  }
+  const world = game.tables?.getName?.(name);
+  if (world) return world;
   try {
     return await fromUuid(uuid);
   } catch {

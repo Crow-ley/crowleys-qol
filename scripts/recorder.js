@@ -168,9 +168,15 @@ export async function revertRecord(rec, allowed = () => true) {
     }
     if (!Object.keys(data).length) continue;
     // A token goes back as a jump, so the move isn't counted as walking
-    if (doc.documentName === "Token" && typeof doc.move === "function" && ("x" in data || "y" in data)) {
-      await doc.move({ x: data.x ?? doc._source.x, y: data.y ?? doc._source.y, action: "displace" }, opts);
-    } else await doc.update(data, opts);
+    // One document that can't be written must not stop the rest from going back
+    try {
+      if (doc.documentName === "Token" && typeof doc.move === "function" && ("x" in data || "y" in data)) {
+        await doc.move({ x: data.x ?? doc._source.x, y: data.y ?? doc._source.y, action: "displace" }, opts);
+      } else await doc.update(data, opts);
+    } catch (err) {
+      skipped++;
+      console.error(`${MODULE_ID} | undo could not put back ${uuid} (${doc.documentName}, parent ${doc.parent?.documentName ?? "none"})`, err);
+    }
   }
 
   for (const { parent: parentUuid, type, data } of [...(rec?.removed ?? [])].reverse()) {

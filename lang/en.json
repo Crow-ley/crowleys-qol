@@ -848,6 +848,14 @@
         "Name": "Wild Magic Surge without the click",
         "Hint": "The d20 is rolled as soon as the spell is cast, once per turn, with no button."
       },
+      "WildMagicSurgeTable": {
+        "Name": "Wild Magic Surge table",
+        "Hint": "The name of your own roll table for the surge. Leave empty to use a world table called Wild Magic Surge, then the Player's Handbook one."
+      },
+      "WildMagicEruptionTable": {
+        "Name": "Wild Magic Eruption table",
+        "Hint": "The name of your own roll table for Wild Surge. Leave empty to use a world table called Wild Magic Eruption, then Tasha's."
+      },
       "WildSurgeEnabled": {
         "Name": "Wild Surge (Path of Wild Magic)",
         "Hint": "Rolls Tasha's Wild Magic Eruption table in chat when the barbarian's Rage starts. A world table named Wild Magic Eruption is used first."
@@ -2388,6 +2396,7 @@
       "TidesFlavor": "{name} was spent, so this spell rolls on the Wild Magic Surge table",
       "TidesUsed": "{name} had been used, so this spell rolled on the Wild Magic Surge table and the use came back.",
       "RageFlavor": "{name}: the Rage starts and wild magic erupts",
+      "NoOwnTable": "The roll table \"{name}\" from the settings was not found. The default table is used instead.",
       "NoTable": "No {name} table was found. Make a world table with that name, or turn on the book that has it.",
       "TooLate": "{name}: the roll comes right after the spell, so this card's chance has passed."
     },
