@@ -7,9 +7,20 @@ const MARK = "crowleys-qol-group-mark";
 const CREATE = "crowleys-qol-group-create";
 const ADD = "crowleys-qol-group-add";
 const RENAME = "crowleys-qol-group-rename";
-const WRAPPED = Symbol("crowleys-qol.sortCombatants");
-const WRAPPED_RESET = Symbol("crowleys-qol.resetAll");
-const WRAPPED_EVENTS = Symbol("crowleys-qol.manageTurnEvents");
+
+/** Targets already wrapped, since libWrapper refuses a second wrapper from one package. */
+const wrapped = new Set();
+
+/** One libWrapper WRAPPER (libWrapper is a required module since 1.4.0). Logs and skips when it's missing. */
+function wrap(target, fn) {
+  if (wrapped.has(target)) return;
+  if (!globalThis.libWrapper) {
+    console.warn(`${MODULE_ID} | libWrapper is missing, so initiative groups can't wrap ${target}`);
+    return;
+  }
+  libWrapper.register(MODULE_ID, target, fn, "WRAPPER");
+  wrapped.add(target);
+}
 
 /** Marked combatant ids per combat. This browser only, so nothing is saved. */
 const marks = new Map();
@@ -127,39 +138,30 @@ function sharesFor(userId) {
 }
 
 /** Ties between groups compare their leaders, so mixed groups stay together. No hook exists for this. */
+// dnd5e's Combat5e defines its own _sortCombatants, so it's wrapped there. Core calls it unbound, as a sort comparator.
 export function wrapSort() {
-  const prototype = CONFIG.Combat?.documentClass?.prototype;
-  const original = prototype?._sortCombatants;
-  if (typeof original !== "function" || original[WRAPPED]) return;
-  const sort = function(a, b) {
+  wrap("CONFIG.Combat.documentClass.prototype._sortCombatants", function(original, a, b) {
     const groupA = groupOf(a);
     const groupB = groupOf(b);
     if (on() && (groupA || groupB) && groupA !== groupB && a.initiative === b.initiative) {
       const leaderA = groupA?.activeCombatant ?? a;
       const leaderB = groupB?.activeCombatant ?? b;
-      return original.call(this, leaderA, leaderB) || String(groupA?.id ?? a.id).localeCompare(String(groupB?.id ?? b.id));
+      return original(leaderA, leaderB) || String(groupA?.id ?? a.id).localeCompare(String(groupB?.id ?? b.id));
     }
-    return original.call(this, a, b);
-  };
-  sort[WRAPPED] = true;
-  prototype._sortCombatants = sort;
+    return original(a, b);
+  });
 }
 
 /** Reset Initiative clears only the combatants, so our groups are cleared first. */
 export function wrapReset() {
-  const prototype = CONFIG.Combat?.documentClass?.prototype;
-  const original = prototype?.resetAll;
-  if (typeof original !== "function" || original[WRAPPED_RESET]) return;
-  const resetAll = async function(...args) {
+  wrap("foundry.documents.Combat.prototype.resetAll", async function(original, ...args) {
     try {
       await clearGroups(this);
     } catch (err) {
       console.error(`${MODULE_ID} | initiative group reset failed`, err);
     }
-    return original.apply(this, args);
-  };
-  resetAll[WRAPPED_RESET] = true;
-  prototype.resetAll = resetAll;
+    return original(...args);
+  });
 }
 
 /** Core copies a group's value onto its members, and dnd5e's Roll All skips a member that has one. */
@@ -262,15 +264,10 @@ const priorStates = new WeakMap();
 
 /** Wraps core's internal _manageTurnEvents to record `previous` before a fast second change overwrites it. */
 export function wrapTurnEvents() {
-  const prototype = CONFIG.Combat?.documentClass?.prototype;
-  const original = prototype?._manageTurnEvents;
-  if (typeof original !== "function" || original[WRAPPED_EVENTS]) return;
-  const manage = function(...args) {
+  wrap("foundry.documents.Combat.prototype._manageTurnEvents", function(original, ...args) {
     if (this.current && this.previous) priorStates.set(this.current, { ...this.previous });
-    return original.apply(this, args);
-  };
-  manage[WRAPPED_EVENTS] = true;
-  prototype._manageTurnEvents = manage;
+    return original(...args);
+  });
 }
 
 /** The change a combatTurnChange hook reports, with the recorded prior state when there is one. */

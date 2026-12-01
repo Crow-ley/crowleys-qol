@@ -17,6 +17,10 @@ New features:
 - The token HUD shows the creature's AC and passive Perception above the token, or below it when hit points are the top bar. Only its owners and the GM see them.
 - Both have a world setting and a setting each player can turn off for their own screen.
 
+Changes:
+
+- The module now needs [libWrapper](https://foundryvtt.com/packages/lib-wrapper). Foundry offers to install it with the module.
+
 ## 1.3.6 (unreleased)
 
 New features:

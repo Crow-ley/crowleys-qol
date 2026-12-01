@@ -1580,6 +1580,20 @@ game.combats.length = 0;
   docs.delete(stuck.uuid);
 }
 
+// A stand-in for libWrapper's WRAPPER: the path is read when registered, `wrapped` keeps the caller's `this`
+globalThis.libWrapper = {
+  registered: [],
+  register(pkg, target, fn, type) {
+    const parts = target.split(".");
+    const key = parts.pop();
+    const holder = parts.reduce((at, part) => at?.[part], globalThis);
+    const original = holder[key];
+    if (this.registered.some(each => each.target === target && each.holder === holder)) throw new Error(`already wrapped: ${target}`);
+    this.registered.push({ pkg, target, type, holder });
+    holder[key] = function(...args) { return fn.call(this, (...inner) => original.apply(this, inner), ...args); };
+  }
+};
+
 // Ties: dnd5e sorts by name, which would split a mixed group
 CONFIG.Combat = { documentClass: class { _sortCombatants(a, b) { return (b.initiative - a.initiative) || a.name.localeCompare(b.name); } } };
 groupsApi.wrapSort();
@@ -1590,6 +1604,8 @@ const bob = unit("bb", "Bob", tied);
 tied.activeCombatant = bob;
 const order = [zed, unit("m", "Mmm"), bob, unit("aa", "Aaa")].sort(CONFIG.Combat.documentClass.prototype._sortCombatants).map(each => each.name);
 check("a tied group stays together, placed by its leader", order.join(",") === "Aaa,Bob,Zed,Mmm", order.join(","));
+check("the sort is wrapped through libWrapper as a WRAPPER for this module",
+  libWrapper.registered.some(each => each.target === "CONFIG.Combat.documentClass.prototype._sortCombatants" && each.pkg === MODULE_ID && each.type === "WRAPPER"));
 await game.settings.set(MODULE_ID, "initiativeGroupsEnabled", false);
 const plainOrder = [zed, unit("m", "Mmm"), bob, unit("aa", "Aaa")].sort(CONFIG.Combat.documentClass.prototype._sortCombatants).map(each => each.name);
 check("with Initiative Groups off, members sort like any others (N1)", plainOrder.join(",") === "Aaa,Bob,Mmm,Zed", plainOrder.join(","));
@@ -3786,7 +3802,8 @@ canvas.scene = null;
   // Reset Initiative: our groups are cleared first, so core can't copy their old value back
   const order = [];
   const Base = class { async resetAll() { order.push("core"); for (const each of this.combatants) each.initiative = null; return this; } };
-  CONFIG.Combat = { documentClass: Base };
+  const savedDocuments = foundry.documents;
+  foundry.documents = { ...savedDocuments, Combat: Base };
   groupsApi.wrapReset();
   groupsApi.wrapReset();
   const ourGroup = { id: "rg1", initiative: 14, flags: { [MODULE_ID]: { group: true } } };
@@ -3815,6 +3832,7 @@ canvas.scene = null;
   game.user = gm;
   check("a player's client leaves the group to the GM", ourGroup.initiative === 14 && order.join() === "core", order.join());
   CONFIG.Combat = savedCombat;
+  foundry.documents = savedDocuments;
 
   // movedForward(): a deleted current combatant hands the turn on in the same round
   const { movedForward } = groupsApi;
@@ -4575,7 +4593,8 @@ canvas.scene = null;
   // R13: core reuses its `previous` object, so the prior state is recorded when the turn events start
   const savedCombat = CONFIG.Combat;
   class Fight { _manageTurnEvents() { return this.current; } }
-  CONFIG.Combat = { documentClass: Fight };
+  const savedDocuments = foundry.documents;
+  foundry.documents = { ...savedDocuments, Combat: Fight };
   groups.wrapTurnEvents();
   const fast = new Fight();
   const shared = { round: 1, turn: 0, combatantId: "a" };
@@ -4589,6 +4608,7 @@ canvas.scene = null;
     groups.turnStates(shared, firstCurrent).previous.combatantId === "a" && groups.turnStates(shared, secondCurrent).previous.combatantId === "b");
   check("R13: with nothing recorded, the hook's own previous is used", groups.turnStates({ round: 3, turn: 0 }, { round: 3, turn: 1 }).previous.round === 3);
   CONFIG.Combat = savedCombat;
+  foundry.documents = savedDocuments;
 
   const hero = makeActor("r13-hero", "Hero");
   makeItem(hero, "heroic-warrior");

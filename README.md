@@ -8,6 +8,7 @@ This module is unofficial and not affiliated with Wizards of the Coast.
 
 - Foundry VTT v14
 - dnd5e 6.0.0 or newer. Tested on 6.1.1 with the Player's Handbook 3.0.0. Player's Handbook 2.2.0 and 3.0.0 features both work, on the same character too.
+- [libWrapper](https://foundryvtt.com/packages/lib-wrapper). Foundry offers to install it with the module.
 
 ## Installation
 
