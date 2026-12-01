@@ -2,7 +2,7 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { ticked, escape, guard, onPageClick, setting } from "../util.js";
 import { askGM, registerSocketHandler } from "../socket.js";
 import { rulesVersion, getRolls, isDamage } from "./rolls.js";
-import { withinFeet, describeTargets, speakerToken } from "./distance.js";
+import { withinFeet, describeTargets, speakerToken, actorToken } from "./distance.js";
 import { featureItem, changeSpent } from "./items.js";
 import { sourceItem } from "./marks.js";
 import { useQuietly, freeUse } from "./card-rolls.js";
@@ -52,7 +52,7 @@ const OTHER_ROWS = [
 const rowFor = key => OTHER_ROWS.find(row => row.key === key);
 
 export function initDropPrompts() {
-  Hooks.on("dnd5e.calculateDamage", guard("drop prompts", noteDamage));
+  Hooks.on("dnd5e.calculateDamage", guard("drop prompts", noteDamageTypes));
   Hooks.on("dnd5e.preApplyDamage", guard("drop prompts", noteHitPoints));
   Hooks.on("dnd5e.preApplyDamage", guard("Death Ward", holdWithWard));
   Hooks.on("dnd5e.applyDamage", guard("drop prompts", onApplyDamage));
@@ -72,7 +72,7 @@ function notes(options, actor) {
   return ((root.drops ??= {})[actor.uuid] ??= {});
 }
 
-function noteDamage(actor, damages, options) {
+function noteDamageTypes(actor, damages, options) {
   if (!options) return;
   notes(options, actor).types = [...damages].filter(d => d.value > 0).map(d => d.type);
 }
@@ -179,7 +179,7 @@ function relentlessDC(item) {
 
 /** True unless the item tracks uses and none are left. */
 function hasUse(item) {
-  return usesLeft({ uses: item.system?.uses });
+  return hasUsesLeft({ uses: item.system?.uses });
 }
 
 /** Each feature that applies to this drop, as { row, item, dc }. */
@@ -205,7 +205,7 @@ function dropFeatures(actor, { amount, radiant, critical, overflow }) {
       found.push({ row, item, dc: relentlessDC(item) });
     } else if (row.use === "endure") {
       // "Not killed outright", and the use left
-      if (overflow >= (actor.system?.attributes?.hp?.max ?? Infinity) || !usesLeft(triggerUse(item))) continue;
+      if (overflow >= (actor.system?.attributes?.hp?.max ?? Infinity) || !hasUsesLeft(triggerUse(item))) continue;
       found.push({ row, item, dc: null });
     }
   }
@@ -216,19 +216,15 @@ function dropFeatures(actor, { amount, radiant, critical, overflow }) {
 /*  The prompt                                  */
 /* -------------------------------------------- */
 
-function tokenOf(actor) {
-  return actor.token ?? actor.getActiveTokens?.(false, true)?.[0] ?? null;
-}
-
 async function postDropPrompts(actor, report) {
-  const token = tokenOf(actor);
+  const token = actorToken(actor);
   for (const { row, item, dc } of dropFeatures(actor, report)) {
-    await postPrompt({ row, item, dc, holder: actor, holderToken: token, victim: actor, victimToken: token });
+    await postFeaturePrompt({ row, item, dc, holder: actor, holderToken: token, victim: actor, victimToken: token });
   }
 }
 
 /** One whisper to the GM and the holder's players. `holder` owns the feature, `victim` is the creature it is about. */
-async function postPrompt({ row, holder, holderToken, victim, victimToken, item = null, dc = null }) {
+async function postFeaturePrompt({ row, holder, holderToken, victim, victimToken, item = null, dc = null }) {
   const data = {
     key: row.key, use: row.use, actor: holder.uuid, victim: victim.uuid, token: victimToken?.uuid ?? null,
     holderToken: holderToken?.uuid ?? null, item: item?.uuid ?? null, dc
@@ -260,7 +256,7 @@ function attackerOf(messageId) {
 
 /** Gift of the Protectors, Dark One's Blessing, the knock-out and the mark move for a creature that dropped to 0. */
 async function postOtherPrompts(victim, { messageId, overflow = 0 }) {
-  const victimToken = tokenOf(victim);
+  const victimToken = actorToken(victim);
   // "Not killed outright"; a drop a player applied has no overflow to read
   const outright = overflow >= (victim.system?.attributes?.hp?.max ?? Infinity);
   const scene = victimToken?.parent;
@@ -274,21 +270,21 @@ async function postOtherPrompts(victim, { messageId, overflow = 0 }) {
     const base = { holder, holderToken: token, victim, victimToken };
     const gift = ticked("dropPrompts", "giftOfTheProtectors") && !outright ? featureItem(holder, "gift-of-the-protectors") : null;
     // The page's names aren't recorded, so any creature on the warlock's side is offered
-    if (gift && !isHostile(token, victimToken) && usesLeft(triggerUse(gift))) {
-      await postPrompt({ ...base, row: rowFor("giftOfTheProtectors"), item: gift });
+    if (gift && !isHostile(token, victimToken) && hasUsesLeft(triggerUse(gift))) {
+      await postFeaturePrompt({ ...base, row: rowFor("giftOfTheProtectors"), item: gift });
     }
     const blessing = ticked("dropPrompts", "darkOnesBlessing") && holder !== victim ? featureItem(holder, "dark-ones-blessing") : null;
     if (blessing && holder.system?.attributes?.hp?.value > 0 && isHostile(victimToken, token)
       && (attacker?.actor?.uuid === holder.uuid || withinFeet(token, victimToken, 10))) {
-      await postPrompt({ ...base, row: rowFor("darkOnesBlessing"), item: blessing });
+      await postFeaturePrompt({ ...base, row: rowFor("darkOnesBlessing"), item: blessing });
     }
   }
   if (attacker && ticked("dropPrompts", "knockOut") && canKnockOut(victim, attacker)) {
-    await postPrompt({ holder: attacker.actor, holderToken: attacker.token, victim, victimToken, row: rowFor("knockOut") });
+    await postFeaturePrompt({ holder: attacker.actor, holderToken: attacker.token, victim, victimToken, row: rowFor("knockOut") });
   }
   if (ticked("dropPrompts", "moveMark")) {
     for (const { caster, spell } of markMoves(victim)) {
-      await postPrompt({ holder: caster, holderToken: tokenOf(caster), victim, victimToken, row: rowFor("moveMark"), item: spell });
+      await postFeaturePrompt({ holder: caster, holderToken: actorToken(caster), victim, victimToken, row: rowFor("moveMark"), item: spell });
     }
   }
 }
@@ -328,7 +324,7 @@ function markMoves(victim) {
 /* -------------------------------------------- */
 
 /** The Protection from Death effect of an active Death Ward, or null. */
-function wardOn(actor) {
+function deathWardOn(actor) {
   return (actor.appliedEffects ?? []).find(effect => !effect.disabled && !effect.duration?.expired
     && sourceItem(effect)?.system?.identifier === "death-ward") ?? null;
 }
@@ -337,7 +333,7 @@ function wardOn(actor) {
 function holdWithWard(actor, amount, updates, options) {
   const hp = actor.system?.attributes?.hp;
   if (!options || !hp || !(hp.value > 0) || !(updates?.[HP] <= 0) || !setting("deathWardEnabled")) return;
-  const effect = wardOn(actor);
+  const effect = deathWardOn(actor);
   if (!effect) return;
   updates[HP] = 1;
   notes(options, actor).ward = effect.uuid;
@@ -345,7 +341,7 @@ function holdWithWard(actor, amount, updates, options) {
 
 async function endWard(actor, uuid) {
   await (actor.appliedEffects ?? []).find(effect => effect.uuid === uuid)?.delete();
-  const token = tokenOf(actor);
+  const token = actorToken(actor);
   await ChatMessage.implementation.create({
     speaker: ChatMessage.getSpeaker({ actor, token }),
     whisper: recipients(actor, [token]),
@@ -365,7 +361,7 @@ async function onBloodied(actor, changed, options) {
   const before = options?.dnd5e?.hp;
   if (!hp || changed?.system?.attributes?.hp?.value === undefined || !(before?.value > hp.value) || !(hp.value > 0)) return;
   if (bloodiedAt(hp, before.value) || !bloodiedAt(hp, hp.value)) return;
-  const victimToken = tokenOf(actor);
+  const victimToken = actorToken(actor);
   const seen = new Set();
   for (const token of victimToken?.parent?.tokens ?? []) {
     const holder = token.actor;
@@ -373,8 +369,8 @@ async function onBloodied(actor, changed, options) {
     if (!item) continue;
     seen.add(holder.uuid);
     if (!isHostile(token, victimToken) || holder.statuses?.has("incapacitated") || !(holder.system?.attributes?.hp?.value > 0)
-      || !withinFeet(token, victimToken, 30) || !usesLeft(triggerUse(item))) continue;
-    await postPrompt({ row: rowFor("bloodthirst"), holder, holderToken: token, victim: actor, victimToken, item });
+      || !withinFeet(token, victimToken, 30) || !hasUsesLeft(triggerUse(item))) continue;
+    await postFeaturePrompt({ row: rowFor("bloodthirst"), holder, holderToken: token, victim: actor, victimToken, item });
   }
 }
 
@@ -439,7 +435,7 @@ function triggerUse(item) {
   return activity ? { holder: activity, uses: activity.uses } : { holder: item, uses: item.system?.uses };
 }
 
-function usesLeft({ uses }) {
+function hasUsesLeft({ uses }) {
   return !uses?.max || (uses.value ?? uses.max - (uses.spent ?? 0)) > 0;
 }
 
@@ -457,7 +453,7 @@ async function spendUse({ holder, uses }) {
 async function stayUp({ victim, item, name }) {
   const hp = victim.system?.attributes?.hp;
   const slot = triggerUse(item);
-  if (!hp || hp.value > 0 || !usesLeft(slot)) return false;
+  if (!hp || hp.value > 0 || !hasUsesLeft(slot)) return false;
   await victim.update({ [HP]: 1 });
   await spendUse(slot);
   return game.i18n.format(`${I18N}.DropPrompts.Stays`, { name, hp: 1 });
@@ -502,7 +498,7 @@ async function moveMark({ holder, item }) {
 /** Bloodthirst: the Reaction's use. The teleport and the attack stay with the player. */
 async function spendBloodthirst({ item, name, holderName }) {
   const slot = triggerUse(item);
-  if (!usesLeft(slot)) return false;
+  if (!hasUsesLeft(slot)) return false;
   await spendUse(slot);
   return game.i18n.format(`${I18N}.DropPrompts.Reacts`, { holder: holderName, name, feature: item.name });
 }
@@ -544,12 +540,12 @@ async function rollAndApply(actor, item, data) {
   // The use is spent on a success only
   if (grave && item.system?.uses?.max) await item.update({ "system.uses.spent": (item.system.uses.spent ?? 0) + 1 });
   const value = grave ? Math.max(1, (actor.system?.abilities?.cha?.mod ?? 0) + (actor.classes?.sorcerer?.system?.levels ?? 0))
-    : relentless && rulesVersion() === "modern" ? Math.max(1, 2 * barbarianLevel(actor)) : 1;
+    : relentless && rulesVersion() === "modern" ? Math.max(1, 2 * barbarianOrCharacterLevel(actor)) : 1;
   const hpAfter = Math.min(value, hp.max ?? value);
   await actor.update({ "system.attributes.hp.value": hpAfter });
   return game.i18n.format(`${I18N}.DropPrompts.Saved`, { name, hp: hpAfter });
 }
 
-function barbarianLevel(actor) {
+function barbarianOrCharacterLevel(actor) {
   return actor.classes?.barbarian?.system?.levels ?? actor.system?.details?.level ?? 1;
 }

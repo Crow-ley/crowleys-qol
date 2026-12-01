@@ -128,7 +128,8 @@ export function usedBy(effect) {
   return sourceItem(effect)?.actor ?? null;
 }
 
-function sameActor(a, b) {
+/** Both are the same actor. */
+export function sameActor(a, b) {
   return !!a?.uuid && a.uuid === b?.uuid;
 }
 
@@ -267,7 +268,7 @@ async function onGMMarkUsed(data, user) {
 }
 
 /** Faerie Fire: outlined creatures become immune to Invisible, so dnd5e drops the status and the token shows. */
-function onPreCreateEffect(effect) {
+function onFaerieFireEffect(effect) {
   if (markOf(effect)?.key !== "faerieFire" || !ruleOn("faerieFire")) return;
   const changes = effect.system?.changes ?? [];
   if (changes.some(c => c.key === "system.traits.ci.value" && c.value === "invisible")) return;
@@ -304,7 +305,7 @@ async function onPostUseActivity(activity, config, results) {
 }
 
 /** Backup for dnd5e's dependents: remove Blur's copy when the concentration it was cast with ends. */
-function onDeleteEffect(effect, options, userId) {
+function deleteConcentrationCopies(effect, options, userId) {
   if (userId !== game.userId || effect.parent?.documentName !== "Actor") return;
   const actor = effect.parent;
   const uuid = effect.uuid;
@@ -320,7 +321,15 @@ function onDeleteEffect(effect, options, userId) {
 /** Register the GM query and the effect hooks. Called during "init". */
 export function initMarks() {
   registerSocketHandler("markUsed", onGMMarkUsed);
-  Hooks.on("preCreateActiveEffect", onPreCreateEffect);
+  Hooks.on("preCreateActiveEffect", onFaerieFireEffect);
   Hooks.on("dnd5e.postUseActivity", guard("Blur: placing the effect", onPostUseActivity));
-  Hooks.on("deleteActiveEffect", onDeleteEffect);
+  Hooks.on("deleteActiveEffect", deleteConcentrationCopies);
+}
+
+/** The attack's one saved target, if it isn't the attacker. */
+export function singleTargetOf(message, actor) {
+  const targets = message.system?.targets ?? [];
+  const target = targets.length === 1 ? targets[0] : null;
+  if (!target?.token || !target.actor || target.actor === actor.uuid) return null;
+  return { uuid: target.token, name: target.name ?? "", actor: target.actor };
 }

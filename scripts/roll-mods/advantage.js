@@ -1019,14 +1019,14 @@ async function onRollSave(rolls, { subject } = {}) {
 const text = (key, data) => game.i18n.format(`${I18N}.Advantage.${key}`, data);
 
 /** "+1d4" or "-1d4". */
-function signed(formula) {
+function signedFormula(formula) {
   return /^[-+]/.test(formula) ? formula : `+${formula}`;
 }
 
 /** Tag text for an AC5E reason: "Bane -1d4", "Goblin: Faerie Fire". */
 function ac5eText(reason) {
   let label = reason.source ?? "";
-  if (reason.kind === "bonus") label = text("Ac5eBonus", { effect: label, formula: signed(reason.part ?? "") });
+  if (reason.kind === "bonus") label = text("Ac5eBonus", { effect: label, formula: signedFormula(reason.part ?? "") });
   else if (reason.kind === "criticalThreshold") label = text("Ac5eCrit", { effect: label, threshold: reason.threshold });
   return reason.grants ? text("Target", { target: reason.target ?? "", condition: label }) : label;
 }
@@ -1036,7 +1036,7 @@ function ac5eTooltip(reason) {
     ? text("Why.Ac5eTarget", { target: reason.target ?? "", effect: reason.source ?? "" })
     : text("Why.Ac5eSelf", { effect: reason.source ?? "" });
   let tooltip;
-  if (reason.kind === "bonus") tooltip = text("Ac5eBonusWhy", { formula: signed(reason.part ?? ""), why: from });
+  if (reason.kind === "bonus") tooltip = text("Ac5eBonusWhy", { formula: signedFormula(reason.part ?? ""), why: from });
   else if (reason.kind === "criticalThreshold") tooltip = text("Ac5eCritWhy", { threshold: reason.threshold, why: from });
   else tooltip = text(reason.mode > 0 ? "Advantage" : "Disadvantage", { why: from });
   return reason.once ? `${tooltip} ${game.i18n.localize(`${I18N}.Advantage.Ac5eOnce`)}` : tooltip;
@@ -1044,14 +1044,14 @@ function ac5eTooltip(reason) {
 
 /** Hover text for Aura of Protection, saying when the roller's own aura was already counted. */
 function auraTooltip(reason) {
-  const values = { feature: reason.feature ?? "", paladin: reason.paladin ?? "", formula: signed(reason.part ?? ""), bonus: signed(String(reason.bonus ?? "")), own: reason.own ?? 0 };
+  const values = { feature: reason.feature ?? "", paladin: reason.paladin ?? "", formula: signedFormula(reason.part ?? ""), bonus: signedFormula(String(reason.bonus ?? "")), own: reason.own ?? 0 };
   return text(reason.own ? "AuraOwnWhy" : "AuraWhy", values);
 }
 
 function diceText(reason, kind) {
   const label = CONFIG.DND5E.damageTypes?.[reason.damageType]?.label;
   const type = label ? game.i18n.localize(label) : reason.damageType ?? "";
-  const bonus = signed(String(reason.bonus ?? ""));
+  const bonus = signedFormula(String(reason.bonus ?? ""));
   return game.i18n.format(`${I18N}.DamageDice.${reason.key.capitalize()}.${kind}`, { feature: reason.feature ?? "", type, bonus });
 }
 
@@ -1061,8 +1061,8 @@ function chipText(reason, { card = false } = {}) {
   const paladin = reason.paladin ?? "";
   switch (reason.who) {
     case "ac5e": return ac5eText(reason);
-    case "aura": return text("Aura", { feature, paladin, formula: signed(reason.part ?? "") });
-    case "potent": return text("Potent", { feature, bonus: signed(String(reason.bonus ?? "")) });
+    case "aura": return text("Aura", { feature, paladin, formula: signedFormula(reason.part ?? "") });
+    case "potent": return text("Potent", { feature, bonus: signedFormula(String(reason.bonus ?? "")) });
     case "dice": return diceText(reason, "Chip");
     case "courage": return text("Courage", { feature, paladin });
     case "immune": return text(reason.key === "devotionImmune" ? "DevotionImmune" : "CourageImmune", { feature, paladin });
@@ -1100,7 +1100,7 @@ function chipTooltip(reason) {
   switch (reason.who) {
     case "ac5e": return ac5eTooltip(reason);
     case "aura": return auraTooltip(reason);
-    case "potent": return text("PotentWhy", { feature, bonus: signed(String(reason.bonus ?? "")) });
+    case "potent": return text("PotentWhy", { feature, bonus: signedFormula(String(reason.bonus ?? "")) });
     case "dice": return diceText(reason, "Why");
     case "courage": return text("CourageWhy", { feature, paladin });
     case "immune": return text(reason.key === "devotionImmune" ? "DevotionImmuneWhy" : "CourageImmuneWhy", { feature, paladin });
@@ -1136,7 +1136,7 @@ function markTooltip(reason) {
   const values = { spell: reason.spell ?? "", target: reason.target ?? "", by: reason.guard ?? reason.by ?? "" };
   if (reason.outlinedSelf) return text("MarkOutlinedWhy", values);
   // Sundering Blow: a bonus, used up by this attack
-  if (reason.part) return text("MarkBonusWhy", { ...values, bonus: signed(reason.part) });
+  if (reason.part) return text("MarkBonusWhy", { ...values, bonus: signedFormula(reason.part) });
   const named = {
     stunningStrike: "MarkStunning", crusher: "MarkCrusher", slasher: "MarkSlasher", reckless: "MarkReckless", steadyAim: "MarkSteady",
     distractingStrike: "MarkDistracting", goadingAttack: "MarkGoading", viciousMockery: "MarkMocked", compelledDuel: "MarkCompelled",

@@ -3,6 +3,7 @@ import { setting, escape, guard, onPageClick, pickOption } from "../util.js";
 import { askGM, registerSocketHandler } from "../socket.js";
 import { rulesVersion } from "./rolls.js";
 import { featureItem } from "./items.js";
+import { combatantsOf } from "./initiative-groups.js";
 
 // Alert's Initiative Swap (2024 feat; 1.4.0, How and Why 8a). dnd5e already adds the Proficiency Bonus.
 
@@ -12,10 +13,6 @@ const USED_FLAG = "initiativeSwaps";
 
 const text = (key, data = {}) => game.i18n.format(`${I18N}.InitiativeSwap.${key}`, data);
 const on = () => rulesVersion() === "modern" && !!setting("initiativeSwapEnabled");
-
-function combatantsOf(combat) {
-  return combat?.combatants?.contents ?? [...(combat?.combatants?.values?.() ?? [])];
-}
 
 export function swapped(combat, combatant) {
   const list = combat.getFlag?.(MODULE_ID, USED_FLAG);
@@ -61,7 +58,7 @@ async function swap(combat, holder, ally) {
 /*  The tracker                                 */
 /* -------------------------------------------- */
 
-function drawTracker(app, html) {
+function drawSwapButtons(app, html) {
   const root = html instanceof HTMLElement ? html : html?.[0];
   const combat = app?.viewed;
   if (!root || !combat || !on()) return;
@@ -117,6 +114,6 @@ registerSocketHandler("initiativeSwap", async ({ combatId, holderId, allyId }, u
 
 /** Called from main.js during "init". */
 export function initInitiativeSwap() {
-  Hooks.on("renderCombatTracker", guard("Initiative Swap tracker", drawTracker));
+  Hooks.on("renderCombatTracker", guard("Initiative Swap tracker", drawSwapButtons));
   onPageClick(`.${BUTTON}`, guard("Initiative Swap click", onClick));
 }

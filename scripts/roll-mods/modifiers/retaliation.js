@@ -1,7 +1,7 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, escape, guard } from "../../util.js";
 import { getRolls, getUsedEntries, addUsedEntry, isAttackMessage, isD20, resultKnown, misses, rollsChanged, withRollLock, sourceOf } from "../rolls.js";
-import { reactorsAmongTargets, targetIndexesOf, targetActor, nearestToken, inReach, rollerOf } from "../reactions.js";
+import { reactorsAmongTargets, targetActor, nearestToken, inReach, rollerOf, hitTargetIndexes } from "../reactions.js";
 import { describeTargets } from "../distance.js";
 import { sourceItem } from "../marks.js";
 import { currentTurnKey } from "../damage-bonus.js";
@@ -63,13 +63,6 @@ function damageActivity(row, item) {
   return activities?.get?.(row.activity) ?? activities?.find?.(activity => activity.type === "damage") ?? null;
 }
 
-function hitIndexes(message, roll, actor) {
-  return targetIndexesOf(message, actor).filter(index => {
-    const ac = message.system.targets[index]?.ac;
-    return Number.isFinite(ac) && !misses(roll, ac);
-  });
-}
-
 function closeEnough(row, actor, attackerToken) {
   if (!row.feet) return true;
   const near = nearestToken(actor, attackerToken);
@@ -80,7 +73,7 @@ function usedOn(message, key, actor) {
   return getUsedEntries(message).some(entry => entry.id === key && entry.actorUuid === actor.uuid);
 }
 
-function spentThisTurn(row, actor, effect) {
+function wardSpentThisTurn(row, actor, effect) {
   if (!row.oncePerTurn) return false;
   const turn = currentTurnKey(actor);
   return !!turn && effect.getFlag?.(MODULE_ID, TURN_FLAG) === turn;
@@ -93,8 +86,8 @@ async function retaliate(key, message, actor, effect) {
   const roll = getRolls(message).find(isD20);
   const attacker = rollerOf(message);
   if (!roll || !attacker.token || !attacker.actor || attacker.actor === actor) return false;
-  if (!hitIndexes(message, roll, actor).length || !closeEnough(row, actor, attacker.token)) return false;
-  if (usedOn(message, key, actor) || spentThisTurn(row, actor, effect)) return false;
+  if (!hitTargetIndexes(message, roll, actor).length || !closeEnough(row, actor, attacker.token)) return false;
+  if (usedOn(message, key, actor) || wardSpentThisTurn(row, actor, effect)) return false;
   const item = sourceItem(effect);
   const activity = damageActivity(row, item);
   if (!activity) return false;
@@ -116,7 +109,7 @@ async function retaliate(key, message, actor, effect) {
   return true;
 }
 
-function make(key) {
+function makeRetaliation(key) {
   const row = ROWS[key];
   return {
     id: key,
@@ -140,7 +133,7 @@ function make(key) {
         const targets = indexes.map(index => message.system.targets[index]);
         if (known && targets.every(target => !Number.isFinite(target?.ac) || misses(roll, target.ac))) continue;
         const effect = wardFor(row, actor, message);
-        if (!closeEnough(row, actor, attacker.token) || spentThisTurn(row, actor, effect)) continue;
+        if (!closeEnough(row, actor, attacker.token) || wardSpentThisTurn(row, actor, effect)) continue;
         const item = sourceItem(effect);
         if (!item) continue;
         const label = text(`${row.lang}.Use`, { name: escape(item.name), actor: escape(actor.name), attacker: escape(attacker.token.name) });
@@ -165,16 +158,16 @@ function make(key) {
   };
 }
 
-export const armorOfAgathys = make("armorOfAgathys");
-export const fireShield = make("fireShield");
-export const deathArmor = make("deathArmor");
+export const armorOfAgathys = makeRetaliation("armorOfAgathys");
+export const fireShield = makeRetaliation("fireShield");
+export const deathArmor = makeRetaliation("deathArmor");
 
 /* -------------------------------------------- */
 /*  Armor of Agathys's marker                   */
 /* -------------------------------------------- */
 
 /** dnd5e.postUseActivity on the caster's browser: the cast places the marker the buttons look for. */
-async function onCast(activity, usageConfig, results) {
+async function onAgathysCast(activity, usageConfig, results) {
   const item = activity?.item;
   const actor = item?.actor;
   if (item?.system?.identifier !== ROWS.armorOfAgathys.identifier || activity.id === ROWS.armorOfAgathys.activity || activity.type === "damage") return;
@@ -245,7 +238,7 @@ async function onAttack(message) {
 
 /** Called from main.js during "init". */
 export function initRetaliation() {
-  Hooks.on("dnd5e.postUseActivity", guard("Armor of Agathys: placing its marker", onCast));
+  Hooks.on("dnd5e.postUseActivity", guard("Armor of Agathys: placing its marker", onAgathysCast));
   Hooks.on("updateActor", guard("Armor of Agathys: ending its marker", onUpdateActor));
   Hooks.on("dnd5e.preRollDamageV2", guard("Fire Shield: damage type", forceType));
   Hooks.on("createChatMessage", guard("retaliation: automatic", onAttack));

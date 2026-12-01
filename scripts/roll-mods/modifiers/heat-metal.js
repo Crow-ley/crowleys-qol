@@ -3,7 +3,7 @@ import { setting, ruleOn, escape, guard, onPageClick } from "../../util.js";
 import { isDamageMessage, addUsedEntry, getUsedEntries, rulesVersion, sourceOf, updateRollMessage } from "../rolls.js";
 import { markOf } from "../marks.js";
 import { askGM, registerSocketHandler } from "../../socket.js";
-import { savedTargetUuids, userTargets } from "../distance.js";
+import { savedTargetUuids, savedOrUserTargets } from "../distance.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 import { profileEffect, concentrationItem } from "../items.js";
 import { useQuietly, freeUse } from "../card-rolls.js";
@@ -31,7 +31,7 @@ export const heatMetal = {
     const item = message.getAssociatedItem?.();
     if (item?.type !== "spell" || item.identifier !== IDENTIFIER) return null;
     if (message.getAssociatedActivity?.()?.type !== "damage") return null;
-    if (!saveActivity(item)) return null;
+    if (!saveWithEffects(item)) return null;
     return sourceOf(item, game.i18n.format(`${I18N}.HeatMetal.Use`, { name: escape(item.name) }));
   },
 
@@ -47,12 +47,12 @@ export const heatMetal = {
 /** The button's work, also run by the on-damage option: the GM rolls the saves, or the save card is posted. */
 async function start(message, { quiet = false } = {}) {
   const item = message.getAssociatedItem?.();
-  const activity = saveActivity(item);
+  const activity = saveWithEffects(item);
   if (!activity) return false;
 
   let auto = false;
   if (setting("heatMetalAutoSaves")) {
-    const targets = targetUuids(message);
+    const targets = savedOrUserTargets(message);
     if (targets.length) {
       auto = await askGM("heatMetalSave", { messageId: message.id, activityUuid: activity.uuid, targets });
     } else if (!quiet) {
@@ -82,16 +82,16 @@ async function onDamageCreated(message) {
   if (!heatMetal.rules.includes(rulesVersion()) || !isDamageMessage(message)) return;
   const item = message.getAssociatedItem?.();
   if (item?.type !== "spell" || item.identifier !== IDENTIFIER || !item.isOwner) return;
-  if (message.getAssociatedActivity?.()?.type !== "damage" || !saveActivity(item)) return;
-  if (!targetUuids(message).length) return;
+  if (message.getAssociatedActivity?.()?.type !== "damage" || !saveWithEffects(item)) return;
+  if (!savedOrUserTargets(message).length) return;
   if (getUsedEntries(message).some(entry => entry.id === heatMetal.id)) return;
   await start(message, { quiet: true });
 }
 
 export function initHeatMetal() {
   Hooks.on("createChatMessage", guard("Heat Metal: on-damage save", onDamageCreated));
-  Hooks.on("preCreateActiveEffect", onPreCreateEffect);
-  Hooks.on("deleteActiveEffect", onDeleteEffect);
+  Hooks.on("preCreateActiveEffect", onHeatedEffect);
+  Hooks.on("deleteActiveEffect", onHeatMetalEnded);
   onPageClick(`.${DROP}`, guard("Heat Metal: drop", onDropClick));
 }
 
@@ -111,14 +111,8 @@ async function onDropClick(button) {
 }
 
 /** The spell's save activity that carries the effect. */
-function saveActivity(item) {
+function saveWithEffects(item) {
   return item?.system?.activities?.find(activity => activity.type === "save" && activity.effects?.length) ?? null;
-}
-
-/** Saved targets first, else the tokens this user targets now. Client side only. */
-function targetUuids(message) {
-  const saved = savedTargetUuids(message);
-  return saved.length ? saved : userTargets().map(token => token.uuid);
 }
 
 /* -------------------------------------------- */
@@ -173,18 +167,18 @@ async function rollFor(target, { ability, dc, activity, message }) {
     // A profile with onSave set also applies on a success. Heated Metal's does not.
     if (!failed && !profile.onSave) continue;
     const effect = await profileEffect(profile, activity.item);
-    const applied = effect ? await applyEffect(effect, target, activity, message) : null;
-    if (applied && failed) await noteDrop(target, applied, activity);
+    const applied = effect ? await applyHeatedEffect(effect, target, activity, message) : null;
+    if (applied && failed) await postDropNote(target, applied, activity);
   }
 }
 
 /** Copy the effect like dnd5e's tray, ending at the start of the caster's next turn. */
-async function applyEffect(effect, target, activity, card) {
+async function applyHeatedEffect(effect, target, activity, card) {
   const { start, duration } = untilYourNextTurn(activity.actor, "turnStart");
   const origin = { activity: activity.uuid, message: card?.uuid };
   const existing = target.effects.find(each => each._stats?.duplicateSource === effect.uuid);
   if (existing) {
-    const from = concentrationOf(activity);
+    const from = concentrationUuidOf(activity);
     await existing.update({
       disabled: false, start, duration: { ...duration, expired: false }, "system.origin": origin,
       ...(from ? { [`flags.${MODULE_ID}.${FROM}`]: from } : {})
@@ -212,24 +206,24 @@ async function applyEffect(effect, target, activity, card) {
 /* -------------------------------------------- */
 
 /** The uuid of the caster's concentration effect on this spell, or null. */
-function concentrationOf(activity) {
+function concentrationUuidOf(activity) {
   const item = activity?.item;
   const effect = [...(item?.actor?.concentration?.effects ?? [])].find(each => each.getFlag("dnd5e", "item")?.id === item.id);
   return effect?.uuid ?? null;
 }
 
 /** A new Heated Metal remembers which concentration it came from, whether the card's tray or we placed it. */
-function onPreCreateEffect(effect) {
+function onHeatedEffect(effect) {
   if (effect.parent?.documentName !== "Actor" || markOf(effect)?.key !== "heatMetal") return;
   if (effect.getFlag(MODULE_ID, FROM)) return;
   const [itemUuid, activityId] = String(effect.system?.origin?.activity ?? "").split(".Activity.");
   const item = itemUuid ? fromUuidSync(itemUuid, { strict: false }) : null;
-  const from = concentrationOf(item?.system?.activities?.get(activityId));
+  const from = concentrationUuidOf(item?.system?.activities?.get(activityId));
   if (from) effect.updateSource({ [`flags.${MODULE_ID}.${FROM}`]: from });
 }
 
 /** The active GM removes every Heated Metal tied to a concentration effect that just ended. */
-function onDeleteEffect(effect) {
+function onHeatMetalEnded(effect) {
   if (!game.users.activeGM?.isSelf || !effect.statuses?.has(CONFIG.specialStatusEffects.CONCENTRATING)) return;
   if (!ruleOn("heatMetal")) return;
   // A missing item still scans, so an effect left behind by a deleted spell is cleaned up
@@ -244,7 +238,7 @@ function onDeleteEffect(effect) {
 }
 
 /** The rules let a creature that fails drop the object. Whoever runs it can say so with this whispered button. */
-async function noteDrop(target, effect, activity) {
+async function postDropNote(target, effect, activity) {
   if (!effect?.uuid) return;
   try {
     const text = game.i18n.format(`${I18N}.HeatMetal.Failed`, { target: escape(target.name), caster: escape(activity.actor.name) });

@@ -46,7 +46,7 @@ export async function pickWay(row, title, target, { ways = row.ways, pick = "Mov
 /* -------------------------------------------- */
 
 /** dnd5e.postUseActivity: a shove or bash used from the sheet asks its choice, unless our button already put it on the card. */
-async function onUseActivity(activity, config, results) {
+async function onMoveSpellUse(activity, config, results) {
   const row = activity?.type === "save" ? moveRow(activity.item) : null;
   const card = results?.message;
   if (!row?.ways || !card || card.author?.id !== game.user.id || card.getFlag(MODULE_ID, WAY_FLAG)) return;
@@ -89,7 +89,7 @@ function queued(id, task) {
   return next;
 }
 
-function onSaveMessage(message) {
+function onMoveSave(message) {
   if (!game.users.activeGM?.isSelf || !isSavingThrow(message)) return;
   const found = moveCard(message);
   if (found) return queued(found.card.id, () => moveSaver(message, found));
@@ -145,13 +145,13 @@ async function noteGM(content) {
 }
 
 /** A failed save rerolled to a success takes the move back, while the creature still stands where it was moved. */
-function onSaveUpdate(message, changes) {
+function onMoveSaveUpdate(message, changes) {
   if (!game.users.activeGM?.isSelf || !isSavingThrow(message) || !rollsChanged(changes)) return;
   const found = moveCard(message);
-  if (found) return queued(found.card.id, () => takeBack(message, found));
+  if (found) return queued(found.card.id, () => retractMove(message, found));
 }
 
-async function takeBack(message, { card, activity }) {
+async function retractMove(message, { card, activity }) {
   const done = card.getFlag(MODULE_ID, DONE_FLAG) ?? [];
   const entry = done.find(each => each.save === message.id && !each.retracted);
   const roll = getRolls(message)[0];
@@ -167,7 +167,7 @@ async function takeBack(message, { card, activity }) {
 
 /** Called from main.js during "init". */
 export function initSaveMoves() {
-  Hooks.on("dnd5e.postUseActivity", guard("Moves: asking the direction", onUseActivity));
-  Hooks.on("createChatMessage", guard("Moves: a failed save", onSaveMessage));
-  Hooks.on("updateChatMessage", guard("Moves: a rerolled save", onSaveUpdate));
+  Hooks.on("dnd5e.postUseActivity", guard("Moves: asking the direction", onMoveSpellUse));
+  Hooks.on("createChatMessage", guard("Moves: a failed save", onMoveSave));
+  Hooks.on("updateChatMessage", guard("Moves: a rerolled save", onMoveSaveUpdate));
 }

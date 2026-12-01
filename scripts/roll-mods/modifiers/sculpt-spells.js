@@ -10,17 +10,17 @@ import { unrolledTargets, pickCreatures, namedOn, registerSpared } from "../spar
 const ID = "sculptSpells";
 const IDENTIFIER = "sculpt-spells";
 
-function on() {
+function sculptOn() {
   return rulesVersion() === "modern" && setting("sculptSpellsEnabled");
 }
 
-function t(key, data = {}) {
+function sculptText(key, data = {}) {
   return game.i18n.format(`${I18N}.SculptSpells.${key}`, data);
 }
 
 const isSculpt = entry => entry.id === ID;
 
-registerSpared({ enabled: on, matches: isSculpt });
+registerSpared({ enabled: sculptOn, matches: isSculpt });
 
 /** The card's Evocation spell, scaled to the level it was cast at. */
 function evocationOf(message) {
@@ -55,7 +55,7 @@ export const sculptSpells = {
     const spell = evocationOf(message);
     const item = spell ? featureItem(actor, IDENTIFIER) : null;
     if (!item || !creaturesFor(message, actor).length) return null;
-    return sourceOf(item, t("Use", { name: escape(item.name), max: limitFor(spell) }));
+    return sourceOf(item, sculptText("Use", { name: escape(item.name), max: limitFor(spell) }));
   },
 
   async use({ message, actor }) {
@@ -63,11 +63,11 @@ export const sculptSpells = {
     const item = featureItem(actor, IDENTIFIER);
     if (!spell || !item || sculpted(message)) return;
     const creatures = creaturesFor(message, actor);
-    if (!creatures.length) return ui.notifications.warn(t("NeedTargets", { name: item.name }));
+    if (!creatures.length) return ui.notifications.warn(sculptText("NeedTargets", { name: item.name }));
 
     const max = limitFor(spell);
     const picked = await pickCreatures(item.name, creatures, max, {
-      intro: t("Pick", { max, spell: spell.name }), confirm: t("Confirm"), tooMany: t("TooMany", { max }), checked: allies(message, actor, creatures, max)
+      intro: sculptText("Pick", { max, spell: spell.name }), confirm: sculptText("Confirm"), tooMany: sculptText("TooMany", { max }), checked: allies(message, actor, creatures, max)
     });
     if (!picked?.length) return;
     await addUsedEntry(message, {
@@ -77,7 +77,7 @@ export const sculptSpells = {
   },
 
   usedTooltip(entry) {
-    return t("Used", { name: escape(entry.name), targets: escape(entry.targets?.map(each => each.name).join(", ") ?? "") });
+    return sculptText("Used", { name: escape(entry.name), targets: escape(entry.targets?.map(each => each.name).join(", ") ?? "") });
   }
 };
 
@@ -91,7 +91,7 @@ function allies(message, actor, creatures, max) {
 
 /** The tag for a save rolled from a card that spared this creature. Called from advantage.js. */
 export function sculptSaveReasons(actor, message) {
-  if (!on()) return [];
+  if (!sculptOn()) return [];
   const originId = message?.data?.system?.origin;
   const card = originId ? game.messages?.get(originId) : null;
   if (card?.type !== "usage") return [];

@@ -21,13 +21,13 @@ const DECLARED = {
 const CARD_AGE = 10 * 60 * 1000;
 
 /** The DECLARED key for an item, or null. */
-function keyFor(item) {
+function declaredKey(item) {
   const identifier = item?.system?.identifier;
   return Object.keys(DECLARED).find(key => DECLARED[key].identifier === identifier) ?? null;
 }
 
 /** The actor's item for the feature when they can use it right now, else null. */
-function ready(actor, key) {
+function declaredReady(actor, key) {
   const item = featureItem(actor, DECLARED[key].identifier);
   const uses = item?.system?.uses;
   if (!item || cannotReact(actor) || (uses?.max && !(uses.value > 0))) return null;
@@ -36,7 +36,7 @@ function ready(actor, key) {
 }
 
 /** The reactor has a token on the holder's scene within the table's feet. Not the item's range, which its owner can edit. */
-function holderInReach(key, reactor, holder) {
+function declaredInReach(key, reactor, holder) {
   const near = nearestToken(reactor, holder);
   return !!near && inReach(near.feet, DECLARED[key].feet);
 }
@@ -45,7 +45,7 @@ function hasMark(actor, key) {
   return !!actor?.appliedEffects?.some(effect => !effect.disabled && markOf(effect)?.key === key);
 }
 
-function warn(key, data = {}) {
+function warnDeclared(key, data = {}) {
   ui.notifications.warn(game.i18n.format(`${I18N}.Declared.${key}`, data));
 }
 
@@ -81,7 +81,7 @@ async function createMark(key, item, activity, reactor, card, holder) {
 /** dnd5e.preUseActivity: returning false cancels the use before dnd5e spends anything. */
 function checkUse(activity, usageConfig) {
   const item = activity?.item;
-  const key = keyFor(item);
+  const key = declaredKey(item);
   if (!key || !ruleOn(key)) return;
   // Flare's PHB activity places a 30 ft emanation. The mark goes on the target, so skip it.
   if (key === "wardingFlare" && usageConfig?.create && typeof usageConfig.create === "object") usageConfig.create.measuredTemplate = false;
@@ -90,15 +90,15 @@ function checkUse(activity, usageConfig) {
   const reactor = item.actor;
   const holder = oneTarget();
   if (!holder || holder.actor === reactor) {
-    warn(spec.on === "ally" ? "TargetAlly" : "TargetAttacker", { feature: item.name });
+    warnDeclared(spec.on === "ally" ? "TargetAlly" : "TargetAttacker", { feature: item.name });
     return false;
   }
   if (key === "protection" && !holdsShield(reactor)) {
-    warn("NoShield", { feature: item.name, actor: reactor.name });
+    warnDeclared("NoShield", { feature: item.name, actor: reactor.name });
     return false;
   }
-  if (!holderInReach(key, reactor, holder)) {
-    warn("OutOfRange", { feature: item.name, actor: reactor.name, target: holder.name, feet: spec.feet });
+  if (!declaredInReach(key, reactor, holder)) {
+    warnDeclared("OutOfRange", { feature: item.name, actor: reactor.name, target: holder.name, feet: spec.feet });
     return false;
   }
 }
@@ -107,7 +107,7 @@ function checkUse(activity, usageConfig) {
 async function onUseActivity(activity, config, results) {
   const item = activity?.item;
   const reactor = item?.actor;
-  const key = keyFor(item);
+  const key = declaredKey(item);
   if (!key || !reactor?.isOwner || !ruleOn(key)) return;
   const card = results?.message ?? null;
 
@@ -118,9 +118,9 @@ async function onUseActivity(activity, config, results) {
   const holderActor = holder.documentName === "Actor" ? holder : holder.actor;
   if (!holderActor) return;
   if (holderActor.isOwner) return createMark(key, item, activity, reactor, card, holderActor);
-  if (!card) return warn("Refused", { feature: item.name });
+  if (!card) return warnDeclared("Refused", { feature: item.name });
   const done = await askGM("declaredMark", { key, messageId: card.id, holder: holder.uuid });
-  if (!done && game.users.activeGM) warn("Refused", { feature: item.name });
+  if (!done && game.users.activeGM) warnDeclared("Refused", { feature: item.name });
 }
 
 /** GM side: the player can't change the holder, so the GM places the mark after checking the use card. */
@@ -132,13 +132,13 @@ registerSocketHandler("declaredMark", async ({ key, messageId, holder }, user) =
   if (Date.now() - card.timestamp > CARD_AGE) return false;
   const reactor = card.getAssociatedActor();
   const item = card.getAssociatedItem();
-  if (!reactor || item?.actor?.uuid !== reactor.uuid || keyFor(item) !== key) return false;
+  if (!reactor || item?.actor?.uuid !== reactor.uuid || declaredKey(item) !== key) return false;
   if (!user.isGM && !reactor.testUserPermission(user, "OWNER")) return false;
   const token = typeof holder === "string" ? tokenDocument(holder) : null;
   if (!token?.actor || token.actor === reactor) return false;
   const activity = card.getAssociatedActivity?.() ?? item.system.activities?.contents[0];
   // Same checks as checkUse(): a reactor token on the holder's scene, in range, and Protection's shield
-  if (!holderInReach(key, reactor, token)) return false;
+  if (!declaredInReach(key, reactor, token)) return false;
   if (key === "protection" && !holdsShield(reactor)) return false;
   // Claim the card first, so one use places one mark
   await card.setFlag(MODULE_ID, "declaredMark", token.uuid);
@@ -172,19 +172,19 @@ export function declaredOffers(attacker, target, token) {
   const victim = target?.actor;
   try {
     if (victim && ruleOn("protection") && !hasMark(victim, "protection")) {
-      const test = actor => actor !== attacker && actor !== victim && !!ready(actor, "protection");
+      const test = actor => actor !== attacker && actor !== victim && !!declaredReady(actor, "protection");
       for (const [actor, near] of nearbyWith(target.parent, target, 5, test)) {
-        if (isHostile(near, token)) offers.push(offer("protection", actor, ready(actor, "protection"), { holder: target.uuid, target: target.name }));
+        if (isHostile(near, token)) offers.push(offer("protection", actor, declaredReady(actor, "protection"), { holder: target.uuid, target: target.name }));
       }
     }
     if (ruleOn("wardingFlare") && !hasMark(attacker, "wardingFlare")) {
-      const test = actor => actor !== attacker && !!ready(actor, "wardingFlare");
+      const test = actor => actor !== attacker && !!declaredReady(actor, "wardingFlare");
       for (const [actor, near] of nearbyWith(token.parent, token, 30, test)) {
-        if (isHostile(near, token)) offers.push(offer("wardingFlare", actor, ready(actor, "wardingFlare")));
+        if (isHostile(near, token)) offers.push(offer("wardingFlare", actor, declaredReady(actor, "wardingFlare")));
       }
     }
     if (victim && ruleOn("shadowyDodge") && !hasMark(victim, "shadowyDodge") && isHostile(target, token)) {
-      const item = ready(victim, "shadowyDodge");
+      const item = declaredReady(victim, "shadowyDodge");
       if (item) offers.push(offer("shadowyDodge", victim, item));
     }
   } catch (err) {
@@ -216,7 +216,7 @@ export async function spendOffers(reasons) {
 /* -------------------------------------------- */
 
 /** This user can see that the attack missed every target. */
-function knownMiss(message, roll, user) {
+function visibleMiss(message, roll, user) {
   if (!resultKnown(user)) return false;
   const targets = message.system?.targets ?? [];
   return targets.length > 0 && targets.every(target => Number.isFinite(target?.ac) && misses(roll, target.ac));
@@ -253,14 +253,14 @@ export const lateDeclared = {
   },
 
   findSources({ message, roll, user, used }) {
-    if (used.some(entry => entry.id === this.id && !entry.refunded) || knownMiss(message, roll, user)) return [];
+    if (used.some(entry => entry.id === this.id && !entry.refunded) || visibleMiss(message, roll, user)) return [];
     const roller = rollerOf(message);
     const rollerToken = roller.token;
     if (!rollerToken) return [];
     const sources = [];
     const seen = new Set();
     const add = (actor, key) => {
-      const item = ready(actor, key);
+      const item = declaredReady(actor, key);
       if (!item || seen.has(`${actor.uuid}.${key}`)) return;
       seen.add(`${actor.uuid}.${key}`);
       const label = game.i18n.format(`${I18N}.Declared.Late.${key}`, { name: escape(item.name), actor: escape(actor.name) });
@@ -269,25 +269,25 @@ export const lateDeclared = {
 
     if (ruleOn("protection")) {
       for (const { token, actor: victim } of targetTokens(message)) {
-        const near = reactorsNear(token, user, 5, actor => actor !== victim && actor !== roller.actor && !!ready(actor, "protection"));
+        const near = reactorsNear(token, user, 5, actor => actor !== victim && actor !== roller.actor && !!declaredReady(actor, "protection"));
         for (const { actor, token: own } of near) if (isHostile(own, rollerToken)) add(actor, "protection");
       }
     }
     if (ruleOn("wardingFlare")) {
-      for (const { actor, token } of reactorsNear(rollerToken, user, 30, actor => actor !== roller.actor && !!ready(actor, "wardingFlare"))) {
+      for (const { actor, token } of reactorsNear(rollerToken, user, 30, actor => actor !== roller.actor && !!declaredReady(actor, "wardingFlare"))) {
         if (isHostile(token, rollerToken)) add(actor, "wardingFlare");
       }
     }
     if (ruleOn("shadowyDodge")) {
-      for (const { actor } of reactorsAmongTargets(message, user, actor => !!ready(actor, "shadowyDodge"))) add(actor, "shadowyDodge");
+      for (const { actor } of reactorsAmongTargets(message, user, actor => !!declaredReady(actor, "shadowyDodge"))) add(actor, "shadowyDodge");
     }
     return sources;
   },
 
   /** GM side: check again, roll the second d20, then spend. */
   async apply({ message, rollIndex, roll, actor, source: item }) {
-    const key = keyFor(item);
-    if (!key || !ruleOn(key) || hasDisadvantage(roll) || !ready(actor, key)) return false;
+    const key = declaredKey(item);
+    if (!key || !ruleOn(key) || hasDisadvantage(roll) || !declaredReady(actor, key)) return false;
     if (getUsedEntries(message).some(entry => entry.id === this.id && !entry.refunded)) return false;
     const roller = rollerOf(message);
     let holder = null;

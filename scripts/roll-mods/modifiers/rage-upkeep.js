@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting, escape, guard, dropStatuses, chatLog } from "../../util.js";
+import { setting, escape, guard, dropStatuses, chatLog, immunityChange } from "../../util.js";
 import { getRolls } from "../rolls.js";
 import { featureItem } from "../items.js";
 import { sourceItem } from "../marks.js";
@@ -42,10 +42,6 @@ export function isRaging(actor, except = null) {
 /*  Mindless Rage                               */
 /* -------------------------------------------- */
 
-function immune(status) {
-  return { key: "system.traits.ci.value", type: "add", value: status };
-}
-
 /** The immunity effect on the actor, if Rage already placed it. */
 function immunityOf(actor) {
   return (actor.effects ?? []).filter(effect => effect.getFlag?.(MODULE_ID, IMMUNE_FLAG));
@@ -61,7 +57,7 @@ async function startMindlessRage(actor, feature) {
     origin: feature.uuid,
     description: game.i18n.format(`${I18N}.RageUpkeep.MindlessEffect`, { feature: escape(feature.name) }),
     showIcon: CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS,
-    system: { changes: [immune("charmed"), immune("frightened")] },
+    system: { changes: [immunityChange("charmed"), immunityChange("frightened")] },
     flags: { [MODULE_ID]: { [IMMUNE_FLAG]: true } }
   }]);
 }
@@ -85,7 +81,7 @@ function lifeGivingFrom(options) {
 }
 
 /** dnd5e.preApplyDamage: note a temporary hit point grant that takes effect, or drop an older note. */
-function onPreApplyDamage(actor, amount, updates, options) {
+function noteLifeGiving(actor, amount, updates, options) {
   const path = "system.attributes.hp.temp";
   if (!(path in (updates ?? {}))) return;
   if (!(updates[path] > (actor.system?.attributes?.hp?.temp ?? 0))) return;
@@ -169,7 +165,7 @@ async function rageEnded(actor, except) {
   await vanishTemporary(actor);
 }
 
-function onCreate(effect) {
+function onRageCreated(effect) {
   const actor = isGM() ? rageActor(effect) : null;
   if (actor && rageOn(effect)) return rageStarted(actor, !isRaging(actor, effect));
 }
@@ -186,9 +182,9 @@ function onDelete(effect) {
 }
 
 export function initRageUpkeep() {
-  Hooks.on("createActiveEffect", guard("Rage starting", onCreate));
+  Hooks.on("createActiveEffect", guard("Rage starting", onRageCreated));
   Hooks.on("updateActiveEffect", guard("Rage changing", onUpdate));
   Hooks.on("deleteActiveEffect", guard("Rage ending", onDelete));
-  Hooks.on("dnd5e.preApplyDamage", guard("Life-Giving Force", onPreApplyDamage));
+  Hooks.on("dnd5e.preApplyDamage", guard("Life-Giving Force", noteLifeGiving));
   Hooks.on("preUpdateActor", guard("Life-Giving Force replaced", onPreUpdateActor));
 }

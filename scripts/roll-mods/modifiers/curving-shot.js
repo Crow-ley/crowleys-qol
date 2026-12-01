@@ -12,7 +12,7 @@ import { showFor } from "./weapon-masteries.js";
 const TURN_FLAG = "curvingShotTurn";
 const FLAG = "curvingShot";
 
-function warn(key, data) {
+function warnCurving(key, data) {
   ui.notifications.warn(game.i18n.format(`${I18N}.CurvingShot.${key}`, data));
 }
 
@@ -33,11 +33,11 @@ export const curvingShot = {
 
   /** Attack the creature targeted now, within 60 feet of the first. Shift skips the distance check. Nothing is spent. */
   async use({ message, actor, source: item, event }) {
-    if (usedThisTurn(actor, TURN_FLAG)) return warn("AlreadyUsed", { name: item.name });
+    if (usedThisTurn(actor, TURN_FLAG)) return warnCurving("AlreadyUsed", { name: item.name });
     const first = (message.system?.targets ?? []).map(each => tokenDocument(each.token)).find(Boolean) ?? null;
     const target = oneTarget();
-    if (!target || target === first) return warn("NeedTarget", { name: item.name });
-    if (first && !event?.shiftKey && !withinFeet(first, target, 60)) return warn("TooFar", { name: item.name, target: target.name, first: first.name });
+    if (!target || target === first) return warnCurving("NeedTarget", { name: item.name });
+    if (first && !event?.shiftKey && !withinFeet(first, target, 60)) return warnCurving("TooFar", { name: item.name, target: target.name, first: first.name });
     const activity = message.getAssociatedActivity?.();
     if (activity?.type !== "attack") return;
 

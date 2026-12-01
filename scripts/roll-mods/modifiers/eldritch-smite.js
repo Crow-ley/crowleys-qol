@@ -12,7 +12,7 @@ const IDENTIFIER = "eldritch-smite";
 const PACT_BLADE = "pact-of-the-blade";
 const TURN_FLAG = "eldritchSmiteTurn";
 
-function on() {
+function eldritchSmiteOn() {
   return setting("eldritchSmiteEnabled") && rulesVersion() === "modern";
 }
 
@@ -39,7 +39,7 @@ export const eldritchSmite = {
   rollType: "damage",
   rules: ["modern"],
   oncePerRoll: true,
-  enabled: on,
+  enabled: eldritchSmiteOn,
 
   findSource(actor, { message }) {
     if (!isDamageMessage(message) || knownMiss(message)) return null;
@@ -103,7 +103,7 @@ export const eldritchSmite = {
 
 /** Knock the target Prone for the warlock's owner: a saved target, Huge or smaller. */
 registerSocketHandler("eldritchSmiteProne", async ({ messageId, target }, user) => {
-  const found = on() ? ownSpeaker(messageId, user) : null;
+  const found = eldritchSmiteOn() ? ownSpeaker(messageId, user) : null;
   if (!found || !isDamageMessage(found.message) || !featureItem(found.actor, IDENTIFIER)) return false;
   const { message } = found;
   const entries = getUsedEntries(message);

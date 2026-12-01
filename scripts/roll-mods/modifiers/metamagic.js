@@ -27,7 +27,7 @@ const IDS = ["metamagicCast", "metamagicAttack", "metamagicDamage"];
 /** Flag on a concentration effect whose spell was Extended. */
 const EXTENDED_FLAG = "extended";
 
-function on(key) {
+function metamagicOn(key) {
   return rulesVersion() === "modern" && ticked("metamagic", key);
 }
 
@@ -74,7 +74,7 @@ function usedHere(message, key) {
 function available(actor, place, test) {
   const list = [];
   for (const [key, option] of Object.entries(OPTIONS)) {
-    if (option.place !== place || !on(key)) continue;
+    if (option.place !== place || !metamagicOn(key)) continue;
     const item = featureItem(actor, option.identifier);
     if (!item) continue;
     const font = fontOf(actor, item);
@@ -127,12 +127,12 @@ function usedTooltip(entry) {
   const values = {
     name: escape(entry.name), cost: entry.cost ?? "", count: entry.count ?? "", from: entry.from ?? "", to: entry.to ?? "",
     previous: entry.previous ?? "", result: entry.result ?? "", targets: escape(entry.targets?.map(each => each.name).join(", ") ?? ""),
-    type: typeLabel(entry.type)
+    type: metamagicTypeLabel(entry.type)
   };
   return t(`${entry.carried ? "Carried" : "Used"}.${entry.option}`, values);
 }
 
-function typeLabel(type) {
+function metamagicTypeLabel(type) {
   const label = CONFIG.DND5E.damageTypes?.[type]?.label;
   return label ? game.i18n.localize(label) : type ?? "";
 }
@@ -145,7 +145,7 @@ export const metamagicDamage = {
   id: "metamagicDamage",
   rollType: "damage",
   rules: ["modern"],
-  enabled: () => METAMAGIC.some(on),
+  enabled: () => METAMAGIC.some(metamagicOn),
 
   findSource(actor, { message, roll }) {
     if (!isDamageMessage(message) || !spellOf(message) || !isDamage(roll) || isHealing(roll)) return null;
@@ -233,15 +233,15 @@ async function transmute(id, chosen, message, rollIndex, actor) {
   const type = await pickOption({
     title: chosen.item.name,
     icon: "fa-shuffle",
-    intro: escape(t("Transmuted.Pick", { type: typeLabel(current) })),
-    options: TRANSMUTABLE.filter(each => each !== current).map(each => ({ value: each, label: typeLabel(each) })),
+    intro: escape(t("Transmuted.Pick", { type: metamagicTypeLabel(current) })),
+    options: TRANSMUTABLE.filter(each => each !== current).map(each => ({ value: each, label: metamagicTypeLabel(each) })),
     confirm: t("Transmuted.Confirm")
   });
   if (!type) return;
   const roll = rolls[rollIndex].constructor.fromData(rolls[rollIndex].toJSON());
   roll.options.type = type;
   rolls[rollIndex] = roll;
-  const made = entry(id, chosen, { text: typeLabel(type), from: current, type });
+  const made = entry(id, chosen, { text: metamagicTypeLabel(type), from: current, type });
   await saveRolls(message, rolls, made);
   await spend(chosen, actor);
   await carryToCasting(message, made);
@@ -298,7 +298,7 @@ async function onCastingRoll(message, changes) {
   // No `changes` means a new message
   if (changes && !rollsChanged(changes)) return;
   const key = isDamageMessage(message) ? "transmuted" : isAttackMessage(message) ? "distant" : null;
-  if (!key || !on(key) || !spellOf(message)) return;
+  if (!key || !metamagicOn(key) || !spellOf(message)) return;
   const source = castingOption(message, key);
   if (source) await carryOver(message, source);
 }
@@ -315,7 +315,7 @@ export function initMetamagic() {
 export const metamagicAttack = {
   id: "metamagicAttack",
   rules: ["modern"],
-  enabled: () => on("seeking") || on("distant"),
+  enabled: () => metamagicOn("seeking") || metamagicOn("distant"),
 
   findSource(actor, { message, roll }) {
     if (!isAttackMessage(message) || !spellOf(message)) return null;
@@ -378,7 +378,7 @@ function withinDistant(reason) {
 
 /** For the out-of-range warning: the Distant Spell item when it would cover this spell attack. */
 export function distantCovers(actor, activity, reason) {
-  if (!on("distant") || activity?.item?.type !== "spell" || !withinDistant(reason)) return null;
+  if (!metamagicOn("distant") || activity?.item?.type !== "spell" || !withinDistant(reason)) return null;
   const item = featureItem(actor, OPTIONS.distant.identifier);
   return item && pointsLeft(fontOf(actor, item)) >= OPTIONS.distant.cost ? item : null;
 }
@@ -391,7 +391,7 @@ export const metamagicCast = {
   id: "metamagicCast",
   rollType: "usage",
   rules: ["modern"],
-  enabled: () => on("heightened") || on("careful") || on("extended"),
+  enabled: () => metamagicOn("heightened") || metamagicOn("careful") || metamagicOn("extended"),
 
   findSource(actor, { message }) {
     if (message.type !== "usage" || !spellOf(message)) return null;
@@ -467,7 +467,7 @@ function isOption(key) {
   return entry => entry.id === "metamagicCast" && entry.option === key;
 }
 
-registerSpared({ enabled: () => on("careful"), matches: isOption("careful") });
+registerSpared({ enabled: () => metamagicOn("careful"), matches: isOption("careful") });
 
 /** Tags for a save: Heightened and Careful from its cast card, Extended on a concentration save. Called from advantage.js. */
 export function metamagicSaveReasons(actor, message, { concentration = false } = {}) {
@@ -476,12 +476,12 @@ export function metamagicSaveReasons(actor, message, { concentration = false } =
   const originId = message?.data?.system?.origin;
   const card = originId ? game.messages?.get(originId) : null;
   if (card?.type === "usage") {
-    const heightened = on("heightened") ? namedOn(card, isOption("heightened"), actor) : null;
+    const heightened = metamagicOn("heightened") ? namedOn(card, isOption("heightened"), actor) : null;
     if (heightened) reasons.push({ key: "heightened", mode: -1, who: "metamagic", feature: heightened.name, spell: spellOf(card)?.name ?? "" });
-    const careful = on("careful") ? namedOn(card, isOption("careful"), actor) : null;
+    const careful = metamagicOn("careful") ? namedOn(card, isOption("careful"), actor) : null;
     if (careful) reasons.push({ key: "careful", mode: 0, who: "metamagic", succeed: true, feature: careful.name, spell: spellOf(card)?.name ?? "" });
   }
-  if (concentration && on("extended")) {
+  if (concentration && metamagicOn("extended")) {
     const effect = [...(actor.concentration?.effects ?? [])].find(each => each.getFlag?.(MODULE_ID, EXTENDED_FLAG));
     const item = effect ? concentrationItem(actor, effect) : null;
     if (effect) {

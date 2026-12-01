@@ -1,7 +1,7 @@
 import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import { getUsedEntries, addUsedEntry, isAttackMessage, resultKnown, misses, rollBonus, sourceOf } from "../rolls.js";
-import { reactorsAmongTargets, targetIndexesOf, changeTargetAC, restoreTargetAC, rollerOf } from "../reactions.js";
+import { reactorsAmongTargets, changeTargetAC, restoreTargetAC, rollerOf, hitTargetIndexes } from "../reactions.js";
 import { sourceItem } from "../marks.js";
 
 // Mirror Image (2024; How and Why 7zzt): a d6 per duplicate when the caster is hit. On a 3 or higher
@@ -11,12 +11,12 @@ const IDENTIFIER = "mirror-image";
 /** The change each PHB "Duplicate" effect makes. */
 const DUPLICATE_KEY = "flags.dnd-players-handbook.mirrorImages";
 
-function changesOf(effect) {
+function mirrorChanges(effect) {
   return effect?.system?.changes ?? effect?.changes ?? [];
 }
 
 export function isDuplicate(effect) {
-  return changesOf(effect).some(change => change.key === DUPLICATE_KEY);
+  return mirrorChanges(effect).some(change => change.key === DUPLICATE_KEY);
 }
 
 /** The caster's duplicates still up: the tray's copies on the actor, or the spell's own effects turned on. Core keeps a run-out one in combat with expired set. */
@@ -42,16 +42,8 @@ export function seesThrough(attacker) {
   return range("blindsight") > 0 || range("truesight") > 0;
 }
 
-function usedBy(used, actor) {
+function mirrorImageUsedBy(used, actor) {
   return used.some(entry => entry.id === mirrorImage.id && entry.actorUuid === actor.uuid && !entry.refunded);
-}
-
-/** The actor's target indexes the attack hits by the saved AC. */
-function hitIndexes(message, roll, actor) {
-  return targetIndexesOf(message, actor).filter(index => {
-    const ac = message.system.targets[index]?.ac;
-    return Number.isFinite(ac) && !misses(roll, ac);
-  });
 }
 
 export const mirrorImage = {
@@ -70,7 +62,7 @@ export const mirrorImage = {
     const sources = [];
     // Duplicates aren't a reaction, so an Incapacitated caster keeps them
     for (const { actor, indexes } of reactorsAmongTargets(message, user, actor => duplicates(actor).length > 0, { allForGM: true, anyState: true })) {
-      if (usedBy(used, actor)) continue;
+      if (mirrorImageUsedBy(used, actor)) continue;
       // A miss this user can see needs no duplicate. A hidden result shows the button anyway.
       const targets = indexes.map(index => message.system.targets[index]);
       if (known && targets.every(target => !Number.isFinite(target?.ac) || misses(roll, target.ac))) continue;
@@ -87,9 +79,9 @@ export const mirrorImage = {
   async apply({ message, roll, actor, source }) {
     const dups = duplicates(actor);
     if (!dups.length || spellFor(actor, dups) !== source) return false;
-    if (usedBy(getUsedEntries(message), actor) || seesThrough(rollerOf(message).actor)) return false;
+    if (mirrorImageUsedBy(getUsedEntries(message), actor) || seesThrough(rollerOf(message).actor)) return false;
     // A miss has nothing to send to a duplicate
-    const indexes = hitIndexes(message, roll, actor);
+    const indexes = hitTargetIndexes(message, roll, actor);
     if (!indexes.length) return false;
 
     const dice = await rollBonus(`${dups.length}d6`, source.name);

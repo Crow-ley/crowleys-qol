@@ -6,7 +6,7 @@ import {
 } from "../rolls.js";
 import { saveLink, linkedSave, decidedBy } from "../save-links.js";
 import { dieFromScale, promptForDie } from "../dice.js";
-import { featureItem, changeSpent, profileEffect } from "../items.js";
+import { featureItem, changeSpent, profileEffect, firstSaveActivity } from "../items.js";
 import {
   weaponOf, knownMiss, struckToken, isMeleeWeaponHit, isAttackDamage, usedThisTurn, markUsedThisTurn, rollExtraDamage, damageTypeLabel
 } from "../damage-bonus.js";
@@ -35,7 +35,7 @@ const SAVE_FLAG = "arcaneShotSaveFor";
 /** On the archer: the Grasping Shot effect still up, which a new one ends. */
 const GRASP_FLAG = "graspingShot";
 
-function on() {
+function arcaneShotOn() {
   return setting("arcaneShotEnabled") && rulesVersion() === "modern";
 }
 
@@ -48,12 +48,8 @@ function shotItem(actor) {
   return item?.system?.uses ? item : null;
 }
 
-function usesLeft(item) {
+function shotUsesLeft(item) {
   return Number(item?.system?.uses?.value ?? 0);
-}
-
-function saveActivity(item) {
-  return item?.system?.activities?.find(activity => activity.type === "save") ?? null;
 }
 
 /** The option's own damage type, from its activity. */
@@ -78,7 +74,7 @@ async function shotDie(actor) {
     ?? promptForDie(game.i18n.localize(`${I18N}.ArcaneShot.PromptDie`), ["d6", "d8", "d10", "d12"]);
 }
 
-function openEntry(message, key) {
+function openShotEntry(message, key) {
   return getUsedEntries(message).findLastIndex(entry => entry.id === "arcaneShot" && entry.option === key && !entry.result && !entry.rolling);
 }
 
@@ -87,12 +83,12 @@ export const arcaneShot = {
   rollType: "damage",
   rules: ["modern"],
   oncePerRoll: true,
-  enabled: on,
+  enabled: arcaneShotOn,
 
   findSource(actor, { message }) {
     if (!ammunitionHit(message) || usedThisTurn(actor, TURN_FLAG)) return null;
     const item = shotItem(actor);
-    const uses = usesLeft(item);
+    const uses = shotUsesLeft(item);
     if (uses < 1 || !knownOptions(actor).length) return null;
     return sourceOf(item, game.i18n.format(`${I18N}.ArcaneShot.Use`, { name: escape(item.name), uses }), { uses });
   },
@@ -101,7 +97,7 @@ export const arcaneShot = {
     const item = shotItem(actor);
     const known = knownOptions(actor);
     const warn = (key, data = {}) => ui.notifications.warn(game.i18n.format(`${I18N}.ArcaneShot.${key}`, { name: item?.name ?? "", ...data }));
-    if (usesLeft(item) < 1) return warn("NoUses");
+    if (shotUsesLeft(item) < 1) return warn("NoUses");
     if (usedThisTurn(actor, TURN_FLAG)) return warn("AlreadyUsed");
     const target = struckToken(message);
     if (!target) return warn("NeedTarget");
@@ -109,7 +105,7 @@ export const arcaneShot = {
     const picked = await pickOption({
       title: item.name,
       icon: "fa-bullseye",
-      intro: escape(game.i18n.format(`${I18N}.ArcaneShot.Pick`, { left: usesLeft(item) })),
+      intro: escape(game.i18n.format(`${I18N}.ArcaneShot.Pick`, { left: shotUsesLeft(item) })),
       options: known.map(each => ({ value: each.key, label: each.item.name, detail: game.i18n.localize(`${I18N}.ArcaneShot.Detail.${each.key}`) })),
       confirm: game.i18n.localize(`${I18N}.ArcaneShot.Confirm`)
     });
@@ -118,7 +114,7 @@ export const arcaneShot = {
     const die = await shotDie(actor);
     if (!die) return;
     // Another client may have spent the last use while the picker was open
-    if (usesLeft(item) < 1) return warn("NoUses");
+    if (shotUsesLeft(item) < 1) return warn("NoUses");
     const formula = die.replace(/^\d*d/, `${chosen.dice}d`);
     const type = typeOf(chosen.item);
     const entry = { id: this.id, name: chosen.item.name, img: chosen.item.img, option: chosen.key, formula, target: target.name };
@@ -133,7 +129,7 @@ export const arcaneShot = {
     }
     await changeSpent(item, 1);
     await markUsedThisTurn(actor, TURN_FLAG);
-    if (!chosen.burst) await startSave(chosen, message, target);
+    if (!chosen.burst) await startShotSave(chosen, message, target);
   },
 
   usedTooltip(entry) {
@@ -168,9 +164,9 @@ async function burst(chosen, message, actor, target, formula, type, entry) {
 }
 
 /** The GM rolls the save with arcaneShotAutoSaves, otherwise the option's save card is posted with its damage left off. */
-async function startSave(chosen, message, target) {
+async function startShotSave(chosen, message, target) {
   if (setting("arcaneShotAutoSaves") && await askGM("arcaneShotSave", { messageId: message.id, target: target.uuid })) return;
-  const activity = saveActivity(chosen.item);
+  const activity = firstSaveActivity(chosen.item);
   if (!activity) return;
   // The die is already in the hit, so the card's own damage must not roll
   await useQuietly(activity, freeUse(), {
@@ -183,7 +179,7 @@ async function startSave(chosen, message, target) {
 /* -------------------------------------------- */
 
 /** A failed save: the option's effects, chosen by the archer's level like dnd5e's tray, with their own durations. */
-async function applyOutcome(chosen, activity, archer, token, damage) {
+async function applyShotOutcome(chosen, activity, archer, token, damage) {
   const target = token.actor;
   if (chosen.key === "grasping") await endOldGrasp(archer);
   let placed = null;
@@ -213,14 +209,14 @@ async function endOldGrasp(archer) {
 /** arcaneShotAutoSaves: the GM rolls the target's save for the archer's open entry. */
 registerSocketHandler("arcaneShotSave", async ({ messageId, target }, user) => {
   if (!setting("arcaneShotAutoSaves")) return false;
-  const found = on() ? ownSpeaker(messageId, user) : null;
+  const found = arcaneShotOn() ? ownSpeaker(messageId, user) : null;
   if (!found || !isDamageMessage(found.message)) return false;
   const { message, actor } = found;
   const index = getUsedEntries(message).findLastIndex(entry => entry.id === "arcaneShot" && !entry.result && !entry.rolling);
   const entry = getUsedEntries(message)[index];
   const chosen = option(entry?.option);
   const item = chosen && !chosen.burst ? featureItem(actor, chosen.identifier) : null;
-  const activity = saveActivity(item);
+  const activity = firstSaveActivity(item);
   const token = activity ? await requestedToken(message, target) : null;
   if (!token) return false;
   const ability = [...(activity.save.ability ?? [])][0];
@@ -230,15 +226,15 @@ registerSocketHandler("arcaneShotSave", async ({ messageId, target }, user) => {
   await updateUsedEntry(message, index, { rolling: true });
   const roll = (await token.actor.rollSavingThrow({ ability, target: dc }, { configure: false }, saveLink(SAVE_FLAG, message, index)))?.[0];
   if (!roll) return false;
-  const outcome = roll.total >= dc ? { result: "saved" } : await applyOutcome({ ...chosen, item }, activity, actor, token, message);
+  const outcome = roll.total >= dc ? { result: "saved" } : await applyShotOutcome({ ...chosen, item }, activity, actor, token, message);
   await updateUsedEntry(message, index, { ...outcome, dc });
   const save = linkedSave(SAVE_FLAG, message, index);
-  if (save) await retract(save);
+  if (save) await retractShot(save);
 });
 
 /** Card mode: a save rolled from a posted option card. The active GM applies a failure, once per creature. */
-async function onSaveMessage(message) {
-  if (!game.users.activeGM?.isSelf || !on() || !isSavingThrow(message)) return;
+async function onArcaneShotSave(message) {
+  if (!game.users.activeGM?.isSelf || !arcaneShotOn() || !isSavingThrow(message)) return;
   const card = message.getOriginatingMessage?.();
   const damageId = card && card !== message ? card.getFlag(MODULE_ID, CARD_FLAG) : null;
   const damage = damageId ? game.messages.get(damageId) : null;
@@ -248,7 +244,7 @@ async function onSaveMessage(message) {
   const archer = ChatMessage.getSpeakerActor(damage.speaker);
   // The card must be the damage roller's own option, with that roll still waiting for it
   if (activity?.type !== "save" || !chosen || !archer || activity.actor?.uuid !== archer.uuid) return;
-  const index = openEntry(damage, chosen.key);
+  const index = openShotEntry(damage, chosen.key);
   if (index === -1) return;
   const saver = ChatMessage.getSpeakerActor(message.speaker);
   const token = (card.system?.targets ?? []).map(each => tokenDocument(each.token)).find(each => each?.actor === saver);
@@ -257,17 +253,17 @@ async function onSaveMessage(message) {
   if (!saver || !token || !roll || !Number.isFinite(dc)) return;
 
   await updateUsedEntry(damage, index, { rolling: true });
-  const outcome = roll.total >= dc ? { result: "saved" } : await applyOutcome({ ...chosen, item: activity.item }, activity, archer, token, damage);
+  const outcome = roll.total >= dc ? { result: "saved" } : await applyShotOutcome({ ...chosen, item: activity.item }, activity, archer, token, damage);
   await updateUsedEntry(damage, index, { ...outcome, dc, saveId: message.id });
   // A reroll may have landed while the outcome was applied
-  await retract(game.messages.get(message.id) ?? message);
+  await retractShot(game.messages.get(message.id) ?? message);
 }
 
 const retracting = new Set();
 
 /** A failed save that later succeeds (Indomitable, Countercharm) takes the effects back, once. */
-async function retract(message) {
-  if (!game.users.activeGM?.isSelf || !on() || !message || retracting.has(message.id)) return;
+async function retractShot(message) {
+  if (!game.users.activeGM?.isSelf || !arcaneShotOn() || !message || retracting.has(message.id)) return;
   const found = decidedBy(message, { saveFlag: SAVE_FLAG, cardFlag: CARD_FLAG, entryId: "arcaneShot" });
   if (found?.entry.result !== "failed") return;
   const { damage, index, entry } = found;
@@ -288,8 +284,8 @@ async function retract(message) {
 
 /** Called from main.js during "init". */
 export function initArcaneShot() {
-  Hooks.on("createChatMessage", guard("Arcane Shot: applying the save result", onSaveMessage));
+  Hooks.on("createChatMessage", guard("Arcane Shot: applying the save result", onArcaneShotSave));
   Hooks.on("updateChatMessage", guard("Arcane Shot: taking back a rerolled save", (message, changes) => {
-    if (isSavingThrow(message) && rollsChanged(changes)) return retract(message);
+    if (isSavingThrow(message) && rollsChanged(changes)) return retractShot(message);
   }));
 }

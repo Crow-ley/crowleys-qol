@@ -84,7 +84,7 @@ function parseValue(kind, raw) {
 }
 
 /** An effect's changes. Foundry v14 keeps them in system.changes. */
-function changesOf(effect) {
+function ac5eChanges(effect) {
   const changes = effect?.system?.changes ?? effect?.changes ?? [];
   return Array.isArray(changes) ? changes : [];
 }
@@ -93,7 +93,7 @@ function changesOf(effect) {
 function readableChanges(actor) {
   const found = [];
   for (const effect of actor?.appliedEffects ?? []) {
-    for (const change of changesOf(effect)) {
+    for (const change of ac5eChanges(effect)) {
       const key = parseKey(change?.key);
       if (!key) continue;
       const value = parseValue(key.kind, change.value);
@@ -135,7 +135,7 @@ export function ac5eReasons(roll, actor, target = null) {
 
 /** Does this effect have a readable "once" change? `grantsOnly` counts only grants. changes. */
 function hasOnce(effect, { grantsOnly = false } = {}) {
-  return changesOf(effect).some(change => {
+  return ac5eChanges(effect).some(change => {
     const key = parseKey(change?.key);
     if (!key || (grantsOnly && !key.grants)) return false;
     return !!parseValue(key.kind, change.value)?.once;

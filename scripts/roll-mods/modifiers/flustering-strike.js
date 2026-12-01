@@ -13,7 +13,7 @@ const IDENTIFIER = "fairy-trickster";
 const usesLeft = item => Number(item?.system?.uses?.value ?? 0);
 
 /** The feat has one save activity per ability. The higher DC is the one for the ability the feat raised. */
-function saveActivity(item) {
+function highestDcSave(item) {
   const saves = [...(item?.system?.activities ?? [])].filter(activity => activity.type === "save");
   return saves.sort((a, b) => (Number(b.save?.dc?.value) || 0) - (Number(a.save?.dc?.value) || 0))[0] ?? null;
 }
@@ -28,13 +28,13 @@ export const flusteringStrike = {
   findSource(actor, { message }) {
     if (!isDamageMessage(message) || !isAttackDamage(message) || knownMiss(message)) return null;
     const item = featureItem(actor, IDENTIFIER);
-    if (!item || !saveActivity(item) || usesLeft(item) < 1) return null;
+    if (!item || !highestDcSave(item) || usesLeft(item) < 1) return null;
     return sourceOf(item, game.i18n.format(`${I18N}.Flustering.Use`, { name: escape(item.name), uses: usesLeft(item) }), { uses: usesLeft(item) });
   },
 
   async use({ message, actor, source }) {
     const item = featureItem(actor, IDENTIFIER);
-    const activity = saveActivity(item);
+    const activity = highestDcSave(item);
     if (!activity) return;
     if (usesLeft(item) < 1) return ui.notifications.warn(game.i18n.format(`${I18N}.Flustering.NoUses`, { name: source.name }));
     const target = struckToken(message);

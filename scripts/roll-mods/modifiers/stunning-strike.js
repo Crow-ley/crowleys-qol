@@ -3,7 +3,7 @@ import { setting, escape, guard } from "../../util.js";
 import { isDamageMessage, isSavingThrow, addUsedEntry, getUsedEntries, updateUsedEntry, rulesVersion, sourceOf } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { weaponOf, knownMiss, struckToken, usedThisTurn, markUsedThisTurn } from "../damage-bonus.js";
-import { featureItem, findLinkedItem, changeSpent, profileEffect } from "../items.js";
+import { featureItem, findLinkedItem, changeSpent, profileEffect, firstSaveActivity } from "../items.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 import { useQuietly } from "../card-rolls.js";
 
@@ -14,12 +14,8 @@ const TURN_FLAG = "stunningStrikeTurn";
 /** Flag on a posted save card: the damage message it came from. */
 const CARD_FLAG = "stunningFrom";
 
-function on() {
+function stunningStrikeOn() {
   return setting("stunningStrikeEnabled") && rulesVersion() === "modern";
-}
-
-function saveActivity(feature) {
-  return feature?.system?.activities?.find(activity => activity.type === "save") ?? null;
 }
 
 /** Monk's Focus, through the activity's consumption target. */
@@ -46,12 +42,12 @@ export const stunningStrike = {
   rollType: "damage",
   rules: ["modern"],
   oncePerRoll: true,
-  enabled: on,
+  enabled: stunningStrikeOn,
 
   findSource(actor, { message }) {
     if (!isDamageMessage(message) || !isMonkWeapon(weaponOf(message)) || knownMiss(message)) return null;
     const feature = featureItem(actor, IDENTIFIER);
-    if (!feature || !saveActivity(feature) || usedThisTurn(actor, TURN_FLAG)) return null;
+    if (!feature || !firstSaveActivity(feature) || usedThisTurn(actor, TURN_FLAG)) return null;
     const uses = focusLeft(focusItem(actor, feature));
     if (uses < 1) return null;
     return sourceOf(feature, game.i18n.format(`${I18N}.Stunning.Use`, { name: escape(feature.name), uses }), { uses });
@@ -59,7 +55,7 @@ export const stunningStrike = {
 
   async use({ message, actor, source }) {
     const feature = featureItem(actor, IDENTIFIER);
-    const activity = saveActivity(feature);
+    const activity = firstSaveActivity(feature);
     const focus = focusItem(actor, feature);
     if (!activity || !focus) return;
     const warn = key => ui.notifications.warn(game.i18n.format(`${I18N}.Stunning.${key}`, { name: source.name }));
@@ -103,18 +99,18 @@ export const stunningStrike = {
 /* -------------------------------------------- */
 
 /** The newest Stunning Strike entry on a damage message that has no result yet. */
-function openEntry(message) {
+function openStunningEntry(message) {
   return getUsedEntries(message).findLastIndex(entry => entry.id === "stunningStrike" && !entry.result);
 }
 
 /** The GM rolls the save for the monk's owner, against the roll's saved target. */
 registerSocketHandler("stunningStrikeSave", async ({ messageId, target }, user) => {
-  const found = on() && setting("stunningStrikeAutoSaves") ? ownSpeaker(messageId, user) : null;
+  const found = stunningStrikeOn() && setting("stunningStrikeAutoSaves") ? ownSpeaker(messageId, user) : null;
   if (!found || !isDamageMessage(found.message)) return false;
   const { message, actor } = found;
-  const index = openEntry(message);
+  const index = openStunningEntry(message);
   if (index === -1 || getUsedEntries(message)[index].rolling) return false;
-  const activity = saveActivity(featureItem(actor, IDENTIFIER));
+  const activity = firstSaveActivity(featureItem(actor, IDENTIFIER));
   if (!activity) return false;
   const token = await requestedToken(message, target);
   if (!token) return false;
@@ -128,13 +124,13 @@ registerSocketHandler("stunningStrikeSave", async ({ messageId, target }, user) 
   const rolls = await token.actor.rollSavingThrow({ ability, target: dc }, { configure: false }, {});
   const roll = rolls?.[0];
   if (!roll) return false;
-  const result = await applyOutcome(activity, token.actor, roll.total >= dc, message);
+  const result = await applyStunningOutcome(activity, token.actor, roll.total >= dc, message);
   await updateUsedEntry(message, index, { result });
 });
 
 /** Card mode: a save rolled from our posted card. The active GM applies the outcome, once per creature. */
-async function onSaveMessage(message) {
-  if (!game.users.activeGM?.isSelf || !on() || !isSavingThrow(message)) return;
+async function onStunningSave(message) {
+  if (!game.users.activeGM?.isSelf || !stunningStrikeOn() || !isSavingThrow(message)) return;
   const card = message.getOriginatingMessage?.();
   const damageId = card && card !== message ? card.getFlag(MODULE_ID, CARD_FLAG) : null;
   if (!damageId) return;
@@ -153,20 +149,20 @@ async function onSaveMessage(message) {
   const dc = roll?.options?.target ?? activity.save.dc.value;
   if (!roll || !Number.isFinite(dc)) return;
   await card.setFlag(MODULE_ID, "stunningDone", [...done, saver.uuid]);
-  const result = await applyOutcome(activity, saver, roll.total >= dc, card);
+  const result = await applyStunningOutcome(activity, saver, roll.total >= dc, card);
 
   const damage = game.messages.get(damageId);
-  const index = damage ? openEntry(damage) : -1;
+  const index = damage ? openStunningEntry(damage) : -1;
   if (index !== -1) await updateUsedEntry(damage, index, { result });
 }
 
 /** Place Stunned on a failure or Slowed on a success, until the start of the monk's next turn. Returns which. */
-async function applyOutcome(activity, target, saved, card) {
+async function applyStunningOutcome(activity, target, saved, card) {
   const effects = await activityEffects(activity);
   const stunned = effects.find(effect => effect.statuses?.has("stunned")) ?? null;
   const slowed = effects.find(effect => effect !== stunned) ?? null;
   const kind = saved ? "slowed" : "stunned";
-  await placeEffect(activity, target, saved ? slowed : stunned, kind, card);
+  await placeStunningEffect(activity, target, saved ? slowed : stunned, kind, card);
   return kind;
 }
 
@@ -181,7 +177,7 @@ async function activityEffects(activity) {
 }
 
 /** Copy the PHB effect onto the target, or build a plain one when the item has none. */
-async function placeEffect(activity, target, source, kind, card) {
+async function placeStunningEffect(activity, target, source, kind, card) {
   const base = source?.toObject() ?? { name: game.i18n.localize(`${I18N}.Stunning.Effect.${kind}`), img: activity.item?.img ?? null };
   delete base._id;
   if (!source) {
@@ -214,5 +210,5 @@ async function placeEffect(activity, target, source, kind, card) {
 
 /** Watch saves rolled from the posted card. Called from main.js during "init". */
 export function initStunningStrike() {
-  Hooks.on("createChatMessage", guard("Stunning Strike: applying the save result", onSaveMessage));
+  Hooks.on("createChatMessage", guard("Stunning Strike: applying the save result", onStunningSave));
 }

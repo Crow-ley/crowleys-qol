@@ -272,7 +272,7 @@ export function strikeInfo(actor, id) {
   return { feature, dice, formula: dice, holder: def.spends ? useHolder(feature, best?.activity) : null };
 }
 
-function spendUse({ holder, uses }) {
+function spendStrikeUse({ holder, uses }) {
   if (holder.documentName === "Item") return changeSpent(holder, 1);
   return holder.update({ "uses.spent": (uses.spent ?? 0) + 1 });
 }
@@ -347,7 +347,7 @@ function revelationMarker(actor) {
 }
 
 /** dnd5e.postUseActivity: using a transformation puts a marker on the Aasimar, which the player deletes when it ends early. */
-async function onUseActivity(activity) {
+async function onRevelationUse(activity) {
   const item = activity?.item;
   const actor = item?.actor;
   if (item?.system?.identifier !== "celestial-revelation" || !actor?.isOwner || !setting("celestialRevelationEnabled")) return;
@@ -367,10 +367,10 @@ async function onUseActivity(activity) {
 }
 
 export function initCelestialRevelation() {
-  Hooks.on("dnd5e.postUseActivity", guard("placing Celestial Revelation's marker", onUseActivity));
+  Hooks.on("dnd5e.postUseActivity", guard("placing Celestial Revelation's marker", onRevelationUse));
 }
 
-function make(def) {
+function makeStrike(def) {
   const name = () => game.i18n.localize(`${I18N}.StrikeDice.${def.id}.Name`);
   return {
     id: def.id,
@@ -413,7 +413,7 @@ function make(def) {
       await addRollToMessage(message, roll, rolledEntry(this.id, { name: name(), img: feature.img }, roll, { type }));
 
       // Spent after the roll is saved, so a failure never costs a use
-      if (holder) await spendUse(holder);
+      if (holder) await spendStrikeUse(holder);
       if (def.perTarget) await markTargets(actor, def.flag, targetIds(message));
       else await markUsedThisTurn(actor, def.flag);
     },
@@ -427,4 +427,4 @@ function make(def) {
 export const [
   divineStrike, primalStrike, dreadfulStrikes, dreadAmbusher, polarStrikes, pullOfDeath, arcaneJolt, lightningLauncher, giantsMight, geniesWrath,
   divineFury, handOfHarm, psionicStrike, celestialRevelation
-] = DEFINITIONS.map(make);
+] = DEFINITIONS.map(makeStrike);

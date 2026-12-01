@@ -22,7 +22,7 @@ export const countercharm = {
   },
 
   findSources({ message, roll, user, used }) {
-    if (visiblyPassed(message, roll) || taken(used)) return [];
+    if (passShown(message, roll) || taken(used)) return [];
     const roller = rollerOf(message);
     const sources = [];
     const add = actor => {
@@ -92,7 +92,7 @@ function taken(used) {
 }
 
 /** Can this user see that the save succeeded? When the DC is hidden the button shows on every such save. */
-function visiblyPassed(message, roll) {
+function passShown(message, roll) {
   const target = rollTarget(roll);
   if (target === null) return false;
   const known = game.user.isGM || (message.shouldDisplayChallenge ?? true);

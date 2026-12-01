@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting, escape, guard } from "../../util.js";
+import { setting, escape, guard, sizeIndex } from "../../util.js";
 import { showDice, isDamageMessage, isDamage, getRolls, saveRolls, addRollToMessage, addUsedEntry, getUsedEntries, updateUsedEntry, sourceOf, rolledEntry, swapDieResults } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { speakerToken } from "../distance.js";
@@ -34,10 +34,6 @@ function hitWith(actor, message, feat, { critical = false } = {}) {
   const indexes = typedRolls(message, FEATS[feat].type);
   if (!indexes.length || (critical && !isCritical(message, indexes))) return null;
   return featureItem(actor, feat);
-}
-
-function sizeIndex(actor) {
-  return Object.keys(CONFIG.DND5E.actorSizes ?? {}).indexOf(actor?.system?.traits?.size);
 }
 
 /** Crusher: no more than one size larger than the attacker. */

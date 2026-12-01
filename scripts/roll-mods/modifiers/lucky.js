@@ -14,7 +14,7 @@ const IDENTIFIER = "lucky";
 const ADVANTAGE = 1;
 const DISADVANTAGE = -1;
 
-function on() {
+function luckyOn() {
   return setting("luckyEnabled") && rulesVersion() === "modern";
 }
 
@@ -27,14 +27,14 @@ export function luckItem(actor) {
 
 /** An off tag in the holder's own d20 dialog. Turned on, it gives Advantage and spends a point. */
 export function luckyReasons(actor) {
-  if (!on()) return [];
+  if (!luckyOn()) return [];
   const item = luckItem(actor);
   return item ? [{ key: "lucky", mode: ADVANTAGE, who: "lucky", feature: item.name, item: item.uuid, off: true }] : [];
 }
 
 /** A grey tag in the GM's attack dialog when the one target could spend a point. */
 export function luckyOffers(attacker, target) {
-  if (!on() || !game.user?.isGM) return [];
+  if (!luckyOn() || !game.user?.isGM) return [];
   const holder = target?.actor;
   const item = holder && holder !== attacker ? luckItem(holder) : null;
   if (!item) return [];
@@ -45,7 +45,7 @@ export function luckyOffers(attacker, target) {
 }
 
 /** dnd5e.postD20TestRollConfiguration: the dialog was confirmed with the Lucky tag on. */
-async function spendOwn(rolls) {
+async function spendLuckyPoint(rolls) {
   const reason = rolls?.[0]?.options?.[MODULE_ID]?.reasons?.find(each => each.who === "lucky" && !each.off);
   if (!reason || typeof reason.item !== "string") return;
   const item = await fromUuid(reason.item);
@@ -75,7 +75,7 @@ export const luckyLate = {
   rollType: "d20",
   rules: ["modern"],
   oncePerRoll: true,
-  enabled: () => on() && setting("lateAdvantage"),
+  enabled: () => luckyOn() && setting("lateAdvantage"),
 
   findSource(actor, { message, roll }) {
     if (isSettledD20(message) || modeIs(roll, ADVANTAGE)) return null;
@@ -106,7 +106,7 @@ export const luckyAgainst = {
   id: "luckyAgainst",
   rollTypes: ["d20"],
   rules: ["modern"],
-  enabled: () => on() && setting("lateAdvantage"),
+  enabled: () => luckyOn() && setting("lateAdvantage"),
 
   appliesTo(message, roll) {
     return isAttackMessage(message) && (message.system?.targets?.length ?? 0) > 0 && !modeIs(roll, DISADVANTAGE);
@@ -153,5 +153,5 @@ export const luckyAgainst = {
 
 /** Called from main.js during "init". */
 export function initLucky() {
-  Hooks.on("dnd5e.postD20TestRollConfiguration", guard("Lucky: spending a Luck Point", spendOwn));
+  Hooks.on("dnd5e.postD20TestRollConfiguration", guard("Lucky: spending a Luck Point", spendLuckyPoint));
 }

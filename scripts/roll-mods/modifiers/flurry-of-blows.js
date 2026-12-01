@@ -15,7 +15,7 @@ export const CARD_FLAG = "flurry";
 /** Flag on each attack and damage our button rolls: the card's id. */
 export const STRIKE_FLAG = "flurryFrom";
 
-function on() {
+function flurryOn() {
   return setting("flurryOfBlowsEnabled") && rulesVersion() === "modern";
 }
 
@@ -51,10 +51,10 @@ function strikeState(card) {
 }
 
 /** dnd5e.postUseActivity: Flurry of Blows posts the Unarmed Strike card and rolls the first strike. */
-async function onUseActivity(activity) {
+async function onFlurryUse(activity) {
   const total = flurryStrikes(activity);
   const actor = activity?.item?.actor;
-  if (!total || !on() || !actor?.isOwner) return;
+  if (!total || !flurryOn() || !actor?.isOwner) return;
   const item = unarmed(actor);
   const attack = attackOf(item);
   if (!attack) {
@@ -78,7 +78,7 @@ export const flurryStrike = {
   id: "flurryStrike",
   rollType: "usage",
   rules: ["modern"],
-  enabled: on,
+  enabled: flurryOn,
 
   findSource(actor, { message }) {
     const card = flurryCard(message);
@@ -107,5 +107,5 @@ export const flurryStrike = {
 
 /** Called from main.js during "init". */
 export function initFlurryOfBlows() {
-  Hooks.on("dnd5e.postUseActivity", guard("Flurry of Blows: posting the strikes", onUseActivity));
+  Hooks.on("dnd5e.postUseActivity", guard("Flurry of Blows: posting the strikes", onFlurryUse));
 }

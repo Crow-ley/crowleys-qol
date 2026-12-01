@@ -92,7 +92,7 @@ const SCAN = 60;
 const FLAG = "concentrationBreaker";
 
 export function initMageSlayer() {
-  Hooks.on("dnd5e.preApplyDamage", guard("Mage Slayer", noteDamage));
+  Hooks.on("dnd5e.preApplyDamage", guard("Mage Slayer", noteBreakerHit));
   Hooks.on("preCreateChatMessage", guard("Mage Slayer", markPrompt));
   Hooks.on("dnd5e.applyDamage", guard("Mage Slayer", forgetNote));
 }
@@ -103,7 +103,7 @@ function forgetNote(actor) {
 }
 
 /** Runs on the browser that applies the damage, which also posts the prompt. */
-function noteDamage(actor, amount, updates, options) {
+function noteBreakerHit(actor, amount, updates, options) {
   if (!setting("mageSlayerEnabled") || rulesVersion() !== "modern" || !(amount > 0)) return;
   if (!actor.concentration?.effects?.size) return;
   const origin = options?.origin ?? options?.originatingMessage;

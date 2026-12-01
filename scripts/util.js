@@ -295,3 +295,13 @@ export function onPageClick(selector, handler) {
     handler(button, event);
   }, true);
 }
+
+/** An effect change adding a condition immunity. A Set field's "add" is a union in Foundry v14, so the others stay. */
+export function immunityChange(status) {
+  return { key: "system.traits.ci.value", type: "add", value: status };
+}
+
+/** The actor's place in dnd5e's size list, -1 when unknown. */
+export function sizeIndex(actor) {
+  return Object.keys(CONFIG.DND5E?.actorSizes ?? {}).indexOf(actor?.system?.traits?.size);
+}

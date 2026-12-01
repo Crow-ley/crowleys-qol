@@ -42,7 +42,7 @@ function statsOn() {
   return !!(setting("hudStatsEnabled") && setting("hudStatsShown"));
 }
 
-function text(key) {
+function hudText(key) {
   return game.i18n.localize(`${I18N}.TokenHud.${key}`);
 }
 
@@ -130,19 +130,19 @@ export function drawPanel(hud, root) {
   if (actor?.concentration?.effects?.size) {
     const source = list.querySelector('[data-status-id="concentrating"] img')?.getAttribute("src") ?? CONFIG.statusEffects?.concentrating?.img;
     const icon = source ? Object.assign(document.createElement("img"), { src: source, alt: "" }) : element("i", "fa-solid fa-brain");
-    buttons.append(button("crowleys-qol-status-concentration", icon, text("EndConcentration"), () => endConcentration(actor), true));
+    buttons.append(button("crowleys-qol-status-concentration", icon, hudText("EndConcentration"), () => endConcentration(actor), true));
   }
-  const clear = button("crowleys-qol-status-clear", element("i", "fa-solid fa-circle-xmark"), text("ClearAll"), () => clearAll(actor, statusIds));
+  const clear = button("crowleys-qol-status-clear", element("i", "fa-solid fa-circle-xmark"), hudText("ClearAll"), () => clearAll(actor, statusIds));
   clear.disabled = !actor || !clearable(actor, statusIds).length;
-  clear.dataset.tooltipText = text("ClearAllHint");
+  clear.dataset.tooltipText = hudText("ClearAllHint");
   buttons.append(clear);
-  head.append(element("span", "crowleys-qol-status-title", text("StatusEffects")), buttons);
+  head.append(element("span", "crowleys-qol-status-title", hudText("StatusEffects")), buttons);
 
   const searchBox = element("label", "crowleys-qol-status-search");
   const input = document.createElement("input");
   input.type = "search";
-  input.placeholder = text("Search");
-  input.setAttribute("aria-label", text("Search"));
+  input.placeholder = hudText("Search");
+  input.setAttribute("aria-label", hudText("Search"));
   input.value = memory.text;
   // No name, and no change or Enter reaches the HUD's form, which would submit it
   input.addEventListener("change", event => event.stopPropagation());
@@ -188,8 +188,8 @@ export function drawStats(hud, root) {
   if (middle.querySelector(`.attribute.${beside} input`)) box.classList.add("past-bar");
   for (const [key, icon, value, label] of values) {
     const badge = element("div", `crowleys-qol-hud-stat ${key}`);
-    badge.dataset.tooltipText = text(label);
-    badge.setAttribute("aria-label", text(label));
+    badge.dataset.tooltipText = hudText(label);
+    badge.setAttribute("aria-label", hudText(label));
     badge.append(element("i", `fa-solid ${icon}`), element("span", "", String(value)));
     box.append(badge);
   }

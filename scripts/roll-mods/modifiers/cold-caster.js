@@ -13,7 +13,7 @@ const TURN_FLAG = "coldCasterTurn";
 /** On the target's effect: the caster's actor uuid. */
 const FLAG = "frostbite";
 
-function on() {
+function coldCasterOn() {
   return setting("coldCasterEnabled") && rulesVersion() === "modern";
 }
 
@@ -26,7 +26,7 @@ export const coldCaster = {
   rollType: "damage",
   rules: ["modern"],
   oncePerRoll: true,
-  enabled: on,
+  enabled: coldCasterOn,
 
   findSource(actor, { message }) {
     const item = featureItem(actor, "cold-caster");
@@ -49,7 +49,7 @@ export const coldCaster = {
 
 /** GM side: the target is rarely the caster's own creature. */
 registerSocketHandler("coldCaster", async ({ messageId, target }, user) => {
-  const found = on() ? ownSpeaker(messageId, user) : null;
+  const found = coldCasterOn() ? ownSpeaker(messageId, user) : null;
   if (!found) return false;
   const { message, actor } = found;
   const item = featureItem(actor, "cold-caster");

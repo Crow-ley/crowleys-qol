@@ -121,7 +121,7 @@ function droppedAny(message) {
 }
 
 /** Note drops to 0 and redraw recent damage cards against that creature, since the damage tray doesn't touch the card. */
-function onActorUpdate(actor, changes) {
+function onCreatureDropped(actor, changes) {
   const value = foundry.utils.getProperty(changes, "system.attributes.hp.value");
   if (value === undefined || value > 0 || !setting("greatWeaponMasterEnabled")) return;
   drops.set(actor.uuid, Date.now());
@@ -139,5 +139,5 @@ function onActorUpdate(actor, changes) {
 }
 
 export function initGreatWeaponMaster() {
-  Hooks.on("updateActor", guard("Hew drop check", onActorUpdate));
+  Hooks.on("updateActor", guard("Hew drop check", onCreatureDropped));
 }

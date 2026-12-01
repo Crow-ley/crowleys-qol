@@ -12,7 +12,7 @@ import { pushToken, pushBack, pickPushDistance, showFor, attackTargets, activeUs
 const IDENTIFIER = "repelling-blast";
 const ELDRITCH_BLAST = "eldritch-blast";
 
-function on() {
+function repellingBlastOn() {
   return setting("repellingBlastEnabled") && rulesVersion() === "modern";
 }
 
@@ -35,7 +35,7 @@ function repellingFor(actor, message) {
 export const repellingBlast = {
   id: "repellingBlast",
   rules: ["modern"],
-  enabled: on,
+  enabled: repellingBlastOn,
 
   findSource(actor, { message, roll }) {
     const feature = repellingFor(actor, message);
@@ -96,7 +96,7 @@ registerSocketHandler("repellingBlast", async (data, user) => {
 });
 
 async function pushFor({ messageId, target, distance }, user) {
-  const found = on() ? ownSpeaker(messageId, user) : null;
+  const found = repellingBlastOn() ? ownSpeaker(messageId, user) : null;
   if (!found) return false;
   const { message, actor } = found;
   const feature = repellingFor(actor, message);

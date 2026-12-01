@@ -2,7 +2,7 @@ import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import { getUsedEntries, isAttackMessage, resultKnown, misses, sourceOf } from "../rolls.js";
 import { reactorsAmongTargets, targetIndexesOf, changeTargetAC, restoreTargetAC, cannotReact } from "../reactions.js";
-import { shownChange } from "./shield.js";
+import { acChangeTooltip } from "./shield.js";
 
 // Parry (How and Why 7zc): the GM raises the saved AC by the monster's bonus, with an undo.
 
@@ -74,26 +74,17 @@ export const parry = {
   },
 
   usedTooltip(entry) {
-    return tooltip("Used", entry);
+    return acChangeTooltip("Parry", "Used", entry);
   },
 
   refundTooltip(entry) {
-    return tooltip("Undo", entry);
+    return acChangeTooltip("Parry", "Undo", entry);
   },
 
   refusedText(source) {
     return game.i18n.format(`${I18N}.Parry.Refused`, { name: escape(source.name) });
   }
 };
-
-/** Hover text, with the AC numbers only for those allowed to see them. */
-function tooltip(kind, entry) {
-  const data = { name: escape(entry.name), actor: escape(entry.actorName), bonus: entry.bonus ?? "" };
-  if (entry.refunded) return game.i18n.format(`${I18N}.Parry.Undone`, data);
-  const change = shownChange(entry);
-  if (change) return game.i18n.format(`${I18N}.Parry.${kind}`, { ...data, before: change.before, after: change.after });
-  return game.i18n.format(`${I18N}.Parry.${kind}NoAC`, data);
-}
 
 /** Read from the activity's action type (mwak or msak), since monster natural weapons aren't simpleM or martialM. */
 export function isMelee(message) {

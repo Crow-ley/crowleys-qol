@@ -4,6 +4,7 @@ import { registerMoveWatcher, registerUndoWatcher, recordedPath, isTeleport, isF
 import { spellRegions, insideRegion, recipients, postNote, noteHtml } from "./turn-prompts.js";
 import { sourceItem } from "./marks.js";
 import { noAutoRolls } from "./card-rolls.js";
+import { identifierOf } from "./items.js";
 
 // Damage for moving (1.3.6, How and Why 7zzz): Spike Growth and Booming Blade, on the turnPrompt note and handler.
 
@@ -12,7 +13,7 @@ const BOOM = { key: "boomingBlade", identifier: "booming-blade" };
 
 /** Called from main.js during "init". */
 export function initMoveDamage() {
-  registerMoveWatcher(guard("move damage", onMove));
+  registerMoveWatcher(guard("move damage", onMoveDamage));
   registerUndoWatcher(guard("move damage: an undo", ({ token, combat }) => spikeGrowth(token, combat, null)));
   // After RSR's own hook, which sets its quick roll flag
   Hooks.once("ready", () => Hooks.on("dnd5e.preUseActivity", guard("Booming Blade's cast", quietBoom)));
@@ -29,7 +30,7 @@ function boomActivity(item) {
   return firstDamage(item, each => [...(each.effects ?? [])].length > 0);
 }
 
-async function onMove({ token, movement, path, combat }) {
+async function onMoveDamage({ token, movement, path, combat }) {
   if (!token.actor) return;
   await spikeGrowth(token, combat, movement);
   await boomingBlade(token, combat, movement, path);
@@ -176,8 +177,4 @@ function alreadyBoomed(effect) {
     const data = note.flags?.[MODULE_ID]?.turnPrompt;
     return data?.key === BOOM.key && data.effect === effect.uuid && note.author?.isGM && !data.done && !note.flags[MODULE_ID].moved?.takenBack;
   });
-}
-
-function identifierOf(item) {
-  return item?.system?.identifier ?? item?.identifier ?? null;
 }

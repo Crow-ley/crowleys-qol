@@ -9,7 +9,7 @@ import { untilYourNextTurn } from "./weapon-masteries.js";
 // Thunder Pulse (Forge of the Artificer, Armorer 3; How and Why 7zzs): the struck creature has Disadvantage on attacks
 // against anyone but the armorer until the armorer's next turn. The Disadvantage is the thunderPulse row in marks.js.
 
-function on() {
+function thunderPulseOn() {
   return setting("thunderPulseEnabled") && ruleOn("thunderPulse") && rulesVersion() === "modern";
 }
 
@@ -23,7 +23,7 @@ export const thunderPulse = {
   rollType: "damage",
   rules: ["modern"],
   oncePerRoll: true,
-  enabled: on,
+  enabled: thunderPulseOn,
 
   findSource(actor, { message }) {
     const weapon = pulseHit(message);
@@ -45,7 +45,7 @@ export const thunderPulse = {
 };
 
 registerSocketHandler("thunderPulse", async ({ messageId, target }, user) => {
-  const found = on() ? ownSpeaker(messageId, user) : null;
+  const found = thunderPulseOn() ? ownSpeaker(messageId, user) : null;
   if (!found) return false;
   const { message, actor } = found;
   const weapon = pulseHit(message);

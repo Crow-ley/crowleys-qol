@@ -2,7 +2,7 @@ import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import { isDamageMessage, addRollToMessage, getUsedEntries, sourceOf, rolledEntry, rulesVersion } from "../rolls.js";
 import { dieFromScale } from "../dice.js";
-import { rollExtraDamage, attackFor, seenMiss, damageTypeLabel, usedThisTurn as usedThisTurnFor, markUsedThisTurn, currentTurnKey, inFirstRound } from "../damage-bonus.js";
+import { rollExtraDamage, attackFor, seenMiss, damageTypeLabel, usedThisTurn, markUsedThisTurn, currentTurnKey, inFirstRound } from "../damage-bonus.js";
 import { featureItem, changeSpent } from "../items.js";
 
 // Sneak Attack: once per turn on a Finesse or Ranged hit, hidden with disadvantage or a known miss.
@@ -24,7 +24,7 @@ export const sneakAttack = {
 
   async use({ message, rollIndex, actor, source: feature }) {
     // Another card's button may have been used this turn since this one was drawn
-    if (usedThisTurn(actor)) {
+    if (sneakAttackUsedThisTurn(actor)) {
       ui.notifications.warn(game.i18n.format(`${I18N}.SneakAttack.AlreadyUsed`, { name: feature.name }));
       return;
     }
@@ -73,7 +73,7 @@ export function sneakAttackFor(actor, message) {
 
   const attack = attackFor(message)?.roll;
   if (attack?.hasDisadvantage || seenMiss(attack)) return null;
-  if (usedThisTurn(actor)) return null;
+  if (sneakAttackUsedThisTurn(actor)) return null;
   if (getUsedEntries(message).some(entry => SNEAK_ATTACK_ENTRIES.includes(entry.id))) return null;
   return { feature, formula };
 }
@@ -93,8 +93,8 @@ function qualifyingWeapon(item) {
 }
 
 /** Sneak Attack and Cunning Strike share one use per turn. */
-export function usedThisTurn(actor) {
-  return usedThisTurnFor(actor, "sneakAttackTurn");
+export function sneakAttackUsedThisTurn(actor) {
+  return usedThisTurn(actor, "sneakAttackTurn");
 }
 
 export async function markSneakAttackUsed(actor) {

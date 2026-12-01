@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, ruleOn, escape, guard } from "../../util.js";
-import { aimedAt } from "../marks.js";
+import { aimedAt, singleTargetOf } from "../marks.js";
 import { isAttackMessage, addUsedEntry, resultKnown, misses, sourceOf } from "../rolls.js";
 import { oneTarget } from "../distance.js";
 import { featureItem } from "../items.js";
@@ -9,7 +9,7 @@ import { untilYourNextTurn } from "./weapon-masteries.js";
 // Steady Aim and Studied Attacks place a mark the next attack reads (How and Why 7v).
 
 /** dnd5e.postUseActivity: Steady Aim's activity only posts a card, so the effect is ours. */
-async function onUseActivity(activity) {
+async function onSteadyAimUse(activity) {
   const item = activity?.item;
   const actor = item?.actor;
   if (item?.system?.identifier !== "steady-aim" || !actor?.isOwner || !ruleOn("steadyAim")) return;
@@ -69,14 +69,6 @@ export async function onStudiedRoll(rolls, actor) {
   await placeStudied(actor, item, { uuid: target.uuid, name: target.name, actor: target.actor.uuid });
 }
 
-/** The attack's one target from the message, if it isn't the attacker. */
-function messageTarget(message, actor) {
-  const targets = message.system?.targets ?? [];
-  const target = targets.length === 1 ? targets[0] : null;
-  if (!target?.token || !target.actor || target.actor === actor.uuid) return null;
-  return { uuid: target.token, name: target.name ?? "", actor: target.actor };
-}
-
 /** A button under every attack against one creature while the player can't see the result. Clicked once the GM says it missed. */
 export const studiedAttacks = {
   id: "studiedAttacks",
@@ -87,7 +79,7 @@ export const studiedAttacks = {
 
   findSource(actor, { message }) {
     if (!resultsHidden() || !isAttackMessage(message)) return null;
-    const target = messageTarget(message, actor);
+    const target = singleTargetOf(message, actor);
     const item = target ? featureItem(actor, "studied-attacks") : null;
     if (!item) return null;
     return sourceOf(item, game.i18n.format(`${I18N}.Aimed.Studied.Button`, { name: escape(item.name), target: escape(target.name) }));
@@ -95,7 +87,7 @@ export const studiedAttacks = {
 
   async use({ message, actor, source }) {
     const item = featureItem(actor, "studied-attacks");
-    const target = messageTarget(message, actor);
+    const target = singleTargetOf(message, actor);
     if (!item || !target) return;
     await placeStudied(actor, item, target);
     await addUsedEntry(message, { id: this.id, name: source.name, img: source.img, text: target.name, target: target.name });
@@ -107,5 +99,5 @@ export const studiedAttacks = {
 };
 
 export function initAimedAttacks() {
-  Hooks.on("dnd5e.postUseActivity", guard("placing Steady Aim", onUseActivity));
+  Hooks.on("dnd5e.postUseActivity", guard("placing Steady Aim", onSteadyAimUse));
 }

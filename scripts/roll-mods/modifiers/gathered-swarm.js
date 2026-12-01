@@ -18,7 +18,7 @@ function swarmItem(actor) {
   return featureItem(actor, "gathered-swarm");
 }
 
-function warn(key, name) {
+function warnSwarm(key, name) {
   ui.notifications.warn(game.i18n.format(`${I18N}.GatheredSwarm.${key}`, { name }));
 }
 
@@ -37,7 +37,7 @@ export const gatheredSwarm = {
   },
 
   async use({ message, actor, source: item }) {
-    if (usedThisTurn(actor, TURN_FLAG)) return warn("AlreadyUsed", item.name);
+    if (usedThisTurn(actor, TURN_FLAG)) return warnSwarm("AlreadyUsed", item.name);
     const target = struckToken(message);
     const choice = await pickOption({
       title: item.name,
@@ -54,7 +54,7 @@ export const gatheredSwarm = {
       const roll = await new CONFIG.Dice.DamageRoll("1d6", actor.getRollData(), { type: "piercing", types: ["piercing"] }).evaluate();
       await addRollToMessage(message, roll, { ...entry, text: `+${roll.total}`, total: roll.total });
     } else if (choice === "push") {
-      if (!target) return warn("NeedTarget", item.name);
+      if (!target) return warnSwarm("NeedTarget", item.name);
       const save = item.system.activities?.find(activity => activity.type === "save");
       if (!save) return;
       const way = await pickWay(ROW, item.name, target.name);
@@ -65,7 +65,7 @@ export const gatheredSwarm = {
       await addUsedEntry(message, { ...entry, way, text: wayLabel(way) });
     } else {
       const token = speakerToken(message) ?? actor.getActiveTokens?.(false, true)?.[0];
-      if (!token?.isOwner) return warn("NoToken", item.name);
+      if (!token?.isOwner) return warnSwarm("NoToken", item.name);
       const way = await pickWay(SELF_ROW, item.name, token.name, { pick: "GatheredSwarm.PickSelf" });
       if (!way) return;
       // The ranger's own token, so this browser moves it

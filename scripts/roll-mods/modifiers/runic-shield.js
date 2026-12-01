@@ -2,8 +2,8 @@ import { I18N } from "../../constants.js";
 import { setting, escape } from "../../util.js";
 import { getUsedEntries, isAttackMessage, resultKnown, misses, rerollD20, sourceOf } from "../rolls.js";
 import { tokenDocument } from "../distance.js";
-import { featureItem, changeSpent } from "../items.js";
-import { rollerOf, reactorsNear, nearestToken, inReach, isHostile, cannotReact, targetActor } from "../reactions.js";
+import { changeSpent } from "../items.js";
+import { rollerOf, reactorsNear, nearestToken, inReach, isHostile, targetActor, featureWithUse } from "../reactions.js";
 
 // Runic Shield (Rune Knight 7, Tasha's, 1.2.5): the attacker rerolls the d20 of a hit on another creature within 60 ft.
 
@@ -21,7 +21,7 @@ export const runicShield = {
   },
 
   findSources({ message, roll, user, used }) {
-    if (taken(used)) return [];
+    if (runicShieldTaken(used)) return [];
     const attacker = rollerOf(message);
     if (!attacker.token) return [];
     const known = resultKnown(user);
@@ -32,9 +32,9 @@ export const runicShield = {
       const token = tokenDocument(descriptor.token);
       const victim = targetActor(descriptor);
       if (!token || !victim) continue;
-      for (const { actor, token: own } of reactorsNear(token, user, RANGE, actor => actor !== victim && !!ready(actor))) {
+      for (const { actor, token: own } of reactorsNear(token, user, RANGE, actor => actor !== victim && !!featureWithUse(actor, IDENTIFIER))) {
         if (found.has(actor) || actor === attacker.actor || !isHostile(own, attacker.token)) continue;
-        const feature = ready(actor);
+        const feature = featureWithUse(actor, IDENTIFIER);
         const label = game.i18n.format(`${I18N}.RunicShield.Use`, { name: escape(feature.name), actor: escape(actor.name), uses: feature.system.uses.value });
         found.set(actor, { actor, source: sourceOf(feature, label) });
       }
@@ -44,8 +44,8 @@ export const runicShield = {
 
   /** GM side: check again, reroll the attack's d20, then spend. */
   async apply({ message, rollIndex, actor, source }) {
-    const feature = ready(actor);
-    if (!feature || feature.uuid !== source.uuid || taken(getUsedEntries(message))) return false;
+    const feature = featureWithUse(actor, IDENTIFIER);
+    if (!feature || feature.uuid !== source.uuid || runicShieldTaken(getUsedEntries(message))) return false;
     const attacker = rollerOf(message);
     if (!attacker.token || actor === attacker.actor) return false;
     const covers = message.system.targets.some(descriptor => {
@@ -77,13 +77,7 @@ export const runicShield = {
   }
 };
 
-function ready(actor) {
-  const feature = featureItem(actor, IDENTIFIER);
-  if (!feature || cannotReact(actor)) return null;
-  return (feature.system.uses?.value ?? 0) >= 1 ? feature : null;
-}
-
 /** One Runic Shield per attack: the new roll stands. */
-function taken(used) {
+function runicShieldTaken(used) {
   return used.some(entry => entry.id === runicShield.id);
 }

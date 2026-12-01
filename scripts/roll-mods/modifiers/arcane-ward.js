@@ -2,7 +2,7 @@ import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, escape, guard, pickOption } from "../../util.js";
 import { askGM, registerSocketHandler } from "../../socket.js";
 import { rulesVersion, isDamageMessage, isDamage, isHealing, addUsedEntry, getUsedEntries, updateUsedEntry, sourceOf } from "../rolls.js";
-import { tokenDocument } from "../distance.js";
+import { tokenDocument, actorToken } from "../distance.js";
 import { featureItem } from "../items.js";
 import { attackFor } from "../damage-bonus.js";
 import { recipients } from "../turn-prompts.js";
@@ -72,12 +72,8 @@ function release(uuid, hold) {
   if (!holds?.size) reserved.delete(uuid);
 }
 
-function tokenOf(actor) {
-  return actor.token ?? actor.getActiveTokens?.(false, true)?.[0] ?? null;
-}
-
 async function tell(actor, content) {
-  const token = tokenOf(actor);
+  const token = actorToken(actor);
   await ChatMessage.implementation.create({
     speaker: ChatMessage.getSpeaker({ actor, token }),
     whisper: recipients(actor, [token]),
@@ -145,7 +141,7 @@ function onPreApplyDamage(actor, amount, updates, options) {
 }
 
 /** dnd5e.applyDamage: the hit points are saved, so the ward pays. */
-async function onApplyDamage(actor, amount, options) {
+async function payWards(actor, amount, options) {
   const mine = options?.[MODULE_ID]?.wards?.[actor.uuid];
   const spends = mine?.spends;
   if (!spends?.length) return;
@@ -221,7 +217,7 @@ registerSocketHandler("projectedWardSpend", async ({ wizardUuid, targetUuid, amo
 /* -------------------------------------------- */
 
 /** dnd5e.postUseActivity on the caster's browser: an Abjuration spell cast with a slot. */
-async function onCast(activity, config) {
+async function onAbjurationCast(activity, config) {
   const actor = activity?.item?.actor;
   if (!actor?.isOwner || !on() || activity.item.system.school !== "abj") return;
   const level = slotSpent(activity, config);
@@ -257,7 +253,7 @@ async function onRest(actor, result) {
 const syncs = new Map();
 
 /** One sync at a time per actor, so two quick changes never make two icons. */
-function syncMarker(actor) {
+function syncWardMarker(actor) {
   const next = (syncs.get(actor.uuid) ?? Promise.resolve()).then(() => drawMarker(actor)).catch(err => console.error(`${MODULE_ID} | Arcane Ward icon failed`, err));
   syncs.set(actor.uuid, next);
   return next;
@@ -290,10 +286,10 @@ async function drawMarker(actor) {
 }
 
 /** The browser that changed the item owns it, so it draws the icon. Sheet edits and the PHB activities count too. */
-function onItemChange(item, changes, options, userId) {
+function onWardItemChange(item, changes, options, userId) {
   if (userId !== game.userId || item?.system?.identifier !== IDENTIFIER || item.actor?.documentName !== "Actor") return;
   if (changes && !foundry.utils.hasProperty(changes, "system") && !foundry.utils.hasProperty(changes, `flags.${MODULE_ID}`)) return;
-  return syncMarker(item.actor);
+  return syncWardMarker(item.actor);
 }
 
 /* -------------------------------------------- */
@@ -301,14 +297,14 @@ function onItemChange(item, changes, options, userId) {
 /* -------------------------------------------- */
 
 /** The creatures the damage is for: the damage card's saved targets, else the attack's or the cast card's. */
-function victims(message) {
+function projectedVictims(message) {
   const saved = message.system?.targets?.length ? message.system.targets
     : (attackFor(message)?.message?.system?.targets ?? message.getOriginatingMessage?.()?.system?.targets ?? []);
   return saved.map(descriptor => ({ victim: targetActor(descriptor), token: tokenDocument(descriptor.token) })).filter(entry => entry.victim && entry.token);
 }
 
 /** The Projected Ward feature, while the ward has hit points to give and the wizard can react. */
-function ready(actor) {
+function projectedWardReady(actor) {
   const feature = featureItem(actor, PROJECTED);
   const item = feature ? wardItem(actor) : null;
   if (!item || !wardCreated(item) || !((item.system.uses.value ?? 0) > 0) || cannotReact(actor)) return null;
@@ -317,7 +313,7 @@ function ready(actor) {
 
 /** The damaged creatures within 30 ft of the wizard, the wizard left out. */
 function inRange(actor, message) {
-  return victims(message).filter(({ victim, token }) => {
+  return projectedVictims(message).filter(({ victim, token }) => {
     if (victim === actor) return false;
     const near = nearestToken(actor, token);
     return !!near && inReach(near.feet, RANGE);
@@ -338,10 +334,10 @@ export const projectedWard = {
 
   findSources({ message, user, used }) {
     const found = new Map();
-    for (const { victim, token } of victims(message)) {
-      for (const { actor } of reactorsNear(token, user, RANGE, each => each !== victim && !!ready(each))) {
+    for (const { victim, token } of projectedVictims(message)) {
+      for (const { actor } of reactorsNear(token, user, RANGE, each => each !== victim && !!projectedWardReady(each))) {
         if (found.has(actor) || takenBy(used, actor)) continue;
-        const feature = ready(actor);
+        const feature = projectedWardReady(actor);
         const item = wardItem(actor);
         found.set(actor, { actor, source: sourceOf(feature, text("ProjectUse", { name: escape(feature.name), actor: escape(actor.name), left: item.system.uses.value })) });
       }
@@ -369,7 +365,7 @@ export const projectedWard = {
 
   /** GM side: the projection lives on the wizard's item, which the warded creature's player can't edit. */
   async apply({ message, actor, source, data }) {
-    const feature = ready(actor);
+    const feature = projectedWardReady(actor);
     if (!feature || feature.uuid !== source.uuid || takenBy(getUsedEntries(message), actor)) return false;
     const chosen = inRange(actor, message).find(({ token }) => token.uuid === data.target);
     if (!chosen) return false;
@@ -429,12 +425,12 @@ export function initArcaneWard() {
   Hooks.on("userConnected", quiet);
   Hooks.on("updateSetting", guard("Arcane Ward: DDB Importer", setting => (WATCHED.has(setting.key) ? quietDdbWard() : null)));
   Hooks.on("dnd5e.preApplyDamage", guard("Arcane Ward", onPreApplyDamage));
-  Hooks.on("dnd5e.applyDamage", guard("Arcane Ward", onApplyDamage));
-  Hooks.on("dnd5e.postUseActivity", guard("Arcane Ward: Abjuration spell", onCast));
+  Hooks.on("dnd5e.applyDamage", guard("Arcane Ward", payWards));
+  Hooks.on("dnd5e.postUseActivity", guard("Arcane Ward: Abjuration spell", onAbjurationCast));
   Hooks.on("dnd5e.restCompleted", guard("Arcane Ward: Long Rest", onRest));
-  Hooks.on("updateItem", guard("Arcane Ward icon", onItemChange));
+  Hooks.on("updateItem", guard("Arcane Ward icon", onWardItemChange));
   // createItem and deleteItem pass no changes
   for (const hook of ["createItem", "deleteItem"]) {
-    Hooks.on(hook, guard("Arcane Ward icon", (item, options, userId) => onItemChange(item, null, options, userId)));
+    Hooks.on(hook, guard("Arcane Ward icon", (item, options, userId) => onWardItemChange(item, null, options, userId)));
   }
 }

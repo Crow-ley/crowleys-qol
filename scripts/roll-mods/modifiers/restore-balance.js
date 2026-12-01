@@ -14,7 +14,7 @@ const RANGE = 60;
 const text = (key, data = {}) => game.i18n.format(`${I18N}.RestoreBalance.${key}`, data);
 
 /** The feature when this creature can use it now, else null. */
-function ready(actor) {
+function restoreBalanceReady(actor) {
   const item = featureItem(actor, "restore-balance");
   if (!item || cannotReact(actor) || !((item.system.uses?.value ?? 0) >= 1)) return null;
   return item;
@@ -39,7 +39,7 @@ export function restoreOffers(roller, token, reasons, hasMode) {
   const consider = actor => {
     if (!actor || seen.has(actor)) return;
     seen.add(actor);
-    const item = ready(actor);
+    const item = restoreBalanceReady(actor);
     if (!item || !reaches(actor, roller, token)) return;
     offers.push({
       key: "restoreBalance", mode: 0, even: true, who: "offer", by: actor.name, feature: item.name, off: true,
@@ -84,19 +84,19 @@ export const restoreBalanceLate = {
     const roller = rollerOf(message);
     const sources = [];
     const add = actor => {
-      const item = ready(actor);
+      const item = restoreBalanceReady(actor);
       if (!item) return;
       const label = text("Use", { name: escape(item.name), actor: escape(actor.name), uses: item.system.uses.value });
       sources.push({ actor, source: sourceOf(item, label, { uses: item.system.uses.value }) });
     };
     if (roller.actor && offeredTo(roller.actor, user)) add(roller.actor);
-    if (roller.token) for (const { actor } of reactorsNear(roller.token, user, RANGE, actor => actor !== roller.actor && !!ready(actor))) add(actor);
+    if (roller.token) for (const { actor } of reactorsNear(roller.token, user, RANGE, actor => actor !== roller.actor && !!restoreBalanceReady(actor))) add(actor);
     return sources;
   },
 
   /** GM side: check again, put the first d20 back, then spend. */
   async apply({ message, rollIndex, roll, actor, source }) {
-    const item = ready(actor);
+    const item = restoreBalanceReady(actor);
     if (!item || item.uuid !== source.uuid || !hasMode(roll)) return false;
     if (getUsedEntries(message).some(entry => entry.id === this.id)) return false;
     const roller = rollerOf(message);

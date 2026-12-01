@@ -10,15 +10,15 @@ import { featureItem, findLinkedItem, changeSpent } from "../items.js";
 const RANGE = 30;
 const text = (key, data = {}) => game.i18n.format(`${I18N}.GuidedStrike.${key}`, data);
 
-function channelDivinity(actor, feature) {
+function clericChannel(actor, feature) {
   const item = findLinkedItem(actor, feature, "channel-divinity-cleric") ?? featureItem(actor, "channel-divinity");
   return item?.system?.uses ? item : null;
 }
 
 /** The feature and the Channel Divinity it spends, while a use is left. */
-function ready(actor) {
+function guidedStrikeReady(actor) {
   const feature = featureItem(actor, "guided-strike");
-  const channel = feature ? channelDivinity(actor, feature) : null;
+  const channel = feature ? clericChannel(actor, feature) : null;
   return channel && (channel.system.uses.value ?? 0) >= 1 ? { feature, channel } : null;
 }
 
@@ -52,14 +52,14 @@ export const guidedStrike = {
     const roller = rollerOf(message);
     const sources = [];
     const add = (actor, own) => {
-      const found = ready(actor);
+      const found = guidedStrikeReady(actor);
       if (!found) return;
       const label = text(own ? "UseOwn" : "UseOther", { name: escape(found.feature.name), actor: escape(actor.name), uses: found.channel.system.uses.value });
       sources.push({ actor, source: sourceOf(found.feature, label) });
     };
     if (roller.actor && offeredTo(roller.actor, user)) add(roller.actor, true);
     if (roller.token) {
-      const near = reactorsNear(roller.token, user, RANGE, actor => actor !== roller.actor && !!ready(actor) && !cannotReact(actor));
+      const near = reactorsNear(roller.token, user, RANGE, actor => actor !== roller.actor && !!guidedStrikeReady(actor) && !cannotReact(actor));
       for (const { actor, token } of near) if (!isHostile(token, roller.token)) add(actor, false);
     }
     return sources;
@@ -67,7 +67,7 @@ export const guidedStrike = {
 
   /** GM side. A hit the user couldn't see still takes the bonus, so a refusal never gives the result away. */
   async apply({ message, rollIndex, roll, actor, source, user }) {
-    const found = ready(actor);
+    const found = guidedStrikeReady(actor);
     if (!found || found.feature.uuid !== source.uuid) return false;
     if (getUsedEntries(message).some(entry => entry.id === this.id) || knownHit(message, roll, user)) return false;
     const roller = rollerOf(message);

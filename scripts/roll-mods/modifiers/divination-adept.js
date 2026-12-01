@@ -1,8 +1,8 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, escape, pickOption } from "../../util.js";
 import { getUsedEntries, isAttackMessage, isAbilityCheck, isSavingThrow, isSettledD20, rollModeIntoD20, sourceOf } from "../rolls.js";
-import { featureItem, changeSpent } from "../items.js";
-import { rollerOf, reactorsNear, nearestToken, inReach, offeredTo, cannotReact } from "../reactions.js";
+import { changeSpent } from "../items.js";
+import { rollerOf, reactorsNear, nearestToken, inReach, offeredTo, featureWithUse } from "../reactions.js";
 
 // Divination Adept (feat, 1.2.5): Prescient Intervention gives a D20 Test within 60 ft Advantage or Disadvantage. After the roll, so only with lateAdvantage.
 
@@ -20,15 +20,15 @@ export const prescientIntervention = {
   },
 
   findSources({ message, user, used }) {
-    if (taken(used)) return [];
+    if (interventionTaken(used)) return [];
     const roller = rollerOf(message);
     const sources = [];
     const add = actor => {
-      const feature = ready(actor);
+      const feature = featureWithUse(actor, IDENTIFIER);
       if (feature) sources.push({ actor, source: sourceOf(feature, game.i18n.format(`${I18N}.Prescient.Use`, { name: escape(feature.name), actor: escape(actor.name) })) });
     };
     if (roller.actor && offeredTo(roller.actor, user)) add(roller.actor);
-    if (roller.token) for (const { actor } of reactorsNear(roller.token, user, RANGE, actor => actor !== roller.actor && !!ready(actor))) add(actor);
+    if (roller.token) for (const { actor } of reactorsNear(roller.token, user, RANGE, actor => actor !== roller.actor && !!featureWithUse(actor, IDENTIFIER))) add(actor);
     return sources;
   },
 
@@ -47,8 +47,8 @@ export const prescientIntervention = {
   async apply({ message, rollIndex, roll, actor, source, data }) {
     const mode = Number(data.mode);
     if ((mode !== 1 && mode !== -1) || roll.options?.[MODULE_ID]?.autoFail?.forced) return false;
-    const feature = ready(actor);
-    if (!feature || feature.uuid !== source.uuid || taken(getUsedEntries(message))) return false;
+    const feature = featureWithUse(actor, IDENTIFIER);
+    if (!feature || feature.uuid !== source.uuid || interventionTaken(getUsedEntries(message))) return false;
     const roller = rollerOf(message);
     const own = roller.actor?.uuid === actor.uuid;
     const near = !own && roller.token ? nearestToken(actor, roller.token) : null;
@@ -83,13 +83,7 @@ export const prescientIntervention = {
   }
 };
 
-function ready(actor) {
-  const feature = featureItem(actor, IDENTIFIER);
-  if (!feature || cannotReact(actor)) return null;
-  return (feature.system.uses?.value ?? 0) >= 1 ? feature : null;
-}
-
 /** One Prescient Intervention per roll. */
-function taken(used) {
+function interventionTaken(used) {
   return used.some(entry => entry.id === prescientIntervention.id);
 }

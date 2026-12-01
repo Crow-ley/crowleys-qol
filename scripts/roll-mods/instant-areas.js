@@ -8,11 +8,11 @@ import { turnMembers, movedForward, turnStates } from "./initiative-groups.js";
 const IMG = "icons/svg/explosion.svg";
 
 export function initInstantAreas() {
-  Hooks.on("combatTurnChange", guard("instant areas", onTurnChange));
+  Hooks.on("combatTurnChange", guard("instant areas", onInstantAreaTurn));
   // Fires on the placing client before the region exists, for dnd5e's placement and ours in self-emanations.js
   Hooks.on("dnd5e.createMeasuredTemplate", guard("instant areas", markCard));
   // A removed area takes the button off its card
-  const refresh = foundry.utils.debounce(refreshCards, 150);
+  const refresh = foundry.utils.debounce(refreshAreaCards, 150);
   Hooks.on("deleteRegion", guard("instant areas", region => {
     if (region.flags?.dnd5e?.activity) refresh();
   }));
@@ -38,7 +38,7 @@ function instantActivity(region, actorUuid) {
   return activity;
 }
 
-async function onTurnChange(combat, prior, now) {
+async function onInstantAreaTurn(combat, prior, now) {
   if (!game.users.activeGM?.isSelf || !setting("instantAreasEnabled")) return;
   const { previous, current } = turnStates(prior, now);
   if (!combat?.started || !movedForward(previous, current) || previous.round < 1) return;
@@ -63,13 +63,13 @@ async function onTurnChange(combat, prior, now) {
 /** Regions have no creation time, so each one remembers the cast card it was placed for. */
 function markCard(activity, regionData) {
   if (!isInstant(activity) || !Array.isArray(regionData)) return;
-  const card = castCard(activity);
+  const card = newestCastCard(activity);
   if (!card) return;
   for (const data of regionData) foundry.utils.setProperty(data, `flags.${MODULE_ID}.card`, card.id);
 }
 
 /** This user's newest cast card for the activity. dnd5e posts it before the area is placed. */
-function castCard(activity) {
+function newestCastCard(activity) {
   const messages = chatLog();
   for (let i = messages.length - 1; i >= Math.max(0, messages.length - 20); i--) {
     const message = messages[i];
@@ -131,7 +131,7 @@ registerSocketHandler("clearInstantArea", async ({ messageId }, user) => {
 });
 
 /** Redraw the drawn cards that show our button. */
-function refreshCards() {
+function refreshAreaCards() {
   for (const button of document.querySelectorAll(`.crowleys-qol-mod-button[data-modifier="${instantArea.id}"]`)) {
     const id = button.closest(".chat-message[data-message-id]")?.dataset.messageId;
     const message = id && game.messages.get(id);

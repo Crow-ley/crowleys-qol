@@ -50,7 +50,7 @@ export function checkPick(picked, expended, budget) {
   return total > 0 && total <= budget ? clean : null;
 }
 
-function warn(key, data = {}) {
+function warnRecovery(key, data = {}) {
   ui.notifications.warn(game.i18n.format(`${I18N}.SlotRecovery.${key}`, data));
 }
 
@@ -112,22 +112,22 @@ async function refundUse(activity) {
 }
 
 /** dnd5e.preUseActivity: nothing is spent when there is nothing to recover. */
-function checkUse(activity) {
+function checkRecoveryUse(activity) {
   const row = recoveryOf(activity);
   if (!row || !setting(row.setting)) return;
   const actor = activity.item.actor;
   if (!recoveryBudget(actor, row)) {
-    warn("NoLevels", { feature: activity.item.name });
+    warnRecovery("NoLevels", { feature: activity.item.name });
     return false;
   }
   if (!expendedSlots(actor).length) {
-    warn("NoSlots", { feature: activity.item.name });
+    warnRecovery("NoSlots", { feature: activity.item.name });
     return false;
   }
 }
 
 /** dnd5e.postUseActivity: the use is spent, so pick the slots. A cancel gives the use back. */
-async function onUseActivity(activity, config) {
+async function onRecoveryUse(activity, config) {
   const row = recoveryOf(activity);
   if (!row || !setting(row.setting)) return;
   const item = activity.item;
@@ -155,6 +155,6 @@ async function onUseActivity(activity, config) {
 }
 
 export function initSlotRecovery() {
-  Hooks.on("dnd5e.preUseActivity", guard("checking slot recovery", checkUse));
-  Hooks.on("dnd5e.postUseActivity", guard("slot recovery", onUseActivity));
+  Hooks.on("dnd5e.preUseActivity", guard("checking slot recovery", checkRecoveryUse));
+  Hooks.on("dnd5e.postUseActivity", guard("slot recovery", onRecoveryUse));
 }

@@ -122,3 +122,14 @@ export function withinFeet(a, b, feet) {
   const gap = gapIn(a, b, "ft");
   return gap !== null && gap <= feet + 0.5;
 }
+
+/** The actor's own token, else its first active one. */
+export function actorToken(actor) {
+  return actor.token ?? actor.getActiveTokens?.(false, true)?.[0] ?? null;
+}
+
+/** Saved targets first, else the tokens this user targets now. Client side only. */
+export function savedOrUserTargets(message) {
+  const saved = savedTargetUuids(message);
+  return saved.length ? saved : userTargets().map(token => token.uuid);
+}

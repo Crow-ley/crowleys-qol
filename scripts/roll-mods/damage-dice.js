@@ -303,7 +303,7 @@ function onPreCalculate(actor, damages, options) {
 /*  Elemental Adept's damage type               */
 /* -------------------------------------------- */
 
-function typeLabel(type) {
+function damageTypeName(type) {
   const label = CONFIG.DND5E.damageTypes?.[type]?.label;
   return label ? game.i18n.localize(label) : type;
 }
@@ -318,7 +318,7 @@ async function askAdeptType(feat, { warn = false } = {}) {
       title: feat.name,
       icon: "fa-fire",
       intro: game.i18n.format(`${I18N}.DamageDice.AdeptPick`, { feature: escape(feat.name) }),
-      options: ADEPT_TYPES.map(key => ({ value: key, label: typeLabel(key) })),
+      options: ADEPT_TYPES.map(key => ({ value: key, label: damageTypeName(key) })),
       confirm: game.i18n.localize(`${I18N}.DamageDice.AdeptConfirm`)
     });
     if (ADEPT_TYPES.includes(type)) await feat.setFlag(MODULE_ID, "adeptType", type);
@@ -361,7 +361,7 @@ function onRenderItemSheet(app, html) {
   for (const key of ["", ...ADEPT_TYPES]) {
     const option = document.createElement("option");
     option.value = key;
-    option.textContent = key ? typeLabel(key) : game.i18n.localize(`${I18N}.DamageDice.AdeptNone`);
+    option.textContent = key ? damageTypeName(key) : game.i18n.localize(`${I18N}.DamageDice.AdeptNone`);
     option.selected = key === current;
     select.append(option);
   }

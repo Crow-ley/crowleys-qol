@@ -6,7 +6,7 @@ import {
 } from "./rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken, tokenFrom } from "../socket.js";
 import { rollExtraDamage, isMeleeWeaponHit, weaponOf, struckToken, markUsedThisTurn, usedThisTurn, currentTurnKey, sizeAbove, damageTypeLabel } from "./damage-bonus.js";
-import { featureItem, findLinkedItem, changeSpent, profileEffect, concentrationItem } from "./items.js";
+import { featureItem, findLinkedItem, changeSpent, profileEffect, concentrationItem, spellPrepared } from "./items.js";
 import { describeTargets, speakerToken, userTargets, withinFeet, tokenDocument } from "./distance.js";
 import { useQuietly, freeUse, quickRolled, rollFromCard } from "./card-rolls.js";
 import { pushToken, pushBack, untilYourNextTurn } from "./modifiers/weapon-masteries.js";
@@ -75,12 +75,6 @@ const text = (key, data = {}) => game.i18n.format(`${I18N}.Smite.${key}`, data);
 /** The actor's spell, skipping copies an item's Cast activity keeps. */
 export function spellItem(actor, identifier) {
   return [...(actor?.identifiedItems?.get(identifier) ?? [])].find(item => item.type === "spell" && !item.getFlag?.("dnd5e", "cachedFor")) ?? null;
-}
-
-/** A character's spell must be prepared when its method prepares spells. */
-function prepared(actor, spell) {
-  if (actor.type !== "character" || !spell.system.canPrepare) return true;
-  return spell.system.prepared > 0;
 }
 
 export function fitsHit(hit, message) {
@@ -194,7 +188,7 @@ export function spellChoices(actor, message, family) {
   for (const [identifier, def] of Object.entries(SPELLS)) {
     if (def.family !== family || !fitsHit(def.hit, message)) continue;
     const item = spellItem(actor, identifier);
-    if (!item || !prepared(actor, item) || !stepActivity(item, def) || (!def.noDice && !spellDice(item, 0))) continue;
+    if (!item || !spellPrepared(actor, item) || !stepActivity(item, def) || (!def.noDice && !spellDice(item, 0))) continue;
     const options = payOptions(actor, item);
     if (options.length) list.push({ key: identifier, item, def, options, ends: concentrationToEnd(actor, item)?.name ?? null });
   }
@@ -838,7 +832,7 @@ function waitsFor(actor) {
 /** Actors this browser is applying damage to with a named message: that hook decides, not the hit point drop. */
 const trayApplying = new Set();
 
-function onPreApplyDamage(actor, amount, updates, options) {
+function noteSmiteTray(actor, amount, updates, options) {
   if (!actor || !options?.originatingMessage) return;
   trayApplying.add(actor.uuid);
   // A hook that cancels the update never reaches dnd5e.applyDamage
@@ -858,7 +852,7 @@ function onDamageApplied(actor, amount, options) {
 const RECENT = 30;
 
 /** updateActor on the active GM's browser, for RSR's apply buttons and other browsers: the first drop after the failed save counts. */
-function onActorUpdate(actor, changed, options) {
+function onBanishHpDrop(actor, changed, options) {
   if (!game.users.activeGM?.isSelf || !foundry.utils.hasProperty(changed, "system.attributes.hp")) return;
   if (trayApplying.has(actor.uuid)) return;
   const before = options?.dnd5e?.hp;
@@ -980,7 +974,7 @@ export function initSmiteSpells() {
   Hooks.on("createChatMessage", guard("Smite spells: applying the save result", onSaveMessage));
   Hooks.on("updateChatMessage", guard("Smite spells: taking back a rerolled save", onSaveUpdate));
   Hooks.on("dnd5e.applyDamage", guard("Banishing Smite after the damage", onDamageApplied));
-  Hooks.on("updateActor", guard("Banishing Smite after the damage", onActorUpdate));
-  Hooks.on("dnd5e.preApplyDamage", guard("Banishing Smite after the damage", onPreApplyDamage));
+  Hooks.on("updateActor", guard("Banishing Smite after the damage", onBanishHpDrop));
+  Hooks.on("dnd5e.preApplyDamage", guard("Banishing Smite after the damage", noteSmiteTray));
   onPageClick(`.${BANISH}`, guard("Banishing Smite note", onBanishClick));
 }

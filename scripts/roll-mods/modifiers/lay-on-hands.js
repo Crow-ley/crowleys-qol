@@ -17,7 +17,7 @@ export function isRemovePoison(activity) {
   return activity.id === POISON_ACTIVITY || activity._id === POISON_ACTIVITY || /poison/i.test(activity.name ?? "");
 }
 
-function warn(key, data = {}) {
+function warnLayOnHands(key, data = {}) {
   ui.notifications.warn(game.i18n.format(`${I18N}.LayOnHands.${key}`, data));
 }
 
@@ -28,16 +28,16 @@ export async function curePoison(actor) {
 }
 
 /** dnd5e.preUseActivity: two or more targets are refused before the 5 points are spent. */
-function checkUse(activity) {
+function checkLayOnHandsUse(activity) {
   if (!isRemovePoison(activity) || !setting("layOnHandsPoisonEnabled")) return;
   if (userTargets().length > 1) {
-    warn("OneTarget", { feature: activity.item.name });
+    warnLayOnHands("OneTarget", { feature: activity.item.name });
     return false;
   }
 }
 
 /** dnd5e.postUseActivity: the targeted creature, or the paladin with none targeted. */
-async function onUseActivity(activity, config, results) {
+async function onLayOnHandsUse(activity, config, results) {
   if (!isRemovePoison(activity) || !setting("layOnHandsPoisonEnabled")) return;
   const paladin = activity.item.actor;
   if (!paladin?.isOwner) return;
@@ -46,7 +46,7 @@ async function onUseActivity(activity, config, results) {
   if (token.actor.isOwner) return curePoison(token.actor);
   const card = results?.message ?? null;
   const done = card ? await askGM("layOnHandsPoison", { messageId: card.id, token: token.uuid }) : false;
-  if (!done && game.users.activeGM) warn("Refused", { feature: activity.item.name, target: token.name });
+  if (!done && game.users.activeGM) warnLayOnHands("Refused", { feature: activity.item.name, target: token.name });
 }
 
 /** Cards the GM already cured from. The card's own flag is its author's to clear. */
@@ -71,6 +71,6 @@ registerSocketHandler("layOnHandsPoison", async ({ messageId, token: uuid }, use
 });
 
 export function initLayOnHands() {
-  Hooks.on("dnd5e.preUseActivity", guard("checking Lay on Hands' target", checkUse));
-  Hooks.on("dnd5e.postUseActivity", guard("Lay on Hands: Remove Poison", onUseActivity));
+  Hooks.on("dnd5e.preUseActivity", guard("checking Lay on Hands' target", checkLayOnHandsUse));
+  Hooks.on("dnd5e.postUseActivity", guard("Lay on Hands: Remove Poison", onLayOnHandsUse));
 }

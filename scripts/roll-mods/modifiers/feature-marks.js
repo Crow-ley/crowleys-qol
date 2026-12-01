@@ -4,7 +4,7 @@ import { askGM, registerSocketHandler } from "../../socket.js";
 import { isAttackMessage, isD20, addUsedEntry, resultKnown, misses, rollTarget, rollsChanged, sourceOf } from "../rolls.js";
 import { tokenDocument, oneTarget } from "../distance.js";
 import { featureItem, profileEffect } from "../items.js";
-import { markOf, aimedAt, usedBy } from "../marks.js";
+import { markOf, aimedAt, usedBy, sameActor, singleTargetOf } from "../marks.js";
 import { targetActor, nearestToken, inReach } from "../reactions.js";
 import { registerFeatureOption } from "../feature-options.js";
 import { noAutoRolls } from "../card-rolls.js";
@@ -26,13 +26,9 @@ const TACTICS = ["multiattack", "escape"];
 /** A use card older than this can't place a mark through the GM. */
 const CARD_AGE = 10 * 60 * 1000;
 
-function keyFor(item) {
+function placedKey(item) {
   const identifier = item?.system?.identifier;
   return Object.keys(PLACED).find(key => PLACED[key].identifier === identifier) ?? null;
-}
-
-function sameActor(a, b) {
-  return !!a?.uuid && a.uuid === b?.uuid;
 }
 
 function warn(key, data = {}) {
@@ -104,7 +100,7 @@ async function dropOldVows(reactor, scene, keep) {
 }
 
 /** The reactor has a token on the holder's scene within the table's feet. Not the item's range, which its owner can edit. */
-function holderInReach(key, reactor, holder) {
+function placedInReach(key, reactor, holder) {
   const feet = PLACED[key].feet;
   if (!feet) return true;
   const near = nearestToken(reactor, holder);
@@ -112,9 +108,9 @@ function holderInReach(key, reactor, holder) {
 }
 
 /** dnd5e.preUseActivity: refuse before dnd5e spends anything when the target is missing or too far. */
-function checkUse(activity) {
+function checkFeatureMarkUse(activity) {
   const item = activity?.item;
-  const key = keyFor(item);
+  const key = placedKey(item);
   if (!key || !ruleOn(key)) return;
   const reactor = item.actor;
   const holder = oneTarget();
@@ -122,7 +118,7 @@ function checkUse(activity) {
     warn("NeedTarget", { feature: item.name });
     return false;
   }
-  if (!holderInReach(key, reactor, holder)) {
+  if (!placedInReach(key, reactor, holder)) {
     warn("OutOfRange", { feature: item.name, actor: reactor.name, target: holder.name, feet: PLACED[key].feet });
     return false;
   }
@@ -130,15 +126,15 @@ function checkUse(activity) {
 
 /** Stops Feinting Attack's activity rolling its own die. The Maneuver button adds it to the hit. */
 export function quietFeint(activity, usageConfig, dialogConfig, messageConfig) {
-  if (keyFor(activity?.item) !== "feintingAttack" || !ruleOn("feintingAttack")) return;
+  if (placedKey(activity?.item) !== "feintingAttack" || !ruleOn("feintingAttack")) return;
   noAutoRolls(usageConfig, messageConfig);
 }
 
 /** dnd5e.postUseActivity: the feature was used with one creature targeted. */
-async function onUseActivity(activity, config, results) {
+async function onFeatureMarkUse(activity, config, results) {
   const item = activity?.item;
   const reactor = item?.actor;
-  const key = keyFor(item);
+  const key = placedKey(item);
   if (!key || !reactor?.isOwner || !ruleOn(key)) return;
   const holder = oneTarget();
   if (!holder?.actor || holder.actor === reactor) return;
@@ -162,10 +158,10 @@ registerSocketHandler("featureMark", async ({ key, messageId, holder }, user) =>
   if (Date.now() - card.timestamp > CARD_AGE) return false;
   const reactor = card.getAssociatedActor();
   const item = card.getAssociatedItem();
-  if (!reactor || item?.actor?.uuid !== reactor.uuid || keyFor(item) !== key) return false;
+  if (!reactor || item?.actor?.uuid !== reactor.uuid || placedKey(item) !== key) return false;
   if (!user.isGM && !reactor.testUserPermission(user, "OWNER")) return false;
   const token = typeof holder === "string" ? tokenDocument(holder) : null;
-  if (!token?.actor || token.actor === reactor || !holderInReach(key, reactor, token)) return false;
+  if (!token?.actor || token.actor === reactor || !placedInReach(key, reactor, token)) return false;
   // Claimed first, so one use places one mark
   claimedCards.add(card.id);
   await card.setFlag(MODULE_ID, "featureMark", token.uuid);
@@ -235,14 +231,6 @@ export async function onEldritchStrikeRoll(rolls, subject) {
   await placeStruck(actor, item, { uuid: target.uuid, name: target.name, actor: target.actor.uuid });
 }
 
-/** The attack's one saved target, if it isn't the attacker. */
-function messageTarget(message, actor) {
-  const targets = message.system?.targets ?? [];
-  const target = targets.length === 1 ? targets[0] : null;
-  if (!target?.token || !target.actor || target.actor === actor.uuid) return null;
-  return { uuid: target.token, name: target.name ?? "", actor: target.actor };
-}
-
 /** While the player can't see hit or miss, a button under the weapon attack places the mark once the GM says it hit. */
 export const eldritchStrike = {
   id: "eldritchStrike",
@@ -253,7 +241,7 @@ export const eldritchStrike = {
 
   findSource(actor, { message }) {
     if (resultKnown() || !isAttackMessage(message) || message.getAssociatedItem?.()?.type !== "weapon") return null;
-    const target = messageTarget(message, actor);
+    const target = singleTargetOf(message, actor);
     const item = target ? featureItem(actor, ELDRITCH_STRIKE) : null;
     if (!item) return null;
     return sourceOf(item, game.i18n.format(`${I18N}.FeatureMarks.Strike.Button`, { name: escape(item.name), target: escape(target.name) }));
@@ -261,7 +249,7 @@ export const eldritchStrike = {
 
   async use({ message, actor, source }) {
     const item = featureItem(actor, ELDRITCH_STRIKE);
-    const target = messageTarget(message, actor);
+    const target = singleTargetOf(message, actor);
     if (!item || !target) return;
     await placeStruck(actor, item, target);
     await addUsedEntry(message, { id: this.id, name: source.name, img: source.img, text: target.name, target: target.name });
@@ -291,8 +279,8 @@ export function eldritchStrikeReasons(actor, message) {
 }
 
 export function initFeatureMarks() {
-  Hooks.on("dnd5e.preUseActivity", guard("checking a feature mark's target", checkUse));
-  Hooks.on("dnd5e.postUseActivity", guard("placing a feature mark", onUseActivity));
+  Hooks.on("dnd5e.preUseActivity", guard("checking a feature mark's target", checkFeatureMarkUse));
+  Hooks.on("dnd5e.postUseActivity", guard("placing a feature mark", onFeatureMarkUse));
   // On "ready", so it runs after RSR's init-time hook has set its quick roll flag
   Hooks.once("ready", () => Hooks.on("dnd5e.preUseActivity", guard("Feinting Attack's roll", quietFeint)));
   Hooks.on("createChatMessage", guard("Multiattack Defense", onAttackMessage));

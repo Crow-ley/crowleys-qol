@@ -77,7 +77,7 @@ function onRenderChatMessage(message, element) {
 /** A row of "usage" buttons at the bottom of an activity's own card, under its newest roll. */
 function decorateCard(element, message) {
   const content = element.querySelector(".message-content") ?? element;
-  const wide = panelOn();
+  const wide = buttonPanelOn();
   if (wide ? sectionsOf(content, message, "usage").length : content.querySelector(`:scope > .${BOX}`)) return;
   if (!message.isContentVisible) return;
 
@@ -157,7 +157,7 @@ function decorateRoll(anchor, message, rollIndex, rollType, { replace = false } 
   const card = chat ?? anchor.parentElement;
   const others = card ? sectionsOf(card, message, rollType, `.${BOX}, .${SECTION}`) : [];
   // Without a card around the roll the panel has nowhere to go, so the icon row stays
-  const content = panelOn() ? chat?.querySelector(".message-content") : null;
+  const content = buttonPanelOn() ? chat?.querySelector(".message-content") : null;
   if (others.length) {
     if (!replace) return;
     others.forEach(part => part.remove());
@@ -213,7 +213,7 @@ function makeRow(message, rollType, elements) {
 /*  The large panel                             */
 /* -------------------------------------------- */
 
-function panelOn() {
+function buttonPanelOn() {
   return !!setting("rollButtonPanel");
 }
 

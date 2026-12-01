@@ -79,3 +79,19 @@ export async function changeSpent(item, amount) {
   const value = Math.clamp(spent + amount, 0, Math.max(max, 0));
   await item.update({ "system.uses.spent": value });
 }
+
+/** An item's identifier, from a document or a compendium index entry. */
+export function identifierOf(item) {
+  return item?.system?.identifier ?? item?.identifier ?? null;
+}
+
+/** The item's first save activity. */
+export function firstSaveActivity(item) {
+  return item?.system?.activities?.find(activity => activity.type === "save") ?? null;
+}
+
+/** A character's spell must be prepared when its method prepares spells. NPC spell lists aren't prepared. */
+export function spellPrepared(actor, spell) {
+  if (actor.type !== "character" || !spell.system.canPrepare) return true;
+  return spell.system.prepared > 0;
+}

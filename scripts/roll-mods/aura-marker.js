@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../constants.js";
-import { setting, escape, guard, onPageClick } from "../util.js";
+import { setting, escape, guard, onPageClick, immunityChange } from "../util.js";
 import { rulesVersion } from "./rolls.js";
 import { featureItem } from "./items.js";
 import { AURA, COURAGE, DEVOTION, auraBonus, aurasAroundToken, auraReach, auraActive } from "./advantage.js";
@@ -41,8 +41,8 @@ const KINDS = ["protection", "courage", "devotion", "warding", "shielding"];
 
 /** The 2024 auras whose marker has changes: the feature, its setting and what the marker gives. */
 const WARDS = {
-  courage: { item: COURAGE, setting: "auraOfCourage", changes: () => [immune("frightened")] },
-  devotion: { item: DEVOTION, setting: "auraOfDevotion", changes: () => [immune("charmed")] },
+  courage: { item: COURAGE, setting: "auraOfCourage", changes: () => [immunityChange("frightened")] },
+  devotion: { item: DEVOTION, setting: "auraOfDevotion", changes: () => [immunityChange("charmed")] },
   warding: { item: WARDING, setting: "auraOfWarding", changes: () => ["necrotic", "psychic", "radiant"].map(resist) },
   shielding: { item: SHIELDING, setting: "auraOfElementalShielding", changes: aura => aura.types.map(resist) }
 };
@@ -65,11 +65,6 @@ const IMAGES = {
 
 const APPLY_ANYWAY = "crowleys-qol-apply-anyway";
 
-// A Set field's "add" is a union in Foundry v14, so the other immunities and resistances stay
-function immune(status) {
-  return { key: "system.traits.ci.value", type: "add", value: status };
-}
-
 function resist(type) {
   return { key: "system.traits.dr.value", type: "add", value: type };
 }
@@ -87,7 +82,7 @@ function protectionOn() {
 }
 
 /** 2024 rules and the aura's setting on. Courage's marker also needs the marker setting. */
-function wardOn(kind) {
+function wardKindOn(kind) {
   if (rulesVersion() !== "modern" || !setting(WARDS[kind].setting)) return false;
   return kind !== "courage" || markersOn();
 }
@@ -115,7 +110,7 @@ function ownEffect(effect) {
 }
 
 /** "+3" */
-function signed(value) {
+function signedNumber(value) {
   return value >= 0 ? `+${value}` : String(value);
 }
 
@@ -158,11 +153,11 @@ function auraFor(token) {
     }
   }
   for (const kind of ["courage", "devotion", "warding"]) {
-    if (!wardOn(kind)) continue;
+    if (!wardKindOn(kind)) continue;
     const [source] = aurasAroundToken(token, WARDS[kind].item);
     if (source) found[kind] = auraInfo(source);
   }
-  if (wardOn("shielding")) {
+  if (wardKindOn("shielding")) {
     // Two genie paladins with different choices give both
     const types = new Set();
     for (const source of aurasAroundToken(token, SHIELDING)) {
@@ -180,7 +175,7 @@ function auraFor(token) {
 function wantedMarkers(scene) {
   const wanted = new Map();
   if (!scene) return wanted;
-  if (!protectionOn() && !Object.keys(WARDS).some(wardOn)) return wanted;
+  if (!protectionOn() && !Object.keys(WARDS).some(wardKindOn)) return wanted;
   // Most scenes have no paladin at all, so check that first
   if (!scene.tokens.some(token => hasAura(token.actor))) return wanted;
   for (const token of scene.tokens) {
@@ -198,7 +193,7 @@ function wantedMarkers(scene) {
 
 /** A marker's data. The auraKey flag sums up what it shows, so an unchanged marker isn't written again. */
 function markerData(kind, aura) {
-  const bonus = kind === "protection" ? signed(aura.bonus) : "";
+  const bonus = kind === "protection" ? signedNumber(aura.bonus) : "";
   const types = aura.types ?? [];
   const key = [kind, aura.paladin, aura.feature, bonus, aura.img, types.join(",")].join("|");
   const values = { feature: aura.feature, paladin: aura.paladin, bonus, types: types.map(damageLabel).join(", ") };
@@ -217,7 +212,7 @@ function markerData(kind, aura) {
 }
 
 /** Give this actor the markers in `wanted` and take away the rest. */
-async function syncMarker(actor, wanted) {
+async function syncAuraMarkers(actor, wanted) {
   const existing = markerEffects(actor);
   const remove = [];
   const create = [];
@@ -270,7 +265,7 @@ async function refreshScene(scene, extra = []) {
       continue;
     }
     try {
-      await syncMarker(actor, wanted.get(actor) ?? null);
+      await syncAuraMarkers(actor, wanted.get(actor) ?? null);
     } catch (err) {
       console.error(`${MODULE_ID} | aura marker on ${actor.name} failed`, err);
     }
@@ -371,7 +366,7 @@ async function onMoveAlacrity({ token, path }) {
 }
 
 /** A creature (or its initiative group) starting its turn inside an Alacrity aura. */
-function onTurnChange(combat, prior, now) {
+function onAlacrityTurn(combat, prior, now) {
   if (!isMarkerGM() || !alacrityOn() || !combat?.started) return;
   const { previous, current } = turnStates(prior, now);
   if (!movedForward(previous, current, combat)) return;
@@ -450,7 +445,7 @@ function onEffectChange(effect) {
 }
 
 /** An item change that could add, remove or resize an aura. */
-function onItemChange(item) {
+function onAuraItemChange(item) {
   const actor = item.parent;
   if (actor?.documentName === "Actor" && AURA_ITEMS.has(item.system?.identifier)) scheduleActor(actor);
 }
@@ -612,7 +607,7 @@ function onSettingChange(changed) {
 export function initAuraMarker() {
   registerFeatureOption({
     identifier: SHIELDING, flag: SHIELD_FLAG, choices: SHIELD_TYPES, lang: "AuraMarker.Shielding", icon: "fa-shield-halved",
-    enabled: () => wardOn("shielding")
+    enabled: () => wardKindOn("shielding")
   });
   Hooks.once("ready", () => {
     if (!isMarkerGM()) return;
@@ -637,10 +632,10 @@ export function initAuraMarker() {
   Hooks.on("updateActor", actor => {
     if (isMarkerGM() && hasAura(actor)) scheduleActor(actor);
   });
-  Hooks.on("combatTurnChange", guard("Aura of Alacrity", onTurnChange));
+  Hooks.on("combatTurnChange", guard("Aura of Alacrity", onAlacrityTurn));
   registerMoveWatcher(onMoveAlacrity);
 
-  for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, onItemChange);
+  for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, onAuraItemChange);
   for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(hook, onEffectChange);
   Hooks.on("preCreateActiveEffect", guard("condition immunity check", onPreCreateEffect));
   Hooks.on("dnd5e.renderChatMessage", guard("refusal line render", onRenderRefusal));

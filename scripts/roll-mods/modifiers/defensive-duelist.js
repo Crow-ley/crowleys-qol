@@ -3,7 +3,7 @@ import { setting, escape } from "../../util.js";
 import { getUsedEntries, isAttackMessage, resultKnown, misses, sourceOf } from "../rolls.js";
 import { featureItem } from "../items.js";
 import { reactorsAmongTargets, targetIndexesOf, changeTargetAC, restoreTargetAC, cannotReact, predatesBonus } from "../reactions.js";
-import { shownChange } from "./shield.js";
+import { acChangeTooltip } from "./shield.js";
 import { isMelee } from "./parry.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
 
@@ -28,7 +28,7 @@ export const defensiveDuelist = {
     if (known && roll?.isCritical) return [];
     const sources = [];
     for (const { actor, indexes } of reactorsAmongTargets(message, user, each => ready(each) || upFor(each, message))) {
-      if (alreadyUsed(actor, used)) continue;
+      if (duelistUsed(actor, used)) continue;
       const up = !ready(actor);
       const targets = indexes.map(index => message.system.targets[index]).filter(target => Number.isFinite(target?.ac));
       if (!targets.length) continue;
@@ -50,7 +50,7 @@ export const defensiveDuelist = {
     // Already up from an earlier attack: this one was rolled before it, so it only needs the AC
     const up = !ready(actor);
     if (up && !upFor(actor, message)) return false;
-    if (alreadyUsed(actor, getUsedEntries(message))) return false;
+    if (duelistUsed(actor, getUsedEntries(message))) return false;
     const indexes = targetIndexesOf(message, actor);
     if (!indexes.length) return false;
     const bonus = actor.system.attributes.prof;
@@ -71,7 +71,7 @@ export const defensiveDuelist = {
     if (up) return true;
     // The AC change is saved first, so a failed effect only warns
     try {
-      await placeEffect(actor, source, message);
+      await placeDuelistEffect(actor, source, message);
     } catch (err) {
       console.error(`${MODULE_ID} | Defensive Duelist: could not place the feat's effect`, err);
       ui.notifications.warn(game.i18n.localize(`${I18N}.DefensiveDuelist.EffectFailed`));
@@ -89,26 +89,17 @@ export const defensiveDuelist = {
   },
 
   usedTooltip(entry) {
-    return tooltip("Used", entry);
+    return acChangeTooltip("DefensiveDuelist", "Used", entry);
   },
 
   refundTooltip(entry) {
-    return tooltip("Undo", entry);
+    return acChangeTooltip("DefensiveDuelist", "Undo", entry);
   },
 
   refusedText(source) {
     return game.i18n.format(`${I18N}.DefensiveDuelist.Refused`, { name: source.name });
   }
 };
-
-/** Hover text, with the AC numbers only for those allowed to see them. */
-function tooltip(kind, entry) {
-  const data = { name: escape(entry.name), actor: escape(entry.actorName), bonus: entry.bonus ?? "" };
-  if (entry.refunded) return game.i18n.format(`${I18N}.DefensiveDuelist.Undone`, data);
-  const change = shownChange(entry);
-  if (change) return game.i18n.format(`${I18N}.DefensiveDuelist.${kind}`, { ...data, before: change.before, after: change.after });
-  return game.i18n.format(`${I18N}.DefensiveDuelist.${kind}NoAC`, data);
-}
 
 /** The feat, a proficiency bonus, a Finesse weapon in hand, and no Defensive Duelist effect still up. */
 function ready(actor) {
@@ -132,12 +123,12 @@ function holdsFinesse(actor) {
   return actor.items.some(item => item.type === "weapon" && item.system.equipped && item.system.properties?.has("fin"));
 }
 
-function alreadyUsed(actor, used) {
+function duelistUsed(actor, used) {
   return used.some(entry => entry.id === defensiveDuelist.id && entry.actorUuid === actor.uuid && !entry.refunded);
 }
 
 /** A copy of the feat's own effect on the duelist, ending at the start of their next turn. */
-async function placeEffect(actor, feature, message) {
+async function placeDuelistEffect(actor, feature, message) {
   const effect = feature.effects?.contents?.[0] ?? feature.effects?.[0];
   if (!effect) return;
   const { start, duration } = untilYourNextTurn(actor, "turnStart");

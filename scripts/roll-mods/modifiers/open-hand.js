@@ -32,7 +32,7 @@ const TOPPLE_FLAG = "openHandTopple";
 /** Results a later success takes back. */
 const FAILED = ["pushed", "prone"];
 
-function on() {
+function openHandOn() {
   return setting("openHandEnabled") && rulesVersion() === "modern";
 }
 
@@ -58,7 +58,7 @@ function flurryHit(message, user = game.user) {
 }
 
 /** The newest save entry with no result yet. */
-function openEntry(message) {
+function openTechniqueEntry(message) {
   return getUsedEntries(message).findLastIndex(entry => entry.id === ID && SAVES.includes(entry.technique) && !entry.result);
 }
 
@@ -66,7 +66,7 @@ export const openHand = {
   id: ID,
   rollType: "damage",
   rules: ["modern"],
-  enabled: on,
+  enabled: openHandOn,
 
   findSource(actor, { message }) {
     if (!flurryHit(message) || activeUse(message, ID)) return null;
@@ -107,7 +107,7 @@ export const openHand = {
     });
     if (auto && await askGM("openHandSave", { messageId: message.id, target: target.uuid })) return;
     if (auto) {
-      const index = openEntry(game.messages.get(message.id) ?? message);
+      const index = openTechniqueEntry(game.messages.get(message.id) ?? message);
       if (index !== -1) await updateUsedEntry(message, index, { auto: false, text: game.i18n.localize(`${I18N}.OpenHand.Posted`) });
     }
     // The save activity spends nothing, and its card rolls nothing by itself
@@ -141,7 +141,7 @@ export const openHand = {
 
 /** What every request starts with: the monk owns a Flurry hit and has the feature. */
 function request(messageId, user) {
-  const found = on() ? ownSpeaker(messageId, user) : null;
+  const found = openHandOn() ? ownSpeaker(messageId, user) : null;
   if (!found || !flurryHit(found.message, user)) return null;
   const feature = featureItem(found.actor, IDENTIFIER);
   return feature ? { ...found, feature } : null;
@@ -195,7 +195,7 @@ registerSocketHandler("openHandSave", async ({ messageId, target }, user) => {
   const found = request(messageId, user);
   if (!found) return false;
   const { message, feature } = found;
-  const index = openEntry(message);
+  const index = openTechniqueEntry(message);
   if (index === -1) return false;
   const entry = getUsedEntries(message)[index];
   if (entry.rolling) return false;
@@ -211,15 +211,15 @@ registerSocketHandler("openHandSave", async ({ messageId, target }, user) => {
   const link = saveLink(SAVE_FLAG, message, index);
   const roll = (await token.actor.rollSavingThrow({ ability, target: dc }, { configure: false }, link))?.[0];
   if (!roll) return false;
-  const outcome = roll.total >= dc ? { result: "saved" } : await applyOutcome(entry.technique, activity, token, message);
+  const outcome = roll.total >= dc ? { result: "saved" } : await applyTechniqueOutcome(entry.technique, activity, token, message);
   await updateUsedEntry(message, index, { ...outcome, dc });
   // A reroll may have landed while the GM picked the distance
   const save = linkedSave(SAVE_FLAG, message, index);
-  if (save) await retract(save);
+  if (save) await retractTechnique(save);
 });
 
 /** A failed save: pushed up to 15 feet (the GM picks), or Prone. Returns the entry's new fields. */
-async function applyOutcome(technique, activity, token, message) {
+async function applyTechniqueOutcome(technique, activity, token, message) {
   if (technique === "topple") {
     if (token.actor.statuses?.has("prone")) return { result: "alreadyProne" };
     const prone = await token.actor.toggleStatusEffect("prone", { active: true });
@@ -243,7 +243,7 @@ async function applyOutcome(technique, activity, token, message) {
 
 /** The monk's undo: move the target back or take Addled off. The damage stays. */
 registerSocketHandler("openHandUndo", async ({ messageId, index }, user) => {
-  const found = on() ? ownSpeaker(messageId, user) : null;
+  const found = openHandOn() ? ownSpeaker(messageId, user) : null;
   if (!found) return false;
   const { message } = found;
   const entry = getUsedEntries(message)[index];
@@ -259,8 +259,8 @@ registerSocketHandler("openHandUndo", async ({ messageId, index }, user) => {
 });
 
 /** Card mode: a save rolled from a posted Push or Topple card. The active GM applies a failure, once per creature. */
-async function onSaveMessage(message) {
-  if (!game.users.activeGM?.isSelf || !on() || !isSavingThrow(message)) return;
+async function onOpenHandSave(message) {
+  if (!game.users.activeGM?.isSelf || !openHandOn() || !isSavingThrow(message)) return;
   const card = message.getOriginatingMessage?.();
   const damageId = card && card !== message ? card.getFlag(MODULE_ID, CARD_FLAG) : null;
   const damage = damageId ? game.messages.get(damageId) : null;
@@ -272,7 +272,7 @@ async function onSaveMessage(message) {
   // The card must be the damage roller's own, with that hit still waiting for it
   const monk = ChatMessage.getSpeakerActor(damage.speaker);
   if (!monk || activity.actor?.uuid !== monk.uuid) return;
-  const index = openEntry(damage);
+  const index = openTechniqueEntry(damage);
   if (index === -1 || getUsedEntries(damage)[index].technique !== technique) return;
 
   const saver = ChatMessage.getSpeakerActor(message.speaker);
@@ -288,10 +288,10 @@ async function onSaveMessage(message) {
   if (!roll || !token || !Number.isFinite(dc)) return;
 
   await card.setFlag(MODULE_ID, "openHandDone", [...done, saver.uuid]);
-  const outcome = roll.total >= dc ? { result: "saved" } : await applyOutcome(technique, activity, token, damage);
+  const outcome = roll.total >= dc ? { result: "saved" } : await applyTechniqueOutcome(technique, activity, token, damage);
   await updateUsedEntry(damage, index, { ...outcome, dc, saveId: message.id });
   // A reroll may have landed while the GM picked the distance
-  await retract(game.messages.get(message.id) ?? message);
+  await retractTechnique(game.messages.get(message.id) ?? message);
 }
 
 /* -------------------------------------------- */
@@ -301,8 +301,8 @@ async function onSaveMessage(message) {
 const retracting = new Set();
 
 /** Countercharm, Heroic Inspiration and the like turned the failure into a success: take the outcome back, once. */
-async function retract(message) {
-  if (!game.users.activeGM?.isSelf || !on() || !message || retracting.has(message.id)) return;
+async function retractTechnique(message) {
+  if (!game.users.activeGM?.isSelf || !openHandOn() || !message || retracting.has(message.id)) return;
   const found = decidedBy(message, { saveFlag: SAVE_FLAG, cardFlag: CARD_FLAG, entryId: ID });
   if (!found || !FAILED.includes(found.entry.result) || found.entry.refunded) return;
   const { damage, index, entry } = found;
@@ -327,12 +327,12 @@ async function retract(message) {
 }
 
 /** updateChatMessage: only a change to the save's rolls can turn it into a success. */
-function onSaveUpdate(message, changes) {
-  if (isSavingThrow(message) && rollsChanged(changes)) return retract(message);
+function onTechniqueSaveUpdate(message, changes) {
+  if (isSavingThrow(message) && rollsChanged(changes)) return retractTechnique(message);
 }
 
 /** Watch saves rolled from the posted cards. Called from main.js during "init". */
 export function initOpenHand() {
-  Hooks.on("createChatMessage", guard("Open Hand Technique: applying the save result", onSaveMessage));
-  Hooks.on("updateChatMessage", guard("Open Hand Technique: taking back a rerolled save", onSaveUpdate));
+  Hooks.on("createChatMessage", guard("Open Hand Technique: applying the save result", onOpenHandSave));
+  Hooks.on("updateChatMessage", guard("Open Hand Technique: taking back a rerolled save", onTechniqueSaveUpdate));
 }

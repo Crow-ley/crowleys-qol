@@ -5,7 +5,7 @@ import { tokenDocument } from "../distance.js";
 import { featureItem, changeSpent } from "../items.js";
 import { attackFor, knownMiss } from "../damage-bonus.js";
 import { isBloodied } from "../advantage.js";
-import { reactorsNear, nearestToken, inReach, isHostile, offeredTo, cannotReact, targetActor } from "../reactions.js";
+import { reactorsNear, nearestToken, inReach, isHostile, offeredTo, targetActor, featureWithUse } from "../reactions.js";
 
 // Sentinel at Death's Door (Grave cleric 6, Horrors Within, 1.2.5): halve a hit's damage on the cleric or a Bloodied creature within 60 ft.
 // Critical Hit dice are halved with the rest (owner, 2026-11-26); riders a Critical Hit triggers are the table's to cancel.
@@ -25,18 +25,18 @@ export const sentinelAtDeathsDoor = {
   },
 
   findSources({ message, user, used }) {
-    if (taken(used) || knownMiss(message, user)) return [];
+    if (sentinelTaken(used) || knownMiss(message, user)) return [];
     const found = new Map();
     const add = actor => {
       if (found.has(actor)) return;
-      const feature = ready(actor);
+      const feature = featureWithUse(actor, IDENTIFIER);
       const label = game.i18n.format(`${I18N}.SentinelDeathsDoor.Use`, { name: escape(feature.name), actor: escape(actor.name), uses: feature.system.uses.value });
       found.set(actor, { actor, source: sourceOf(feature, label) });
     };
     for (const { victim, token } of victims(message)) {
-      if (ready(victim) && offeredTo(victim, user)) add(victim);
+      if (featureWithUse(victim, IDENTIFIER) && offeredTo(victim, user)) add(victim);
       if (!token || !isBloodied(victim)) continue;
-      for (const { actor, token: own } of reactorsNear(token, user, RANGE, actor => actor !== victim && !!ready(actor))) {
+      for (const { actor, token: own } of reactorsNear(token, user, RANGE, actor => actor !== victim && !!featureWithUse(actor, IDENTIFIER))) {
         if (!isHostile(own, token)) add(actor);
       }
     }
@@ -45,8 +45,8 @@ export const sentinelAtDeathsDoor = {
 
   /** GM side: check again, halve the card, then spend. */
   async apply({ message, actor, source }) {
-    const feature = ready(actor);
-    if (!feature || feature.uuid !== source.uuid || taken(getUsedEntries(message)) || knownMiss(message, null)) return false;
+    const feature = featureWithUse(actor, IDENTIFIER);
+    if (!feature || feature.uuid !== source.uuid || sentinelTaken(getUsedEntries(message)) || knownMiss(message, null)) return false;
     if (!victims(message).some(entry => protects(actor, entry))) return false;
     const entry = await halveDamage(message, ({ before, after }) => ({
       id: this.id,
@@ -99,13 +99,7 @@ function protects(actor, { victim, token }) {
   return !!near && inReach(near.feet, RANGE) && !isHostile(near.token, token);
 }
 
-function ready(actor) {
-  const feature = featureItem(actor, IDENTIFIER);
-  if (!feature || cannotReact(actor)) return null;
-  return (feature.system.uses?.value ?? 0) >= 1 ? feature : null;
-}
-
 /** One halving per damage card. */
-function taken(used) {
+function sentinelTaken(used) {
   return used.some(entry => entry.id === sentinelAtDeathsDoor.id && !entry.refunded);
 }

@@ -15,7 +15,7 @@ import { pushToken, pushBack } from "./weapon-masteries.js";
 const TURN = "chargerTurn";
 const RUN = 10;
 
-function text(key, values = {}) {
+function chargerText(key, values = {}) {
   return game.i18n.format(`${I18N}.Charger.${key}`, values);
 }
 
@@ -49,7 +49,7 @@ export const charger = {
 
   findSource(actor, { message }) {
     const item = chargeFeat(actor, message);
-    return item && !spent(message) ? sourceOf(item, text("Use", { name: escape(item.name) })) : null;
+    return item && !spent(message) ? sourceOf(item, chargerText("Use", { name: escape(item.name) })) : null;
   },
 
   async use({ message, rollIndex, actor, source: item }) {
@@ -59,10 +59,10 @@ export const charger = {
       title: item.name,
       icon: "fa-person-running",
       options: [
-        { value: "bonus", label: text("Bonus") },
-        ...(pushable ? [{ value: "push", label: text("Push") }] : [])
+        { value: "bonus", label: chargerText("Bonus") },
+        ...(pushable ? [{ value: "push", label: chargerText("Push") }] : [])
       ],
-      confirm: text("Confirm")
+      confirm: chargerText("Confirm")
     });
     if (!picked || !chargeFeat(actor, message)) return;
 
@@ -74,7 +74,7 @@ export const charger = {
     }
     const sent = await askGM("charger", { messageId: message.id, target: target.uuid });
     if (!sent) {
-      ui.notifications.warn(text("NotApplied", { name: item.name }));
+      ui.notifications.warn(chargerText("NotApplied", { name: item.name }));
       return;
     }
     const entry = getUsedEntries(game.messages.get(message.id) ?? message).findLast(each => each.id === this.id);
@@ -83,9 +83,9 @@ export const charger = {
 
   usedTooltip(entry) {
     const values = { name: escape(entry.name), target: escape(entry.target ?? ""), result: entry.result ?? "" };
-    if (entry.refunded) return text("Undone", values);
-    if (entry.pushed) return text(entry.done === false ? "Blocked" : "Pushed", values);
-    return text("Added", values);
+    if (entry.refunded) return chargerText("Undone", values);
+    if (entry.pushed) return chargerText(entry.done === false ? "Blocked" : "Pushed", values);
+    return chargerText("Added", values);
   },
 
   async refund({ message, entryIndex, actor }) {
@@ -95,7 +95,7 @@ export const charger = {
   },
 
   refundTooltip(entry) {
-    return text("UndoRequest", { name: escape(entry.name), target: escape(entry.target ?? "") });
+    return chargerText("UndoRequest", { name: escape(entry.name), target: escape(entry.target ?? "") });
   }
 };
 
@@ -115,7 +115,7 @@ registerSocketHandler("charger", async ({ messageId, target }, user) => {
   const feet = pushed.spaces * (token.parent?.grid?.distance ?? 5);
   await addUsedEntry(message, {
     id: "charger", name: item.name, img: item.img, target: token.name,
-    text: moved ? game.i18n.format(`${I18N}.Masteries.Push.Feet`, { distance: feet }) : text("BlockedShort"),
+    text: moved ? game.i18n.format(`${I18N}.Masteries.Push.Feet`, { distance: feet }) : chargerText("BlockedShort"),
     done: moved,
     pushed: { token: token.uuid, from: pushed.from, spaces: pushed.spaces },
     refundable: moved

@@ -2,10 +2,10 @@ import { I18N } from "../../constants.js";
 import { setting, escape, waitOnCard } from "../../util.js";
 import { addRollToMessage, addUsedEntry, getUsedEntries, updateUsedEntry, isDamageMessage, rulesVersion, sourceOf } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
-import { savedTargetUuids, userTargets } from "../distance.js";
+import { savedOrUserTargets } from "../distance.js";
 import { damageTypeLabel, sizeAbove } from "../damage-bonus.js";
 import { profileEffect } from "../items.js";
-import { sneakAttackFor, rollSneakDice, usedThisTurn, markSneakAttackUsed, surprisingStrikes, withSurprising } from "./sneak-attack.js";
+import { sneakAttackFor, rollSneakDice, sneakAttackUsedThisTurn, markSneakAttackUsed, surprisingStrikes, withSurprising } from "./sneak-attack.js";
 import { useQuietly } from "../card-rolls.js";
 
 // Cunning Strike (2024): trade Sneak Attack d6s for effects, each a PHB activity found by name.
@@ -35,7 +35,7 @@ export const cunningStrike = {
     const feature = actor.identifiedItems?.get("cunning-strike")?.first();
     if (!feature) return null;
 
-    const { number } = parseDice(sneak.formula);
+    const { number } = parseStrikeDice(sneak.formula);
     if (!availableStrikes(actor).some(strike => strike.usable && strike.cost <= number)) return null;
     return sourceOf(feature, game.i18n.format(`${I18N}.CunningStrike.Use`, { name: escape(feature.name), formula: sneak.formula, max: maxStrikes(actor) }));
   },
@@ -44,11 +44,11 @@ export const cunningStrike = {
   async use({ message, rollIndex, actor, source: feature }) {
     const sneak = sneakAttackFor(actor, message);
     if (!sneak) {
-      if (usedThisTurn(actor)) ui.notifications.warn(game.i18n.format(`${I18N}.SneakAttack.AlreadyUsed`, { name: feature.name }));
+      if (sneakAttackUsedThisTurn(actor)) ui.notifications.warn(game.i18n.format(`${I18N}.SneakAttack.AlreadyUsed`, { name: feature.name }));
       return;
     }
 
-    const { number, faces } = parseDice(sneak.formula);
+    const { number, faces } = parseStrikeDice(sneak.formula);
     const chosen = await pickStrikes(feature, availableStrikes(actor), number, maxStrikes(actor));
     if (!chosen) return;
 
@@ -85,7 +85,7 @@ export const cunningStrike = {
 };
 
 /** "3d6" into { number: 3, faces: 6 }. */
-function parseDice(formula) {
+function parseStrikeDice(formula) {
   const match = String(formula).match(/^(\d+)d(\d+)$/);
   return { number: Number(match?.[1] ?? 0), faces: Number(match?.[2] ?? 6) };
 }
@@ -167,7 +167,7 @@ async function pickStrikes(feature, strikes, dice, max) {
 async function startStrike(strike, actor, message) {
   const activity = strike.activityDoc;
   if (setting("cunningStrikeAutoSaves") && activity.type === "save") {
-    const targets = targetUuids(message);
+    const targets = savedOrUserTargets(message);
     if (targets.length) {
       const sent = await askGM("cunningStrikeSave", { messageId: message.id, strike: strike.key, targets });
       if (sent) return;
@@ -177,12 +177,6 @@ async function startStrike(strike, actor, message) {
   }
   // These activities have no uses or consumption, so nothing is spent, and the card rolls nothing by itself
   await useQuietly(activity, { consume: false }, {}, { noRolls: true });
-}
-
-/** Who the strike hits: the targets saved on the damage roll, else the tokens this user targets now. */
-function targetUuids(message) {
-  const saved = savedTargetUuids(message);
-  return saved.length ? saved : userTargets().map(token => token.uuid);
 }
 
 /* -------------------------------------------- */
@@ -237,7 +231,7 @@ registerSocketHandler("cunningStrikeSave", async ({ messageId, strike, targets }
     for (const profile of activity.applicableEffects ?? []) {
       // PHB 3.0.0 points Poison, Trip, Knock Out and Obscure at compendium effects
       const effect = await profileEffect(profile, activity.item);
-      if (effect) await applyEffect(effect, target, activity);
+      if (effect) await applyStrikeEffect(effect, target, activity);
     }
   }
 });
@@ -249,7 +243,7 @@ export function iconFor(effect) {
 }
 
 /** Copy a strike's effect onto the target as dnd5e's effect tray does, or switch an earlier copy back on. */
-async function applyEffect(effect, target, activity) {
+async function applyStrikeEffect(effect, target, activity) {
   // A compendium effect is recorded as compendiumSource, like shield.js does
   const sourceKey = effect.inCompendium ? "compendiumSource" : "duplicateSource";
   const existing = target.effects.find(e => e._stats?.[sourceKey] === effect.uuid);

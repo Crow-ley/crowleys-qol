@@ -8,7 +8,7 @@ import { pullToken, pushBack, pickPushDistance, showFor, attackTargets, activeUs
 
 // Thorn Whip pulls a Large or smaller creature up to 10 feet on a hit (How and Why 7zzs), like Repelling Blast's push.
 
-function on() {
+function thornWhipOn() {
   return setting("thornWhipEnabled") && rulesVersion() === "modern";
 }
 
@@ -20,7 +20,7 @@ function whipOf(message) {
 export const thornWhip = {
   id: "thornWhip",
   rules: ["modern"],
-  enabled: on,
+  enabled: thornWhipOn,
 
   findSource(actor, { message, roll }) {
     const spell = whipOf(message);
@@ -75,7 +75,7 @@ registerSocketHandler("thornWhip", async (data, user) => {
 });
 
 async function pullFor({ messageId, target, distance }, user) {
-  const found = on() ? ownSpeaker(messageId, user) : null;
+  const found = thornWhipOn() ? ownSpeaker(messageId, user) : null;
   if (!found) return false;
   const { message } = found;
   const spell = whipOf(message);

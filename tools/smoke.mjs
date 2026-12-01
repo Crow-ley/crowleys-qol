@@ -797,16 +797,16 @@ const CARD_POSTS = {
   "roll-mods/card-rolls.js:useQuietly": "self",
   "roll-mods/damage-prompts.js:moveMark": "nothing",            // Move Mark and Curse New Creature
   "roll-mods/damage-prompts.js:postBurst": "rolls",             // Death Burst's save card deals the damage
-  "roll-mods/modifiers/arcane-shot.js:startSave": "noRolls",
+  "roll-mods/modifiers/arcane-shot.js:startShotSave": "noRolls",
   "roll-mods/modifiers/cunning-strike.js:startStrike": "noRolls", // Cunning Strike and Devious Strikes saves
   "roll-mods/modifiers/curving-shot.js:use": "quickRolled",
   "roll-mods/modifiers/firearm-reload.js:use": "nothing",        // Reload
-  "roll-mods/modifiers/flurry-of-blows.js:onUseActivity": "quickRolled",
+  "roll-mods/modifiers/flurry-of-blows.js:onFlurryUse": "quickRolled",
   "roll-mods/modifiers/flustering-strike.js:use": "noRolls",     // Fairy Trickster's saves
   "roll-mods/modifiers/gathered-swarm.js:use": "noRolls",        // Gathered Swarm's save
   "roll-mods/modifiers/great-weapon-master.js:use": "quickRolled", // Hew
   "roll-mods/modifiers/heat-metal.js:start": "noRolls",          // On Damage Save
-  "roll-mods/modifiers/maneuvers.js:startSave": "noRolls",
+  "roll-mods/modifiers/maneuvers.js:startManeuverSave": "noRolls",
   "roll-mods/modifiers/open-hand.js:use": "noRolls",             // Push and Topple saves
   "roll-mods/modifiers/shield-bash.js:use": "noRolls",           // Shield Master's save
   "roll-mods/modifiers/shield.js:prepare": "nothing",            // the Shield spell

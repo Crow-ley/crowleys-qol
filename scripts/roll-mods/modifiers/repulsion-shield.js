@@ -36,7 +36,7 @@ function hitsHolder(message, roll, actor) {
   });
 }
 
-function usedBy(message, actor) {
+function repulsionUsedBy(message, actor) {
   return getUsedEntries(message).some(entry => entry.id === repulsionShield.id && entry.actorUuid === actor.uuid);
 }
 
@@ -47,7 +47,7 @@ async function repel(message, actor) {
   const attacker = rollerOf(message);
   if (!roll || !attacker.token || !attacker.actor || attacker.actor === actor) return false;
   const shield = shieldOf(actor);
-  if (!shield || cannotReact(actor) || sizeAbove(attacker.actor, "lg") || usedBy(message, actor)) return false;
+  if (!shield || cannotReact(actor) || sizeAbove(attacker.actor, "lg") || repulsionUsedBy(message, actor)) return false;
   if (!hitsHolder(message, roll, actor)) return false;
   const holder = besideAttacker(actor, attacker.token);
   if (!holder) return false;
@@ -124,7 +124,7 @@ export const repulsionShield = {
 };
 
 /** The active GM's browser pushes without the click (setting repulsionShieldAutomatic). */
-async function onAttack(message) {
+async function onRepulsionAttack(message) {
   if (!game.users.activeGM?.isSelf || !setting("repulsionShieldEnabled") || !setting("repulsionShieldAutomatic")) return;
   if (!isAttackMessage(message) || !isMelee(message)) return;
   const holders = new Set((message.system?.targets ?? []).map(targetActor).filter(actor => !!shieldOf(actor)));
@@ -136,8 +136,8 @@ async function onAttack(message) {
 
 /** Called from main.js during "init". */
 export function initRepulsionShield() {
-  Hooks.on("createChatMessage", guard("Repulsion Shield: automatic", onAttack));
+  Hooks.on("createChatMessage", guard("Repulsion Shield: automatic", onRepulsionAttack));
   Hooks.on("updateChatMessage", guard("Repulsion Shield: automatic", (message, changes) => {
-    if (rollsChanged(changes)) return onAttack(message);
+    if (rollsChanged(changes)) return onRepulsionAttack(message);
   }));
 }

@@ -2,6 +2,7 @@ import { MODULE_ID, I18N } from "../constants.js";
 import { setting, escape, guard, chatLog, onPageClick } from "../util.js";
 import { isDamageMessage, updateRollMessage } from "./rolls.js";
 import { tokenDocument } from "./distance.js";
+import { identifierOf } from "./items.js";
 
 // Guardian of Faith's 60 damage (1.3.6, How and Why 7zzz). The turnPrompts row posts the saves; this counts the damage.
 
@@ -12,14 +13,10 @@ const RECENT = 30;
 
 /** Called from main.js during "init". */
 export function initGuardianOfFaith() {
-  Hooks.on("dnd5e.preApplyDamage", guard("Guardian of Faith: tray damage", onPreApplyDamage));
-  Hooks.on("dnd5e.applyDamage", guard("Guardian of Faith: tray damage", onApplyDamage));
+  Hooks.on("dnd5e.preApplyDamage", guard("Guardian of Faith: tray damage", noteGuardianTray));
+  Hooks.on("dnd5e.applyDamage", guard("Guardian of Faith: tray damage", countGuardianDamage));
   Hooks.on("updateActor", guard("Guardian of Faith: other damage", onActorUpdate));
   onPageClick(`.${BUTTON}`, guard("Guardian of Faith: dismiss", dismiss));
-}
-
-function identifierOf(item) {
-  return item?.system?.identifier ?? item?.identifier ?? null;
 }
 
 /** The spell when this is one of its damage rolls, or one of the summoned guardian's own (Guarded Area). */
@@ -35,14 +32,14 @@ function guardianSpell(message) {
 /** Actors this browser applies a named damage message to: dnd5e.applyDamage counts those, not the hit point drop. */
 const trayApplying = new Set();
 
-function onPreApplyDamage(actor, amount, updates, options) {
+function noteGuardianTray(actor, amount, updates, options) {
   if (!actor || !options?.originatingMessage) return;
   trayApplying.add(actor.uuid);
   setTimeout(() => trayApplying.delete(actor.uuid), 5000);
 }
 
 /** dnd5e's tray names the damage message. Only the active GM counts here; another GM's apply reaches it as a drop. */
-async function onApplyDamage(actor, amount, options) {
+async function countGuardianDamage(actor, amount, options) {
   if (actor) trayApplying.delete(actor.uuid);
   if (!game.users.activeGM?.isSelf || !actor || !(amount > 0)) return;
   const origin = options?.originatingMessage;
@@ -62,11 +59,11 @@ async function onActorUpdate(actor, changed, options) {
   if (!before || !hp) return;
   const drop = Math.max(0, (before.value ?? 0) - (hp.value ?? 0)) + Math.max(0, (before.temp ?? 0) - (hp.temp ?? 0));
   if (!(drop > 0)) return;
-  const message = chatLog().slice(-RECENT).findLast(each => guardianSpell(each) && aimedAt(each, actor) && !counted(each, actor));
+  const message = chatLog().slice(-RECENT).findLast(each => guardianSpell(each) && targetsActor(each, actor) && !counted(each, actor));
   if (message) await count(message, guardianSpell(message), actor, drop);
 }
 
-function aimedAt(message, actor) {
+function targetsActor(message, actor) {
   return (message.system?.targets ?? []).some(target => target.actor === actor.uuid || tokenDocument(target.token)?.actor === actor);
 }
 

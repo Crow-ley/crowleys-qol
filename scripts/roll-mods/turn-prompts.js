@@ -1,9 +1,9 @@
 import { MODULE_ID, I18N } from "../constants.js";
-import { setting, ticked, escape, guard, onPageClick, chatLog } from "../util.js";
+import { setting, ticked, escape, guard, onPageClick, chatLog, sizeIndex } from "../util.js";
 import { askGM, registerSocketHandler, tokenFrom } from "../socket.js";
 import { rulesVersion, isDamageMessage, isSavingThrow, rollsChanged, getRolls, rollTarget } from "./rolls.js";
 import { tokenDocument, tokenCenter, withinFeet, withinFeetAt, gapAt, toFeet, describeTargets, userTargets } from "./distance.js";
-import { featureItem, concentrationItem } from "./items.js";
+import { featureItem, concentrationItem, identifierOf } from "./items.js";
 import { sourceItem } from "./marks.js";
 import { rollFromCard, useQuietly, freeUse, quickRolled } from "./card-rolls.js";
 import { turnMembers, movedForward, turnStates, claimTurn } from "./initiative-groups.js";
@@ -171,7 +171,7 @@ async function promptsFor(combat, combatants, timing, at) {
         else if (found.target && !entry.targets.includes(found.target)) entry.targets.push(found.target);
       }
     }
-    for (const found of merged.values()) await postPrompt(row, found, { combat, at, timing });
+    for (const found of merged.values()) await postTurnPrompt(row, found, { combat, at, timing });
   }
   if (timing === "turnStart") for (const each of live) await heroicWarrior(each.actor);
 }
@@ -185,11 +185,11 @@ export function findSources(row, token, actor) {
     case "guardian": return guardiansOf(row, token).filter(({ guardian }) => withinFeet(guardian, token, row.feet));
     case "effect": return fromEffect(row, token, actor);
     case "own": {
-      const held = concentratingOn(actor, row.identifier);
+      const held = concentrationFor(actor, row.identifier);
       return held ? [{ caster: actor, ...held, target: null }] : [];
     }
     case "caster": {
-      const held = concentratingOn(actor, row.identifier);
+      const held = concentrationFor(actor, row.identifier);
       return held ? [{ caster: actor, ...held, target: lastTargetOf(held.item) }] : [];
     }
     case "self": {
@@ -200,17 +200,13 @@ export function findSources(row, token, actor) {
   return [];
 }
 
-function concentratingOn(actor, identifier) {
+function concentrationFor(actor, identifier) {
   for (const effect of actor?.concentration?.effects ?? []) {
     const item = concentrationItem(actor, effect);
     if (identifierOf(item) !== identifier) continue;
     return { item, scaling: scalingOf(effect, item) };
   }
   return null;
-}
-
-function identifierOf(item) {
-  return item?.system?.identifier ?? item?.identifier ?? null;
 }
 
 /** Levels above the spell's own that it was cast with. */
@@ -229,7 +225,7 @@ function inEmanation(row, token) {
   for (const other of token.parent?.tokens ?? []) {
     const caster = other.actor;
     if (!caster || caster === token.actor || seen.has(caster)) continue;
-    const held = concentratingOn(caster, row.identifier);
+    const held = concentrationFor(caster, row.identifier);
     if (!held) continue;
     seen.add(caster);
     if (other.disposition === token.disposition || !withinFeet(other, token, row.feet)) continue;
@@ -266,7 +262,7 @@ export function spellRegions(row, scene) {
     if (!itemUuid) continue;
     const item = fromUuidSync(itemUuid, { strict: false });
     if (identifierOf(item) !== row.identifier) continue;
-    const held = concentratingOn(item.actor, row.identifier);
+    const held = concentrationFor(item.actor, row.identifier);
     if (held?.item !== item) continue;
     found.push({ region, item, scaling: held.scaling || scalingOf(null, item, region.flags.dnd5e.spellLevel) });
   }
@@ -283,7 +279,7 @@ function nearSummon(row, token) {
     if (other === token || typeof origin !== "string" || origin === own || seen.has(origin)) continue;
     const item = fromUuidSync(origin, { strict: false });
     if (identifierOf(item) !== row.identifier) continue;
-    const held = concentratingOn(item.actor, row.identifier);
+    const held = concentrationFor(item.actor, row.identifier);
     if (held?.item !== item || !withinFeet(other, token, row.feet)) continue;
     seen.add(origin);
     found.push({ caster: item.actor, ...held, target: token });
@@ -411,7 +407,7 @@ async function onEnter({ token, movement, path, combat }) {
       if (!entry) merged.set(key, { ...found, targets: [found.target] });
       else if (!entry.targets.includes(found.target)) entry.targets.push(found.target);
     }
-    for (const found of merged.values()) await postPrompt(row, found, { combat, at, timing: "enter", moved });
+    for (const found of merged.values()) await postTurnPrompt(row, found, { combat, at, timing: "enter", moved });
   }
 }
 
@@ -441,12 +437,12 @@ function enteredSources(row, token, path) {
 
   const found = [];
   const seen = new Set();
-  const own = concentratingOn(token.actor, row.identifier);
+  const own = concentrationFor(token.actor, row.identifier);
   for (const other of token.parent?.tokens ?? []) {
     const actor = other.actor;
     if (!actor || other === token || actor === token.actor || other.disposition === token.disposition) continue;
     // The creature walked into a concentrating caster's emanation
-    const held = seen.has(actor) ? null : concentratingOn(actor, row.identifier);
+    const held = seen.has(actor) ? null : concentrationFor(actor, row.identifier);
     if (held && entered(spot => withinFeetAt(token, spot, other, row.feet))) {
       seen.add(actor);
       found.push({ caster: actor, ...held, target: token });
@@ -498,10 +494,6 @@ function largestSize(text) {
   return index === -1 ? null : index;
 }
 
-function sizeIndex(actor) {
-  return Object.keys(CONFIG.DND5E?.actorSizes ?? {}).indexOf(actor?.system?.traits?.size);
-}
-
 /** The mover standing at `spot` shares a square with `other` (gridless: their circles overlap). */
 function occupies(token, spot, other) {
   const grid = token.parent?.grid;
@@ -530,7 +522,7 @@ function enteredThisTurn(row, found, combat, at) {
     const data = note.flags?.[MODULE_ID]?.turnPrompt;
     const moved = note.flags?.[MODULE_ID]?.moved;
     return data?.timing === "enter" && note.author?.isGM && moved && !moved.takenBack && data.activity === activity
-      && targetUuids(data).includes(target) && data.combat === combat.id && data.round === at.round
+      && promptTargetUuids(data).includes(target) && data.combat === combat.id && data.round === at.round
       && (at.combatantId && data.combatantId ? data.combatantId === at.combatantId : data.turn === at.turn);
   });
 }
@@ -587,19 +579,19 @@ export async function runOnce(note, fn) {
 /* -------------------------------------------- */
 
 /** 0.10.0 prompts saved one creature as `target`. */
-function targetUuids(data) {
+function promptTargetUuids(data) {
   return data.targets ?? (data.target ? [data.target] : []);
 }
 
 function alreadyPosted(data) {
   const recent = chatLog().slice(-100);
-  const targets = targetUuids(data).join(",");
+  const targets = promptTargetUuids(data).join(",");
   return recent.some(message => {
     const old = message.flags?.[MODULE_ID]?.turnPrompt;
     // A prompt an undo took back doesn't count
     if (message.flags?.[MODULE_ID]?.moved?.takenBack) return false;
     return old && message.author?.isGM && old.combat === data.combat && old.round === data.round && old.turn === data.turn
-      && old.timing === data.timing && old.activity === data.activity && targetUuids(old).join(",") === targets;
+      && old.timing === data.timing && old.activity === data.activity && promptTargetUuids(old).join(",") === targets;
   });
 }
 
@@ -607,7 +599,7 @@ function listOf(names) {
   return game.i18n.getListFormatter?.().format(names) ?? names.join(", ");
 }
 
-async function postPrompt(row, { caster, item, scaling, targets, reached = false }, { combat, at, timing, moved = null }) {
+async function postTurnPrompt(row, { caster, item, scaling, targets, reached = false }, { combat, at, timing, moved = null }) {
   const activity = promptActivity(item, row.use, row);
   if (!activity) return;
   const uuids = targets.map(target => target.uuid);
@@ -674,7 +666,7 @@ registerSocketHandler("turnPrompt", async ({ messageId, targets }, user) => {
   }
 
   return runOnce(note, async () => {
-    const pressed = targetUuids(data).length ? [] : await pressedTargets(targets, user);
+    const pressed = promptTargetUuids(data).length ? [] : await pressedTargets(targets, user);
     if (!(await runPrompt(data, activity, pressed))) return false;
     const by = game.i18n.format(`${I18N}.TurnPrompts.Done`, { user: user.name });
     await note.update({
@@ -687,8 +679,8 @@ registerSocketHandler("turnPrompt", async ({ messageId, targets }, user) => {
 
 /** A move prompt (move-damage.js) is the mover's to roll too: an owner of its one creature it was whispered to. */
 function moverMayPress(user, data, note) {
-  if (data.timing !== "move" || targetUuids(data).length !== 1 || !note.whisper?.includes?.(user.id)) return false;
-  const token = fromUuidSync(targetUuids(data)[0], { strict: false });
+  if (data.timing !== "move" || promptTargetUuids(data).length !== 1 || !note.whisper?.includes?.(user.id)) return false;
+  const token = fromUuidSync(promptTargetUuids(data)[0], { strict: false });
   return !!token?.actor?.testUserPermission?.(user, "OWNER");
 }
 
@@ -707,7 +699,7 @@ async function pressedTargets(uuids, user) {
 }
 
 async function runPrompt(data, activity, pressed = []) {
-  const uuids = targetUuids(data).filter(uuid => typeof uuid === "string");
+  const uuids = promptTargetUuids(data).filter(uuid => typeof uuid === "string");
   const tokens = uuids.length ? (await Promise.all(uuids.map(tokenFrom))).filter(Boolean) : pressed;
   const targets = describeTargets(tokens);
   aimAt(tokens);

@@ -4,6 +4,7 @@ import { getUsedEntries, isAttackMessage, attackVisibility, resultKnown, misses,
 import { reactorsAmongTargets, targetIndexesOf, changeTargetAC, restoreTargetAC, cannotReact, predatesBonus } from "../reactions.js";
 import { useQuietly } from "../card-rolls.js";
 import { untilYourNextTurn } from "./weapon-masteries.js";
+import { spellPrepared } from "../items.js";
 
 // Shield (How and Why 7q): the GM raises the caster's saved AC on the attack by 5.
 
@@ -73,7 +74,7 @@ export const shield = {
     if (alreadyShielded(actor, getUsedEntries(message))) return false;
     if (data?.up) return coverEarlierAttack(message, actor, source);
     if (cannotReact(actor)) return false;
-    const cast = castCard(data?.castId, message, actor, source);
+    const cast = shieldCastCard(data?.castId, message, actor, source);
     if (!cast) return false;
     const indexes = targetIndexesOf(message, actor);
     if (!indexes.length) return false;
@@ -148,7 +149,7 @@ function readyToShield(actor, used) {
   if (cannotReact(actor) || alreadyShielded(actor, used)) return null;
   for (const spell of shieldSpells(actor)) {
     const activity = castActivity(spell);
-    if (!activity || !prepared(actor, spell) || !castable(actor, spell, activity)) continue;
+    if (!activity || !spellPrepared(actor, spell) || !castable(actor, spell, activity)) continue;
     if (shieldUp(actor, spell)) return null;
     return { spell, activity };
   }
@@ -199,12 +200,6 @@ function castActivity(spell) {
   return activities.find(activity => activity.activation?.type === "reaction") ?? activities.contents[0];
 }
 
-/** A character's spell must be prepared when its method prepares spells. NPC spell lists aren't prepared. */
-function prepared(actor, spell) {
-  if (actor.type !== "character" || !spell.system.canPrepare) return true;
-  return spell.system.prepared > 0;
-}
-
 /** A slot of its level or higher, a pact slot, or a use left. */
 function castable(actor, spell, activity) {
   if (!needsSlot(activity)) {
@@ -246,7 +241,7 @@ async function applySpellEffects(activity, actor, card) {
   for (const applied of activity.effects ?? []) {
     try {
       const effect = await applied.getEffect?.();
-      if (effect) await applyEffect(effect, activity, actor, card);
+      if (effect) await applyShieldEffect(effect, activity, actor, card);
     } catch (err) {
       console.error(`${MODULE_ID} | Shield: could not apply the spell's effect`, err);
       ui.notifications.warn(game.i18n.localize(`${I18N}.Shield.EffectFailed`));
@@ -255,7 +250,7 @@ async function applySpellEffects(activity, actor, card) {
 }
 
 /** A copy like the effects tray makes, so Apply adds no second +5, ending on the caster's next turn. */
-async function applyEffect(effect, activity, actor, card) {
+async function applyShieldEffect(effect, activity, actor, card) {
   const sourceKey = effect.inCompendium ? "compendiumSource" : "duplicateSource";
   const origin = { activity: activity.uuid, message: card?.uuid };
   const { start, duration } = untilYourNextTurn(actor, "turnStart");
@@ -283,11 +278,20 @@ async function applyEffect(effect, activity, actor, card) {
 /* -------------------------------------------- */
 
 /** The Shield card a request points to, if it is real: this caster's, this spell's, posted after the attack, unclaimed. */
-function castCard(castId, attack, actor, spell) {
+function shieldCastCard(castId, attack, actor, spell) {
   const cast = typeof castId === "string" ? game.messages.get(castId) : null;
   if (!cast || cast.type !== "usage" || cast.getFlag(MODULE_ID, "shieldFor")) return null;
   if (cast.getAssociatedActor()?.uuid !== actor.uuid) return null;
   if (cast.getAssociatedItem()?.id !== spell.id) return null;
   if (cast.timestamp < attack.timestamp) return null;
   return cast;
+}
+
+/** Hover text for an AC reaction (Parry, Defensive Duelist, Unearthly Scream), with the AC numbers only for those allowed to see them. */
+export function acChangeTooltip(section, kind, entry) {
+  const data = { name: escape(entry.name), actor: escape(entry.actorName), bonus: entry.bonus ?? "" };
+  if (entry.refunded) return game.i18n.format(`${I18N}.${section}.Undone`, data);
+  const change = shownChange(entry);
+  if (change) return game.i18n.format(`${I18N}.${section}.${kind}`, { ...data, before: change.before, after: change.after });
+  return game.i18n.format(`${I18N}.${section}.${kind}NoAC`, data);
 }

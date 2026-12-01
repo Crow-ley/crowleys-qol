@@ -6,7 +6,7 @@ import {
 } from "../rolls.js";
 import { saveLink, linkedSave, decidedBy } from "../save-links.js";
 import { dieFromScale, normalizeDie, promptForDie } from "../dice.js";
-import { featureItem, findLinkedItem, changeSpent, profileEffect } from "../items.js";
+import { featureItem, findLinkedItem, changeSpent, profileEffect, firstSaveActivity } from "../items.js";
 import {
   weaponOf, knownMiss, attackFor, struckToken, isMeleeWeaponHit, sizeAbove, usedThisTurn, markUsedThisTurn,
   rollExtraDamage, damageTypeLabel
@@ -43,11 +43,11 @@ const SAVE_FLAG = "maneuverSaveFor";
 /** Results that put something on the target, which a later success takes back. */
 const FAILED = ["disarmed", "pushed", "prone", "frightened", "goaded"];
 
-function on() {
+function maneuversOn() {
   return setting("maneuversEnabled") && rulesVersion() === "modern";
 }
 
-function definition(key) {
+function maneuverDef(key) {
   return MANEUVERS.find(each => each.key === key) ?? null;
 }
 
@@ -69,10 +69,6 @@ export function relentlessFree(actor) {
 /** The Superiority Die as a formula ("1d10"), or null when the actor has no scale value. */
 function superiorityDie(actor) {
   return dieFromScale(actor, "superiority", { single: true });
-}
-
-function saveActivity(item) {
-  return item?.system?.activities?.find(activity => activity.type === "save") ?? null;
 }
 
 /** The maneuvers this fighter knows that fit this hit, each with its item. */
@@ -106,7 +102,7 @@ function feinted(message) {
 }
 
 /** The newest entry for this maneuver with no result yet. */
-function openEntry(message, key) {
+function openManeuverEntry(message, key) {
   return getUsedEntries(message).findLastIndex(entry => entry.id === "maneuver" && entry.maneuver === key && !entry.result);
 }
 
@@ -127,7 +123,7 @@ export const maneuver = {
   oncePerRoll: true,
   // A refused Sweeping frees the picker for another maneuver on that hit
   againAfterRefund: true,
-  enabled: on,
+  enabled: maneuversOn,
 
   findSource(actor, { message }) {
     if (!isDamageMessage(message) || !weaponOf(message) || knownMiss(message) || maneuverOnAttack(message)) return null;
@@ -195,7 +191,7 @@ export const maneuver = {
         await spendDie(actor, dice, relentless);
         return;
       }
-      const index = openEntry(message, "sweeping");
+      const index = openManeuverEntry(message, "sweeping");
       if (index !== -1) await updateUsedEntry(message, index, { result: "refused", refunded: true });
       warn("SweepRefused");
       return;
@@ -209,7 +205,7 @@ export const maneuver = {
     await spendDie(actor, dice, relentless);
     if (entry.result) return;
 
-    if (chosen.save) await startSave(chosen, message, target);
+    if (chosen.save) await startManeuverSave(chosen, message, target);
     else if (chosen.mark && !await askGM("maneuverMark", { messageId: message.id, target: target.uuid })) warn("NotApplied");
   },
 
@@ -259,9 +255,9 @@ function sweepTarget(message, first, event) {
 }
 
 /** The GM rolls the save with maneuverAutoSaves, otherwise the PHB save card is posted. */
-async function startSave(chosen, message, target) {
+async function startManeuverSave(chosen, message, target) {
   if (setting("maneuverAutoSaves") && await askGM("maneuverSave", { messageId: message.id, target: target.uuid })) return;
-  const activity = saveActivity(chosen.item);
+  const activity = firstSaveActivity(chosen.item);
   if (!activity) return;
   const targets = describeTargets([target]);
   // The die is already in the hit, so the card's own damage must not roll again (RSR's quick roll)
@@ -278,7 +274,7 @@ async function startSave(chosen, message, target) {
 /* -------------------------------------------- */
 
 /** A failed save: Prone, Frightened, Goaded, pushed or disarmed. Returns the entry's new fields. */
-async function applyOutcome(chosen, activity, fighter, token, card) {
+async function applyManeuverOutcome(chosen, activity, fighter, token, card) {
   const target = token.actor;
   const holder = target.uuid;
   switch (chosen.key) {
@@ -294,15 +290,15 @@ async function applyOutcome(chosen, activity, fighter, token, card) {
     }
     case "trip":
       if (target.statuses?.has("prone")) return { result: "alreadyProne" };
-      await placeEffects(chosen, activity, fighter, target, card, null);
+      await placeManeuverEffects(chosen, activity, fighter, target, card, null);
       if (!target.statuses?.has("prone")) await markStatus(await target.toggleStatusEffect("prone", { active: true }), chosen, card);
       return { result: "prone", holder };
     case "menacing":
-      await placeEffects(chosen, activity, fighter, target, card, "turnEnd");
+      await placeManeuverEffects(chosen, activity, fighter, target, card, "turnEnd");
       if (!target.statuses?.has("frightened")) await markStatus(await target.toggleStatusEffect("frightened", { active: true }), chosen, card);
       return { result: "frightened", holder };
     case "goading":
-      await placeEffects(chosen, activity, fighter, target, card, "turnEnd");
+      await placeManeuverEffects(chosen, activity, fighter, target, card, "turnEnd");
       return { result: "goaded", holder };
   }
   return { result: "failed" };
@@ -315,7 +311,7 @@ async function markStatus(effect, chosen, card) {
 }
 
 /** Copy the activity's effects onto the target like dnd5e's tray, lasting until the fighter's next turn when `until` is set. */
-async function placeEffects(chosen, activity, fighter, target, card, until) {
+async function placeManeuverEffects(chosen, activity, fighter, target, card, until) {
   const effects = [];
   for (const profile of activity?.applicableEffects ?? activity?.effects ?? []) {
     const effect = await profileEffect(profile, activity.item);
@@ -344,15 +340,15 @@ async function placeEffects(chosen, activity, fighter, target, card, until) {
 }
 
 /** What every GM request starts with: the fighter owns the damage roll and has an open entry for the maneuver. */
-function openRequest(messageId, user, keys) {
-  const found = on() ? ownSpeaker(messageId, user) : null;
+function openManeuverRequest(messageId, user, keys) {
+  const found = maneuversOn() ? ownSpeaker(messageId, user) : null;
   if (!found || !isDamageMessage(found.message)) return null;
   for (const key of keys) {
-    const index = openEntry(found.message, key);
+    const index = openManeuverEntry(found.message, key);
     if (index === -1) continue;
     const entry = getUsedEntries(found.message)[index];
     if (entry.rolling) return null;
-    const chosen = definition(key);
+    const chosen = maneuverDef(key);
     const item = featureItem(found.actor, chosen.identifier);
     if (!item) return null;
     return { ...found, index, entry, chosen: { ...chosen, item } };
@@ -363,10 +359,10 @@ function openRequest(messageId, user, keys) {
 /** maneuverAutoSaves: the GM rolls the target's save and applies a failure. */
 registerSocketHandler("maneuverSave", async ({ messageId, target }, user) => {
   if (!setting("maneuverAutoSaves")) return false;
-  const request = openRequest(messageId, user, MANEUVERS.filter(each => each.save).map(each => each.key));
+  const request = openManeuverRequest(messageId, user, MANEUVERS.filter(each => each.save).map(each => each.key));
   if (!request) return false;
   const { message, actor, index, chosen } = request;
-  const activity = saveActivity(chosen.item);
+  const activity = firstSaveActivity(chosen.item);
   const token = await requestedToken(message, target);
   if (!activity || !token) return false;
   if (chosen.maxSize && sizeAbove(token.actor, chosen.maxSize)) {
@@ -382,29 +378,29 @@ registerSocketHandler("maneuverSave", async ({ messageId, target }, user) => {
   const link = saveLink(SAVE_FLAG, message, index);
   const roll = (await token.actor.rollSavingThrow({ ability, target: dc }, { configure: false }, link))?.[0];
   if (!roll) return false;
-  const outcome = roll.total >= dc ? { result: "saved" } : await applyOutcome(chosen, activity, actor, token, message);
+  const outcome = roll.total >= dc ? { result: "saved" } : await applyManeuverOutcome(chosen, activity, actor, token, message);
   await updateUsedEntry(message, index, { ...outcome, dc });
   // A reroll may have landed while the outcome was applied
   const save = linkedSave(SAVE_FLAG, message, index);
-  if (save) await retract(save);
+  if (save) await retractManeuver(save);
 });
 
 /** Distracting Strike: the next attack against the target by someone else has Advantage. */
 registerSocketHandler("maneuverMark", async ({ messageId, target }, user) => {
-  const request = openRequest(messageId, user, ["distracting"]);
+  const request = openManeuverRequest(messageId, user, ["distracting"]);
   if (!request) return false;
   const { message, actor, index, chosen } = request;
   const token = await requestedToken(message, target);
   if (!token) return false;
   await updateUsedEntry(message, index, { rolling: true });
   const activity = chosen.item.system.activities?.find(each => each.type === "damage") ?? null;
-  await placeEffects(chosen, activity, actor, token.actor, message, "turnStart");
+  await placeManeuverEffects(chosen, activity, actor, token.actor, message, "turnStart");
   await updateUsedEntry(message, index, { result: "distracted" });
 });
 
 /** Sweeping Attack: the die hits the second creature when the attack total would hit it. */
 registerSocketHandler("maneuverSweep", async ({ messageId, target }, user) => {
-  const request = openRequest(messageId, user, ["sweeping"]);
+  const request = openManeuverRequest(messageId, user, ["sweeping"]);
   if (!request) return false;
   const { message, actor, index, entry, chosen } = request;
   const token = await tokenFrom(target);
@@ -441,8 +437,8 @@ registerSocketHandler("maneuverSweep", async ({ messageId, target }, user) => {
 });
 
 /** Card mode: a save rolled from a posted maneuver card. The active GM applies a failure, once per creature. */
-async function onSaveMessage(message) {
-  if (!game.users.activeGM?.isSelf || !on() || !isSavingThrow(message)) return;
+async function onManeuverSave(message) {
+  if (!game.users.activeGM?.isSelf || !maneuversOn() || !isSavingThrow(message)) return;
   const card = message.getOriginatingMessage?.();
   const damageId = card && card !== message ? card.getFlag(MODULE_ID, CARD_FLAG) : null;
   const damage = damageId ? game.messages.get(damageId) : null;
@@ -453,7 +449,7 @@ async function onSaveMessage(message) {
   // The card must be the damage roller's own maneuver, with that roll still waiting for it
   const fighter = ChatMessage.getSpeakerActor(damage.speaker);
   if (!fighter || activity.actor?.uuid !== fighter.uuid) return;
-  const index = openEntry(damage, chosen.key);
+  const index = openManeuverEntry(damage, chosen.key);
   if (index === -1) return;
 
   const saver = ChatMessage.getSpeakerActor(message.speaker);
@@ -469,10 +465,10 @@ async function onSaveMessage(message) {
   if (!roll || !token || !Number.isFinite(dc)) return;
 
   await card.setFlag(MODULE_ID, "maneuverDone", [...done, saver.uuid]);
-  const outcome = roll.total >= dc ? { result: "saved" } : await applyOutcome({ ...chosen, item: activity.item }, activity, fighter, token, damage);
+  const outcome = roll.total >= dc ? { result: "saved" } : await applyManeuverOutcome({ ...chosen, item: activity.item }, activity, fighter, token, damage);
   await updateUsedEntry(damage, index, { ...outcome, dc, saveId: message.id });
   // A reroll may have landed while the outcome was applied
-  await retract(game.messages.get(message.id) ?? message);
+  await retractManeuver(game.messages.get(message.id) ?? message);
 }
 
 /* -------------------------------------------- */
@@ -482,8 +478,8 @@ async function onSaveMessage(message) {
 const retracting = new Set();
 
 /** Countercharm, Indomitable and the like turned the failure into a success: take the outcome back, once. */
-async function retract(message) {
-  if (!game.users.activeGM?.isSelf || !on() || !message || retracting.has(message.id)) return;
+async function retractManeuver(message) {
+  if (!game.users.activeGM?.isSelf || !maneuversOn() || !message || retracting.has(message.id)) return;
   const found = decidedBy(message, { saveFlag: SAVE_FLAG, cardFlag: CARD_FLAG, entryId: "maneuver" });
   if (!found || !FAILED.includes(found.entry.result)) return;
   const { damage, index, entry } = found;
@@ -506,8 +502,8 @@ async function retract(message) {
 }
 
 /** updateChatMessage: only a change to the save's rolls can turn it into a success. */
-function onSaveUpdate(message, changes) {
-  if (isSavingThrow(message) && rollsChanged(changes)) return retract(message);
+function onManeuverSaveUpdate(message, changes) {
+  if (isSavingThrow(message) && rollsChanged(changes)) return retractManeuver(message);
 }
 
 /* -------------------------------------------- */
@@ -520,7 +516,7 @@ function checkManeuver({ id, identifier, skills, initiative = false }) {
     id,
     rules: ["modern"],
     oncePerRoll: true,
-    enabled: () => on() && setting("maneuverChecksEnabled"),
+    enabled: () => maneuversOn() && setting("maneuverChecksEnabled"),
 
     findSource(actor, { message, roll }) {
       if (message.type !== "check") return null;
@@ -591,6 +587,6 @@ export const commandingPresence = checkManeuver({ id: "commandingPresence", iden
 
 /** Watch saves rolled from posted maneuver cards. Called from main.js during "init". */
 export function initManeuvers() {
-  Hooks.on("createChatMessage", guard("Maneuvers: applying the save result", onSaveMessage));
-  Hooks.on("updateChatMessage", guard("Maneuvers: taking back a rerolled save", onSaveUpdate));
+  Hooks.on("createChatMessage", guard("Maneuvers: applying the save result", onManeuverSave));
+  Hooks.on("updateChatMessage", guard("Maneuvers: taking back a rerolled save", onManeuverSaveUpdate));
 }

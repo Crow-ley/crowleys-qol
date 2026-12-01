@@ -32,7 +32,7 @@ export function initInitiativeGroups() {
     if (game.users.activeGM?.isSelf) return tidy(combatant.parent);
   }));
   onPageClick(`.${MARK}`, guard("initiative group mark", onMark));
-  onPageClick(`.${CREATE}`, guard("initiative group create", onCreate));
+  onPageClick(`.${CREATE}`, guard("initiative group create", onCreateGroup));
   onPageClick(`.${ADD}`, guard("initiative group add", onAdd));
   onPageClick(`.${RENAME}`, guard("initiative group rename", onRename));
 }
@@ -53,7 +53,8 @@ function groupOf(combatant) {
   return on() && isOurs(group) ? group : null;
 }
 
-function combatantsOf(combat) {
+/** A combat's combatants as an array. */
+export function combatantsOf(combat) {
   return combat?.combatants?.contents ?? [...(combat?.combatants?.values?.() ?? [])];
 }
 
@@ -575,7 +576,7 @@ function markedCombatants(combat) {
   return found;
 }
 
-async function onCreate() {
+async function onCreateGroup() {
   const combat = viewedCombat();
   if (!combat || !game.user.isGM) return;
   const members = markedCombatants(combat);

@@ -25,7 +25,7 @@ const BLOWS = [
   { key: "sundering", improved: true, mark: "sunderingBlow" }
 ];
 
-function on() {
+function brutalStrikeOn() {
   return setting("brutalStrikeEnabled") && rulesVersion() === "modern";
 }
 
@@ -65,7 +65,7 @@ export function availableBlows(actor) {
 
 /** An off tag giving up Advantage for Brutal Strike, on a Reckless turn, once per turn. */
 export function brutalReasons(actor, activity, ability, mode, reasons) {
-  if (!on() || !strengthAttack(activity, ability, mode)) return [];
+  if (!brutalStrikeOn() || !strengthAttack(activity, ability, mode)) return [];
   const item = featureItem(actor, IDENTIFIER);
   if (!item) return [];
   const reckless = reasons.some(reason => reason.who === "reckless") || !!recklessEffect(actor);
@@ -120,7 +120,7 @@ export const brutalStrike = {
   rollType: "damage",
   rules: ["modern"],
   oncePerRoll: true,
-  enabled: on,
+  enabled: brutalStrikeOn,
 
   findSource(actor, { message }) {
     const item = brutalFor(actor, message);
@@ -227,7 +227,7 @@ async function pickBlows(feature, blows, max, target, formula) {
 
 /** Carry out the effects saved on the newest unapplied Brutal Strike entry, for the barbarian's owner. */
 registerSocketHandler("brutalStrike", async ({ messageId, target }, user) => {
-  const found = on() ? ownSpeaker(messageId, user) : null;
+  const found = brutalStrikeOn() ? ownSpeaker(messageId, user) : null;
   if (!found || !isDamageMessage(found.message) || !featureItem(found.actor, IDENTIFIER)) return false;
   const { message, actor } = found;
   const entries = getUsedEntries(message);

@@ -1,9 +1,10 @@
 import { MODULE_ID, I18N } from "../constants.js";
 import { askGM, registerSocketHandler, visibleTo } from "../socket.js";
-import { USED, isAttackMessage, getRolls, getUsedEntries, isD20, isDamage, rollTarget, rollsUpdate, rulesVersion, updateRollMessage, withRollLock } from "./rolls.js";
+import { USED, isAttackMessage, getRolls, getUsedEntries, isD20, isDamage, misses, rollTarget, rollsUpdate, rulesVersion, updateRollMessage, withRollLock } from "./rolls.js";
 import { speakerToken, gapIn, tokenDocument } from "./distance.js";
 import { sourceItem } from "./marks.js";
 import { chatLog, guard } from "../util.js";
+import { featureItem } from "./items.js";
 
 // Reactions on someone else's roll (How and Why 7o). The fields are in CLAUDE.md.
 
@@ -330,3 +331,18 @@ registerSocketHandler("reactionUndo", async ({ messageId, entryIndex }, user) =>
   if (actor?.documentName !== "Actor" || !mayReactWith(actor, user)) return false;
   return reaction.undo({ message, entryIndex, entry, actor, user });
 });
+
+/** The actor's target indexes the attack hits by the saved AC. */
+export function hitTargetIndexes(message, roll, actor) {
+  return targetIndexesOf(message, actor).filter(index => {
+    const ac = message.system.targets[index]?.ac;
+    return Number.isFinite(ac) && !misses(roll, ac);
+  });
+}
+
+/** The actor's feature with this identifier, when the actor can react and the feature has a use left. */
+export function featureWithUse(actor, identifier) {
+  const feature = featureItem(actor, identifier);
+  if (!feature || cannotReact(actor)) return null;
+  return (feature.system.uses?.value ?? 0) >= 1 ? feature : null;
+}

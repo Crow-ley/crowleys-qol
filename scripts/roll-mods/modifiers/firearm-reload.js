@@ -109,7 +109,7 @@ export const firearmReload = {
     if (shots.kind === "barrel" && setting("reloadWithoutAmmo")) {
       // Steinhardt's flag. Its loaded ammunition stays as it was.
       await item.setFlag(SGEH_ID, "emptyBarrels", 0);
-      await announce(message, item);
+      await announceReload(message, item);
     } else if (shots.kind === "barrel") {
       if (!(await barrelReload(message, item, event))) return;
     } else {
@@ -120,7 +120,7 @@ export const firearmReload = {
       if (activity) await activity.use({}, { configure: false });
       else {
         await item.update({ "system.uses.spent": 0 });
-        await announce(message, item);
+        await announceReload(message, item);
       }
     }
 
@@ -164,7 +164,7 @@ async function barrelReload(message, item, event) {
 }
 
 /** A short chat line when the uses were refilled without an activity card. */
-async function announce(message, item) {
+async function announceReload(message, item) {
   const source = message.toObject();
   await ChatMessage.implementation.create({
     speaker: source.speaker,
@@ -182,7 +182,7 @@ async function announce(message, item) {
 export function initFirearmReload() {
   const pending = new Set();
   const flush = foundry.utils.debounce(() => {
-    for (const uuid of pending) refreshCards(uuid);
+    for (const uuid of pending) refreshReloadCards(uuid);
     pending.clear();
   }, 150);
   const queue = item => {
@@ -202,7 +202,7 @@ export function initFirearmReload() {
   });
 }
 
-function refreshCards(uuid) {
+function refreshReloadCards(uuid) {
   const item = fromUuidSync(uuid);
   if (!item) return;
   const ids = new Set();
