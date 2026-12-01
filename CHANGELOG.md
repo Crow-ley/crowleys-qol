@@ -2,21 +2,27 @@
 
 I make and test this module alone. I test it a lot, but one person misses things, so please send bug reports on [Discord](https://discord.gg/HXHdzXR6mC).
 
-## 1.4.0 (unreleased)
+## 1.4.1 (unreleased)
+
+Fixes:
+
+- Aura markers now follow the scene you are viewing. Before, a map that was never activated got no new Aura of Protection, Courage, Devotion, Warding or Alacrity markers when tokens moved.
+
+## 1.4.0 (2026-12-01)
 
 New features:
 
-- Wild Magic Surge (Wild Magic): after you cast a Sorcerer spell with a spell slot, a button on its card rolls the d20, once per turn. On a 20 the Wild Magic Surge table is rolled as you. A setting rolls the d20 without the click.
-- Tides of Chaos: once you have used it, your next Sorcerer spell cast with a slot rolls on the Wild Magic Surge table and Tides of Chaos comes back.
+- Wild Magic Surge (Wild Magic): after a spell slot is consumed to cast a Sorcerer spell, a button rolls the d20, once per turn. On a 20 the Wild Magic Surge table is rolled as you. A setting rolls it without the click. It works with any wild magic table, as long as it is named "Wild Magic Surge".
+- Tides of Chaos: on use, your next Sorcerer spell cast with a slot rolls on the table and Tides of Chaos comes back.
 - Arcane Ward (Abjurer): the ward takes damage before you do, after your resistances. Your first Abjuration spell cast with a slot after a Long Rest makes the ward, and later ones restore twice the slot level. Your token shows the ward's hit points, and you get a short whisper each time it changes.
 - Projected Ward (Abjurer): a button under damage for a creature within 30 feet of you. Your ward takes that creature's damage when it is applied.
-- Wild Surge (Path of Wild Magic): starting a Rage rolls the Wild Magic Eruption table in chat.
+- Wild Surge (Path of Wild Magic): using Rage rolls the Wild Magic Eruption table.
 - Alert: a button on your combat tracker row swaps your Initiative with a willing ally, before combat starts or in round 1 before either of you has had a turn. Once per combat.
 - Each has its own setting.
 - Status effects on the token HUD: the status icons become a list of names in two columns, with a search box, a Clear all button that leaves Concentrating alone, and an End concentration button while the creature concentrates. It stays off while Monk's Little Details or Nik's DnD5e Tweaks changes the same icons.
 - The token HUD shows the creature's AC and passive Perception above the token, or below it when hit points are the top bar. Only its owners and the GM see them.
 - Both have a world setting and a setting each player can turn off for their own screen.
-- Every button has an undo: once a button under a roll or on a card is used, its marker undoes it. The card goes back as it was, and uses, spell slots, once-per-turn limits and the cards and effects it made come back. On by default. The GM can allow undo after a save or damage followed, allow any order, or keep undo to the GM alone.
+- Every button now has an undo in case of a mistaken click. It reverts the card, uses, slots, once-per-turn limits and effects. On by default. The GM can allow undo after a save or damage followed, allow any order, or keep undo to the GM alone.
 
 Changes:
 
@@ -25,7 +31,7 @@ Changes:
 - Conditions applied from a card's effects, such as Prone from Trip, now show on the token, not only on the sheet. It has its own setting.
 - A creature added to an initiative group mid-combat takes the group's place again after a member was marked defeated.
 
-## 1.3.6 (unreleased)
+## 1.3.6 (shipped in 1.4.0)
 
 New features:
 
@@ -36,7 +42,7 @@ New features:
 - Trampling Charge (Monster Manual): after the Centaur uses it, each Medium or smaller creature whose space it moves through gets the save prompt, once.
 - Spike Growth, Booming Blade, Guardian of Faith and Trampling Charge are in *Turn Prompts*. Charger and the Guardian count have their own settings.
 
-## 1.3.5 (unreleased)
+## 1.3.5 (shipped in 1.4.0)
 
 New features:
 
@@ -50,7 +56,7 @@ New features:
 - Repulsion Shield: when a Large or smaller creature within 5 feet hits you in melee, a button pushes it 15 feet and spends a charge, with an undo. A setting pushes without the click.
 - Each has its own setting.
 
-## 1.3.4 (unreleased)
+## 1.3.4 (shipped in 1.4.0)
 
 New features:
 
@@ -62,7 +68,7 @@ New features:
 - Elemental Affinity (Draconic Sorcery): a tag adds your Charisma modifier to one damage roll of a spell of the chosen type. The type is asked when the feature is added. A sheet with an Elemental Affinity: <type> item gets no tag, since that item adds the modifier itself.
 - Each has its own setting.
 
-## 1.3.3 (unreleased)
+## 1.3.3 (shipped in 1.4.0)
 
 New features:
 
@@ -70,7 +76,7 @@ New features:
 - Heroism rolls its temporary hit points at the start of the target's turn.
 - Each can be turned off in the *Turn Prompts* setting.
 
-## 1.3.2 (unreleased)
+## 1.3.2 (shipped in 1.4.0)
 
 New features:
 
@@ -80,7 +86,7 @@ New features:
 - Death Ward works on its own: damage that would take the creature to 0 HP leaves it at 1 and ends the spell. It has its own setting.
 - The new prompts are in the *Prompts at 0 Hit Points and Bloodied* setting. Each can be turned off there.
 
-## 1.3.1 (unreleased)
+## 1.3.1 (shipped in 1.4.0)
 
 New features:
 

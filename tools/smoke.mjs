@@ -2335,6 +2335,13 @@ canvas.scene = null;
   await tick(400);
   check("a new active scene with no paladin takes the marker off",
     deja.effects.length === 0 && writes.delete === 1 && errors.length === before, JSON.stringify(writes));
+
+  // The table plays on sc, which was never activated
+  place(sc, paladin);
+  game.scenes.viewed = sc;
+  await refreshAll();
+  check("the viewed scene decides when it isn't the active one",
+    deja.effects.filter(effect => effect.getFlag(MODULE_ID, "auraMarker")).length === 1 && errors.length === before, JSON.stringify(writes));
   game.scenes = savedScenes;
 }
 

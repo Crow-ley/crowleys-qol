@@ -242,9 +242,11 @@ function standsOn(scene, actor) {
   return !!scene?.tokens.some(token => token.actorLink && token.actorId === actor.id);
 }
 
-/** The one scene that decides an actor's markers: its token's, else the active scene, else the first it stands on. */
+/** The one scene that decides an actor's markers: its token's, else the GM's viewed scene, the active one, or the first it stands on. */
 function homeScene(actor) {
   if (actor.isToken) return actor.token?.parent ?? null;
+  // A table can play on a scene that was never activated
+  if (standsOn(game.scenes.viewed, actor)) return game.scenes.viewed;
   if (standsOn(game.scenes.active, actor)) return game.scenes.active;
   return game.scenes.find(scene => standsOn(scene, actor)) ?? null;
 }
