@@ -1,0 +1,1 @@
+{ "ignore": ["tools", "docs", "media", ".tastemaker", "node_modules", "dist"] }
