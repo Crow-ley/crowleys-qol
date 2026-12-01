@@ -96,6 +96,8 @@ import { initGuardianOfFaith } from "./roll-mods/guardian-of-faith.js";
 import { wildMagicSurge, initWildMagic } from "./roll-mods/modifiers/wild-magic.js";
 import { projectedWard, initArcaneWard } from "./roll-mods/modifiers/arcane-ward.js";
 import { initInitiativeSwap } from "./roll-mods/initiative-swap.js";
+import { initRecorder } from "./recorder.js";
+import { initUndo } from "./roll-mods/undo.js";
 
 /** Roll modifiers. Buttons appear in this order. */
 const MODIFIERS = [
@@ -132,6 +134,8 @@ Hooks.once("init", () => {
   // Advantage and disadvantage tags at the start of each roll row
   registerRowExtra(cardChips);
   initRollModifiers();
+  initRecorder();
+  initUndo();
   initMasteryNotes();
   initHeatMetal();
   initDeclaredReactions();

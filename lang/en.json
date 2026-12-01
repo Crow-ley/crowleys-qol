@@ -863,6 +863,22 @@
       "InitiativeSwapEnabled": {
         "Name": "Initiative Swap (Alert)",
         "Hint": "A button on the Alert holder's tracker row swaps Initiative with a willing ally, before combat starts or in round 1 before either has had a turn. Once per combat."
+      },
+      "UndoEveryButton": {
+        "Name": "Every Button Has an Undo",
+        "Hint": "After a button under a roll or on a card is used, its marker becomes an undo button. Undo puts the card back as it was and gives back what the button spent: uses, spell slots, Focus and Sorcery Points, once-per-turn limits, and the cards and effects it made. Undo the newest button on a card first."
+      },
+      "UndoAfterFollowUps": {
+        "Name": "Undo After Something Followed",
+        "Hint": "Off: undo is refused once something followed the button, such as a save rolled from a card it posted or damage applied from the card. On: undo still works, saves and damage already applied stay as they are, and the GM gets a whisper saying so."
+      },
+      "UndoAnyOrder": {
+        "Name": "Undo in Any Order",
+        "Hint": "Lets a button that only added its own dice to a card be undone after later buttons changed the card. Off: undo the newest button first."
+      },
+      "UndoGMOnly": {
+        "Name": "Only the GM Can Undo",
+        "Hint": "Players see used markers but can't undo them, this module's older undo buttons included. The GM can still undo everything."
       }
     },
     "TokenHud": {
@@ -2400,6 +2416,13 @@
       "NoAllies": "No ally can swap right now.",
       "Refused": "The GM's browser refused the swap.",
       "Done": "{name} swaps Initiative with {ally} ({mine} and {theirs})."
+    },
+    "Undo": {
+      "Click": "Click to undo it: the card goes back and what it spent comes back.",
+      "Followed": "{name} can't be undone: a save or damage already followed it. The GM can allow this in the settings.",
+      "Changed": "{name} can't be undone: the card changed after it. Undo the newer buttons first.",
+      "Refused": "{name} couldn't be undone. It may be undone already, or you may not be allowed to.",
+      "FollowedNote": "{name} ({actor}) was undone. Saves rolled and damage applied after it were left as they are."
     }
   }
 }

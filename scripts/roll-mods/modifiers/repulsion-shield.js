@@ -5,6 +5,7 @@ import { reactorsAmongTargets, targetIndexesOf, targetActor, nearestToken, inRea
 import { changeSpent } from "../items.js";
 import { sizeAbove } from "../damage-bonus.js";
 import { isMelee } from "./parry.js";
+import { recordedUse } from "../undo.js";
 import { pushToken, pushBack, feet } from "./weapon-masteries.js";
 
 // Repulsion Shield (Forge of the Artificer; How and Why 7zzy): when a Large or smaller creature within 5 ft
@@ -130,7 +131,7 @@ async function onRepulsionAttack(message) {
   const holders = new Set((message.system?.targets ?? []).map(targetActor).filter(actor => !!shieldOf(actor)));
   for (const actor of holders) {
     // The same lock as a click on the button
-    await withRollLock(`reaction.${message.id}`, () => repel(message, actor));
+    await withRollLock(`reaction.${message.id}`, () => recordedUse(message, () => repel(message, actor), { actor }));
   }
 }
 

@@ -3,7 +3,7 @@ import { askGM, registerSocketHandler, visibleTo } from "../socket.js";
 import { USED, isAttackMessage, getRolls, getUsedEntries, isD20, isDamage, misses, rollTarget, rollsUpdate, rulesVersion, updateRollMessage, withRollLock } from "./rolls.js";
 import { speakerToken, gapIn, tokenDocument } from "./distance.js";
 import { sourceItem } from "./marks.js";
-import { chatLog, guard } from "../util.js";
+import { chatLog, guard, setting } from "../util.js";
 import { featureItem } from "./items.js";
 
 // Reactions on someone else's roll (How and Why 7o). The fields are in CLAUDE.md.
@@ -273,12 +273,15 @@ export async function undoReaction(message, entryIndex, entry) {
   if (!done && game.users.activeGM) {
     ui.notifications.warn(game.i18n.format(`${I18N}.Reactions.UndoRefused`, { name: entry.name ?? "" }));
   }
+  return done;
 }
 
 /** May this user undo this entry? Only the owner of the creature that reacted. */
 export function canUndo(entry) {
   const reaction = REACTIONS.get(entry.id);
   if (!reaction?.undo || !entry.refundable || entry.refunded) return false;
+  // The GM may keep every undo to themselves (setting undoGMOnly)
+  if (!game.user.isGM && setting("undoGMOnly")) return false;
   const actor = entry.actorUuid ? fromUuidSync(entry.actorUuid, { strict: false }) : null;
   return !!actor?.isOwner;
 }
@@ -327,6 +330,7 @@ registerSocketHandler("reactionUndo", async ({ messageId, entryIndex }, user) =>
   const entry = getUsedEntries(message)[entryIndex];
   const reaction = entry ? REACTIONS.get(entry.id) : null;
   if (!reaction?.undo || !entry.refundable || entry.refunded) return false;
+  if (!user.isGM && setting("undoGMOnly")) return false;
   const actor = typeof entry.actorUuid === "string" ? await fromUuid(entry.actorUuid) : null;
   if (actor?.documentName !== "Actor" || !mayReactWith(actor, user)) return false;
   return reaction.undo({ message, entryIndex, entry, actor, user });

@@ -7,6 +7,7 @@ import { featureItem } from "../items.js";
 import { knownMiss, isAttackDamage, attackFor, struckToken, usedThisTurn, markUsedThisTurn, currentTurnKey } from "../damage-bonus.js";
 import { inheritDice } from "../damage-dice.js";
 import { pushToken, pushBack, untilYourNextTurn } from "./weapon-masteries.js";
+import { recordedUse } from "../undo.js";
 
 // Piercer, Crusher and Slasher (How and Why 7zb).
 
@@ -346,7 +347,8 @@ async function autoCritical(message) {
     if (!found) continue;
     started.add(key);
     // A fresh copy each time, since the one before changed the message
-    await button.use({ message: game.messages.get(message.id) ?? message, actor, source: found });
+    const current = game.messages.get(message.id) ?? message;
+    await recordedUse(current, () => button.use({ message: current, actor, source: found }), { modifier: button, source: found });
   }
 }
 

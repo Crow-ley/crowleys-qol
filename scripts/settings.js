@@ -48,7 +48,7 @@ export const GROUPS = [
   { id: "areas", keys: ["turnPrompts", "turnPromptsOnEnter", "turnPromptsAutoSaves", "turnPromptsEndOnSave", "selfEmanationsEnabled", "areaTargetsEnabled", "concentrationRegions", "instantAreasEnabled", "instantAreasButton"] },
   { id: "combat", keys: ["initiativeGroupsEnabled", "dropPrompts", "parryEnabled", "evasionEnabled", "avoidanceEnabled"] },
   { id: "tokenHud", keys: ["statusPanelEnabled", "hudStatsEnabled", "conditionIconsEnabled"] },
-  { id: "chatCards", keys: ["rollButtonPanel", "inlinePickers"] }
+  { id: "chatCards", keys: ["rollButtonPanel", "inlinePickers", "undoEveryButton", "undoAfterFollowUps", "undoAnyOrder", "undoGMOnly"] }
 ];
 
 /** Register every setting. Called from "init". */
@@ -135,6 +135,10 @@ export function registerSettings() {
   register("rollButtonPanel", { type: Boolean, default: false, onChange: () => { forgetSettings(); redrawCards(); } });
   // Each player can keep core's palette or hide the badges on their own screen
   register("inlinePickers", { type: Boolean, default: true });
+  // Every button's undo, and how far it reaches (How and Why 8d)
+  register("undoEveryButton", { type: Boolean, default: true, onChange: () => { forgetSettings(); redrawCards(); } });
+  register("undoGMOnly", { type: Boolean, default: false, onChange: () => { forgetSettings(); redrawCards(); } });
+  toggles(["undoAfterFollowUps", "undoAnyOrder"], false);
   register("statusPanelShown", { scope: "client", config: true, type: Boolean, default: true });
   register("hudStatsShown", { scope: "client", config: true, type: Boolean, default: true });
 

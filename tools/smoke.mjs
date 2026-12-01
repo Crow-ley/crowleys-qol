@@ -220,8 +220,7 @@ check("recklessAsk is a client setting", registry.get(`${MODULE_ID}.recklessAsk`
 const inlineSetting = registry.get(`${MODULE_ID}.inlinePickers`);
 check("choices on the card are a world setting, on by default", inlineSetting?.scope === "world" && inlineSetting.default === true && !inlineSetting.config);
 // The tests below answer pickers through the DialogV2 stub; section 5b turns this back on
-await game.settings.set(MODULE_ID, "inlinePickers", false);
-check("masteries default lists all eight", registry.get(`${MODULE_ID}.masteries`)?.default.length === 8);
+await game.settings.set(MODULE_ID, "inlinePickers", false);check("masteries default lists all eight", registry.get(`${MODULE_ID}.masteries`)?.default.length === 8);
 const queries = Object.keys(CONFIG.queries).map(k => k.slice(MODULE_ID.length + 1)).sort();
 check(`GM queries registered (${queries.length})`, queries.length >= 20 && queries.includes("masteryUndo") && queries.includes("reaction"), queries.join(","));
 
@@ -391,11 +390,18 @@ Hooks.callAll("updateSetting", { key: "dnd5e.rulesVersion" });
   const pUsed = pMsg.updates[0]?.[`flags.${MODULE_ID}.used`] ?? [];
   check("panel: a click on the wide button uses it", pUsed[0]?.id === "bardicInspiration" && effect.deleted === true, JSON.stringify(pMsg.updates));
 
+  const undoCard = card("pm1");
+  Hooks.callAll("dnd5e.renderChatMessage", pMsg, undoCard);
+  const undoRow = undoCard.querySelector('.crowleys-qol-panel .crowleys-qol-mod-refund.crowleys-qol-wide[data-action="undo"]');
+  check("panel: with every button's undo on, the used marker is a wide undo button", undoRow?.textContent.includes("Click to undo"), undoCard.innerHTML);
+  undoCard.remove();
+  await game.settings.set(MODULE_ID, "undoEveryButton", false);
   const usedCard = card("pm1");
   Hooks.callAll("dnd5e.renderChatMessage", pMsg, usedCard);
   const usedRow = usedCard.querySelector(".crowleys-qol-panel .crowleys-qol-mod-used.crowleys-qol-wide");
   check("panel: the used marker is a wide row in the panel", usedRow?.querySelector(".crowleys-qol-wide-text")?.textContent === "Used: +4"
     && !usedCard.querySelector('.crowleys-qol-panel [data-modifier="bardicInspiration"].crowleys-qol-mod-button'), usedCard.innerHTML);
+  await game.settings.set(MODULE_ID, "undoEveryButton", true);
 
   // A refundable entry: the undo is a wide button, and a click runs the modifier's refund
   const refunds = [];
@@ -10519,6 +10525,263 @@ canvas.scene = null;
   const none = hudRoot();
   drawStats({ actor: cart, document: hud.document }, none);
   check("a creature with no AC or Perception gets no badges", !none.querySelector(".crowleys-qol-hud-stats"));
+}
+
+/* ---------- 30. every button has an undo (1.4.0) ---------- */
+{
+  foundry.utils.flattenObject ??= function flatten(obj, prefix = "") {
+    const flat = {};
+    for (const [k, v] of Object.entries(obj)) {
+      const key = prefix ? `${prefix}.${k}` : k;
+      if (v && typeof v === "object" && !Array.isArray(v) && v.constructor === Object && Object.keys(v).length) Object.assign(flat, flatten(v, key));
+      else flat[key] = v;
+    }
+    return flat;
+  };
+  foundry.utils.randomID ??= () => Math.random().toString(36).slice(2, 12);
+  const engine = await load("scripts/roll-mods/engine.js");
+  const rolls = await load("scripts/roll-mods/rolls.js");
+  const undoMod = await load("scripts/roll-mods/undo.js");
+  const socket = await load("scripts/socket.js");
+  const optionOf = key => registry.get(`${MODULE_ID}.${key}`);
+  check("every button's undo is a world setting, on by default, its options off", optionOf("undoEveryButton")?.default === true
+    && optionOf("undoAfterFollowUps")?.default === false && optionOf("undoAnyOrder")?.default === false && optionOf("undoGMOnly")?.default === false);
+  await game.settings.set(MODULE_ID, "undoEveryButton", true);
+
+  const applyData = (target, data) => {
+    for (const [k, v] of Object.entries(data)) {
+      const gone = k.match(/^(.*)\.-=([^.]+)$/) ?? (v instanceof foundry.data.operators.ForcedDeletion ? k.match(/^(.*)\.([^.]+)$/) : null);
+      if (gone) {
+        const parent = getProperty(target, gone[1]);
+        if (parent) delete parent[gone[2]];
+      } else setProperty(target, k, v);
+    }
+  };
+  const undoDoc = (uuid, documentName, source) => {
+    const doc = {
+      uuid, documentName, name: uuid, img: "x.webp", _source: source, deleted: false, allow: null,
+      canUserModify(user, action) { return this.allow ? this.allow(user, action) : true; },
+      testUserPermission(user) { return this.allow ? this.allow(user, "update") : true; },
+      async update(data, options = {}) { Hooks.callAll(`preUpdate${documentName}`, this, data, options, game.user.id); applyData(this._source, data); return this; },
+      getFlag(scope, key) { return getProperty(this._source.flags ?? {}, `${scope}.${key}`); },
+      async delete() { this.deleted = true; docs.delete(uuid); }
+    };
+    docs.set(uuid, doc);
+    return doc;
+  };
+  // A full stub actor, since every real modifier looks at the card too
+  const rogue = makeActor("u-rogue", "Undo Rogue");
+  Object.assign(rogue, { _source: { flags: rogue.flags }, allow: null, update: undoDoc("Actor.u-rogue-x", "Actor", {}).update });
+  rogue.testUserPermission = user => (rogue.allow ? rogue.allow(user) : true);
+  rogue.documentName = "Actor";
+  const dice = undoDoc("Actor.u-rogue.Item.dice", "Item", { system: { uses: { spent: 0 } } });
+  const undoMessage = (id, author = gm) => {
+    const roll = new DamageRoll("1d8", {}, { type: "piercing" });
+    const m = makeMessage({ id, type: "damage", rolls: [roll], speaker: { actor: "u-rogue" }, author });
+    m.update = async function(data) {
+      this.updates.push(data);
+      for (const [k, v] of Object.entries(data)) {
+        if (k === "rolls") this.rolls = v.map(d => DamageRoll.fromData(d));
+        else applyData(this, { [k]: v });
+      }
+      return this;
+    };
+    return m;
+  };
+  let extra = 0;
+  const addDice = id => async ({ message }) => {
+    const roll = new DamageRoll("1d6", {}, { type: "piercing" });
+    roll._total = 10 + ++extra;
+    await rolls.addRollToMessage(message, roll, { id, name: id, img: "x.webp", text: `+${roll.total}` });
+    await dice.update({ "system.uses.spent": dice._source.system.uses.spent + 1 });
+    await rogue.update({ [`flags.${MODULE_ID}.undoTestTurn`]: "c.1.x" });
+  };
+  engine.registerRollModifier({ id: "undoTest", rollType: "damage", oncePerRoll: true, findSource: () => ({ uuid: dice.uuid, name: "Undo Test", img: "x.webp" }), use: addDice("undoTest") });
+  engine.registerRollModifier({ id: "undoLater", rollType: "damage", oncePerRoll: true, findSource: () => ({ uuid: dice.uuid, name: "Undo Later", img: "y.webp" }), use: addDice("undoLater") });
+  const press = async (message, selector) => {
+    const li = card(message.id);
+    Hooks.callAll("dnd5e.renderChatMessage", message, li);
+    const button = li.querySelector(selector);
+    if (button) click(button);
+    await tick(60);
+    li.remove();
+    return !!button;
+  };
+  const useTest = message => press(message, '[data-modifier="undoTest"].crowleys-qol-mod-button');
+
+  // The generic path: the card's dice, the item's use and the once-per-turn flag all come back
+  const u1 = undoMessage("undo1");
+  await useTest(u1);
+  const entry = rolls.getUsedEntries(u1)[0];
+  check("a used button keeps what it changed for its undo", u1.rolls.length === 2 && entry?.undo?.rolls?.length === 1 && entry.undo.changes.length === 2
+    && dice._source.system.uses.spent === 1, JSON.stringify(entry?.undo));
+  check("the used marker is an undo button", await press(u1, '[data-action="undo"][data-modifier="undoTest"]'));
+  check("undo puts the card's dice back and gives back the use and the turn",
+    u1.rolls.length === 1 && dice._source.system.uses.spent === 0 && rogue._source.flags[MODULE_ID]?.undoTestTurn === undefined
+      && rolls.getUsedEntries(u1)[0]?.id === "undone", JSON.stringify(rolls.getUsedEntries(u1)));
+  const again = card("undo1");
+  Hooks.callAll("dnd5e.renderChatMessage", u1, again);
+  check("after an undo the button is back and the old marker is gone",
+    !!again.querySelector('[data-modifier="undoTest"].crowleys-qol-mod-button') && !again.querySelector(".crowleys-qol-mod-used"), again.innerHTML);
+  again.remove();
+
+  // Newest first, unless the GM allows any order
+  const u2 = undoMessage("undo2");
+  await useTest(u2);
+  await press(u2, '[data-modifier="undoLater"].crowleys-qol-mod-button');
+  const laterTotal = u2.rolls[2]?.total;
+  notes.length = 0;
+  await undoMod.undoEntry(u2, 0);
+  check("an older button can't be undone after a newer one changed the card",
+    u2.rolls.length === 3 && notes.some(([, m]) => m.includes("changed after it")) && dice._source.system.uses.spent === 2);
+  await game.settings.set(MODULE_ID, "undoAnyOrder", true);
+  await undoMod.undoEntry(u2, 0);
+  check("with Undo in Any Order, only that button's own roll comes off",
+    u2.rolls.length === 2 && u2.rolls[1].total === laterTotal && rolls.getUsedEntries(u2)[0].id === "undone" && rolls.getUsedEntries(u2)[1].id === "undoLater",
+    JSON.stringify(u2.rolls.map(r => r.total)));
+  await game.settings.set(MODULE_ID, "undoAnyOrder", false);
+
+  // Something followed: damage applied, or a save rolled from the card
+  const u3 = undoMessage("undo3");
+  await useTest(u3);
+  u3.flags[MODULE_ID].appliedAt = Date.now() + 1000;
+  notes.length = 0;
+  await undoMod.undoEntry(u3, 0);
+  check("undo is refused once damage was applied from the card", u3.rolls.length === 2 && notes.some(([, m]) => m.includes("already followed")));
+  await game.settings.set(MODULE_ID, "undoAfterFollowUps", true);
+  const notesBefore = created.length;
+  await undoMod.undoEntry(u3, 0);
+  check("with Undo After Something Followed it goes through and the GM gets a whisper",
+    u3.rolls.length === 1 && created.slice(notesBefore).some(data => data.whisper?.includes("gm") && data.content.includes("was undone")));
+  await game.settings.set(MODULE_ID, "undoAfterFollowUps", false);
+  const u4 = undoMessage("undo4");
+  await useTest(u4);
+  const save = makeMessage({ id: "undo4save", type: "save", rolls: [new D20Roll("1d20")] });
+  save.timestamp = Date.now() + 1000;
+  save.getOriginatingMessage = () => u4;
+  messages.contents = [u4, save];
+  check("a roll made from the card counts as following it", undoMod.followedSince(u4, rolls.getUsedEntries(u4)[0]));
+  messages.contents = [];
+
+  // Who may undo
+  const u5 = undoMessage("undo5", player);
+  await useTest(u5);
+  const e5 = rolls.getUsedEntries(u5)[0];
+  check("the clicker may undo, and so may the GM", undoMod.mayUndo(u5, e5, player) && undoMod.mayUndo(u5, e5, gm));
+  await game.settings.set(MODULE_ID, "undoGMOnly", true);
+  const query = CONFIG.queries[`${MODULE_ID}.undoEntry`];
+  check("with Only the GM Can Undo a player can't, the GM can", !undoMod.mayUndo(u5, e5, player) && undoMod.mayUndo(u5, e5, gm)
+    && (await query({ messageId: "undo5", entryIndex: 0 }, { user: player })) === false && u5.rolls.length === 2);
+  await game.settings.set(MODULE_ID, "undoGMOnly", false);
+  rogue.allow = user => user.isGM;
+  check("a player who doesn't own the roller can't undo through the GM",
+    (await query({ messageId: "undo5", entryIndex: 0 }, { user: player })) === false && u5.rolls.length === 2);
+  rogue.allow = null;
+
+  // A forged change: the GM only puts back what the card's author could change
+  const boss = undoDoc("Actor.u-boss", "Actor", { system: { hp: 1 } });
+  boss.allow = user => user.isGM;
+  const forgedEntries = rolls.getUsedEntries(u5);
+  forgedEntries[0].undo.changes.push({ uuid: "Actor.u-boss", path: "system.hp", had: true, before: 999, after: 1, gone: false });
+  u5.flags[MODULE_ID].used = forgedEntries;
+  check("a GM undo skips a forged change to a creature the author can't edit",
+    (await query({ messageId: "undo5", entryIndex: 0 }, { user: gm })) === true && boss._source.system.hp === 1 && u5.rolls.length === 1);
+
+  // The GM's own records: a player's click that the GM's browser carried out
+  flagged(gm);
+  gm.update = async data => { applyData(gm, data); };
+  game.users.get = id => [gm, player].find(user => user.id === id);
+  const goblin = undoDoc("Actor.u-goblin", "Actor", { flags: {} });
+  socket.registerSocketHandler("undoSmokeGM", async () => { await goblin.update({ [`flags.${MODULE_ID}.marked`]: true }); });
+  socket.initSocket();
+  const answer = await CONFIG.queries[`${MODULE_ID}.undoSmokeGM`]({ targetUuid: "Actor.u-goblin", _undoRecord: true }, { user: player });
+  const recordId = answer?.record;
+  const recordKey = String(recordId).split(".")[1];
+  check("a recorded request keeps the GM's changes on the GM's own User document", answer?.done === true && typeof recordId === "string"
+    && gm.flags[MODULE_ID]?.undoRecords?.[recordKey]?.user === "p1", JSON.stringify(answer));
+  check("an unrecorded request answers as before", (await CONFIG.queries[`${MODULE_ID}.undoSmokeGM`]({}, { user: player })) === true);
+  const u6 = undoMessage("undo6", player);
+  game.user = player;
+  await useTest(u6);
+  game.user = gm;
+  const e6 = rolls.getUsedEntries(u6);
+  e6[0].undo.gm = [recordId];
+  u6.flags[MODULE_ID].used = e6;
+  const stranger = { id: "p2", name: "Other", isGM: false };
+  rogue.allow = user => user.id !== "p2";
+  check("someone else's record is never spent", (await query({ messageId: "undo6", entryIndex: 0 }, { user: stranger })) === false
+    && goblin._source.flags[MODULE_ID].marked === true);
+  rogue.allow = null;
+  game.user = player;
+  await undoMod.undoEntry(u6, 0);
+  game.user = gm;
+  check("the clicker's undo puts back what the GM's browser changed, then forgets the record",
+    u6.rolls.length === 1 && goblin._source.flags[MODULE_ID]?.marked === undefined && !gm.flags[MODULE_ID].undoRecords[recordKey]);
+  // Two clicks recorded at once each keep only their own creatures' changes
+  const recorder = await load("scripts/recorder.js");
+  const other = undoDoc("Actor.u-other", "Actor", { flags: {} });
+  const recA = recorder.startRecording({ actors: new Set([rogue.uuid]), tokens: new Set(), messages: new Set() });
+  const recB = recorder.startRecording({ actors: new Set([other.uuid]), tokens: new Set(), messages: new Set() });
+  await dice.update({ "system.uses.spent": 5 });
+  await other.update({ [`flags.${MODULE_ID}.x`]: 1 });
+  recorder.stopRecording(recA);
+  recorder.stopRecording(recB);
+  check("overlapping recordings each keep only the changes tied to their click",
+    recA.changes.length === 1 && recA.changes[0].uuid === dice.uuid && recB.changes.length === 1 && recB.changes[0].uuid === other.uuid,
+    JSON.stringify([recA.changes, recB.changes]));
+  await dice.update({ "system.uses.spent": 0 });
+
+  // Their own undo first, then the rest
+  const ownCalls = [];
+  engine.registerRollModifier({
+    id: "undoOwn", rollType: "damage", findSource: () => ({ uuid: dice.uuid, name: "Undo Own", img: "o.webp" }),
+    use: async ({ message }) => {
+      const roll = new DamageRoll("1d4", {}, { type: "fire" });
+      await rolls.addRollToMessage(message, roll, { id: "undoOwn", name: "Undo Own", img: "o.webp", refundable: true });
+      await dice.update({ "system.uses.spent": 1 });
+    },
+    refund: async ({ message, entryIndex }) => { ownCalls.push(entryIndex); await rolls.updateUsedEntry(message, entryIndex, { refunded: true }); }
+  });
+  const u7 = undoMessage("undo7");
+  await press(u7, '[data-modifier="undoOwn"].crowleys-qol-mod-button');
+  await press(u7, '[data-action="undo"][data-modifier="undoOwn"]');
+  check("a feature's own undo runs first, then the card and the use come back", ownCalls.join() === "0" && u7.rolls.length === 1
+    && dice._source.system.uses.spent === 0 && rolls.getUsedEntries(u7)[0].id === "undone");
+
+  // A reaction: the GM's browser writes the entry and its undo
+  const { registerReaction } = await load("scripts/roll-mods/reactions.js");
+  registerReaction({
+    id: "undoReact", rollTypes: ["damage"], appliesTo: () => true, findSources: () => [],
+    apply: async ({ message }) => {
+      await rolls.addUsedEntry(message, { id: "undoReact", name: "Undo React", img: "r.webp", actorUuid: rogue.uuid });
+      await goblin.update({ [`flags.${MODULE_ID}.reacted`]: true });
+    }
+  });
+  const u8 = undoMessage("undo8");
+  u8.system.targets = [{ actor: goblin.uuid }];
+  game.users.get = id => [gm, player].find(user => user.id === id);
+  dice.actor = rogue;
+  const reacted = await CONFIG.queries[`${MODULE_ID}.reaction`]({
+    id: "undoReact", messageId: "undo8", rollIndex: 0, actorUuid: rogue.uuid, sourceUuid: dice.uuid, data: {}, _undoRecord: true
+  }, { user: player });
+  const e8 = rolls.getUsedEntries(u8)[0];
+  check("a reaction carried out by the GM gets its undo on the GM's side", reacted?.done === true && e8?.undo?.by === "p1" && e8.undo.gm.length === 1,
+    JSON.stringify([reacted, e8]));
+  await undoMod.undoEntry(u8, 0);
+  check("undoing the reaction puts back what the GM's browser changed",
+    goblin._source.flags[MODULE_ID]?.reacted === undefined && rolls.getUsedEntries(u8)[0]?.id === "undone");
+  delete game.users.get;
+
+  // A damage stamp only from someone who owns a creature that took it
+  const stamp = CONFIG.queries[`${MODULE_ID}.undoApplied`];
+  const u9 = undoMessage("undo9");
+  await useTest(u9);
+  boss.allow = user => user.isGM;
+  check("a damage stamp from a player who owns no creature that took it is refused",
+    (await stamp({ messageId: "undo9", actorUuid: boss.uuid }, { user: player })) === false && !u9.flags[MODULE_ID].appliedAt);
+  check("an owner's damage stamp blocks the undo", (await stamp({ messageId: "undo9", actorUuid: rogue.uuid }, { user: player })) === true
+    && undoMod.followedSince(u9, rolls.getUsedEntries(u9)[0]));
+  check("the undo section logged no errors", errors.length === 0, errors.join(" | "));
 }
 
 check("no unexpected console errors overall", errors.length === 0, errors.join(" | "));

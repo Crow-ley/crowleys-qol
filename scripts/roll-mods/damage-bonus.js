@@ -4,6 +4,7 @@ import { setting, guard } from "../util.js";
 import { tokenDocument, userTargets, oneTarget } from "./distance.js";
 import { inheritDice, inheritFeatureResist } from "./damage-dice.js";
 import { sharesTurn } from "./initiative-groups.js";
+import { recordedUse } from "./undo.js";
 
 // Shared by every button that adds to a weapon or attack damage roll.
 
@@ -197,7 +198,8 @@ export function autoUseOnDamage(button, key) {
     const source = button.findSource(actor, { message, roll: getRolls(message)[0], rollIndex: 0 });
     if (!source) return;
     started.add(message.id);
-    await button.use({ message, rollIndex: 0, actor, source });
+    // Recorded like a click, so the automatic use has an undo too
+    await recordedUse(message, () => button.use({ message, rollIndex: 0, actor, source }), { modifier: button, source });
   });
   Hooks.on("createChatMessage", run);
   // RSR adds damage to a card after it is created

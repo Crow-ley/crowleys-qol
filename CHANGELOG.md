@@ -16,6 +16,7 @@ New features:
 - Status effects on the token HUD: the status icons become a list of names in two columns, with a search box, a Clear all button that leaves Concentrating alone, and an End concentration button while the creature concentrates. It stays off while Monk's Little Details or Nik's DnD5e Tweaks changes the same icons.
 - The token HUD shows the creature's AC and passive Perception above the token, or below it when hit points are the top bar. Only its owners and the GM see them.
 - Both have a world setting and a setting each player can turn off for their own screen.
+- Every button has an undo: once a button under a roll or on a card is used, its marker undoes it. The card goes back as it was, and uses, spell slots, once-per-turn limits and the cards and effects it made come back. On by default. The GM can allow undo after a save or damage followed, allow any order, or keep undo to the GM alone.
 
 Changes:
 

@@ -1,5 +1,6 @@
 import { MODULE_ID, I18N } from "./constants.js";
 import { tokenDocument } from "./roll-mods/distance.js";
+import { isRecording, noteGMRecord } from "./recorder.js";
 
 // GM queries through User#query, which stamps the real sender.
 
@@ -11,12 +12,23 @@ export function registerSocketHandler(action, handler) {
   HANDLERS.set(action, handler);
 }
 
+// A request sent while a click is recorded; the GM records its part too (undo.js)
+const RECORD = "_undoRecord";
+let gmRecorder = null;
+
+/** undo.js's wrapper for a recorded request: `fn(run, data, user)` answers false, true or { done, record }. */
+export function setGMRecorder(fn) {
+  gmRecorder = fn;
+}
+
 /** Register every handler as a Foundry query. Called from main.js during "init". */
 export function initSocket() {
   for (const [action, handler] of HANDLERS) {
     CONFIG.queries[`${MODULE_ID}.${action}`] = async (data, { user } = {}) => {
       if (!game.users.activeGM?.isSelf || !user) return false;
-      return (await handler(data ?? {}, user)) !== false;
+      const { [RECORD]: recorded, ...rest } = data ?? {};
+      const run = async () => (await handler(rest, user)) !== false;
+      return recorded && gmRecorder ? gmRecorder(run, rest, user) : run();
     };
   }
 }
@@ -34,7 +46,12 @@ export async function askGM(action, data) {
       if (!handler) return false;
       return (await handler(data, game.user)) !== false;
     }
-    return await gm.query(`${MODULE_ID}.${action}`, data) === true;
+    const answer = await gm.query(`${MODULE_ID}.${action}`, isRecording() ? { ...data, [RECORD]: true } : data);
+    if (answer && typeof answer === "object" && answer.done === true) {
+      if (answer.record) noteGMRecord(answer.record);
+      return true;
+    }
+    return answer === true;
   } catch (err) {
     console.error(`${MODULE_ID} | GM action ${action} failed`, err);
     return false;

@@ -1,5 +1,6 @@
 import { MODULE_ID } from "../constants.js";
 import { setting } from "../util.js";
+import { deletion } from "../recorder.js";
 
 // Shared by every roll modifier: reading a message's rolls, changing one and saving it.
 
@@ -547,6 +548,94 @@ export const updateUsedEntry = locked(async (message, index, changes) => {
   if (!used[index]) return;
   used[index] = { ...used[index], ...changes };
   await updateRollMessage(message, { [USED]: used });
+});
+
+/* -------------------------------------------- */
+/*  Undo (How and Why 8d)                       */
+/* -------------------------------------------- */
+
+/** The message's rolls as saved data. */
+export function rollsData(message) {
+  return getRolls(message).map(roll => roll.toJSON());
+}
+
+/** A short fingerprint of saved data, to tell whether a card is still as a click left it. */
+export function fingerprint(data) {
+  const text = JSON.stringify(data ?? null);
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+// Flags of ours that an undo leaves alone: the used list and the applied stamp
+const KEPT_FLAGS = ["used", "appliedAt"];
+
+/** Our flags on the message other than the used list, which buttons like the masteries set. */
+export function cardFlags(message) {
+  const flags = foundry.utils.deepClone(message.flags?.[MODULE_ID] ?? {});
+  for (const key of KEPT_FLAGS) delete flags[key];
+  return flags;
+}
+
+/** The saved targets, whose AC Shield, Parry and Combat Inspiration raise. */
+export function cardTargets(message) {
+  return foundry.utils.deepClone(message.system?.targets ?? null);
+}
+
+/** Is the card's roll list still as the click left it ("after"), already back ("before"), or changed since? */
+export function undoRollState(message, undo) {
+  if (!undo?.rolls) return "before";
+  const now = fingerprint(rollsData(message));
+  if (now === undo.before) return "before";
+  return now === undo.after ? "after" : "changed";
+}
+
+/**
+ * Put the card back for the used entry at `index` and mark it and the entries made with it undone, in one update.
+ * With `anyOrder`, rolls the click only added are taken out even when later clicks changed the card. Returns "ok",
+ * "done" when it was already undone, or "changed" when the card can't go back.
+ */
+export const restoreUndone = locked(async (message, index, { anyOrder = false } = {}) => {
+  const used = getUsedEntries(message);
+  const undo = used[index]?.undo;
+  if (!undo || undo.done) return "done";
+
+  let rolls = null;
+  const state = undoRollState(message, undo);
+  if (state === "after") rolls = undo.rolls.map(data => Roll.fromData(data));
+  else if (state === "changed") {
+    if (!anyOrder || !Array.isArray(undo.added) || !undo.added.length) return "changed";
+    const left = rollsData(message).map(data => JSON.stringify(data));
+    for (const added of undo.added) {
+      const at = left.indexOf(added);
+      if (at === -1) return "changed";
+      left.splice(at, 1);
+    }
+    rolls = left.map(text => Roll.fromData(JSON.parse(text)));
+  }
+
+  const update = rolls ? rollsUpdate(message, rolls) : {};
+  // Our other flags go back only while nothing changed them since
+  if (undo.flagsAfter && fingerprint(cardFlags(message)) === undo.flagsAfter) {
+    const before = undo.flagsBefore ?? {};
+    for (const [key, value] of Object.entries(cardFlags(message))) {
+      if (!(key in before)) update[`flags.${MODULE_ID}.${key}`] = deletion();
+      else if (JSON.stringify(value) !== JSON.stringify(before[key])) update[`flags.${MODULE_ID}.${key}`] = before[key];
+    }
+    for (const [key, value] of Object.entries(before)) if (!(key in cardFlags(message))) update[`flags.${MODULE_ID}.${key}`] = value;
+  }
+  if (undo.targetsBefore && fingerprint(cardTargets(message)) === undo.targetsAfter) update["system.targets"] = undo.targetsBefore;
+
+  const undone = entry => ({ ...entry, id: "undone", undoneId: entry.undoneId ?? entry.id, refunded: true });
+  used.forEach((entry, i) => {
+    if (i === index) used[i] = { ...undone(entry), undo: { ...undo, done: true } };
+    else if (entry.undoWith === index) used[i] = undone(entry);
+  });
+  await updateRollMessage(message, { ...update, [USED]: used });
+  return "ok";
 });
 
 /** Every modifier used on this message. Never reorder it: refund buttons store an entry's index. */

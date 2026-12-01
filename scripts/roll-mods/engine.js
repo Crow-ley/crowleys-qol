@@ -4,6 +4,7 @@ import {
   RSR_ID, isD20, isDamage, isHealing, usesRsrFlagRolls, getRolls, getUsedEntries, rulesVersion, isAttackMessage, isAbilityCheck, isSavingThrow
 } from "./rolls.js";
 import { reactionSources, useReaction, undoReaction, canUndo, getReaction } from "./reactions.js";
+import { finishClick, gmOnlyUndo, liveUndo, mayUndo, startClick, undoEntry, undoOn } from "./undo.js";
 
 // Roll modifier engine: buttons under chat card rolls. The fields are in CLAUDE.md.
 
@@ -84,7 +85,11 @@ function decorateCard(element, message) {
   const actor = ownedActor(message);
   if (!actor) return;
   const viaGM = !message.canUserModify(game.user, "update");
-  const buttons = findButtons(message, null, -1, "usage", getUsedEntries(message), actor, viaGM, wide);
+  const used = getUsedEntries(message);
+  // A card button's used entry is drawn only while it can be undone
+  const markers = used.flatMap((entry, index) => entryRollType(entry) === "usage" && entry.id !== "undone"
+    ? [makeUsedMarker(entry, index, message, viaGM ? null : actor, wide)] : []).filter(marker => marker.tagName === "BUTTON");
+  const buttons = [...markers, ...findButtons(message, null, -1, "usage", used, actor, viaGM, wide)];
   if (!buttons.length) return;
   if (wide) return placeInPanel(content, message, "usage", buttons);
 
@@ -176,8 +181,9 @@ function decorateRoll(anchor, message, rollIndex, rollType, { replace = false } 
   const canEdit = !!owned && message.canUserModify(game.user, "update");
   const actor = canEdit ? owned : null;
   // Each marker keeps its entry's place in the full list, which refund buttons store
+  // An undone click leaves no marker
   const markers = used.flatMap((entry, index) =>
-    entryRollType(entry) === rollType ? [makeUsedMarker(entry, index, message, actor, wide)] : []);
+    entry.id !== "undone" && entryRollType(entry) === rollType ? [makeUsedMarker(entry, index, message, actor, wide)] : []);
   const buttons = [];
   // A save that failed automatically can't be rescued by a bonus or a reroll
   if (!roll?.options?.[MODULE_ID]?.autoFail?.forced) {
@@ -424,15 +430,18 @@ function makeButton(modifier, message, rollIndex, source, extra = {}, wide = "")
 function makeUsedMarker(entry, index, message, actor, wide = false) {
   const reaction = getReaction(entry.id);
   const modifier = MODIFIERS.get(entry.id) ?? reaction;
+  // Every button's undo (setting undoEveryButton) runs the feature's own undo first
+  const generic = mayUndo(message, entry);
   // A reaction's undo belongs to the owner of the creature that reacted
-  const canRefund = reaction
+  const canRefund = generic || (!gmOnlyUndo() && (reaction
     ? canUndo(entry)
-    : !!actor && !!modifier?.refund && entry.refundable && !entry.refunded;
+    : !!actor && !!modifier?.refund && entry.refundable && !entry.refunded));
 
   const marker = document.createElement(canRefund ? "button" : "span");
   marker.classList.add("crowleys-qol-mod-used");
-  marker.dataset.tooltip = (canRefund ? modifier.refundTooltip?.(entry) : modifier?.usedTooltip?.(entry))
-    ?? escape(entry.name);
+  marker.dataset.tooltip = generic
+    ? withUndoText(modifier?.usedTooltip?.(entry) ?? escape(entry.name))
+    : (canRefund ? modifier.refundTooltip?.(entry) : modifier?.usedTooltip?.(entry)) ?? escape(entry.name);
 
   if (wide) {
     const used = entry.text
@@ -449,13 +458,19 @@ function makeUsedMarker(entry, index, message, actor, wide = false) {
     marker.type = "button";
     marker.classList.add(REFUND);
     marker.setAttribute("aria-label", plain(marker.dataset.tooltip));
-    Object.assign(marker.dataset, { action: "refund", modifier: modifier.id, messageId: message.id, entryIndex: String(index) });
+    Object.assign(marker.dataset, { action: generic ? "undo" : "refund", modifier: entry.id, messageId: message.id, entryIndex: String(index) });
 
     const icon = document.createElement("i");
     icon.classList.add("fa-solid", "fa-rotate-left");
     marker.append(icon);
   }
   return marker;
+}
+
+/** A used tooltip and the undo line, as two sentences. */
+function withUndoText(text) {
+  const base = String(text).trim();
+  return `${/[.!?]$/.test(base) ? base : `${base}.`} ${game.i18n.localize(`${I18N}.Undo.Click`)}`;
 }
 
 /** Redraw every card on screen, after the layout setting changes. */
@@ -513,9 +528,14 @@ function clickAction(button, event) {
   const message = game.messages.get(dataset.messageId);
   if (!message) return null;
   const entryIndex = Number(dataset.entryIndex);
-  const entry = dataset.action === "refund" ? getUsedEntries(message)[entryIndex] : null;
+  const entry = ["refund", "undo"].includes(dataset.action) ? getUsedEntries(message)[entryIndex] : null;
 
+  if (dataset.action === "undo") {
+    if (entry?.id !== dataset.modifier || !liveUndo(entry)) return null;
+    return { name: entry.name, run: () => undoEntry(message, entryIndex, ownUndo(message, entryIndex, entry)) };
+  }
   if (dataset.action === "refund") {
+    if (gmOnlyUndo()) return null;
     // Someone may have refunded it already on another client
     if (entry?.id !== dataset.modifier || !entry.refundable || entry.refunded) return null;
     // A reaction's undo is carried out by the GM's browser
@@ -523,7 +543,8 @@ function clickAction(button, event) {
   } else if (!DRAWN.has(drawnKey(dataset))) {
     return null;
   } else if (dataset.reaction) {
-    return getReaction(dataset.reaction) ? { name: dataset.reaction, run: () => useReaction(button, event) } : null;
+    const reactor = fromUuidSync(dataset.actorUuid, { strict: false });
+    return getReaction(dataset.reaction) ? { name: dataset.reaction, message, record: { actor: reactor }, run: () => useReaction(button, event) } : null;
   }
 
   const modifier = MODIFIERS.get(dataset.modifier);
@@ -537,7 +558,18 @@ function clickAction(button, event) {
   const source = fromUuidSync(dataset.sourceUuid);
   if (!source) return null;
   const rollIndex = Number(dataset.rollIndex);
-  return { name: source.name ?? modifier.id, run: () => modifier.use({ message, rollIndex, actor, source, event }) };
+  return { name: source.name ?? modifier.id, message, record: { modifier, source }, run: () => modifier.use({ message, rollIndex, actor, source, event }) };
+}
+
+/** The feature's own undo for an entry, as a function, or null when it has none this user can run. */
+function ownUndo(message, entryIndex, entry) {
+  if (!entry.refundable || entry.refunded) return null;
+  const reaction = getReaction(entry.id);
+  if (reaction) return reaction.undo ? () => undoReaction(message, entryIndex, entry) : null;
+  const modifier = MODIFIERS.get(entry.id);
+  const actor = ChatMessage.getSpeakerActor(message.speaker);
+  if (!modifier?.refund || !actor || !message.canUserModify(game.user, "update")) return null;
+  return () => modifier.refund({ message, entryIndex, entry, actor });
 }
 
 /** Handle a click on any modifier button or refund button. */
@@ -552,12 +584,15 @@ async function onButtonClick(button, event) {
   button.disabled = true;
   // A picker this click opens goes under the button
   setPickerAnchor(button);
+  // What the click changes is recorded for its undo
+  const click = action.record && undoOn() ? startClick(action.message, action.record.actor) : null;
   try {
     await action.run();
   } catch (err) {
     console.error(`${MODULE_ID} | ${button.dataset.modifier} failed`, err);
     ui.notifications.error(game.i18n.format(`${I18N}.RollMods.Error`, { name: action.name ?? "" }));
   } finally {
+    if (click) await finishClick(click, action.record).catch(err => console.error(`${MODULE_ID} | undo record failed`, err));
     // A use that stopped early with a warning leaves the button on screen, so make it clickable again
     button.disabled = false;
     clearPickerAnchor(button);

@@ -6,6 +6,7 @@ import { describeTargets } from "../distance.js";
 import { sourceItem } from "../marks.js";
 import { currentTurnKey } from "../damage-bonus.js";
 import { isMelee } from "./parry.js";
+import { recordedUse } from "../undo.js";
 
 // Spells that hurt a creature for hitting their holder with a melee attack (How and Why 7zzt):
 // Armor of Agathys, Fire Shield and Death Armor (Heroes of Faerûn). A button under the attack rolls
@@ -230,7 +231,7 @@ async function onAttack(message) {
       // The same lock as a click on the button
       await withRollLock(`reaction.${message.id}`, async () => {
         const effect = wardFor(ROWS[key], actor, message);
-        if (effect) await retaliate(key, message, actor, effect);
+        if (effect) await recordedUse(message, () => retaliate(key, message, actor, effect), { actor });
       });
     }
   }
