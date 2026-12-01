@@ -209,6 +209,13 @@ function originOf(message) {
   return message.getFlag?.("dnd5e", "originatingMessage") ?? null;
 }
 
+/** A record without the posted cards that already have rolls made from them: RSR deletes a card's rolls with it. */
+function keepFollowedCards(rec, at) {
+  const hasRolls = id => chatLog().some(other => other.id !== id && (other.timestamp ?? 0) > at && getRolls(other).length && originOf(other) === id);
+  const created = (rec.created ?? []).filter(({ uuid, type }) => type !== "ChatMessage" || !hasRolls(String(uuid).split(".").pop()));
+  return { ...rec, created };
+}
+
 /** May this browser put a document back? Only what the card's author could change, so a forged entry gains nothing. */
 function trustedFor(author) {
   return (doc, action) => doc.canUserModify?.(game.user, action) !== false && (!author || doc.canUserModify?.(author, action) !== false);
@@ -229,16 +236,14 @@ export async function undoEntry(message, index, own = null) {
   entry = getUsedEntries(message)[index];
   if (!liveUndo(entry)) return;
 
-  let leftover = !!entry.undo.gm?.length;
-  if (message.canUserModify(game.user, "update")) {
-    if ((await restoreUndone(message, index, { anyOrder })) === "changed") return warnUndo("Changed", name);
-    leftover ||= (await revertRecord(entry.undo, trustedFor(message.author))) > 0;
-  } else leftover = true;
-
-  if (leftover && !(await askGM("undoEntry", { messageId: message.id, entryIndex: index }))) {
+  // What was spent comes back before the card, so every browser redraws the card with it back
+  const canEdit = message.canUserModify(game.user, "update");
+  const skipped = await revertRecord(keepFollowedCards(entry.undo, entry.undo.at), trustedFor(message.author));
+  if ((skipped || entry.undo.gm?.length || !canEdit) && !(await askGM("undoEntry", { messageId: message.id, entryIndex: index }))) {
     if (game.users.activeGM) warnUndo("Refused", name);
     return;
   }
+  if (canEdit && (await restoreUndone(message, index, { anyOrder })) === "changed") return warnUndo("Changed", name);
   if (followed) await noteFollowed(message, name);
 }
 
@@ -261,11 +266,13 @@ registerSocketHandler("undoEntry", async ({ messageId, entryIndex }, user) => {
   const entry = getUsedEntries(message)[entryIndex];
   if (!entry?.undo) return false;
   // The player's browser may already have put the card back
-  if (liveUndo(entry)) {
+  const live = liveUndo(entry);
+  const anyOrder = !!setting("undoAnyOrder");
+  if (live) {
     if (!mayUndo(message, entry, user)) return false;
     if (followedSince(message, entry) && !setting("undoAfterFollowUps")) return false;
-    if ((await restoreUndone(message, entryIndex, { anyOrder: !!setting("undoAnyOrder") })) === "changed") return false;
-    await revertRecord(entry.undo, trustedFor(message.author));
+    if (undoRollState(message, entry.undo) === "changed" && !(anyOrder && entry.undo.added?.length)) return false;
+    await revertRecord(keepFollowedCards(entry.undo, entry.undo.at), trustedFor(message.author));
   } else if (!user.isGM && (entry.undo.by !== user.id || gmOnlyUndo(user))) return false;
 
   // The GM's own records are trusted, but only the click's maker or a GM may spend them
@@ -273,9 +280,11 @@ registerSocketHandler("undoEntry", async ({ messageId, entryIndex }, user) => {
     const record = readGMRecord(id);
     if (!record || (record.message && record.message !== message.id)) continue;
     if (!user.isGM && record.user !== user.id) continue;
-    await revertRecord(record);
+    await revertRecord(keepFollowedCards(record, entry.undo.at));
     await dropGMRecord(id);
   }
+  // The card last, as on the player's side
+  if (live && (await restoreUndone(message, entryIndex, { anyOrder })) === "changed") return false;
   return true;
 });
 

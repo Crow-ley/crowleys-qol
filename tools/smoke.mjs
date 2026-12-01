@@ -10772,6 +10772,43 @@ canvas.scene = null;
     goblin._source.flags[MODULE_ID]?.reacted === undefined && rolls.getUsedEntries(u8)[0]?.id === "undone");
   delete game.users.get;
 
+  // Foundry run: what was spent comes back before the card, so the redraw already sees it
+  const order = [];
+  const uOrder = undoMessage("undo10");
+  await useTest(uOrder);
+  const realDice = dice.update;
+  dice.update = async function(data, options) { order.push("item"); return realDice.call(this, data, options); };
+  const realCard = uOrder.update;
+  uOrder.update = async function(data) { if ("rolls" in data) order.push("card"); return realCard.call(this, data); };
+  await undoMod.undoEntry(uOrder, 0);
+  dice.update = realDice;
+  check("undo gives back what was spent before it puts the card back", order.join() === "item,card", order.join());
+
+  // Foundry run: a posted card with a save rolled from it stays, since RSR deletes a card's rolls with it
+  await game.settings.set(MODULE_ID, "undoAfterFollowUps", true);
+  const uKeep = undoMessage("undo11");
+  const posted = undoDoc("ChatMessage.undo11card", "ChatMessage", {});
+  const lonely = undoDoc("ChatMessage.undo11lone", "ChatMessage", {});
+  engine.registerRollModifier({
+    id: "undoPost", rollType: "damage", findSource: () => ({ uuid: dice.uuid, name: "Undo Post", img: "p.webp" }),
+    use: async ({ message }) => {
+      await rolls.addUsedEntry(message, { id: "undoPost", name: "Undo Post", img: "p.webp" });
+      for (const doc of [posted, lonely]) Hooks.callAll("createChatMessage", doc, {}, game.user.id);
+    }
+  });
+  // The recorder ties a new card to the click by its speaker
+  posted.speaker = lonely.speaker = { actor: "u-rogue" };
+  await press(uKeep, '[data-modifier="undoPost"].crowleys-qol-mod-button');
+  const fromCard = makeMessage({ id: "undo11save", type: "save", rolls: [new D20Roll("1d20")] });
+  fromCard.timestamp = Date.now() + 1000;
+  fromCard.getOriginatingMessage = () => ({ id: "undo11card" });
+  messages.contents = [uKeep, fromCard];
+  await undoMod.undoEntry(uKeep, 0);
+  messages.contents = [];
+  await game.settings.set(MODULE_ID, "undoAfterFollowUps", false);
+  check("a card the click posted is kept once a save came from it, a card with none is deleted",
+    !posted.deleted && lonely.deleted && rolls.getUsedEntries(uKeep)[0]?.id === "undone", JSON.stringify(rolls.getUsedEntries(uKeep)[0]?.undo?.created));
+
   // A damage stamp only from someone who owns a creature that took it
   const stamp = CONFIG.queries[`${MODULE_ID}.undoApplied`];
   const u9 = undoMessage("undo9");

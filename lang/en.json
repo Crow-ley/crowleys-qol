@@ -2422,7 +2422,7 @@
       "Followed": "{name} can't be undone: a save or damage already followed it. The GM can allow this in the settings.",
       "Changed": "{name} can't be undone: the card changed after it. Undo the newer buttons first.",
       "Refused": "{name} couldn't be undone. It may be undone already, or you may not be allowed to.",
-      "FollowedNote": "{name} ({actor}) was undone. Saves rolled and damage applied after it were left as they are."
+      "FollowedNote": "{name} ({actor}) was undone. Saves rolled and damage applied after it were left as they are, and so was any card a save came from."
     }
   }
 }

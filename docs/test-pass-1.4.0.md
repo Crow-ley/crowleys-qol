@@ -346,3 +346,61 @@ Fix: `heldValue()` takes the group's value, or the members' when the group's is 
 ### Cleanup
 
 Deleted the 10 QOL19 actors and their tokens, the scratch combat and the 49 messages from the run (9 by the Gamemaster window, 31 by Player4, 9 by Player5), and the `inlinePickers` setting document. RSR's activity and ability quick rolls are back on (their values match the start; I can't tell whether their setting documents existed before). A second batch for the F6 and N7 rechecks (five QOL19 actors, their tokens, a scratch combat, the `inlinePickers` document and 4 messages) was removed the same way. The owner's combat `nt5PlUQrmT3RptjE` is active again and world time is back to 378. Compared with the snapshot: 87 actors, 479 world items, the 27 tokens on QOL Test at the same spots and hit points, no regions, the three combats at their old round and turn, and the same crowleys-qol world settings.
+
+## Third run (2026-12-01): every button has an undo
+
+Run by Claude in the app's browser, in `dfv`, on the undo commit f24206b plus the doc comments. Two bugs turned up (F7, F8); both are fixed and rechecked in Foundry. Smoke test 1805 of 1805.
+
+### Setup
+
+- The build copied over the installed module. The world `reload` socket reloaded the owner's Gamemaster window, which stayed the active GM; it answered a forged `undoEntry` with `false`, so it ran the new code. The socket doesn't reload the tab that sends it, so my own tab was reloaded by hand after each fix.
+- My tab joined as Player4 (a GM user, not the active GM, so its GM requests went through the recorded path). A second tab joined as Player5.
+- Test actors: QOLU copies of QOL Test Rogue, Fighter and Sorcerer (linked, Player5 owner) and three unlinked QOLU Goblins at AC 5 and 40 hit points. A scratch combat on the rogue's turn, so the once-per-turn flags were real.
+- RSR's activity quick roll on, rules "modern", Attack Roll Visibility "all".
+
+### Checks
+
+| Check | Result | Notes |
+|---|---|---|
+| Sneak Attack, undo, then Cunning Strike (the owner's case) | pass after F7 | Sneak Attack added `20d6`, set the turn flag and spent the item's per-turn use; the undo put the card, flag and use back and both buttons came back. Cunning Strike with Trip then rolled `18d6` and posted the Trip card. |
+| Cunning Strike undo | pass | The dice, the turn flag and the use came back and the Trip card was deleted. |
+| Blocked once a save followed | pass | Trip's save rolled from the card: "can't be undone: a save or damage already followed it". |
+| Allowed after a save (setting on) | pass after F8 | The undo went through, the GMs got the whisper, the save and the Trip card stayed. |
+| Blocked once damage was applied | pass | A click on RSR's apply button stamped the card and the undo was refused. |
+| Maneuver (Trip Attack) | pass | `1d10` added, a Superiority Die spent and the save card posted; the undo gave all three back. |
+| Push (has its own undo) | pass | 10 ft push recorded on the GM's side (one record on the Gamemaster's User). The undo ran Push's own undo, moved the goblin back, deleted the push line and the GM note, used up the record, and the button came back. |
+| Metamagic, Empowered Spell | pass | Two d10s rerolled, 1 Sorcery Point spent; the undo put the old dice (total 10) and the point back. |
+| Shield by the GM | pass | One click: slot 4 to 3, saved AC 13 to 18, Imperceptible Barrier on. The undo put back the slot, the AC and the effect and deleted the cast card. |
+| Player5: Sneak Attack and undo on their own card | pass | Same as the GM's. |
+| GM undoes Player5's click from the other tab | pass | The card matched across browsers; dice, flag and use came back. |
+| Only the GM Can Undo | pass | Player5 saw a plain used marker, a forged `undoEntry` from Player5 answered `false`, and the GM's undo worked. |
+| Player5's Shield on the GM's attack card | pass | The GM's side wrote the entry and its undo. Player5's undo put back the AC, slot and effect. The Shield cast card stayed (a limit, now in How and Why 8d). |
+| Heroic Inspiration on a save the GM rolled | pass | Player5's reroll went through the GM; the undo put the roll and the inspiration back. |
+| Next Ray (a button that wrote no entry before) | pass | The ray's attack and damage were recorded; the undo deleted them and the button stayed. |
+| Large button panel | pass | The used marker is a wide undo button with the undo line. |
+
+### Observations
+
+- N8. The owner's own Featherweight module has automatic chat pruning on in "delete" mode (keep 30, buffer 20). Twice during the run it deleted the oldest 22 messages (server log, 01:07:52 and 01:12:17), with no archive. All 25 messages in the log before the run are gone. When the bulk delete took a card, RSR also deleted that card's rolls. The Haversack had no part in it.
+- After a reload some old cards showed no Sneak Attack button. Each time Sneak Attack really was used that turn (a card whose undo had been refused), so nothing was wrong. Other cards on screen don't redraw when an actor flag changes, which is how the module already behaves; `use()` checks again on the click.
+- My first apply-damage click hit RSR's heal button (multiplier -1), so no hit points changed. The stamp and the block worked anyway, since the click is what counts.
+
+### Findings
+
+**F7. The card came back before the turn flag** (bug, fixed)
+`undo.js` `undoEntry()` put the card back first, then reverted the recorded changes. Every browser redraws the card when it changes, and at that moment Sneak Attack's turn flag still said it was used, so neither Sneak Attack nor Cunning Strike came back until something else redrew the card.
+Fix: what was spent comes back first (on this browser, then through the GM query), and the card goes last. The GM query does the same. Smoke check "undo gives back what was spent before it puts the card back".
+
+**F8. Undo after a save deleted the save** (bug, fixed)
+With "Undo After Something Followed" on, the undo deleted the Trip card the click posted, and RSR deletes a card's rolls with it, so the rolled save went too. The setting promises saves stay.
+Fix: `keepFollowedCards()` leaves out a posted card that already has a roll made from it, in the click's own record and in the GM's. The GM's whisper says such a card was kept. Smoke check "a card the click posted is kept once a save came from it".
+
+### Not run, and why
+
+- Undo in Any Order live (the smoke test covers it).
+- The automatic uses (`autoUseOnDamage()`, `damageFeatsAutoCritical`, the retaliation and Repulsion Shield automatic settings): the test actors don't have those features.
+- A plain dnd5e card with RSR's quick roll off. The undo doesn't touch how a card is drawn; the RSR cards are the harder case.
+
+### Cleanup
+
+Deleted the 4 QOLU actors and their 6 tokens, the scratch combat, the 40 run messages left after Featherweight's pruning, the `undoAfterFollowUps` and `undoGMOnly` setting documents my run created, and the Gamemaster's `undoRecords` flag. `rollButtonPanel` is back to false. The owner's combat `nt5PlUQrmT3RptjE` is active again at 3.4, world time is 378. Compared with the snapshot: 87 actors, 479 world items, 27 tokens on QOL Test, no regions. The chat log is empty: the 25 messages from before the run were removed by Featherweight (N8), not by the cleanup.

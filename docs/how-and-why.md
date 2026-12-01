@@ -5,6 +5,7 @@ The main doc is kept outside the repo. This file holds change log rows and secti
 ## Change log
 
 | Version | Change | Why |
+| 1.4.0 (Foundry run of the undo, 2026-12-01) | Two fixes from the third run in docs/test-pass-1.4.0.md. `undoEntry()` and the GM's `undoEntry` query give back what was spent before they put the card back. A card the click posted that has a roll made from it is kept (`keepFollowedCards()`). Section 8d. 1805 of 1805 smoke checks. | The card redrew while Sneak Attack's turn flag was still set, so Sneak Attack and Cunning Strike didn't come back after an undo. With undo allowed after a save, deleting the Trip card made RSR delete the save rolled from it. |
 | 1.4.0 (every button has an undo) | Setting `undoEveryButton` (on) and its options `undoAfterFollowUps`, `undoAnyOrder` and `undoGMOnly` (all off), in the Chat Cards tab. A click is recorded by the new `recorder.js` and the undo data goes on its used entry. `undo.js` holds the undo, the GM queries `undoEntry` and `undoApplied`, and the GM-side recording of a player's request. `restoreUndone()` and the card fingerprints are in `rolls.js`. Section 8d. 1803 of 1803 smoke checks. | The owner asked for a GM option, on by default, that gives every button an undo, after a player pressed Sneak Attack meaning Cunning Strike and couldn't take it back (2026-11-30). The choices on what follows, the order and who may undo are the owner's. |
 | 1.4.0 (picks and condition icons) | Two owner requests (2026-11-30). Cunning Strike and Brutal Strike: once the limit is reached a new tick unticks the oldest pick, through `replaceOldestTick(boxes, fits, onChange)` in `util.js` (it keeps the order boxes were ticked in; `fits` is the count limit, and for Cunning Strike the dice too). Only a box that costs more dice than the Sneak Attack has, or Poison with no kit, stays greyed. Conditions on the token: `showConditionIcon()` in `token-hud.js` runs on `preCreateActiveEffect` and gives an Actor's new effect `iconFor()`'s answer, so a condition with no duration shows as ALWAYS. Foundry v14 draws a CONDITIONAL effect only while it has a duration, and dnd5e's effects tray copies the PHB's Prone (Trip, Topple and the rest) as it is, so it showed on the sheet under Passive Effects and not on the token. `iconFor()` moved from `cunning-strike.js` to `util.js`, since Cunning Strike, Arcane Shot and Maneuvers already used it for their own copies. Setting `conditionIconsEnabled` (on, Token HUD tab). 7 smoke checks, 1777 of 1777. | The owner had to untick a Cunning Strike option before picking another, and saw Trip's Prone only on the goblin's sheet. |
 | 1.4.0 (Foundry run 2026-11-30) | Two fixes from the second Foundry run in docs/test-pass-1.4.0.md. F6: `addToGroup()` in `initiative-groups.js` reads the group's value through the new `heldValue()`, which falls back to the members' value when the group's own is null, and writes it back onto the group. dnd5e's `Combatant5e._onUpdateOperation()` copies `update.initiative` onto a member's group even when the update has none (a defeated toggle, or our own member write when the value didn't change), so the group's value goes null while the members keep theirs. `addToGroup()` read that null as "no value yet" and averaged a creature that joined mid-combat into the group, which could move the group in the order. N7: the rule that dims a disabled Cunning Strike row is no longer scoped to the card form, so the dialog (setting `inlinePickers` off) dims Poison without a Poisoner's Kit too. 1 smoke check, 1770 of 1770. | Found in Foundry: the run checked the libWrapper wraps, the card menu restyle, `forceTotal()` and the renamed features, all passed. F6 came from looking into why a group's initiative read null. |
@@ -162,8 +163,10 @@ The marker becomes a button with `data-action="undo"`. `undoEntry()`:
 2. refuses when something followed, unless `undoAfterFollowUps` is on;
 3. refuses when the card changed since, unless the click only added rolls and `undoAnyOrder` is on;
 4. runs the feature's own undo first when it has one (owner's choice), so Push still moves the token back and Shield still returns its slot;
-5. puts the card back with `restoreUndone()` in `rolls.js` and renames the entries to `id: "undone"` (`undoneId` keeps the old id), in one update;
-6. reverts the recorded changes with `revertRecord()`.
+5. reverts the recorded changes with `revertRecord()`, then the GM's part through the GM query;
+6. puts the card back last with `restoreUndone()` in `rolls.js` and renames the entries to `id: "undone"` (`undoneId` keeps the old id), in one update.
+
+The card goes last because every browser redraws it when it changes. Done the other way round (as built at first), Sneak Attack's once-per-turn flag was still set when the card redrew, so neither Sneak Attack nor Cunning Strike came back until something else redrew the card (Foundry run, 2026-12-01).
 
 A field is put back only while it still holds what the click left, so a feature's own undo and the general one never give the same thing back twice. A deleted effect or item is created again with `keepId`, a created card or effect is deleted, and a token goes back as a `displace` jump. Key deletions use `ForcedDeletion`, since v14 deprecates `-=` keys. Whatever this browser can't change, and every GM record, goes to the GM query `undoEntry`.
 
@@ -177,7 +180,7 @@ The renamed id matters. The module has some 60 places that ask "was X used on th
 - a roll made from the card or from a card the click posted, such as a save;
 - for a button on an attack, damage rolled from the same activity card.
 
-With `undoAfterFollowUps` on, the undo goes ahead and the GMs get a whisper saying saves and damage were left alone.
+With `undoAfterFollowUps` on, the undo goes ahead and the GMs get a whisper saying saves and damage were left alone. A card the click posted that already has a roll made from it is kept (`keepFollowedCards()`): RSR deletes a card's rolls along with the card, so deleting the Trip card took the rolled save with it in the Foundry run.
 
 ### Trust
 
@@ -196,6 +199,7 @@ The automatic settings (`autoUseOnDamage()`, `damageFeatsAutoCritical`, Armor of
 - The card comparison relies on `Roll#toJSON()` giving the same data on every browser.
 - An entry another browser adds to the same card while a picker is open is counted as this click's, since the click finds its entries by index.
 - Buttons that wrote no entry before (Next Ray, Flurry of Blows' strikes) now get one with an undo, which deletes the roll they posted. None of them is once per roll, so the button stays.
+- A player's reaction on the GM's card (Shield): the player's browser can't write onto that card, so what its own side made, such as the Shield cast card, isn't recorded. Shield's own undo gives the slot and effect back; the cast card stays.
 
 ## 8c. Large button panel (1.4.0)
 
