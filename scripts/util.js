@@ -142,6 +142,28 @@ export function waitOnCard(config) {
   });
 }
 
+/** A condition with no duration shows on the token like one toggled from the token HUD (PHB 3.0.0's compendium ones don't). */
+export function iconFor(effect) {
+  const { CONDITIONAL, ALWAYS } = CONST.ACTIVE_EFFECT_SHOW_ICON;
+  return effect.statuses?.size && effect.showIcon === CONDITIONAL && !effect.isTemporary ? ALWAYS : effect.showIcon;
+}
+
+/** Checkboxes where a tick past the limit unticks the oldest pick instead of greying the rest out. */
+export function replaceOldestTick(boxes, fits, onChange) {
+  const order = boxes.filter(box => box.checked);
+  for (const box of boxes) {
+    box.addEventListener("change", () => {
+      const at = order.indexOf(box);
+      if (at >= 0) order.splice(at, 1);
+      if (box.checked) {
+        order.push(box);
+        while (order.length > 1 && !fits(order)) order.shift().checked = false;
+      }
+      onChange?.();
+    });
+  }
+}
+
 // The chat button being clicked, so a picker it opens can sit under it
 let pickerAnchor = null;
 let openInline = null;

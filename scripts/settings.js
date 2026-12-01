@@ -47,7 +47,7 @@ export const GROUPS = [
   { id: "advantage", keys: ["conditionRules", "lateAdvantage", "autoFailSaves", "autoThrown", "advantageCardChips", "ac5eFlags"] },
   { id: "areas", keys: ["turnPrompts", "turnPromptsOnEnter", "turnPromptsAutoSaves", "turnPromptsEndOnSave", "selfEmanationsEnabled", "areaTargetsEnabled", "concentrationRegions", "instantAreasEnabled", "instantAreasButton"] },
   { id: "combat", keys: ["initiativeGroupsEnabled", "dropPrompts", "parryEnabled", "evasionEnabled", "avoidanceEnabled"] },
-  { id: "tokenHud", keys: ["statusPanelEnabled", "hudStatsEnabled"] },
+  { id: "tokenHud", keys: ["statusPanelEnabled", "hudStatsEnabled", "conditionIconsEnabled"] },
   { id: "chatCards", keys: ["rollButtonPanel", "inlinePickers"] }
 ];
 
@@ -130,7 +130,7 @@ export function registerSettings() {
   toggles(["chargerEnabled", "guardianOfFaithPool"]);
   toggles(["wildMagicSurgeEnabled", "wildSurgeEnabled", "arcaneWardEnabled", "projectedWardEnabled", "initiativeSwapEnabled"]);
   toggles(["wildMagicSurgeAutomatic"], false);
-  toggles(["statusPanelEnabled", "hudStatsEnabled"]);
+  toggles(["statusPanelEnabled", "hudStatsEnabled", "conditionIconsEnabled"]);
   // Cards already in chat are drawn again in the new layout
   register("rollButtonPanel", { type: Boolean, default: false, onChange: () => { forgetSettings(); redrawCards(); } });
   // Each player can keep core's palette or hide the badges on their own screen

@@ -1,5 +1,5 @@
 import { I18N } from "../../constants.js";
-import { setting, escape, waitOnCard } from "../../util.js";
+import { setting, escape, waitOnCard, replaceOldestTick, iconFor } from "../../util.js";
 import { addRollToMessage, addUsedEntry, getUsedEntries, updateUsedEntry, isDamageMessage, rulesVersion, sourceOf } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { savedOrUserTargets } from "../distance.js";
@@ -132,16 +132,16 @@ async function pickStrikes(feature, strikes, dice, max) {
       const root = dialog.element ?? event?.target?.element;
       const boxes = [...root.querySelectorAll('input[name="strike"]')];
       const left = root.querySelector(".crowleys-qol-strike-left");
+      const costOf = ticked => ticked.reduce((total, box) => total + Number(box.dataset.cost), 0);
       const update = () => {
-        const ticked = boxes.filter(box => box.checked);
-        const spent = ticked.reduce((total, box) => total + Number(box.dataset.cost), 0);
+        const spent = costOf(boxes.filter(box => box.checked));
+        // Only a box that costs more than every die stays greyed; others replace the oldest pick
         for (const box of boxes) {
-          if (box.checked || box.hasAttribute("data-locked")) continue;
-          box.disabled = ticked.length >= max || spent + Number(box.dataset.cost) > dice;
+          if (!box.hasAttribute("data-locked")) box.disabled = Number(box.dataset.cost) > dice;
         }
         left.textContent = game.i18n.format(`${I18N}.CunningStrike.Left`, { formula: `${dice - spent}d6` });
       };
-      boxes.forEach(box => box.addEventListener("change", update));
+      replaceOldestTick(boxes, ticked => ticked.length <= max && costOf(ticked) <= dice, update);
       update();
     },
     buttons: [
@@ -236,12 +236,6 @@ registerSocketHandler("cunningStrikeSave", async ({ messageId, strike, targets }
     }
   }
 });
-
-/** A condition with no duration shows on the token like one toggled from the token HUD (PHB 3.0.0's compendium ones don't). */
-export function iconFor(effect) {
-  const { CONDITIONAL, ALWAYS } = CONST.ACTIVE_EFFECT_SHOW_ICON;
-  return effect.statuses?.size && effect.showIcon === CONDITIONAL && !effect.isTemporary ? ALWAYS : effect.showIcon;
-}
 
 /** Copy a strike's effect onto the target as dnd5e's effect tray does, or switch an earlier copy back on. */
 async function applyStrikeEffect(effect, target, activity) {

@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "./constants.js";
-import { setting, guard } from "./util.js";
+import { setting, guard, iconFor } from "./util.js";
 
 // The token HUD: a searchable status panel, and AC with passive Perception for owners.
 
@@ -213,7 +213,15 @@ function noteConflict() {
   ui.notifications.info(message);
 }
 
+/** dnd5e's effects tray copies a condition with no duration as it is, so core leaves it off the token. */
+export function showConditionIcon(effect) {
+  if (!setting("conditionIconsEnabled") || effect.parent?.documentName !== "Actor") return;
+  const showIcon = iconFor(effect);
+  if (showIcon !== effect.showIcon) effect.updateSource({ showIcon });
+}
+
 export function initTokenHud() {
+  Hooks.on("preCreateActiveEffect", guard("condition icon", showConditionIcon));
   Hooks.on("renderTokenHUD", guard("Token HUD", onRender));
   Hooks.once("ready", noteConflict);
   Hooks.on("closeTokenHUD", () => { memory.token = null; });

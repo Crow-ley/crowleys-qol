@@ -20,6 +20,9 @@ New features:
 Changes:
 
 - The module now needs [libWrapper](https://foundryvtt.com/packages/lib-wrapper). Foundry offers to install it with the module.
+- Cunning Strike and Brutal Strike: once you've picked as many options as you're allowed, picking another replaces the oldest one instead of greying the rest out.
+- Conditions applied from a card's effects, such as Prone from Trip, now show on the token, not only on the sheet. It has its own setting.
+- A creature added to an initiative group mid-combat takes the group's place again after a member was marked defeated.
 
 ## 1.3.6 (unreleased)
 

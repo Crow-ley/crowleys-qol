@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting, escape, guard, pickOption } from "../../util.js";
+import { setting, escape, guard, pickOption, iconFor } from "../../util.js";
 import {
   getRolls, isDamageMessage, isSavingThrow, addRollToMessage, addUsedEntry, getUsedEntries, updateUsedEntry, rollTarget, rulesVersion,
   sourceOf, rollsChanged
@@ -13,7 +13,6 @@ import {
 import { describeTargets, withinFeet, tokenDocument } from "../distance.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { useQuietly, freeUse } from "../card-rolls.js";
-import { iconFor } from "./cunning-strike.js";
 
 // Arcane Shot (Arcana Unleashed, Arcane Archer 3; How and Why 7zzs): one option on a hit, like maneuvers.js.
 // Piercing Shot and Seeking Shot replace the attack roll, so they stay on the sheet.

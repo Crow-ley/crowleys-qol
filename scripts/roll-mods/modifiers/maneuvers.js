@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting, escape, guard, pickOption } from "../../util.js";
+import { setting, escape, guard, pickOption, iconFor } from "../../util.js";
 import {
   getRolls, isDamageMessage, isSavingThrow, addRollToMessage, addUsedEntry, getUsedEntries, updateUsedEntry,
   rollBonus, addBonusToRoll, rollTarget, rulesVersion, sourceOf, rolledEntry, rollsChanged
@@ -14,7 +14,6 @@ import {
 import { userTargets, tokenDocument, describeTargets, speakerToken, withinFeet } from "../distance.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken, tokenFrom } from "../../socket.js";
 import { untilYourNextTurn, pushToken, pushBack } from "./weapon-masteries.js";
-import { iconFor } from "./cunning-strike.js";
 import { useQuietly } from "../card-rolls.js";
 
 // Battle Master maneuvers (How and Why 7zq): the on-hit picker, the check dice and Relentless.

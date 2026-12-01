@@ -577,6 +577,10 @@
         "Name": "AC and Passive Perception on the Token HUD",
         "Hint": "Shows the creature's Armor Class and passive Perception above the token while its HUD is open, or below it when hit points are the top bar. Only the creature's owners and the GM see them."
       },
+      "ConditionIconsEnabled": {
+        "Name": "Show Conditions Applied from a Card on the Token",
+        "Hint": "A condition applied from a card's effects, such as Prone from Trip, has no duration, so Foundry lists it only on the sheet. This draws its icon on the token, the same as one toggled from the token HUD."
+      },
       "StatusPanelShown": {
         "Name": "Haversack Status Effects Panel",
         "Hint": "This computer only. Turn off to keep Foundry's own grid of status icons. The GM's world setting has to be on as well."

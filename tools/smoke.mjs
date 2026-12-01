@@ -700,6 +700,28 @@ delete token.actor.rollSavingThrow;
 await game.settings.set(MODULE_ID, "cunningStrikeAutoSaves", false);
 await game.settings.set(MODULE_ID, "cunningStrikeEnabled", false);
 
+// A tick past the limit replaces the oldest pick (Cunning Strike, Brutal Strike)
+{
+  const { replaceOldestTick } = await load("scripts/util.js");
+  const box = (value, cost = 1) => { const b = { value, checked: false, dataset: { cost }, listeners: [] }; b.addEventListener = (type, fn) => b.listeners.push(fn); return b; };
+  const tick = (b, on = true) => { b.checked = on; b.listeners.forEach(fn => fn()); };
+  const picked = list => list.filter(b => b.checked).map(b => b.value).join(",");
+  const one = ["poison", "trip", "withdraw"].map(v => box(v));
+  replaceOldestTick(one, ticked => ticked.length <= 1);
+  tick(one[1]); tick(one[2]);
+  check("with one allowed, a second tick replaces the first", picked(one) === "withdraw", picked(one));
+  const two = ["a", "b", "c"].map(v => box(v));
+  replaceOldestTick(two, ticked => ticked.length <= 2);
+  tick(two[0]); tick(two[1]); tick(two[2]);
+  check("with two allowed, a third tick replaces the oldest", picked(two) === "b,c", picked(two));
+  tick(two[1], false); tick(two[0]);
+  check("unticking takes a box out of the order", picked(two) === "a,c", picked(two));
+  const dice = [box("cheap", 1), box("dear", 2)];
+  replaceOldestTick(dice, ticked => ticked.reduce((s, b) => s + b.dataset.cost, 0) <= 2);
+  tick(dice[0]); tick(dice[1]);
+  check("a pick that costs too many dice with the others drops the oldest", picked(dice) === "dear", picked(dice));
+}
+
 /* ---------- 5. escaping ---------- */
 const { escape } = await load("scripts/util.js");
 check("escape() neutralises markup in names", escape('<img src=x onerror="1">') === "&lt;img src=x onerror=&quot;1&quot;&gt;");
@@ -1096,10 +1118,26 @@ check("profileEffect resolves an embedded effect without getEffect", (await prof
 check("profileEffect gives null for a missing effect", (await profileEffect({ _id: "gone", getEffect: () => undefined }, holderItem)) === null);
 
 // Cunning Strike: 3.0.0's compendium conditions are "conditional" with no duration, so Foundry hides them
-const { iconFor } = await load("scripts/roll-mods/modifiers/cunning-strike.js");
+const { iconFor } = await load("scripts/util.js");
 check("a condition with no duration shows on the token", iconFor({ statuses: new Set(["prone"]), showIcon: 1, isTemporary: false }) === 2);
 check("a timed condition keeps its own icon setting", iconFor({ statuses: new Set(["prone"]), showIcon: 1, isTemporary: true }) === 1);
 check("an effect with no condition keeps its own icon setting", iconFor({ statuses: new Set(), showIcon: 1, isTemporary: false }) === 1);
+{
+  const { showConditionIcon } = await load("scripts/token-hud.js");
+  const applied = (extra = {}) => ({ parent: { documentName: "Actor" }, statuses: new Set(["prone"]), showIcon: 1, isTemporary: false,
+    updateSource(data) { Object.assign(this, data); }, ...extra });
+  const tray = applied();
+  showConditionIcon(tray);
+  check("a condition applied from a card's tray shows on the token", tray.showIcon === 2);
+  const onItem = applied({ parent: { documentName: "Item" } });
+  showConditionIcon(onItem);
+  check("an effect on an item is left alone", onItem.showIcon === 1);
+  await game.settings.set(MODULE_ID, "conditionIconsEnabled", false);
+  const off = applied();
+  showConditionIcon(off);
+  check("with Show Conditions on the Token off, the tray's copy is left alone", off.showIcon === 1);
+  await game.settings.set(MODULE_ID, "conditionIconsEnabled", true);
+}
 
 // Brutal Strike: blows and dice in both editions
 const sundering = MARKS.find(mark => mark.key === "sunderingBlow");

@@ -1,5 +1,5 @@
 import { MODULE_ID, I18N } from "../../constants.js";
-import { setting, escape, waitOnCard } from "../../util.js";
+import { setting, escape, waitOnCard, replaceOldestTick } from "../../util.js";
 import { addRollToMessage, getUsedEntries, updateUsedEntry, isDamageMessage, rulesVersion, sourceOf, rolledEntry } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { speakerToken } from "../distance.js";
@@ -198,12 +198,7 @@ async function pickBlows(feature, blows, max, target, formula) {
     render: (event, dialog) => {
       const root = dialog.element ?? event?.target?.element;
       const boxes = [...root.querySelectorAll('input[name="blow"]')];
-      const update = () => {
-        const ticked = boxes.filter(box => box.checked).length;
-        for (const box of boxes) if (!box.checked) box.disabled = ticked >= max;
-      };
-      boxes.forEach(box => box.addEventListener("change", update));
-      update();
+      replaceOldestTick(boxes, ticked => ticked.length <= max);
     },
     buttons: [
       {
