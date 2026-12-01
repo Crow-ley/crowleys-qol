@@ -40,11 +40,13 @@ function tiedTo(rec, doc) {
   return false;
 }
 
+/** Stop a recording and hand it back. */
 export function stopRecording(rec) {
   ACTIVE.delete(rec);
   return rec;
 }
 
+/** Is a click being recorded on this browser? askGM() then asks the GM to record its part. */
 export function isRecording() {
   return ACTIVE.size > 0;
 }
@@ -110,6 +112,7 @@ function onCreate(doc, options, userId) {
   for (const rec of ACTIVE) if (tiedTo(rec, doc)) rec.created.push({ uuid: doc.uuid, type: doc.documentName });
 }
 
+/** Same value as saved data, with a missing value equal to null. */
 export function sameRecordedValue(a, b) {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }

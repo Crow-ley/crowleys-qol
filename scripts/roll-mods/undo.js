@@ -14,6 +14,7 @@ import { getReaction } from "./reactions.js";
 
 const RSR_APPLY = '[data-action="rsr-apply-damage"], [data-action="rsr-apply-temp"]';
 
+/** Is every button's undo on (setting undoEveryButton)? */
 export function undoOn() {
   return !!setting("undoEveryButton");
 }
