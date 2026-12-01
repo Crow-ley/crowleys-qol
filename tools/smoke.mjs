@@ -1631,6 +1631,13 @@ makeFight.started = true;
 const later = makeFight.add("me", "Later Wolf", 3);
 await groupsApi.addToGroup(makeFight, [later], made);
 check("after combat starts, a newcomer takes the group's value", made.initiative === 16 && later.initiative === 16);
+// F6: dnd5e blanks the group's value when a member updates without one (a defeated toggle)
+made.initiative = null;
+const blanked = makeFight.add("mf", "Blank Wolf", 2);
+await groupsApi.addToGroup(makeFight, [blanked], made);
+check("F6: with the group's value blanked, a newcomer still takes the members' value and the group gets it back",
+  blanked.initiative === 16 && made.initiative === 16 && ma.initiative === 16, `${blanked.initiative} ${made.initiative}`);
+await groupsApi.leaveGroup(makeFight, [blanked]);
 await groupsApi.leaveGroup(makeFight, [later]);
 check("leaving a group gives back the combatant's own roll", later.group === null && later.initiative === 3 && made.initiative === 16);
 const pair = await groupsApi.createGroup(makeFight, [ma, mb]);

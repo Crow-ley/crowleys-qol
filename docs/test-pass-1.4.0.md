@@ -4,6 +4,8 @@ Run on 2026-11-28 by Claude in the app's browser, in the owner's `dfv` world.
 
 **Status:** every feature from 1.3.1 to 1.4.0 ran in Foundry except where "Not run" says otherwise. Four bugs were found and fixed (F1 Gift of the Protectors, F2 Charger, F3 Guardian of Faith, F5 Projected Ward), each rechecked in Foundry, with a smoke check each (1668 of 1668). F4, a clash with DDB Importer's own Arcane Ward, is fixed too: the Haversack's ward now takes priority (owner's choice). `module.json` stays 1.3.0.
 
+A second run on 2026-11-30 checked what changed after it (libWrapper, the card menu restyle, `forceTotal()`, the function renames). It found one bug (F6, initiative groups, fixed) and one styling nit (N7, fixed); see "Second run" at the end.
+
 ## Setup
 
 - Foundry v14 build 371, dnd5e 6.1.1, RSR 6.0.7 (activity, ability, skill and tool quick rolls on), PHB 3.0.0 items. Repo at commit a3ed3e7 (1.4.0 built, `module.json` 1.3.0).
@@ -261,3 +263,86 @@ Deleted the 16 QOL18 actors, their 16 tokens, the summoned Guardian of Faith act
 Compared with the snapshot taken at the start: the same 87 actors and their effects, 468 world items, the 27 tokens on QOL Test at the same spots with the same effects and hit points, no regions on QOL Test, every other scene's tokens and regions, and the three combats at their old round and turn. The world has 0 messages.
 
 Changed during the run, not by me: a Breastplate the Gamemaster window added to Deja at 00:41 UTC (a crafting check from before my snapshot finished), the `dice-clutch-testing` module switched off in `core.moduleConfiguration`, `sets-and-tiers.palette` changed, and the caches of Harvesting, Sequencer and Dice Clutch. The 23 messages from before the run were removed by something else in the world (see the observations).
+
+## Second run (2026-11-30): libWrapper, card menus, forced totals, renames
+
+Run by Claude in the app's browser, in `dfv`, at commit ffffb1c. Every check passed. One bug turned up while looking into an observation (F6) and one styling nit (N7); both are fixed and rechecked in Foundry. Smoke test 1770 of 1770.
+
+### Setup
+
+- The repo's `module.json`, `LICENSE`, `README.md`, `scripts`, `styles` and `lang` copied over the installed module. Foundry's world `reload` socket reloaded the owner's Gamemaster window; a `userConnected` hook saw it leave and come back. It stayed the active GM.
+- My tab joined as Player4 (a GM user). Its console showed `crowleys-qol | Initializing Handy Haversack v1.3.0` and `libWrapper: Version 1.13.5.1 (c0521af) ready.` I can't read the owner's window's console. The scripts are served with `Cache-Control: no-cache`, so its reload fetched the new ones.
+- Test actors: QOL19 copies of QOL Test Rogue, Fighter, Monk, Sorcerer and Wizard and of Marigold (as Barbarian), a new PHB Paladin 5 (Divine Smite, Searing Smite, Longsword, Chain Mail), Guiding Bolt added to the Wizard, and three QOL19 goblins at AC 5 and 40 hit points. Player5 owns the characters. A scratch combat was made active for the run.
+- Attack Roll Visibility "none", rules "modern", RSR's activity quick roll on unless the row says plain.
+
+### 1. libWrapper and initiative groups
+
+| Check | Result | Notes |
+|---|---|---|
+| libWrapper enabled, no conflicts | pass | libWrapper's own settings window lists three crowleys-qol WRAPPERs (`CONFIG.Combat.documentClass.prototype._sortCombatants`, `foundry.documents.Combat.prototype.resetAll`, `..._manageTurnEvents`) and says "No conflicts have been detected." No libWrapper warning in my console. |
+| Tied group sorts together | pass | Goblins A and B grouped with the tracker's Mark and Create buttons, all at 15 with the Rogue. With Goblin B renamed so dnd5e's own name sort would put the Rogue between the two (checked with dnd5e's rule by hand: A, Rogue, B), the tracker gave A, B, Rogue. |
+| One turn per group | pass | Goblin A's turn went straight to the Rogue. |
+| Group mates' effects expire | pass | A turnStart and a turnEnd effect (1 turn) started on Goblin B, the member that doesn't take the turn. On the group's turn start the turnStart one expired; on its end the turnEnd one did. Both written by the owner's window. |
+| A late joiner after dnd5e blanks the group | pass after F6 | Group of Goblins A (15) and B (11) at 13, combat started. Toggling A defeated and back set the group's own value to null (N5). Goblin D (2) added: it took 13 and the group got 13 back. Before the fix it would have been averaged in at 9. |
+| Reset Initiative | pass | The encounter menu's own Reset Initiative entry: our group's 15 and every member's value went to null. Roll NPCs afterwards gave both members the same roll (4). |
+
+### 2. Card menus
+
+At the pane's 1024 by 768 size, chat sidebar at its normal width (300 px of chat). For each menu I measured every element against the menu's right edge and took a screenshot.
+
+| Menu | Result | Notes |
+|---|---|---|
+| Cunning Strike | pass | Dashed title line with ×, checkbox rows, a cost pill each, the effect on its own line, Poison greyed (no Poisoner's Kit), gold Strike button. × closed it with nothing spent and the icon live again. Trip and Strike: `9d6[Sneak Attack]` into the hit and the Trip card posted. |
+| Maneuver | pass | Relentless box and six maneuvers, each with its line. × spent nothing (5 dice). Distracting Strike: `1d10` into the hit, 4 dice left. |
+| Smite | pass | Spell rows (Divine, Searing), slot rows with pills, the Fiend or Undead box. Smite: `2d8[Divine Smite]`, the level 1 slot spent a moment later. |
+| Metamagic | pass | Empowered and Transmuted with an SP pill each. Empowered opened a second menu (2 lowest, 1 lowest); 2 lowest rerolled 2 and 7 into 3 and 4, 9 points to 8. The cast card's Metamagic (Heightened, Careful) and Careful's creature list fit too. |
+| Brutal Strike | pass | After the Brutal tag in the attack dialog. Four blows with a line each. × spent nothing. Hamstring: `1d10[Brutal Strike]` and Hamstrung on the goblin. |
+| Open Hand | pass | Addle, Push, Topple with a line each. × closed it. Addle placed Addled. |
+| Dialog fallback, `inlinePickers` off | pass | Maneuver (`pickOption()`), Smite (`waitOnCard()`) and Cunning Strike (its own form) open as dialogs, nothing past their right edge. Maneuver's and Cunning Strike's Cancel and Smite's × spent nothing and left the icon live. Cunning Strike's Poison row wasn't dimmed in the dialog (N7, fixed). The setting's document was deleted afterwards, so the world is back on the default. |
+
+### 3. Forced save totals
+
+| Check | Result | Notes |
+|---|---|---|
+| Automatic failure, RSR | pass | Wizard's Fireball (29) at a Stunned Goblin A and Goblin B. A rolled 16 against DC 15 and was forced to 14 (`autoFail.forced`); the card's outcome for A is failure, B success. With the tray's multiplier from those outcomes (RSR cards have no tray): A took 29, B 14. |
+| Automatic failure, plain card | pass | A Paralyzed Goblin A with +30 on Dex saves rolled 36 against 15, forced to 14. The real dnd5e tray's `getMergedOptions()` gave A multiplier 1. Player5's tab, which builds the roll from the saved message, read the same 14 and a failure. |
+| Careful Spell, RSR | pass | Sorcerer's Fireball (20), Careful on Goblin B only. B (-30 on Dex saves) had the `careful` reason and its total was forced to 16, the DC, a pass; C failed. Outcomes B success, C failure. B took 0 (the half became none), C 20. |
+
+### 4. Renamed features
+
+| Feature | GM, RSR | GM, plain | Player5, RSR | Player5, plain |
+|---|---|---|---|---|
+| Sneak Attack | pass, `10d6` | pass, `20d6` on a crit | pass | pass |
+| Divine Smite | pass | pass | pass, `4d8` on a crit, slot spent | pass |
+| Shield | pass: one click, AC 13 to 18, slot spent, the undo put back AC, effect and slot | pass | pass | pass (GM's plain attack) |
+| Push (Warhammer) | pass, 10 ft | pass, 5 ft | pass, 5 ft, and Player5's undo moved it back | pass, 10 ft |
+| Turn prompt (Hold Person, end of turn) | pass: one prompt from the owner's window, the press posted the save card, a success removed Paralyzed | not run (Player5 pressed the plain one) | pass | pass |
+| Guiding Bolt | pass: the next attack had the `guidingBolt` Advantage tag and the effect was gone | pass | pass, through `markUsed` (Player5 doesn't own the goblin) | not run |
+
+The GM's plain Guiding Bolt attack came out normal because I clicked the dialog's Normal button, which overrides the tag; the effect was still used up. That's dnd5e's dialog.
+
+### Observations
+
+- N5. dnd5e's `Combatant5e._onUpdateOperation()` copies `update.initiative` onto the member's group even when the update didn't change initiative. So toggling a member's defeated state, or `createGroup()` when the members already hold the averaged value, sets the group's initiative to null. The members keep their own value, so the tracker, sorting and Roll NPCs are fine. `addToGroup()` read the group's own value, which led to F6. It's dnd5e's code, so the module reads around it.
+- N7. Cunning Strike's dialog (setting `inlinePickers` off) disabled the Poison box with no Poisoner's Kit but left the row at full strength, so it looked pickable. The dimming rule was scoped to the card form. Fixed: `.crowleys-qol-strike:has(input:disabled)` now covers both; checked in Foundry (opacity 0.45).
+- Player5's Smite menu read both spells' slot rows through `innerText` in a background tab; the GM's screenshot showed only the picked spell's rows. Likely a hidden-tab artifact, not looked at further.
+- N6. My first expiry tries looked like a failure: I went back to turn 0 and forward again several times in round 1, and `claimTurn()` handles each turn state once per browser, so the owner's window skipped the repeats. That's by design ("only forward moves count"). Fresh round 2 states passed. Use a new round when repeating a turn test.
+- The world's chat cleaner removed messages a few minutes old again, so each result was read straight after its action.
+- Player5's tab showed no warning or error from the module. The Haversack logged nothing beyond Greatsword's out-of-range warning, which was correct (10 ft).
+
+### Findings
+
+**F6. A late joiner is averaged into a group dnd5e has blanked** (bug, fixed)
+`initiative-groups.js` `addToGroup()`. After combat starts a newcomer should take the group's value (owner's choice, 0.11.0). The function decided "after the start" from `group.initiative`, which dnd5e sets to null on any member update without an initiative (N5). Then the newcomer was averaged in and the whole group could move in the order mid-combat.
+Fix: `heldValue()` takes the group's value, or the members' when the group's is blank, and `addToGroup()` writes it back onto the group. Smoke check added (1770 of 1770). Checked in Foundry: pass.
+
+### Not run, and why
+
+- Careful Spell on a plain card (the forced success ran on RSR; the forced failure on both).
+- × on the inline Smite and Metamagic menus (× ran on Cunning Strike, Maneuver, Brutal Strike and Open Hand).
+- The dialog fallback for Metamagic, Brutal Strike and Open Hand. They go through `pickOption()` like Maneuver.
+- GM pressing a plain turn prompt, and Player5's plain Guiding Bolt. The prompt press and `markUsed` don't depend on the card.
+
+### Cleanup
+
+Deleted the 10 QOL19 actors and their tokens, the scratch combat and the 49 messages from the run (9 by the Gamemaster window, 31 by Player4, 9 by Player5), and the `inlinePickers` setting document. RSR's activity and ability quick rolls are back on (their values match the start; I can't tell whether their setting documents existed before). A second batch for the F6 and N7 rechecks (five QOL19 actors, their tokens, a scratch combat, the `inlinePickers` document and 4 messages) was removed the same way. The owner's combat `nt5PlUQrmT3RptjE` is active again and world time is back to 378. Compared with the snapshot: 87 actors, 479 world items, the 27 tokens on QOL Test at the same spots and hit points, no regions, the three combats at their old round and turn, and the same crowleys-qol world settings.

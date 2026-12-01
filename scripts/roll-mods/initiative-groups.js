@@ -411,12 +411,19 @@ export async function createGroup(combat, members) {
 export async function addToGroup(combat, members, group) {
   const left = groupsOf(members).filter(each => each !== group);
   const current = membersOf(combat, group).filter(member => !members.includes(member));
-  const late = combat.started && Number.isFinite(group.initiative);
+  const held = heldValue(group, current);
+  const late = combat.started && Number.isFinite(held);
   const counted = [...current.filter(member => !ownRoll(member)?.late), ...members];
-  const initiative = late ? group.initiative : averaged(counted.map(rollOf));
+  const initiative = late ? held : averaged(counted.map(rollOf));
   await setMembers(combat, [...current, ...members], group.id, initiative, { late, keep: current });
   if (group.initiative !== initiative) await group.update({ initiative });
   await afterMove(combat, left);
+}
+
+/** The group's value, or its members' when dnd5e blanked the group's (it copies a member update with no initiative onto it). */
+function heldValue(group, members) {
+  if (Number.isFinite(group.initiative)) return group.initiative;
+  return members.map(member => member.initiative).find(Number.isFinite) ?? null;
 }
 
 /** Leaving gives back the combatant's own roll, or keeps the group's value when it never rolled alone. */

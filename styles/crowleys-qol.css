@@ -906,7 +906,7 @@ button.crowleys-qol-chip:focus-visible {
   border-color: var(--qol-gold);
 }
 
-.crowleys-qol-inline-form .crowleys-qol-strike:has(input:disabled) {
+.crowleys-qol-strike:has(input:disabled) {
   opacity: 0.45;
   cursor: not-allowed;
 }
