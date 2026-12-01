@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../constants.js";
 import { setting } from "../util.js";
-import { askGM, registerSocketHandler } from "../socket.js";
+import { askGM, ownedRoller, registerSocketHandler } from "../socket.js";
 
 // AC5E flags from DDB Importer (How and Why 7l). Only plain values are read, never run as code.
 
@@ -149,7 +149,7 @@ async function useUp(effect) {
 }
 
 /** After a roll is configured, use up every "once" effect behind a reason that is still on. */
-export async function consumeOnce(rolls) {
+export async function consumeOnce(rolls, roller) {
   const uuids = new Set();
   for (const roll of rolls ?? []) {
     for (const reason of roll.options?.[MODULE_ID]?.reasons ?? []) {
@@ -163,13 +163,13 @@ export async function consumeOnce(rolls) {
     if (effect.isOwner) await useUp(effect);
     else forGM.push(uuid);
   }
-  if (forGM.length) await askGM("ac5eOnce", { uuids: forGM });
+  if (forGM.length) await askGM("ac5eOnce", { uuids: forGM, roller: roller?.uuid });
 }
 
-/** Only "once" grants. effects: any other sits on the roller, who owns it. */
-// Not tied to a roll: this runs before dnd5e posts the message (accepted risk, How and Why 7zy).
-async function onGMUseUp(data) {
-  if (!ac5eFlagsOn()) return false;
+/** Only "once" grants. effects (any other sits on the roller, who owns it), and only for a sender who owns the roller. */
+// Not tied to a roll: this runs before dnd5e posts the message (How and Why 7zy)
+async function onGMUseUp(data, user) {
+  if (!ac5eFlagsOn() || !await ownedRoller(data?.roller, user)) return false;
   for (const uuid of Array.isArray(data?.uuids) ? data.uuids.slice(0, 20) : []) {
     if (typeof uuid !== "string") continue;
     const effect = await fromUuid(uuid);

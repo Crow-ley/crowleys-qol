@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../constants.js";
 import { ruleOn, guard } from "../util.js";
-import { askGM, registerSocketHandler } from "../socket.js";
+import { askGM, ownedRoller, registerSocketHandler } from "../socket.js";
 import { rulesVersion } from "./rolls.js";
 import { nearestToken, inReach } from "./reactions.js";
 
@@ -241,7 +241,7 @@ export function addMarkReasons(reasons, actor, target, kind) {
 }
 
 /** Use up once-only marks behind a roll. Effects the roller doesn't own go to the GM. */
-export async function useUpMarks(uuids) {
+export async function useUpMarks(uuids, roller) {
   const forGM = [];
   for (const uuid of uuids) {
     const effect = await fromUuid(uuid);
@@ -250,12 +250,13 @@ export async function useUpMarks(uuids) {
     if (effect.isOwner) await spendMark(effect, mark);
     else forGM.push(uuid);
   }
-  if (forGM.length) await askGM("markUsed", { uuids: forGM });
+  if (forGM.length) await askGM("markUsed", { uuids: forGM, roller: roller?.uuid });
 }
 
-/** GM side: only once-only mark effects can be removed this way. */
-// Not tied to a roll: RSR rolls with create: false, so no message exists to check (accepted risk, How and Why 7zy).
-async function onGMMarkUsed(data) {
+/** GM side: only once-only mark effects, and only for a sender who owns the creature that rolled. */
+// Not tied to a roll: RSR rolls with create: false, so no message exists to check (How and Why 7zy)
+async function onGMMarkUsed(data, user) {
+  if (!await ownedRoller(data?.roller, user)) return false;
   for (const uuid of Array.isArray(data?.uuids) ? data.uuids.slice(0, 20) : []) {
     if (typeof uuid !== "string") continue;
     const effect = await fromUuid(uuid);

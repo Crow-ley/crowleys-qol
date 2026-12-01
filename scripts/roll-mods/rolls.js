@@ -175,6 +175,25 @@ export async function rollBonus(formula, flavor) {
   return roll;
 }
 
+/**
+ * Swap kept dice for new results (Piercer, Empowered Spell). Each old result is marked rerolled with the new one kept after it,
+ * then the total is worked out again from the dice by core's Roll#_evaluateTotal(), the internal Roll#evaluate() uses
+ * (Foundry v14). `swaps` is a list of { termIndex, resultIndex, value }. Changes `roll` and returns it.
+ */
+export function swapDieResults(roll, swaps) {
+  // Later results first, so earlier indexes stay right
+  const order = [...swaps].sort((a, b) => b.termIndex - a.termIndex || b.resultIndex - a.resultIndex);
+  for (const { termIndex, resultIndex, value } of order) {
+    const results = roll.terms[termIndex].results;
+    const old = results[resultIndex];
+    old.active = false;
+    old.rerolled = true;
+    results.splice(resultIndex + 1, 0, { result: value, active: true });
+  }
+  roll._total = roll._evaluateTotal();
+  return roll;
+}
+
 /** Join `extra` onto a roll like RSR's Add Bonus. Sets _total and _evaluated (Foundry internals). */
 function joinRoll(original, operator, extra, total) {
   const combined = original.constructor.fromTerms([

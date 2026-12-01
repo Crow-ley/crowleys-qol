@@ -1,6 +1,6 @@
 import { MODULE_ID, I18N } from "../../constants.js";
 import { setting, escape, guard } from "../../util.js";
-import { showDice, isDamageMessage, isDamage, getRolls, saveRolls, addRollToMessage, addUsedEntry, getUsedEntries, updateUsedEntry, sourceOf, rolledEntry } from "../rolls.js";
+import { showDice, isDamageMessage, isDamage, getRolls, saveRolls, addRollToMessage, addUsedEntry, getUsedEntries, updateUsedEntry, sourceOf, rolledEntry, swapDieResults } from "../rolls.js";
 import { askGM, registerSocketHandler, ownSpeaker, requestedToken } from "../../socket.js";
 import { speakerToken } from "../distance.js";
 import { featureItem } from "../items.js";
@@ -111,14 +111,7 @@ export const piercer = {
     if (game.dice3d) await showDice(fresh, game.user, true);
     const value = fresh.total;
 
-    const old = term.results[die.resultIndex];
-    old.active = false;
-    old.rerolled = true;
-    term.results.splice(die.resultIndex + 1, 0, { result: value, active: true });
-    // Foundry internals, as in rerollD20
-    roll._total = roll.total - die.value + value;
-    roll._evaluated = true;
-    rolls[die.rollIndex] = roll;
+    rolls[die.rollIndex] = swapDieResults(roll, [{ termIndex: die.termIndex, resultIndex: die.resultIndex, value }]);
 
     await saveRolls(message, rolls, {
       id: this.id, name: item.name, img: item.img, text: `${die.value}→${value}`, faces: die.faces, from: die.value, to: value

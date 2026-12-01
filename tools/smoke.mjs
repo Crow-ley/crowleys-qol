@@ -71,6 +71,11 @@ class Roll {
   }
   get total() { return this._total; }
   get dice() { return this.terms.filter(t => t.faces); }
+  _evaluateTotal() {
+    return this.terms.reduce((sum, term) => sum + (term.results
+      ? term.results.filter(r => r.active).reduce((t, r) => t + (r.count ?? r.result), 0)
+      : Number(term.number ?? term.total ?? 0)), 0);
+  }
   async evaluate() { this._evaluated = true; return this; }
   toJSON() { return { class: this.constructor.name, formula: this.formula, total: this._total, options: this.options, evaluated: true }; }
   static fromTerms(terms, options = {}) { const r = new this("", {}, options); r.terms = terms; r.formula = "joined"; return r; }
@@ -2773,6 +2778,16 @@ canvas.scene = null;
     empowered?.rolls?.[0]?.total === 21 && empEntry?.option === "empowered" && empEntry.from === "1, 2" && empEntry.to === "5, 5", JSON.stringify(empowered).slice(0, 300));
   check("Empowered Spell spends 1 Sorcery Point after saving the roll", fontUpdates[0]?.["system.uses.spent"] === 1, JSON.stringify(fontUpdates));
 
+  // Piercer swaps a die the same way, through swapDieResults() in rolls.js (review audit, roll internals)
+  const { piercer } = await load("scripts/roll-mods/modifiers/damage-type-feats.js");
+  const stab = spellRoll([1, 4], "piercing");
+  const stabMsg = spellMessage("pierce-dmg", "damage", [stab]);
+  await piercer.use({ message: stabMsg, actor: sorc, source: makeItem(sorc, "piercer") });
+  const pierced = stabMsg.saved[0]?.rolls?.[0];
+  const piercedEntry = stabMsg.saved[0]?.[`flags.${MODULE_ID}.used`]?.[0];
+  check("Piercer rerolls the lowest piercing die and the total is worked out again from the dice",
+    pierced?.total === 8 && piercedEntry?.from === 1 && piercedEntry.to === 4, JSON.stringify(stabMsg.saved[0]).slice(0, 300));
+
   const fire2 = spellRoll([3, 3]);
   const dmg2 = spellMessage("mm-dmg2", "damage", [fire2]);
   queue.push("transmuted", "cold");
@@ -3096,7 +3111,7 @@ canvas.scene = null;
   const ogre = makeActor("vm-ogre", "Ogre");
   const deleted = [];
   const mocked = flagged({
-    uuid: "Actor.vm-ogre.ActiveEffect.mock", disabled: false, active: true, isOwner: true, statuses: new Set(), flags: {},
+    uuid: "Actor.vm-ogre.ActiveEffect.mock", documentName: "ActiveEffect", disabled: false, active: true, isOwner: true, statuses: new Set(), flags: {},
     system: { origin: { item: mockery.uuid } }, async delete() { deleted.push(this.uuid); }
   });
   ogre.effects = [mocked];
@@ -3110,6 +3125,26 @@ canvas.scene = null;
   docs.set(mocked.uuid, mocked);
   await useUpMarks([mocked.uuid]);
   check("the attack deletes the Mocked effect", deleted.includes(mocked.uuid));
+
+  // markUsed and ac5eOnce: the GM side needs a sender who owns the creature that rolled (review audit, GM checks)
+  deleted.length = 0;
+  mocked.isOwner = false;
+  check("markUsed refuses a request that names no roller", (await ask("markUsed", { uuids: [mocked.uuid] })) === false && !deleted.length);
+  bard.testUserPermission = () => false;
+  check("markUsed refuses a roller the sender doesn't own", (await ask("markUsed", { uuids: [mocked.uuid], roller: bard.uuid })) === false && !deleted.length);
+  bard.testUserPermission = () => true;
+  await ask("markUsed", { uuids: [mocked.uuid], roller: bard.uuid });
+  check("markUsed uses up the mark for the owner of the roller", deleted.includes(mocked.uuid));
+  const sent = [];
+  const realQuery = gm.query;
+  const realSelf = game.users.activeGM;
+  game.users.activeGM = { ...gm, isSelf: false, query: async (action, data) => { sent.push({ action, data }); return true; } };
+  await useUpMarks([mocked.uuid], bard);
+  game.users.activeGM = realSelf;
+  gm.query = realQuery;
+  check("a mark the roller can't delete goes to the GM with the roller named", sent[0]?.action.endsWith("markUsed") && sent[0].data.roller === bard.uuid, JSON.stringify(sent));
+  check("ac5eOnce refuses a request that names no roller", (await ask("ac5eOnce", { uuids: [mocked.uuid] })) === false);
+  mocked.isOwner = true;
   ogre.effects = [];
 
   // A scene of 5 ft squares, 100 px each

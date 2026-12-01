@@ -2,7 +2,7 @@ import { MODULE_ID, I18N } from "../../constants.js";
 import { ticked, escape, pickOption, guard } from "../../util.js";
 import {
   showDice, getRolls, isAttackMessage, isDamageMessage, isDamage, isHealing, rollTarget, misses, resultKnown, rulesVersion,
-  rerollD20, saveRolls, addUsedEntry, getUsedEntries, sourceOf, rollsChanged
+  rerollD20, saveRolls, addUsedEntry, getUsedEntries, sourceOf, rollsChanged, swapDieResults
 } from "../rolls.js";
 import { featureItem, findLinkedItem, changeSpent, concentrationItem } from "../items.js";
 import { castCard, unrolledTargets, pickCreatures, namedOn, registerSpared } from "../spared.js";
@@ -218,22 +218,7 @@ async function empower(id, chosen, message, rollIndex, actor) {
   if (game.dice3d) await showDice(fresh, game.user, true);
   const values = fresh.dice.map(die => die.total);
 
-  // Later results first, so earlier indexes stay right
-  const order = picked.map((die, index) => ({ die, value: values[index] }))
-    .sort((a, b) => b.die.termIndex - a.die.termIndex || b.die.resultIndex - a.die.resultIndex);
-  let change = 0;
-  for (const { die, value } of order) {
-    const term = roll.terms[die.termIndex];
-    const old = term.results[die.resultIndex];
-    old.active = false;
-    old.rerolled = true;
-    term.results.splice(die.resultIndex + 1, 0, { result: value, active: true });
-    change += value - die.value;
-  }
-  // Foundry internals, as in Piercer and rerollD20
-  roll._total = roll.total + change;
-  roll._evaluated = true;
-  rolls[rollIndex] = roll;
+  rolls[rollIndex] = swapDieResults(roll, picked.map((die, index) => ({ termIndex: die.termIndex, resultIndex: die.resultIndex, value: values[index] })));
 
   const from = picked.map(die => die.value).join(", ");
   const to = values.join(", ");

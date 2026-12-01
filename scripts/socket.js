@@ -52,6 +52,16 @@ export function ownSpeaker(messageId, user) {
   return actor?.testUserPermission(user, "OWNER") ? { message, actor } : null;
 }
 
+/**
+ * The actor behind `uuid` (an Actor, or a Token's actor) when `user` owns it. Null otherwise. For a request made before
+ * there is a message to check, such as a roll RSR hasn't posted yet.
+ */
+export async function ownedRoller(uuid, user) {
+  const doc = typeof uuid === "string" ? await fromUuid(uuid) : null;
+  const actor = doc?.documentName === "Actor" ? doc : doc?.actor ?? null;
+  return actor?.testUserPermission(user, "OWNER") ? actor : null;
+}
+
 /** Whether `user` could see the message: blind is GM only, a whisper needs the user. */
 export function visibleTo(message, user) {
   if (user.isGM) return true;

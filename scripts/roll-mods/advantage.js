@@ -882,8 +882,8 @@ function onPostBuildAttack(process, config, index, { app } = {}) {
 }
 
 /** Use up "once" effects. */
-function onPostConfiguration(rolls) {
-  consumeOnce(rolls).catch(err => console.error(`${MODULE_ID} | using up an AC5E "once" effect failed`, err));
+function onPostConfiguration(rolls, config) {
+  consumeOnce(rolls, config?.subject?.actor ?? config?.subject).catch(err => console.error(`${MODULE_ID} | using up an AC5E "once" effect failed`, err));
 }
 
 /** Wrap evaluate() for rolls that auto-fail, auto-crit or auto-succeed. Runs after RSR's wrap, which skips a roll already wrapped. */
@@ -990,7 +990,7 @@ async function onRollAttack(rolls, { subject } = {}) {
     const effect = await fromUuid(uuid);
     if (effect?.isOwner) await effect.delete();
   }
-  if (marks.size) await useUpMarks([...marks]);
+  if (marks.size) await useUpMarks([...marks], subject?.actor);
   const actor = subject?.actor;
   await onRecklessRoll(rolls, actor);
   await onStudiedRoll(rolls, actor);
@@ -1002,14 +1002,14 @@ async function onRollAttack(rolls, { subject } = {}) {
 }
 
 /** dnd5e.rollSavingThrow: once-only marks behind the save are used up. */
-async function onRollSave(rolls) {
+async function onRollSave(rolls, { subject } = {}) {
   const uuids = new Set();
   for (const roll of rolls ?? []) {
     for (const reason of roll.options?.[MODULE_ID]?.reasons ?? []) {
       if (!reason.off && reason.who === "mark" && reason.effect) uuids.add(reason.effect);
     }
   }
-  if (uuids.size) await useUpMarks([...uuids]);
+  if (uuids.size) await useUpMarks([...uuids], subject);
 }
 
 /* -------------------------------------------- */
@@ -1296,6 +1296,6 @@ export function initAdvantage() {
     Hooks.on(hook, guard("roll dialog tags", onRenderDialog));
   }
   Hooks.on("dnd5e.preRollDamageV2", guard("damage bonus", onPreDamage));
-  Hooks.on("dnd5e.postDamageRollConfiguration", guard(`using up an AC5E "once" effect`, consumeOnce));
+  Hooks.on("dnd5e.postDamageRollConfiguration", guard(`using up an AC5E "once" effect`, (rolls, config) => consumeOnce(rolls, config?.subject?.actor ?? config?.subject)));
   initAc5eFlags();
 }
