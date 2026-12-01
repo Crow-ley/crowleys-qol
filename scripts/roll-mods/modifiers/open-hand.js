@@ -87,7 +87,7 @@ export const openHand = {
       title: feature.name,
       icon: "fa-hand",
       intro: escape(game.i18n.format(`${I18N}.OpenHand.Pick`, { target: target.name })),
-      options: available.map(each => ({ value: each.key, label: each.activity.name, detail: game.i18n.localize(`${I18N}.OpenHand.Detail.${each.key}`) })),
+      options: available.map(each => ({ value: each.key, label: each.activity.name, text: game.i18n.localize(`${I18N}.OpenHand.Detail.${each.key}`) })),
       confirm: game.i18n.localize(`${I18N}.OpenHand.Confirm`)
     });
     const chosen = available.find(each => each.key === picked);

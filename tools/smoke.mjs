@@ -908,6 +908,16 @@ const CARD_POSTS = {
   const boxed = await pending;
   check("the list's box is read when a row is picked", boxed?.value === "trip" && boxed.checked === true, JSON.stringify(boxed));
 
+  // A row's cost is a pill and what it does is a line under the name
+  pending = pickOption({ title: "M", icon: "fa-x", options: [{ value: "trip", label: "Trip", detail: "1d8", text: "Str save or Prone" }], confirm: "Go" });
+  await tick();
+  const tripRow = openBox()?.querySelector(".crowleys-qol-inline-option");
+  check("a row shows its name, a cost pill and a line saying what it does",
+    tripRow?.querySelector(".crowleys-qol-inline-name")?.textContent === "Trip" && tripRow.querySelector(".crowleys-qol-inline-detail")?.textContent === "1d8"
+    && tripRow.querySelector(".crowleys-qol-inline-text")?.textContent === "Str save or Prone");
+  tripRow?.click();
+  await pending;
+
   // A card redrawn while the list is open cancels it
   pending = pickOption(pushRows);
   await tick();
@@ -924,6 +934,7 @@ const CARD_POSTS = {
     render: (event, dialog) => { rendered = dialog.element; },
     buttons: [
       { action: "cast", label: "Cast", default: true, callback: (event, button) => button.form.querySelector('input[name="slot"]:checked')?.value },
+      { action: "later", label: "Later" },
       { action: "cancel", label: "Cancel" }
     ]
   };
@@ -936,8 +947,9 @@ const CARD_POSTS = {
   check("its main button runs the callback with button.form, as in the dialog", (await pending) === "b" && !openBox());
   pending = waitOnCard(formConfig);
   await tick();
-  openBox().querySelector('[data-choice="cancel"]').click();
-  check("a button with no callback answers its action", (await pending) === "cancel");
+  check("a plain Cancel button isn't drawn on the card, since the x does it", !openBox().querySelector('[data-choice="cancel"]'));
+  openBox().querySelector('[data-choice="later"]').click();
+  check("a button with no callback answers its action", (await pending) === "later");
   pending = waitOnCard(formConfig);
   await tick();
   openBox().querySelector(".crowleys-qol-inline-cancel").click();

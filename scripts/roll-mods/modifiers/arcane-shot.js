@@ -106,7 +106,7 @@ export const arcaneShot = {
       title: item.name,
       icon: "fa-bullseye",
       intro: escape(game.i18n.format(`${I18N}.ArcaneShot.Pick`, { left: shotUsesLeft(item) })),
-      options: known.map(each => ({ value: each.key, label: each.item.name, detail: game.i18n.localize(`${I18N}.ArcaneShot.Detail.${each.key}`) })),
+      options: known.map(each => ({ value: each.key, label: each.item.name, text: game.i18n.localize(`${I18N}.ArcaneShot.Detail.${each.key}`) })),
       confirm: game.i18n.localize(`${I18N}.ArcaneShot.Confirm`)
     });
     const chosen = known.find(each => each.key === picked);

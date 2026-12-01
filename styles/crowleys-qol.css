@@ -31,8 +31,17 @@
 
 .crowleys-qol-strike {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
+}
+
+/* What the option does, on its own line under the name */
+.crowleys-qol-strike-text {
+  flex-basis: 100%;
+  padding-left: 22px;
+  font-size: var(--font-size-12, 12px);
+  color: var(--color-text-secondary, #666);
 }
 
 .crowleys-qol-strike > span:first-of-type {
@@ -667,21 +676,20 @@ button.crowleys-qol-chip:focus-visible {
 
 /* ---------- Choices on the card (setting inlinePickers) ---------- */
 
-/* A menu under the clicked icon, in the icons' own look: 4px corners, 1px borders, gold for what's picked. */
+/* A menu under the clicked icon in dnd5e's card tray look: a dashed title line, borderless rows, gold for what's picked */
 .crowleys-qol-inline-pick {
-  --qol-gold: var(--dnd5e-color-gold, #9f7248);
-  --qol-line: var(--color-border-light-primary, #b5b3a4);
+  /* A warmer gold than dnd5e's own #9f9275, so white text on the main button reads */
+  --qol-gold: #9f7248;
+  --qol-faint: var(--dnd5e-color-faint, #c9c7b8);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   width: 100%;
   margin: 6px 0 2px;
-  padding: 8px 0 0;
   box-sizing: border-box;
-  font-family: var(--font-primary);
-  font-size: var(--font-size-13, 13px);
-  line-height: 1.25;
-  border-top: 1px solid color-mix(in srgb, var(--qol-gold) 60%, transparent);
+  font-family: var(--dnd5e-font-roboto, var(--font-primary));
+  font-size: var(--font-size-12, 12px);
+  line-height: 1.3;
   position: relative;
   z-index: 3;
   pointer-events: auto !important;
@@ -696,117 +704,160 @@ button.crowleys-qol-chip:focus-visible {
   .crowleys-qol-inline-pick { animation: none; }
 }
 
-/* Title like the panel's dividers: small caps, gold icon, a close cross at the end */
+/* Title between dashed rules, like dnd5e's Targets and Effects trays, with the x at the end */
 .crowleys-qol-inline-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-size: var(--font-size-11, 11px);
-  font-weight: bold;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-text-secondary, #666);
+  color: var(--color-text-secondary, #7a7971);
+}
+
+.crowleys-qol-inline-rule {
+  flex: 1 1 12px;
+  min-width: 12px;
+  border-top: 1px dashed var(--dnd5e-color-blue-gray-3, #434857);
 }
 
 .crowleys-qol-inline-head i {
   color: var(--qol-gold);
 }
 
-.crowleys-qol-inline-head span {
-  flex: 1;
-  min-width: 0;
+.crowleys-qol-inline-title {
+  flex: none;
+  max-width: 65%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* Intro lines sit small and centred under the title; a dice-left line goes first */
 .crowleys-qol-inline-intro,
-.crowleys-qol-inline-form p {
+.crowleys-qol-inline-form > p {
   margin: 0;
-  font-size: var(--font-size-12, 12px);
-  color: var(--color-text-secondary, #666);
+  text-align: center;
+  font-size: var(--font-size-11, 11px);
+  color: var(--color-text-secondary, #7a7971);
+}
+
+.crowleys-qol-inline-form > p:first-child { order: -2; }
+.crowleys-qol-inline-form > .crowleys-qol-strike-left { order: -1; }
+
+.crowleys-qol-inline-form .hint {
+  font-style: italic;
+}
+
+.crowleys-qol-inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
 }
 
 .crowleys-qol-inline-options,
 .crowleys-qol-inline-form .crowleys-qol-strikes {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 1px;
 }
 
-.crowleys-qol-inline-form {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-}
-
-.crowleys-qol-inline-form .hint {
-  font-size: var(--font-size-11, 11px);
-  font-style: italic;
-}
-
-/* ---- Option tiles: pickOption()'s buttons and a dialog form's radio and checkbox rows look the same ---- */
+/* ---- Rows: the name, a cost pill on the right, what it does on the line below ---- */
 
 /* Long selectors beat the chat card's own button styles */
 .chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option,
 .crowleys-qol-inline-form .crowleys-qol-strike,
 .crowleys-qol-inline-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 1px 6px;
+  position: relative;
   width: 100%;
-  min-height: 32px;
+  min-height: 0;
+  height: auto;
   margin: 0;
-  padding: 6px 10px;
+  padding: 4px 5px;
   box-sizing: border-box;
   font: inherit;
-  line-height: 1.25;
   text-align: left;
   text-transform: none;
   letter-spacing: normal;
   white-space: normal;
   color: inherit;
-  background: color-mix(in srgb, currentColor 4%, transparent);
-  border: 1px solid var(--qol-line);
-  border-radius: 4px;
+  background: transparent;
+  border: none;
+  border-radius: 3px;
   box-shadow: none;
   cursor: pointer;
-  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+  transition: background-color 120ms ease-out;
 }
 
-/* The option's name takes the room, its cost sits at the right */
-.chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option > span:first-of-type,
-.crowleys-qol-inline-form .crowleys-qol-strike > span:first-of-type {
-  flex: 1;
-  min-width: 0;
+/* Rows with a radio or box get a pip in front */
+.crowleys-qol-inline-form .crowleys-qol-strike:has(input),
+.crowleys-qol-inline-check {
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  column-gap: 7px;
+}
+
+.chat-message .crowleys-qol-inline-pick .crowleys-qol-inline-name,
+.crowleys-qol-inline-form .crowleys-qol-strike > span:first-of-type,
+.crowleys-qol-inline-check > span {
+  grid-column: -3 / -2;
+  grid-row: 1;
+  font-family: var(--dnd5e-font-roboto-slab, serif);
+  font-weight: bold;
+  font-size: var(--font-size-12, 12px);
 }
 
 .crowleys-qol-inline-detail,
 .crowleys-qol-inline-form .crowleys-qol-strike-cost {
-  flex: none;
-  font-size: var(--font-size-12, 12px);
+  grid-column: -2 / -1;
+  grid-row: 1;
+  align-self: center;
+  padding: 0 5px;
+  font-family: var(--dnd5e-font-roboto-condensed, var(--font-primary));
+  font-size: var(--font-size-11, 11px);
+  line-height: 15px;
   font-variant-numeric: tabular-nums;
-  color: var(--color-text-secondary, #666);
+  white-space: nowrap;
+  color: var(--color-text-secondary, #4b4a44);
+  border: 1px solid var(--qol-faint);
+  border-radius: 9px;
+}
+
+.crowleys-qol-inline-text,
+.crowleys-qol-inline-form .crowleys-qol-strike-text {
+  grid-column: -3 / -1;
+  grid-row: 2;
+  flex-basis: auto;
+  padding: 0;
+  font-size: var(--font-size-11, 11px);
+  color: var(--color-text-secondary, #7a7971);
+}
+
+.crowleys-qol-inline-form .crowleys-qol-strike select {
+  grid-column: -2 / -1;
+  grid-row: 1;
+  max-width: 9em;
+  height: 22px;
 }
 
 @media (hover: hover) {
   .chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option:hover,
   .crowleys-qol-inline-form .crowleys-qol-strike:hover,
   .crowleys-qol-inline-check:hover {
-    border-color: var(--qol-gold);
-    background: color-mix(in srgb, var(--qol-gold) 10%, transparent);
+    background: color-mix(in srgb, currentColor 6%, transparent);
   }
 }
 
 .chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option:focus-visible,
 .crowleys-qol-inline-form .crowleys-qol-strike:focus-within,
 .crowleys-qol-inline-check:focus-within {
-  outline: 2px solid var(--qol-gold);
-  outline-offset: 1px;
+  outline: 1px solid var(--qol-gold);
+  outline-offset: 0;
 }
 
-/* The radio or box itself is hidden; the tile shows the state. It stays in the form for the keyboard and the answer. */
+/* The radio or box itself is hidden; the pip shows it. It stays in the form for the keyboard and the answer. */
 .crowleys-qol-inline-form .crowleys-qol-strike input[type="radio"],
 .crowleys-qol-inline-form .crowleys-qol-strike input[type="checkbox"],
 .crowleys-qol-inline-check input[type="checkbox"] {
@@ -818,35 +869,41 @@ button.crowleys-qol-chip:focus-visible {
   pointer-events: none;
 }
 
-/* A box row shows a small square that fills gold when ticked */
-.crowleys-qol-inline-form .crowleys-qol-strike:has(input[type="checkbox"])::before,
+/* A round pip for one of a set, a square one for a box; filled gold when picked */
+.crowleys-qol-inline-form .crowleys-qol-strike:has(input)::before,
 .crowleys-qol-inline-check::before {
   content: "";
-  flex: none;
-  width: 12px;
-  height: 12px;
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  padding: 2px;
   box-sizing: border-box;
-  border: 1px solid var(--qol-line);
-  border-radius: 2px;
+  border: 1px solid var(--qol-gold);
+  border-radius: 50%;
+  background-clip: content-box;
 }
 
-.crowleys-qol-inline-form .crowleys-qol-strike:has(input[type="checkbox"]:checked)::before,
+.crowleys-qol-inline-form .crowleys-qol-strike:has(input[type="checkbox"])::before,
+.crowleys-qol-inline-check::before {
+  border-radius: 3px;
+}
+
+.crowleys-qol-inline-form .crowleys-qol-strike:has(input:checked)::before,
 .crowleys-qol-inline-check:has(input:checked)::before {
-  border-color: var(--qol-gold);
-  background: var(--qol-gold);
+  background-color: var(--qol-gold);
 }
 
-/* Picked: gold border and a gold wash, like the suggested pickOption() row */
 .chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option.crowleys-qol-inline-initial,
 .crowleys-qol-inline-form .crowleys-qol-strike:has(input:checked) {
-  border-color: var(--qol-gold);
-  background: color-mix(in srgb, var(--qol-gold) 16%, transparent);
+  background: color-mix(in srgb, var(--qol-gold) 12%, transparent);
 }
 
 .crowleys-qol-inline-form .crowleys-qol-strike:has(input:checked) .crowleys-qol-strike-cost,
 .chat-message .crowleys-qol-inline-pick button.crowleys-qol-inline-option.crowleys-qol-inline-initial .crowleys-qol-inline-detail {
   color: inherit;
-  font-weight: bold;
+  border-color: var(--qol-gold);
 }
 
 .crowleys-qol-inline-form .crowleys-qol-strike:has(input:disabled) {
@@ -854,13 +911,7 @@ button.crowleys-qol-chip:focus-visible {
   cursor: not-allowed;
 }
 
-.crowleys-qol-inline-form select {
-  flex: none;
-  max-width: 55%;
-  height: 24px;
-}
-
-/* ---- Action row: the main button filled gold, Cancel quiet ---- */
+/* ---- Action row: the main button filled gold in dnd5e's small caps ---- */
 
 .crowleys-qol-inline-buttons {
   display: flex;
@@ -870,13 +921,18 @@ button.crowleys-qol-chip:focus-visible {
 
 .chat-message .crowleys-qol-inline-pick .crowleys-qol-inline-buttons button.crowleys-qol-inline-option {
   flex: 1;
+  display: flex;
   justify-content: center;
-  gap: 6px;
-  min-height: 30px;
-  font-weight: bold;
+  align-items: center;
+  gap: 5px;
+  min-height: 0;
+  height: 24px;
+  padding: 0 6px;
+  font-family: var(--dnd5e-font-roboto-condensed, var(--font-primary));
+  font-size: var(--font-size-14, 14px);
+  font-variant: all-small-caps;
   text-align: center;
-  background: transparent;
-  border-color: var(--qol-line);
+  border: 1px solid var(--qol-faint);
 }
 
 .chat-message .crowleys-qol-inline-pick .crowleys-qol-inline-buttons button.crowleys-qol-inline-option.crowleys-qol-inline-initial {
@@ -884,6 +940,10 @@ button.crowleys-qol-chip:focus-visible {
   color: #fff;
   background: var(--qol-gold);
   border-color: var(--qol-gold);
+}
+
+.chat-message .crowleys-qol-inline-pick .crowleys-qol-inline-buttons i {
+  font-size: var(--font-size-11, 11px);
 }
 
 @media (hover: hover) {
@@ -896,12 +956,12 @@ button.crowleys-qol-chip:focus-visible {
   flex: none;
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   min-height: 0;
   margin: 0;
   padding: 0;
-  font-size: var(--font-size-12, 12px);
+  font-size: var(--font-size-11, 11px);
   line-height: 1;
   color: inherit;
   background: transparent;

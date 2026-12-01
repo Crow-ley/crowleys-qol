@@ -48,7 +48,8 @@ export function escape(text) {
 }
 
 /**
- * A single-choice menu in Divine Smite's layout. `intro` is escaped HTML. Returns the value or null.
+ * A single-choice menu in Divine Smite's layout. `intro` is escaped HTML. Each option may have `detail` (a short cost,
+ * drawn as a pill) and `text` (a line saying what it does). Returns the value or null.
  * With `checkbox` ({ label, checked, locked }) it returns { value, checked } instead.
  * Opened from a chat card button, it's a list on the card under the button, and a click on a row picks it.
  */
@@ -59,6 +60,7 @@ export async function pickOption({ title, icon, intro = "", options, confirm, in
       <input type="radio" name="pick" value="${escape(option.value)}" ${option.value === initial ? "checked" : ""}>
       <span>${escape(option.label)}</span>
       ${option.detail ? `<span class="crowleys-qol-strike-cost">${escape(option.detail)}</span>` : ""}
+      ${option.text ? `<span class="crowleys-qol-strike-text">${escape(option.text)}</span>` : ""}
     </label>`).join("");
   const box = checkbox ? `<label class="crowleys-qol-strike">
       <input type="checkbox" name="extra" ${checkbox.checked ? "checked" : ""} ${checkbox.locked ? "disabled" : ""}>
@@ -103,6 +105,8 @@ export function waitOnCard(config) {
     const bar = document.createElement("div");
     bar.classList.add("crowleys-qol-inline-buttons");
     for (const data of config.buttons ?? []) {
+      // The x in the head does what a plain Cancel would
+      if (data.action === "cancel" && !data.callback) continue;
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.choice = data.action;
@@ -171,7 +175,7 @@ function showOnCard(after, { title = "", icon = "" }, fill) {
   const box = document.createElement("div");
   box.classList.add("crowleys-qol-inline-pick");
   box.innerHTML = `<div class="crowleys-qol-inline-head">
-      <i class="${escape(fullIcon(icon))}"></i><span>${escape(title)}</span>
+      <span class="crowleys-qol-inline-rule"></span><i class="${escape(fullIcon(icon))}"></i><span class="crowleys-qol-inline-title">${escape(title)}</span><span class="crowleys-qol-inline-rule"></span>
       <button type="button" class="crowleys-qol-inline-cancel" title="${escape(game.i18n.localize(`${I18N}.Picker.Cancel`))}"><i class="fa-solid fa-xmark"></i></button>
     </div>`;
 
@@ -237,8 +241,9 @@ function pickInline({ title, icon, intro, options, initial, checkbox }, spot) {
     </label>` : ""}
     <div class="crowleys-qol-inline-options">${options.map((option, index) => `
       <button type="button" class="crowleys-qol-inline-option${option.value === initial ? " crowleys-qol-inline-initial" : ""}" data-index="${index}">
-        <span>${escape(option.label)}</span>
+        <span class="crowleys-qol-inline-name">${escape(option.label)}</span>
         ${option.detail ? `<span class="crowleys-qol-inline-detail">${escape(option.detail)}</span>` : ""}
+        ${option.text ? `<span class="crowleys-qol-inline-text">${escape(option.text)}</span>` : ""}
       </button>`).join("")}
     </div>`);
     for (const row of box.querySelectorAll(".crowleys-qol-inline-options .crowleys-qol-inline-option")) {

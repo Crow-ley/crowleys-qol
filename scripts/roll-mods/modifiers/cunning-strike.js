@@ -115,8 +115,9 @@ async function pickStrikes(feature, strikes, dice, max) {
     const reason = strike.usable ? "" : ` (${game.i18n.localize(`${I18N}.CunningStrike.NeedsKit`)})`;
     return `<label class="crowleys-qol-strike">
       <input type="checkbox" name="strike" value="${strike.key}" data-cost="${strike.cost}" ${strike.usable ? "" : "disabled data-locked"}>
-      <span>${escape(strike.activityDoc.name)}: ${label}${reason}</span>
+      <span>${escape(strike.activityDoc.name)}</span>
       <span class="crowleys-qol-strike-cost">${strike.cost}d6</span>
+      <span class="crowleys-qol-strike-text">${escape(label + reason)}</span>
     </label>`;
   }).join("");
   const content = `<p>${game.i18n.format(`${I18N}.CunningStrike.Pick`, { max })}</p>

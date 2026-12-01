@@ -155,7 +155,7 @@ export const maneuver = {
       title,
       icon: "fa-chess-knight",
       intro: escape(game.i18n.format(`${I18N}.Maneuvers.Pick`, { left })),
-      options: known.map(each => ({ value: each.key, label: each.item.name, detail: game.i18n.localize(`${I18N}.Maneuvers.Detail.${each.key}`) })),
+      options: known.map(each => ({ value: each.key, label: each.item.name, text: game.i18n.localize(`${I18N}.Maneuvers.Detail.${each.key}`) })),
       confirm: game.i18n.localize(`${I18N}.Maneuvers.Confirm`),
       checkbox: free ? { label: game.i18n.localize(`${I18N}.Maneuvers.Relentless`), checked: left < 1, locked: left < 1 } : null
     });
